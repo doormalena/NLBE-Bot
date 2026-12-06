@@ -521,19 +521,20 @@ public class BotCommandsTests
 	}
 
 	/// <summary>
-	/// The permission keys "removeplayerhof" and "renameplayerhof" do not match the command names, so these commands
-	/// fall back to the default rule (DiscordAdmin, Deputy, Administrator, TournamentDirectors). This pins that behaviour.
+	/// Only DiscordAdmin and Deputy may edit players in the Hall Of Fame.
 	/// </summary>
 	[TestMethod]
 	[DataRow("VerwijderSpelerHOF", DeputyRoleId, true)]
 	[DataRow("VerwijderSpelerHOF", DiscordAdminRoleId, true)]
-	[DataRow("VerwijderSpelerHOF", AdministratorRoleId, true)]
-	[DataRow("VerwijderSpelerHOF", TournamentDirectorsRoleId, true)]
+	[DataRow("VerwijderSpelerHOF", AdministratorRoleId, false)]
+	[DataRow("VerwijderSpelerHOF", TournamentDirectorsRoleId, false)]
 	[DataRow("VerwijderSpelerHOF", NlbeRoleId, false)]
 	[DataRow("HernoemSpelerHOF", DeputyRoleId, true)]
-	[DataRow("HernoemSpelerHOF", TournamentDirectorsRoleId, true)]
+	[DataRow("HernoemSpelerHOF", DiscordAdminRoleId, true)]
+	[DataRow("HernoemSpelerHOF", AdministratorRoleId, false)]
+	[DataRow("HernoemSpelerHOF", TournamentDirectorsRoleId, false)]
 	[DataRow("HernoemSpelerHOF", NlbeRoleId, false)]
-	public async Task HofEditCommands_UseDefaultPermissionRule(string command, ulong roleId, bool allowed)
+	public async Task HofEditCommands_AreOnlyAllowedForDiscordAdminAndDeputy(string command, ulong roleId, bool allowed)
 	{
 		// Arrange.
 		SetCommand(command, roleId);
