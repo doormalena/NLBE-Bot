@@ -1,5 +1,6 @@
 namespace NLBE_Bot.Tests.Helpers;
 
+using DSharpPlus;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
@@ -125,10 +126,27 @@ public class DiscordMessageExtensionsTests
 		Assert.AreEqual(string.Empty, result, "Expected empty string for null emoji.");
 	}
 
-	[TestMethod, Ignore("Not testable due to DSharpPlus limitations.")]
+	[TestMethod]
+	public void GetDiscordEmoji_ShouldReturnEmoji_ForValidName_WhenClientIsAvailable()
+	{
+		// Arrange.
+		using DiscordClient realClient = CreateNeverConnectedClient();
+		_discordClientMock!.Inner.Returns(realClient);
+
+		// Act.
+		IDiscordEmoji? result = _utils!.GetDiscordEmoji(":hourglass_flowing_sand:");
+
+		// Assert.
+		Assert.IsNotNull(result);
+		Assert.AreEqual("⏳", result.Name);
+	}
+
+	[TestMethod]
 	public void GetEmojiAsString_ShouldReturnString_ForValidEmoji()
 	{
 		// Arrange.
+		using DiscordClient realClient = CreateNeverConnectedClient();
+		_discordClientMock!.Inner.Returns(realClient);
 		IDiscordEmoji? emoji = _utils!.GetDiscordEmoji(":hourglass_flowing_sand:");
 
 		// Act.
@@ -139,10 +157,12 @@ public class DiscordMessageExtensionsTests
 		StringAssert.Contains(result, ":hourglass_flowing_sand:", "Expected the emoji string to contain the emoji name.");
 	}
 
-	[TestMethod, Ignore("Not testable due to DSharpPlus limitations.")]
+	[TestMethod]
 	public void GetEmojiAsString_ShouldRoundTrip_WithGetDiscordEmoji()
 	{
 		// Arrange.
+		using DiscordClient realClient = CreateNeverConnectedClient();
+		_discordClientMock!.Inner.Returns(realClient);
 		string emojiName = ":hourglass_flowing_sand:";
 		IDiscordEmoji? emoji = _utils!.GetDiscordEmoji(emojiName);
 
@@ -151,5 +171,27 @@ public class DiscordMessageExtensionsTests
 
 		// Assert.
 		Assert.AreEqual(emojiName, emojiString, "Round-trip conversion should preserve emoji string.");
+	}
+
+	[TestMethod]
+	public void GetEmojiAsString_ShouldReturnInput_WhenAlreadyADiscordName()
+	{
+		// Arrange.
+		using DiscordClient realClient = CreateNeverConnectedClient();
+		_discordClientMock!.Inner.Returns(realClient);
+
+		// Act.
+		string result = _utils!.GetEmojiAsString(":hourglass_flowing_sand:");
+
+		// Assert.
+		Assert.AreEqual(":hourglass_flowing_sand:", result);
+	}
+
+	/// <summary>
+	/// Emoji name lookups need a <see cref="DiscordClient"/> instance, but never a connection: the name map is static.
+	/// </summary>
+	private static DiscordClient CreateNeverConnectedClient()
+	{
+		return new(new DiscordConfiguration { Token = "dummy", TokenType = TokenType.Bot });
 	}
 }

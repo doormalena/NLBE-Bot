@@ -1,0 +1,339 @@
+namespace NLBE_Bot.Tests.Services;
+
+using NLBE_Bot.Interfaces;
+using NLBE_Bot.Models;
+using NLBE_Bot.Services;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+using WorldOfTanksBlitzApi;
+using WorldOfTanksBlitzApi.Interfaces;
+using WorldOfTanksBlitzApi.Models;
+
+[TestClass]
+public class ClanServiceTests
+{
+	private const string GuildName = "NLBE";
+
+	private IMessageService? _messageServiceMock;
+	private IClansRepository? _clansRepositoryMock;
+	private IDiscordChannel? _channelMock;
+	private IDiscordMember? _memberMock;
+	private IDiscordUser? _userMock;
+	private IDiscordCommand? _commandMock;
+	private ClanService? _clanService;
+
+	[TestInitialize]
+	public void Setup()
+	{
+		_messageServiceMock = Substitute.For<IMessageService>();
+		_clansRepositoryMock = Substitute.For<IClansRepository>();
+		_channelMock = Substitute.For<IDiscordChannel>();
+		_memberMock = Substitute.For<IDiscordMember>();
+		_userMock = Substitute.For<IDiscordUser>();
+		_commandMock = Substitute.For<IDiscordCommand>();
+		_clanService = new ClanService(_messageServiceMock, _clansRepositoryMock);
+	}
+
+	[TestMethod]
+	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
+	{
+		// Act & Assert.
+		Assert.ThrowsException<ArgumentNullException>(() => new ClanService(null!, _clansRepositoryMock!));
+		Assert.ThrowsException<ArgumentNullException>(() => new ClanService(_messageServiceMock!, null!));
+	}
+
+	#region ShowClanInfo
+
+	[TestMethod]
+	public async Task ShowClanInfo_CreatesEmbedWithAllFields_WhenCreatedAtIsSet()
+	{
+		// Arrange.
+		WotbClanInfo clan = new()
+		{
+			Name = "Nederland_Belgie",
+			MembersCount = 42,
+			ClanId = 12345,
+			Tag = "NL_BE",
+			CreatedAt = new DateTime(2020, 3, 5, 14, 7, 9),
+			Motto = "Visit https://nlbe.eu now",
+			Description = "Line_one\nLine two"
+		};
+		EmbedOptions? captured = null;
+		_ = _messageServiceMock!.CreateEmbed(_channelMock!, Arg.Do<EmbedOptions>(o => captured = o));
+
+		// Act.
+		await _clanService!.ShowClanInfo(_channelMock!, clan);
+
+		// Assert.
+		await _messageServiceMock.Received(1).CreateEmbed(_channelMock!, Arg.Any<EmbedOptions>());
+		Assert.IsNotNull(captured);
+		Assert.AreEqual("Info over Nederland\\_Belgie", captured.Title);
+		Assert.AreEqual(7, captured.Fields.Count);
+		AssertField(captured.Fields[0], "Clannaam", "Nederland\\_Belgie", true);
+		AssertField(captured.Fields[1], "Aantal leden", "42", true);
+		AssertField(captured.Fields[2], "ClanID", "12345", true);
+		AssertField(captured.Fields[3], "ClanTag", "NL\\_BE", true);
+		// Day is not zero-padded, month is.
+		AssertField(captured.Fields[4], "Gemaakt op", "5-03-2020 14:07:09", true);
+		// AdaptLink turns URLs into markdown links and always appends a trailing new line.
+		AssertField(captured.Fields[5], "Clan motto", "Visit [https://nlbe.eu](https://nlbe.eu) now" + Environment.NewLine, false);
+		AssertField(captured.Fields[6], "Clan beschrijving", "Line\\_one" + Environment.NewLine + "Line two" + Environment.NewLine, false);
+		Assert.AreEqual(string.Empty, captured.Description);
+		Assert.AreEqual(string.Empty, captured.Thumbnail);
+		Assert.AreEqual(string.Empty, captured.Footer);
+	}
+
+	[TestMethod]
+	public async Task ShowClanInfo_OmitsCreatedAtField_WhenCreatedAtIsNull()
+	{
+		// Arrange.
+		WotbClanInfo clan = new()
+		{
+			Name = "NLBE",
+			MembersCount = 1,
+			ClanId = 1,
+			Tag = "NLBE",
+			CreatedAt = null,
+			Motto = string.Empty,
+			Description = string.Empty
+		};
+		EmbedOptions? captured = null;
+		_ = _messageServiceMock!.CreateEmbed(_channelMock!, Arg.Do<EmbedOptions>(o => captured = o));
+
+		// Act.
+		await _clanService!.ShowClanInfo(_channelMock!, clan);
+
+		// Assert.
+		Assert.IsNotNull(captured);
+		CollectionAssert.AreEqual(
+			new[] { "Clannaam", "Aantal leden", "ClanID", "ClanTag", "Clan motto", "Clan beschrijving" },
+			captured.Fields.Select(f => f.Name).ToArray());
+		Assert.AreEqual(string.Empty, captured.Fields[4].Value);
+		Assert.AreEqual(string.Empty, captured.Fields[5].Value);
+	}
+
+	[TestMethod]
+	public async Task ShowClanInfo_ShowsEmptyFields_WhenMottoAndDescriptionAreNull()
+	{
+		// Arrange.
+		WotbClanInfo clan = new()
+		{
+			Name = "NLBE",
+			Tag = "NLBE",
+			Motto = null!,
+			Description = null!
+		};
+		EmbedOptions? captured = null;
+		_ = _messageServiceMock!.CreateEmbed(_channelMock!, Arg.Do<EmbedOptions>(o => captured = o));
+
+		// Act.
+		await _clanService!.ShowClanInfo(_channelMock!, clan);
+
+		// Assert.
+		Assert.IsNotNull(captured);
+		Assert.AreEqual(string.Empty, captured.Fields.Single(f => f.Name == "Clan motto").Value);
+		Assert.AreEqual(string.Empty, captured.Fields.Single(f => f.Name == "Clan beschrijving").Value);
+	}
+
+	#endregion
+
+	#region SearchForClan
+
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	public async Task SearchForClan_SearchesRepositoryWithStartsWith_WhenCalled(bool loadMembers)
+	{
+		// Arrange.
+		SetupSearchResult("NLBE", loadMembers, Clan("NLBE", 1));
+
+		// Act.
+		await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", loadMembers, _userMock!, _commandMock!);
+
+		// Assert.
+		await _clansRepositoryMock!.Received(1).SearchByNameAsync(SearchType.StartsWith, "NLBE", loadMembers, 20);
+	}
+
+	[TestMethod]
+	public async Task SearchForClan_ReturnsClan_WhenExactlyOneTagMatchesCaseInsensitive()
+	{
+		// Arrange.
+		WotbClanListItem expected = Clan("NLBE", 2);
+		SetupSearchResult("nlbe", false, Clan("NLBE2", 1), expected, Clan("NLBEX", 3));
+
+		// Act.
+		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "nlbe", false, _userMock!, _commandMock!);
+
+		// Assert.
+		Assert.AreSame(expected, result);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().WaitForReply(default!, default!, default!, default);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayBeMoreSpecific(default!);
+	}
+
+	[TestMethod]
+	public async Task SearchForClan_SendsNotFoundMessageAndReturnsNull_WhenNoTagMatches()
+	{
+		// Arrange.
+		SetupSearchResult("NLB", false, Clan("NLBE", 1), Clan("NLBE2", 2));
+
+		// Act.
+		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLB", false, _userMock!, _commandMock!);
+
+		// Assert.
+		Assert.IsNull(result);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, GuildName, "**Clan(NLB) is niet gevonden! (In een lijst van 2 clans)**");
+	}
+
+	[TestMethod]
+	public async Task SearchForClan_SendsNotFoundMessageAndReturnsNull_WhenRepositoryReturnsNoClans()
+	{
+		// Arrange.
+		SetupSearchResult("XYZ", false);
+
+		// Act.
+		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "XYZ", false, _userMock!, _commandMock!);
+
+		// Assert.
+		Assert.IsNull(result);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, GuildName, "**Clan(XYZ) is niet gevonden! (In een lijst van 0 clans)**");
+	}
+
+	[TestMethod]
+	public async Task SearchForClan_AsksUserToChooseWithSearchNameAsDescription_WhenMultipleTagsMatch()
+	{
+		// Arrange.
+		SetupSearchResult("NLBE", false, Clan("NLBE", 1), Clan("nlbe", 2));
+		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(0);
+
+		// Act.
+		await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!);
+
+		// Assert.
+		// BUG (current behaviour): the numbered list of clans ("1. `NLBE`" ...) is built but never shown;
+		// WaitForReply receives only the search term as description, so the user cannot see what to choose from.
+		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, _userMock!, "NLBE", 2);
+	}
+
+	[TestMethod]
+	[DataRow(0)]
+	[DataRow(1)]
+	public async Task SearchForClan_ReturnsChosenClan_WhenMultipleTagsMatchAndUserChoosesValidIndex(int index)
+	{
+		// Arrange.
+		WotbClanListItem[] clans = [Clan("NLBE", 1), Clan("NLBE", 2)];
+		SetupSearchResult("NLBE", false, clans);
+		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(index);
+
+		// Act.
+		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!);
+
+		// Assert.
+		Assert.AreSame(clans[index], result);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
+	}
+
+	[TestMethod]
+	public async Task SearchForClan_ReturnsNull_WhenMultipleTagsMatchAndUserGivesNoValidChoice()
+	{
+		// Arrange.
+		SetupSearchResult("NLBE", false, Clan("NLBE", 1), Clan("NLBE", 2));
+		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(-1);
+
+		// Act.
+		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!);
+
+		// Assert.
+		Assert.IsNull(result);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().SayBeMoreSpecific(default!);
+	}
+
+	[TestMethod]
+	public async Task SearchForClan_ThrowsArgumentOutOfRangeException_WhenReplyIndexIsTooHigh()
+	{
+		// Arrange.
+		SetupSearchResult("NLBE", false, Clan("NLBE", 1), Clan("NLBE", 2));
+		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(2);
+
+		// Act & Assert.
+		// The index is not range-checked; MessageService.WaitForReply guarantees -1 or 0..count-1.
+		await Assert.ThrowsExceptionAsync<ArgumentOutOfRangeException>(() =>
+			_clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!));
+	}
+
+	[TestMethod]
+	public async Task SearchForClan_SaysBeMoreSpecificAndReturnsNull_WhenChoiceListIsTooLong()
+	{
+		// Arrange.
+		// Each list line is "n. `<tag>`" + new line; with a 100 character tag, 10 matches exceed 1024 characters.
+		string longTag = new('A', 100);
+		WotbClanListItem[] clans = [.. Enumerable.Range(1, 10).Select(i => Clan(longTag, i))];
+		SetupSearchResult(longTag, false, clans);
+
+		// Act.
+		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, longTag, false, _userMock!, _commandMock!);
+
+		// Assert.
+		Assert.IsNull(result);
+		await _messageServiceMock!.Received(1).SayBeMoreSpecific(_channelMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().WaitForReply(default!, default!, default!, default);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
+	}
+
+	[TestMethod]
+	public async Task SearchForClan_AsksUserToChoose_WhenChoiceListIsJustBelowLimit()
+	{
+		// Arrange.
+		// 9 lines of "n. `" (4) + 100 + "`" (1) + new line => below 1024 characters on any platform.
+		string longTag = new('A', 100);
+		WotbClanListItem[] clans = [.. Enumerable.Range(1, 9).Select(i => Clan(longTag, i))];
+		SetupSearchResult(longTag, false, clans);
+		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(-1);
+
+		// Act.
+		await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, longTag, false, _userMock!, _commandMock!);
+
+		// Assert.
+		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, _userMock!, longTag, 9);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().SayBeMoreSpecific(default!);
+	}
+
+	[TestMethod]
+	public async Task SearchForClan_PropagatesException_WhenRepositoryThrows()
+	{
+		// Arrange.
+		_clansRepositoryMock!.SearchByNameAsync(Arg.Any<SearchType>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<int>())
+			.ThrowsAsync(new InvalidOperationException("API down"));
+
+		// Act & Assert.
+		await Assert.ThrowsExceptionAsync<InvalidOperationException>(() =>
+			_clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!));
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
+	}
+
+	#endregion
+
+	private void SetupSearchResult(string name, bool loadMembers, params WotbClanListItem[] clans)
+	{
+		_clansRepositoryMock!.SearchByNameAsync(SearchType.StartsWith, name, loadMembers, Arg.Any<int>())
+			.Returns(Task.FromResult<IReadOnlyList<WotbClanListItem>>(clans));
+	}
+
+	private static WotbClanListItem Clan(string tag, long clanId)
+	{
+		return new WotbClanListItem()
+		{
+			Tag = tag,
+			ClanId = clanId,
+			Name = "Clan " + clanId
+		};
+	}
+
+	private static void AssertField(DEF field, string expectedName, string expectedValue, bool expectedInline)
+	{
+		Assert.AreEqual(expectedName, field.Name);
+		Assert.AreEqual(expectedValue, field.Value);
+		Assert.AreEqual(expectedInline, field.Inline, $"Inline mismatch for field '{expectedName}'.");
+	}
+}
