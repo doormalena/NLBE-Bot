@@ -59,6 +59,11 @@ public class MessageEventHandlerTests
 				MustReadRules = 111UL,
 				Members = 222UL
 			},
+			Features = new()
+			{
+				Tournaments = true,
+				WeeklyEvent = true
+			},
 			ServerId = 12345
 		};
 
@@ -610,6 +615,162 @@ public class MessageEventHandlerTests
 
 		// Assert
 		await msg.DidNotReceive().CreateReactionAsync(emoji);
+	}
+
+	#endregion
+
+	#region Features
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_AcceptsRules_WhenTournamentChannelIsMissing()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentSignUp).Returns((IDiscordChannel?) null);
+
+		IDiscordRole membersRole = Substitute.For<IDiscordRole>();
+		_guildMock.GetRole(_options.Value.RoleIds.Members).Returns(membersRole);
+
+		IDiscordRole mustReadRulesRole = Substitute.For<IDiscordRole>();
+		mustReadRulesRole.Id.Returns(_options.Value.RoleIds.MustReadRules);
+
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		user.IsBot.Returns(false);
+		user.Id.Returns(123UL);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns([mustReadRulesRole]);
+		member.DisplayName.Returns("Player");
+		member.Username.Returns("Player");
+		_guildMock.GetMemberAsync(user.Id).Returns(member);
+
+		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
+		emoji.GetDiscordName().Returns(":ok:");
+
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.GetReactionsAsync(emoji).Returns([user]);
+
+		// Act
+		await _handler.HandleMessageReactionAdded(message, _guildMock, _rulesChannelMock, user, emoji);
+
+		// Assert
+		await member.Received(1).RevokeRoleAsync(mustReadRulesRole);
+		await member.Received(1).GrantRoleAsync(membersRole);
+		await _userServiceMock.Received(1).ChangeMemberNickname(member, "[] Player");
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_DoesNotLogTournamentSignUp_WhenTournamentsDisabled()
+	{
+		// Arrange
+		_options.Value.Features.Tournaments = false;
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		user.IsBot.Returns(false);
+
+		// Act
+		await _handler.HandleMessageReactionAdded(Substitute.For<IDiscordMessage>(), _guildMock, _tournamentSignUpChannelMock, user, Substitute.For<IDiscordEmoji>());
+
+		// Assert
+		await _tournamentServiceMock.DidNotReceiveWithAnyArgs().GenerateLogMessage(default!, default!, default, default!);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionRemoved_DoesNothing_WhenTournamentsDisabled()
+	{
+		// Arrange
+		_options.Value.Features.Tournaments = false;
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+
+		// Act
+		await _handler.HandleMessageReactionRemoved(message, _guildMock, _tournamentSignUpChannelMock, Substitute.For<IDiscordUser>(), Substitute.For<IDiscordEmoji>());
+
+		// Assert
+		await _tournamentSignUpChannelMock.DidNotReceiveWithAnyArgs().GetMessageAsync(default);
+		await message.DidNotReceiveWithAnyArgs().CreateReactionAsync(default!);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageDeleted_DoesNothing_WhenTournamentsDisabled()
+	{
+		// Arrange
+		_options.Value.Features.Tournaments = false;
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordChannel logChannel = Substitute.For<IDiscordChannel>();
+		_guildMock.GetChannel(_options.Value.ChannelIds.Log).Returns(logChannel);
+
+		// Act
+		await _handler.HandleMessageDeleted(Substitute.For<IDiscordMessage>(), _guildMock, _tournamentSignUpChannelMock);
+
+		// Assert
+		await logChannel.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageCreated_IgnoresWeeklyEventDM_WhenWeeklyEventDisabled()
+	{
+		// Arrange
+		_options.Value.Features.WeeklyEvent = false;
+		IBotState botState = Substitute.For<IBotState>();
+		botState.WeeklyEventWinner = new WeeklyEventWinner
+		{
+			UserId = 123,
+			LastEventDate = DateTime.UnixEpoch
+		};
+		_handler.Register(_discordClientMock, botState);
+
+		IDiscordChannel dmChannel = Substitute.For<IDiscordChannel>();
+		dmChannel.IsPrivate.Returns(true);
+
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Author.IsBot.Returns(false);
+		msg.CreationTimestamp.Returns(DateTimeOffset.UtcNow);
+		msg.Content.Returns("Panther");
+
+		// Act
+		await _handler.HandleMessageCreated(_guildMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await _vehiclesRepositoryMock.DidNotReceive().GetAllAsync();
+		await dmChannel.DidNotReceive().SendMessageAsync(Arg.Any<string>());
+	}
+
+	[TestMethod]
+	public async Task HandleMessageCreated_ReplayResults_SkipsWeeklyEvent_WhenWeeklyEventDisabled()
+	{
+		// Arrange
+		_options.Value.Features.WeeklyEvent = false;
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.IsBot.Returns(false);
+		author.Id.Returns(123UL);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns([]);
+		_guildMock.GetMemberAsync(author.Id).Returns(member);
+
+		IDiscordAttachment attachment = Substitute.For<IDiscordAttachment>();
+		attachment.FileName.Returns("battle.wotbreplay");
+
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Attachments.Returns([attachment]);
+
+		WotInspectorBattle battle = new();
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment).Returns(battle);
+		_mapServiceMock.GetAllMaps(Arg.Any<IDiscordGuild>()).Returns([]);
+		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1, string.Empty).Returns("description");
+
+		// Act
+		await _handler.HandleMessageCreated(_guildMock, _replayChannelMock, msg, author);
+
+		// Assert
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().GetStringForWeeklyEvent(default!, default!);
+		await _messageServiceMock.Received(1).CreateEmbed(_replayChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == "description"), msg);
 	}
 
 	#endregion

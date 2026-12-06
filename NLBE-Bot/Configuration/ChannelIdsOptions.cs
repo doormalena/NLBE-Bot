@@ -1,95 +1,93 @@
 namespace NLBE_Bot.Configuration;
 
-using System.ComponentModel.DataAnnotations;
-
 public class ChannelIdsOptions
 {
-	[Required]
+	[RequiredId]
 	public ulong BotTest
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong Deputies
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong General
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong HallOfFame
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong Log
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong Maps
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong MasteryReplays
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong OldMembers
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong Polls
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong DeputiesPolls
 	{
 		get; set;
 	}
 
 
-	[Required]
+	[RequiredId]
 	public ulong ReplayResults
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong Rules
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong TournamentSignUp
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong WeeklyEvent
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong Welcome
 	{
 		get; set;

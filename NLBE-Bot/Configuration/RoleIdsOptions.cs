@@ -1,22 +1,20 @@
 namespace NLBE_Bot.Configuration;
 
-using System.ComponentModel.DataAnnotations;
-
 public class RoleIdsOptions
 {
-	[Required]
+	[RequiredId]
 	public ulong Noob
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong Members
 	{
 		get; set;
 	}
 
-	[Required]
+	[RequiredId]
 	public ulong MustReadRules
 	{
 		get; set;

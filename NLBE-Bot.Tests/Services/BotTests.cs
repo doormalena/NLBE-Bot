@@ -3,6 +3,8 @@ namespace NLBE_Bot.Tests.Services;
 using DSharpPlus.CommandsNext;
 using DSharpPlus.Entities;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Services;
 using NSubstitute;
@@ -19,6 +21,8 @@ public class BotTests
 	private IPublicIpAddress? _publicIpMock;
 	private IServiceProvider? _serviceProviderMock;
 	private IBotState? _botStateMock;
+	private IOptions<BotOptions>? _options;
+	private ICommandsNextExtension? _commandsNextMock;
 	private Bot? _bot;
 
 	[TestInitialize]
@@ -33,11 +37,12 @@ public class BotTests
 
 		_publicIpMock!.GetPublicIpAddressAsync().Returns("1.2.3.4");
 
-		ICommandsNextExtension commandsNextMock = Substitute.For<ICommandsNextExtension>();
-		_discordClientMock.UseCommandsNext(Arg.Any<CommandsNextConfiguration>()).Returns(commandsNextMock);
-		_discordClientMock.GetCommandsNext().Returns(commandsNextMock);
+		_commandsNextMock = Substitute.For<ICommandsNextExtension>();
+		_discordClientMock.UseCommandsNext(Arg.Any<CommandsNextConfiguration>()).Returns(_commandsNextMock);
+		_discordClientMock.GetCommandsNext().Returns(_commandsNextMock);
 
-		_bot = new(_discordClientMock, _eventHandlersMock, _loggerMock, _publicIpMock, _serviceProviderMock, _botStateMock);
+		_options = Options.Create(new BotOptions());
+		_bot = new(_discordClientMock, _eventHandlersMock, _loggerMock, _publicIpMock, _serviceProviderMock, _botStateMock, _options);
 		_bot!.StartedSignal = new TaskCompletionSource<bool>();
 	}
 
@@ -127,14 +132,51 @@ public class BotTests
 	}
 
 	[TestMethod]
+	public async Task ExecuteAsync_UnregistersCommandsOfDisabledFeatures()
+	{
+		// Arrange.
+		using CancellationTokenSource cts = new();
+		cts.CancelAfter(50);
+
+		// Act.
+		await _bot!.StartAsync(cts.Token);
+		await _bot.StartedSignal!.Task;
+		await Task.Delay(500); // Give the startup code time to run.
+
+		// Assert.
+		_commandsNextMock!.Received(1).UnregisterCommands(Arg.Is<string[]>(names =>
+			names!.SequenceEqual(Bot.TournamentCommands.Concat(Bot.WeeklyEventCommands))));
+	}
+
+	[TestMethod]
+	public async Task ExecuteAsync_KeepsAllCommands_WhenAllFeaturesEnabled()
+	{
+		// Arrange.
+		_options!.Value.Features.Tournaments = true;
+		_options.Value.Features.WeeklyEvent = true;
+		using CancellationTokenSource cts = new();
+		cts.CancelAfter(50);
+
+		// Act.
+		await _bot!.StartAsync(cts.Token);
+		await _bot.StartedSignal!.Task;
+		await Task.Delay(500); // Give the startup code time to run.
+
+		// Assert.
+		_commandsNextMock!.Received(1).RegisterCommands<BotCommands>();
+		_commandsNextMock!.DidNotReceiveWithAnyArgs().UnregisterCommands(default!);
+	}
+
+	[TestMethod]
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsException<ArgumentNullException>(() => new Bot(null!, _eventHandlersMock!, _loggerMock!, _publicIpMock!, _serviceProviderMock!, _botStateMock!));
-		Assert.ThrowsException<ArgumentNullException>(() => new Bot(_discordClientMock!, null!, _loggerMock!, _publicIpMock!, _serviceProviderMock!, _botStateMock!));
-		Assert.ThrowsException<ArgumentNullException>(() => new Bot(_discordClientMock!, _eventHandlersMock!, null!, _publicIpMock!, _serviceProviderMock!, _botStateMock!));
-		Assert.ThrowsException<ArgumentNullException>(() => new Bot(_discordClientMock!, _eventHandlersMock!, _loggerMock!, null!, _serviceProviderMock!, _botStateMock!));
-		Assert.ThrowsException<ArgumentNullException>(() => new Bot(_discordClientMock!, _eventHandlersMock!, _loggerMock!, _publicIpMock!, null!, _botStateMock!));
-		Assert.ThrowsException<ArgumentNullException>(() => new Bot(_discordClientMock!, _eventHandlersMock!, _loggerMock!, _publicIpMock!, _serviceProviderMock!, null!));
+		Assert.ThrowsException<ArgumentNullException>(() => new Bot(null!, _eventHandlersMock!, _loggerMock!, _publicIpMock!, _serviceProviderMock!, _botStateMock!, _options!));
+		Assert.ThrowsException<ArgumentNullException>(() => new Bot(_discordClientMock!, null!, _loggerMock!, _publicIpMock!, _serviceProviderMock!, _botStateMock!, _options!));
+		Assert.ThrowsException<ArgumentNullException>(() => new Bot(_discordClientMock!, _eventHandlersMock!, null!, _publicIpMock!, _serviceProviderMock!, _botStateMock!, _options!));
+		Assert.ThrowsException<ArgumentNullException>(() => new Bot(_discordClientMock!, _eventHandlersMock!, _loggerMock!, null!, _serviceProviderMock!, _botStateMock!, _options!));
+		Assert.ThrowsException<ArgumentNullException>(() => new Bot(_discordClientMock!, _eventHandlersMock!, _loggerMock!, _publicIpMock!, null!, _botStateMock!, _options!));
+		Assert.ThrowsException<ArgumentNullException>(() => new Bot(_discordClientMock!, _eventHandlersMock!, _loggerMock!, _publicIpMock!, _serviceProviderMock!, null!, _options!));
+		Assert.ThrowsException<ArgumentNullException>(() => new Bot(_discordClientMock!, _eventHandlersMock!, _loggerMock!, _publicIpMock!, _serviceProviderMock!, _botStateMock!, null!));
 	}
 }

@@ -41,6 +41,10 @@ Both library projects declare `InternalsVisibleTo` for their test projects (Worl
 
 **Jobs** – periodic work (`Jobs/VerifyServerNicknamesJob`, `Jobs/AnnounceWeeklyWinnerJob`) implements `IJob<T>.Execute(guild, now)` and is triggered from `BotEventHandler.HandleHeartbeated` on Discord heartbeats (the first heartbeat is skipped). `now` is passed in for testability; jobs decide themselves whether it is time to run.
 
+**Feature switches** – `NLBEBot:Features` (`FeaturesOptions`) turns optional functionality on or off; `Tournaments` and `WeeklyEvent` default to `false`. A disabled feature is checked in its event handlers and jobs, and its commands are unregistered at startup (`Bot.TournamentCommands` / `Bot.WeeklyEventCommands`). Rules acceptance must never depend on the tournament channel.
+
+**Configuration validation** – Discord IDs use `[RequiredId]` (not `[Required]`, which always passes for a `ulong` bound to 0), and nested option objects need `[ValidateObjectMembers]` to be validated at all.
+
 **Services** (`Services/`) – domain logic behind interfaces in `Interfaces/` (channels, users, messages, maps, replays, hall of fame, tournaments, weekly events, clans, Blitzstars). `BotCommands` holds the CommandsNext commands and delegates to these services. `BotState` persists runtime flags (`IgnoreCommands`, `IgnoreEvents`, weekly event winner, etc.) to JSON with auto-save.
 
 ## Conventions

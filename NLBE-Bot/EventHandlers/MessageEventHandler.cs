@@ -83,8 +83,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	{
 		await ExecuteIfAllowedAsync(guild, async () =>
 		{
-			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.WeeklyEvent), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel) ||
-				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.MasteryReplays), _logger, "Mastery Replays channel", out IDiscordChannel masteryChannel) ||
+			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.MasteryReplays), _logger, "Mastery Replays channel", out IDiscordChannel masteryChannel) ||
 				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.ReplayResults), _logger, "Replay Results channel", out IDiscordChannel replayChannel) ||
 				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel))
 			{
@@ -96,7 +95,8 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				await ProcessSubmittedReplay(guild, channel, message, author, masteryChannel, replayChannel, botTestChannel);
 			}
 
-			if (channel.IsPrivate)
+			if (channel.IsPrivate && _options.Features.WeeklyEvent &&
+				!Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.WeeklyEvent), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel))
 			{
 				await HandleWeeklyEventDM(channel, message, weeklyEventChannel);
 			}
@@ -157,15 +157,18 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 			if (wasReplay && battle != null)
 			{
-				string thumbnail = string.Empty;
 				string eventDescription = string.Empty;
-				try
+
+				if (_options.Features.WeeklyEvent)
 				{
-					eventDescription = await _weeklyEventService.GetStringForWeeklyEvent(guild, battle);
-				}
-				catch (Exception ex)
-				{
-					_logger.LogError(ex, "Error while getting weekly event description for replay.");
+					try
+					{
+						eventDescription = await _weeklyEventService.GetStringForWeeklyEvent(guild, battle);
+					}
+					catch (Exception ex)
+					{
+						_logger.LogError(ex, "Error while getting weekly event description for replay.");
+					}
 				}
 
 				Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps(channel.Guild);
@@ -196,7 +199,8 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	{
 		await ExecuteIfAllowedAsync(guild, async () =>
 		{
-			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel) ||
+			if (!_options.Features.Tournaments ||
+				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel) ||
 				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
 			{
 				return;
@@ -229,19 +233,28 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	{
 		await ExecuteIfAllowedAsync(guild, async () =>
 		{
-			if (user.IsBot ||
-				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel) ||
-				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Rules), _logger, "Rules channel", out IDiscordChannel rulesChannel) ||
-				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.General), _logger, "General channel", out IDiscordChannel generalChannel) ||
-				Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.Members), _logger, "Members rol", out IDiscordRole membersRole))
+			if (user.IsBot)
 			{
 				return;
 			}
 
-			if (channel.Id == tournamentSignUpChannel.Id)
+			// Tournament sign-ups are handled separately, so a missing tournament channel never blocks accepting the rules.
+			if (channel.Id == _options.ChannelIds.TournamentSignUp)
 			{
-				IDiscordMessage messageTmp = await tournamentSignUpChannel.GetMessageAsync(message.Id); // TODO: why not use message directly?
-				await _tournamentService.GenerateLogMessage(messageTmp, tournamentSignUpChannel, user.Id, _discordMessageUtils.GetDiscordEmoji(emoji!.Name)?.ToString() ?? string.Empty);
+				if (_options.Features.Tournaments &&
+					!Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel))
+				{
+					IDiscordMessage messageTmp = await tournamentSignUpChannel.GetMessageAsync(message.Id); // TODO: why not use message directly?
+					await _tournamentService.GenerateLogMessage(messageTmp, tournamentSignUpChannel, user.Id, _discordMessageUtils.GetDiscordEmoji(emoji!.Name)?.ToString() ?? string.Empty);
+				}
+
+				return;
+			}
+
+			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Rules), _logger, "Rules channel", out IDiscordChannel rulesChannel) ||
+				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.General), _logger, "General channel", out IDiscordChannel generalChannel) ||
+				Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.Members), _logger, "Members rol", out IDiscordRole membersRole))
+			{
 				return;
 			}
 
@@ -326,7 +339,8 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	{
 		await ExecuteIfAllowedAsync(guild, async () =>
 		{
-			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel) ||
+			if (!_options.Features.Tournaments ||
+				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel) ||
 				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
 			{
 				return;

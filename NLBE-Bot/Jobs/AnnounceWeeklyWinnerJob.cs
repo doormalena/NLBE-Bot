@@ -24,7 +24,7 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 
 	public async Task Execute(IDiscordGuild guild, DateTime now)
 	{
-		if (!ShouldAnnounceWeeklyWinner(now, _botState.LastWeeklyWinnerAnnouncement))
+		if (!_options.Features.WeeklyEvent || !ShouldAnnounceWeeklyWinner(now, _botState.LastWeeklyWinnerAnnouncement))
 		{
 			return;
 		}

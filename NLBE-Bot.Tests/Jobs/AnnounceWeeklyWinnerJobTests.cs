@@ -30,6 +30,10 @@ public class AnnounceWeeklyWinnerJobTests
 			{
 				BotTest = 1234
 			},
+			Features = new()
+			{
+				WeeklyEvent = true
+			},
 			ServerId = 1000000
 		});
 		_weeklyEventServiceMock = Substitute.For<IWeeklyEventService>();
@@ -191,6 +195,22 @@ public class AnnounceWeeklyWinnerJobTests
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
+	}
+
+	[TestMethod]
+	public async Task Execute_DoesNothing_WhenWeeklyEventDisabled()
+	{
+		// Arrange.
+		_optionsMock!.Value.Features.WeeklyEvent = false;
+		DateTime monday14 = new(2025, 6, 23, 14, 0, 0, DateTimeKind.Local);
+		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
+
+		// Act.
+		await _job!.Execute(_guildMock!, monday14);
+
+		// Assert.
+		await _weeklyEventServiceMock!.DidNotReceive().ReadWeeklyEvent(Arg.Any<IDiscordGuild>());
+		_botStateMock.DidNotReceive().LastWeeklyWinnerAnnouncement = Arg.Any<DateTime?>();
 	}
 
 	[TestMethod]

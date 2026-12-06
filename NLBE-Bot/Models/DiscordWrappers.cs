@@ -142,6 +142,17 @@ internal class CommandsNextExtensionWrapper(CommandsNextExtension command) : ICo
 		_command.RegisterCommands<T>();
 	}
 
+	public void UnregisterCommands(params string[] commandNames)
+	{
+		// Registered command keys are lower-cased by CommandsNext, so match case-insensitively.
+		Command[] commands = [.. _command.RegisteredCommands
+			.Where(kvp => commandNames.Contains(kvp.Key, StringComparer.OrdinalIgnoreCase))
+			.Select(kvp => kvp.Value)
+			.Distinct()];
+
+		_command.UnregisterCommands(commands);
+	}
+
 	public IReadOnlyDictionary<string, IDiscordCommand> RegisteredCommands =>
 		_command.RegisteredCommands.ToDictionary(
 			kvp => kvp.Key,

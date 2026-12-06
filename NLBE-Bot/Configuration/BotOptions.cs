@@ -1,10 +1,12 @@
 namespace NLBE_Bot.Configuration;
 
+using Microsoft.Extensions.Options;
 using System.ComponentModel.DataAnnotations;
 
 internal class BotOptions
 {
 	[Required]
+	[ValidateObjectMembers]
 	public ChannelIdsOptions ChannelIds
 	{
 		get; set;
@@ -22,12 +24,19 @@ internal class BotOptions
 		get; set;
 	} = string.Empty;
 
+	[Required]
+	public FeaturesOptions Features
+	{
+		get; set;
+	} = new();
+
 	public int HofWaitTimeInSeconds
 	{
 		get; set;
 	} = 120;
 
 	[Required]
+	[ValidateObjectMembers]
 	public RoleIdsOptions RoleIds
 	{
 		get; set;
@@ -38,24 +47,23 @@ internal class BotOptions
 		get; set;
 	} = 1;
 
-	[Required]
+	[RequiredId]
 	public ulong ServerId
 	{
 		get; set;
 	}
 
 	[Required]
+	[ValidateObjectMembers]
 	public WotbApiOptions WotbApi
 	{
 		get; set;
 	} = new();
 
 	[Required]
+	[ValidateObjectMembers]
 	public WotInspectorApiOptions WotInspectorApi
 	{
 		get; set;
 	} = new();
 }
-
-
-

@@ -63,6 +63,8 @@ internal interface ICommandsNextExtension
 {
 	public void RegisterCommands<T>() where T : BaseCommandModule;
 
+	public void UnregisterCommands(params string[] commandNames);
+
 	public Command? FindCommand(string commandName, out string? rawArguments);
 
 	public CommandContext CreateContext(IDiscordMessage message, string prefix, Command command, string args);
