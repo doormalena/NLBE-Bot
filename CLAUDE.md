@@ -1,0 +1,51 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Overview
+
+NLBE-Bot is a Discord bot for the NLBE World of Tanks Blitz community server. It is a .NET 10 generic host (`Microsoft.Extensions.Hosting`) that runs as a Windows Service, built on DSharpPlus 4.x (CommandsNext + Interactivity). User-facing bot text and command names are in Dutch (e.g. `nlbe toernooi`); the command prefix is `Constants.Prefix` (`"nlbe "`).
+
+## Commands
+
+```pwsh
+dotnet restore
+dotnet build                                   # whole solution (NLBE-Bot.sln)
+dotnet test                                    # all test projects
+dotnet test NLBE-Bot.Tests                     # one test project
+dotnet test --filter "FullyQualifiedName~GuildMemberEventHandlerTests"            # one class
+dotnet test --filter "FullyQualifiedName~GuildMemberEventHandlerTests.Register_RegistersAllHandlersAndEvents"  # one test
+dotnet run --project NLBE-Bot                  # uses launchSettings -> DOTNET_ENVIRONMENT=Development
+```
+
+- `NLBE-Bot.Tests` targets `net10.0-windows7.0`; the other projects target `net10.0`.
+- CI (`.github/workflows/dotnet.yml`) builds with `--no-incremental`, runs tests under `dotnet-coverage`, and reports to SonarCloud.
+- Configuration secrets (`NLBEBot:DiscordToken`, `NLBEBot:WotbApi:ApplicationId`, `NLBEBot:ServerId`, channel/role IDs) come from user secrets or `appsettings.{Environment}.json`. `BotOptions` is validated with data annotations on startup, so missing required values fail fast.
+
+## Solution layout
+
+- **NLBE-Bot** – the bot (host, services, event handlers, jobs, commands).
+- **WorldOfTanksBlitzApi** – client library for the Wargaming WotB API (`WotbConnection`) and WotInspector (`WotInspectorConnection`), exposed through repositories (`AccountsRepository`, `ClansRepository`, `VehiclesRepository`, `MapsRepository`, `BattleRepository`, `AchievementsRepository`). Map and achievement mapping data are embedded resources under `Resources/`.
+- **JsonObjectConverter** – legacy dynamic JSON helper used by WorldOfTanksBlitzApi.
+- **NLBE-Bot.Tests**, **WorldOfTanksBlitzApi.Tests** – MSTest (`MSTest.Sdk`) + NSubstitute + RichardSzalay.MockHttp. Tests run in parallel at method level (`MSTestSettings.cs`).
+
+Both library projects declare `InternalsVisibleTo` for their test projects (WorldOfTanksBlitzApi also exposes internals to `NLBE-Bot.Tests`), so most types are `internal`.
+
+## Architecture
+
+**Startup** – `Program.CreateHostBuilder` wires everything via DI (all services are singletons; HTTP-using services are registered with `AddHttpClient`). `IBotState` is loaded synchronously from `botstate.json` at startup. `Bot` is the `BackgroundService`: it registers `BotCommands` with CommandsNext, calls `IBotEventHandlers.Register(client, botState)`, then connects to Discord.
+
+**Discord abstraction layer** – DSharpPlus concrete types are hard to mock, so the code depends on interfaces in `Interfaces/DiscordInterfaces.cs` (`IDiscordClient`, `IDiscordGuild`, `IDiscordMember`, `IDiscordChannel`, `IDiscordMessage`, …) implemented by thin wrappers in `Models/DiscordWrappers.cs` (`DiscordClientWrapper`, `DiscordGuildWrapper`, …). New code should take/return these interfaces, not raw DSharpPlus entities; extend the interface + wrapper when a new Discord member is needed.
+
+**Event handlers** (`EventHandlers/`) – `BotEventHandler` is the root; its `Register` delegates to `CommandEventHandler`, `GuildMemberEventHandler` and `MessageEventHandler`. All derive from `EventHandlerBase`, whose `ExecuteIfAllowedAsync` drops events when `IBotState.IgnoreEvents` is set or the guild is not `BotOptions.ServerId`. Pattern used throughout: a private `OnXxx(DiscordClient, XxxEventArgs)` subscribed to the client wraps the DSharpPlus args into wrapper types and calls an `internal HandleXxx(...)` method taking interfaces — tests call `HandleXxx` directly.
+
+**Jobs** – periodic work (`Jobs/VerifyServerNicknamesJob`, `Jobs/AnnounceWeeklyWinnerJob`) implements `IJob<T>.Execute(guild, now)` and is triggered from `BotEventHandler.HandleHeartbeated` on Discord heartbeats (the first heartbeat is skipped). `now` is passed in for testability; jobs decide themselves whether it is time to run.
+
+**Services** (`Services/`) – domain logic behind interfaces in `Interfaces/` (channels, users, messages, maps, replays, hall of fame, tournaments, weekly events, clans, Blitzstars). `BotCommands` holds the CommandsNext commands and delegates to these services. `BotState` persists runtime flags (`IgnoreCommands`, `IgnoreEvents`, weekly event winner, etc.) to JSON with auto-save.
+
+## Conventions
+
+- `.editorconfig` is strict and many IDE rules are set to `error`: tabs for indentation (spaces for md/yml), LF line endings, explicit accessibility modifiers, no `this.` qualification, predefined type keywords, readonly fields, file-scoped namespaces with `using` directives placed *inside/after* the namespace declaration.
+- Constructors use primary-constructor syntax with `?? throw new ArgumentNullException(nameof(x))` guards assigned to `_camelCase` readonly fields; nullable reference types are enabled.
+- Tests follow `Method_ExpectedBehavior_WhenCondition` naming with `// Arrange.` / `// Act.` / `// Assert.` comments, and verify logging through NSubstitute logger mocks.
+- Commit messages use Conventional Commit prefixes (`feat:`, `fix:`, `test:`, `refactor:`, `chore:`, `docs:`).
