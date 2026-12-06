@@ -772,7 +772,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			}
 			else
 			{
-				await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Je mag deze commando enkel vanuit " + (deputiesChannel != null ? deputiesChannel.Mention : "#deputies") + " uitvoeren!**");
+				await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Je mag deze commando enkel vanuit " + deputiesChannel.Mention + " uitvoeren!**");
 			}
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
 		});
