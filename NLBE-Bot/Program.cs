@@ -16,6 +16,7 @@ using NLBE_Bot.Jobs;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using System;
+using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -78,7 +79,9 @@ public static class Program
 				});
 				services.AddSingleton<IBotState>(provider =>
 				{
-					BotState botState = new();
+					// Store the state next to the application: a Windows service runs with C:\Windows\System32 as working directory.
+					string stateFile = Path.Combine(hostContext.HostingEnvironment.ContentRootPath, "botstate.json");
+					BotState botState = new(stateFile);
 					Task.Run(() => botState.LoadAsync()).GetAwaiter().GetResult(); // Synchronously load state at startup.
 					return botState;
 				});

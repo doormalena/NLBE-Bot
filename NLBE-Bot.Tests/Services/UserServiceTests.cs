@@ -3,7 +3,9 @@ namespace NLBE_Bot.Tests.Services;
 using DSharpPlus.Exceptions;
 using DSharpPlus.Net.Models;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
@@ -37,7 +39,8 @@ public class UserServiceTests
 		_guildMock = Substitute.For<IDiscordGuild>();
 		_memberMock = Substitute.For<IDiscordMember>();
 		_channelMock = Substitute.For<IDiscordChannel>();
-		_userService = new UserService(_loggerMock, _messageServiceMock, _accountsRepositoryMock, _clansRepositoryMock);
+		_userService = new UserService(_loggerMock, _messageServiceMock, _accountsRepositoryMock, _clansRepositoryMock,
+									   Options.Create(new BotOptions { RoleIds = new() { Nlbe = 1001, Nlbe2 = 1002 } }));
 	}
 
 	#region GetWotbPlayerNameFromDisplayName Tests

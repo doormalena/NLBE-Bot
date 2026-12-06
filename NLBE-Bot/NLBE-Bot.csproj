@@ -5,7 +5,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>NLBE_Bot</RootNamespace>
     <Version>3.0.0</Version>
-    <InformationalVersion>3.0.0-pre</InformationalVersion>
+    <InformationalVersion>3.0.0</InformationalVersion>
     <Authors>doormalena</Authors>
     <Company>doormalena</Company>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

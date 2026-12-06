@@ -57,13 +57,16 @@ public class MessageEventHandlerTests
 			RoleIds = new()
 			{
 				MustReadRules = 111UL,
-				Members = 222UL
+				Members = 222UL,
+				Nlbe = 333UL,
+				Nlbe2 = 334UL
 			},
 			Features = new()
 			{
 				Tournaments = true,
 				WeeklyEvent = true
 			},
+			BotUserId = 4242UL,
 			ServerId = 12345
 		};
 
@@ -172,11 +175,11 @@ public class MessageEventHandlerTests
 		message.Attachments.Returns([replayAttachment]);
 
 		IDiscordRole nlbeRole = Substitute.For<IDiscordRole>();
-		nlbeRole.Id.Returns(Constants.NLBE_ROLE);
+		nlbeRole.Id.Returns(_options.Value.RoleIds.Nlbe);
 		IDiscordMember member = Substitute.For<IDiscordMember>();
 		member.Roles.Returns([nlbeRole]);
 		_guildMock.GetMemberAsync(author.Id).Returns(member);
-		_guildMock.GetRole(Constants.NLBE_ROLE).Returns(nlbeRole);
+		_guildMock.GetRole(_options.Value.RoleIds.Nlbe).Returns(nlbeRole);
 
 		Tuple<string, IDiscordMessage?> hofResult = new("ok", null);
 		_hallOfFameServiceMock.Handle(
@@ -571,7 +574,7 @@ public class MessageEventHandlerTests
 
 		IDiscordMessage messageTmp = Substitute.For<IDiscordMessage>();
 		IDiscordUser botUser = Substitute.For<IDiscordUser>();
-		botUser.Id.Returns(Constants.NLBE_BOT);
+		botUser.Id.Returns(_options.Value.BotUserId);
 		messageTmp.Author.Returns(botUser);
 		_tournamentSignUpChannelMock.GetMessageAsync(msg.Id).Returns(messageTmp);
 

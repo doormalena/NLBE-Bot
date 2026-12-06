@@ -1,10 +1,20 @@
 namespace NLBE_Bot.Configuration;
 
 using Microsoft.Extensions.Options;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 
-internal class BotOptions
+internal class BotOptions : IValidatableObject
 {
+	/// <summary>
+	/// The Discord user ID of the bot itself, used to recognise its own messages.
+	/// </summary>
+	[RequiredId]
+	public ulong BotUserId
+	{
+		get; set;
+	}
+
 	[Required]
 	[ValidateObjectMembers]
 	public ChannelIdsOptions ChannelIds
@@ -34,6 +44,14 @@ internal class BotOptions
 	{
 		get; set;
 	} = 120;
+
+	/// <summary>
+	/// Users that may create polls without having one of the poll roles.
+	/// </summary>
+	public ulong[] PollCreatorUserIds
+	{
+		get; set;
+	} = [];
 
 	[Required]
 	[ValidateObjectMembers]
@@ -66,4 +84,32 @@ internal class BotOptions
 	{
 		get; set;
 	} = new();
+
+	/// <summary>
+	/// Requires the IDs of enabled optional features. Runs after the attribute validation succeeded.
+	/// </summary>
+	public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+	{
+		List<(bool Enabled, string Feature, string Name, ulong Value)> featureIds =
+		[
+			(Features.Polls, nameof(FeaturesOptions.Polls), $"{nameof(ChannelIds)}:{nameof(ChannelIdsOptions.Polls)}", ChannelIds.Polls),
+			(Features.Polls, nameof(FeaturesOptions.Polls), $"{nameof(ChannelIds)}:{nameof(ChannelIdsOptions.DeputiesPolls)}", ChannelIds.DeputiesPolls),
+			(Features.Polls, nameof(FeaturesOptions.Polls), $"{nameof(ChannelIds)}:{nameof(ChannelIdsOptions.Deputies)}", ChannelIds.Deputies),
+			(Features.Polls, nameof(FeaturesOptions.Polls), $"{nameof(RoleIds)}:{nameof(RoleIdsOptions.DeputyNlbe)}", RoleIds.DeputyNlbe),
+			(Features.Polls, nameof(FeaturesOptions.Polls), $"{nameof(RoleIds)}:{nameof(RoleIdsOptions.DeputyNlbe2)}", RoleIds.DeputyNlbe2),
+			(Features.ReactionTools, nameof(FeaturesOptions.ReactionTools), $"{nameof(ChannelIds)}:{nameof(ChannelIdsOptions.Log)}", ChannelIds.Log),
+			(Features.Tournaments, nameof(FeaturesOptions.Tournaments), $"{nameof(ChannelIds)}:{nameof(ChannelIdsOptions.Log)}", ChannelIds.Log),
+			(Features.Tournaments, nameof(FeaturesOptions.Tournaments), $"{nameof(ChannelIds)}:{nameof(ChannelIdsOptions.TournamentSignUp)}", ChannelIds.TournamentSignUp),
+			(Features.Tournaments, nameof(FeaturesOptions.Tournaments), $"{nameof(RoleIds)}:{nameof(RoleIdsOptions.TournamentDirectors)}", RoleIds.TournamentDirectors),
+			(Features.WeeklyEvent, nameof(FeaturesOptions.WeeklyEvent), $"{nameof(ChannelIds)}:{nameof(ChannelIdsOptions.WeeklyEvent)}", ChannelIds.WeeklyEvent),
+		];
+
+		foreach ((bool enabled, string feature, string name, ulong value) in featureIds)
+		{
+			if (enabled && value == 0)
+			{
+				yield return new ValidationResult($"The {name} field must be configured with a valid Discord ID, because the {feature} feature is enabled.", [name]);
+			}
+		}
+	}
 }

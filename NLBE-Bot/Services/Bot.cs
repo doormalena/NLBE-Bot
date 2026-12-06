@@ -20,6 +20,8 @@ internal class Bot(IDiscordClient discordClient,
 				   IBotState botState,
 				   IOptions<BotOptions> options) : BackgroundService
 {
+	internal static readonly string[] PollCommands = ["Poll", "Deputypoll"];
+	internal static readonly string[] ReactionToolCommands = ["Reageer", "Verwijderreactie"];
 	internal static readonly string[] TournamentCommands = ["Toernooi", "Toernooien", "Tagteams", "Teams"];
 	internal static readonly string[] WeeklyEventCommands = ["Weekly"];
 
@@ -91,17 +93,14 @@ internal class Bot(IDiscordClient discordClient,
 
 	private void UnregisterDisabledCommands(ICommandsNextExtension commands)
 	{
-		List<string> disabledCommands = [];
-
-		if (!_options.Features.Tournaments)
-		{
-			disabledCommands.AddRange(TournamentCommands);
-		}
-
-		if (!_options.Features.WeeklyEvent)
-		{
-			disabledCommands.AddRange(WeeklyEventCommands);
-		}
+		FeaturesOptions features = _options.Features;
+		List<string> disabledCommands =
+		[
+			.. features.Polls ? [] : PollCommands,
+			.. features.ReactionTools ? [] : ReactionToolCommands,
+			.. features.Tournaments ? [] : TournamentCommands,
+			.. features.WeeklyEvent ? [] : WeeklyEventCommands,
+		];
 
 		if (disabledCommands.Count > 0)
 		{

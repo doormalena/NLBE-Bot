@@ -145,14 +145,16 @@ public class BotTests
 
 		// Assert.
 		_commandsNextMock!.Received(1).UnregisterCommands(Arg.Is<string[]>(names =>
-			names!.SequenceEqual(Bot.TournamentCommands.Concat(Bot.WeeklyEventCommands))));
+			names!.SequenceEqual(Bot.PollCommands.Concat(Bot.ReactionToolCommands).Concat(Bot.TournamentCommands).Concat(Bot.WeeklyEventCommands))));
 	}
 
 	[TestMethod]
 	public async Task ExecuteAsync_KeepsAllCommands_WhenAllFeaturesEnabled()
 	{
 		// Arrange.
-		_options!.Value.Features.Tournaments = true;
+		_options!.Value.Features.Polls = true;
+		_options.Value.Features.ReactionTools = true;
+		_options.Value.Features.Tournaments = true;
 		_options.Value.Features.WeeklyEvent = true;
 		using CancellationTokenSource cts = new();
 		cts.CancelAfter(50);

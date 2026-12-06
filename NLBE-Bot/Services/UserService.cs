@@ -4,6 +4,8 @@ using DSharpPlus.Entities;
 using DSharpPlus.Exceptions;
 using DSharpPlus.Net.Models;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
@@ -20,8 +22,10 @@ using WorldOfTanksBlitzApi.Models;
 internal class UserService(ILogger<UserService> logger,
 						   IMessageService messageService,
 						   IAccountsRepository accountRepository,
-						   IClansRepository clanRepository) : IUserService
+						   IClansRepository clanRepository,
+						   IOptions<BotOptions> options) : IUserService
 {
+	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 	private readonly ILogger<UserService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
 	private readonly IAccountsRepository _accountRepository = accountRepository ?? throw new ArgumentNullException(nameof(accountRepository));
@@ -73,7 +77,7 @@ internal class UserService(ILogger<UserService> logger,
 
 				foreach (IDiscordRole role in memberRoles)
 				{
-					if (role.Id.Equals(Constants.NLBE_ROLE) || role.Id.Equals(Constants.NLBE2_ROLE))
+					if (IsClanRole(role))
 					{
 						if (!oldName.StartsWith("[" + role.Name + "]"))
 						{
@@ -91,7 +95,7 @@ internal class UserService(ILogger<UserService> logger,
 			{
 				foreach (IDiscordRole role in memberRoles)
 				{
-					if (role.Id.Equals(Constants.NLBE_ROLE) || role.Id.Equals(Constants.NLBE2_ROLE))
+					if (IsClanRole(role))
 					{
 						if (oldName.StartsWith(role.Name + "] "))
 						{
@@ -128,7 +132,7 @@ internal class UserService(ILogger<UserService> logger,
 		{
 			foreach (IDiscordRole role in memberRoles)
 			{
-				if (role.Id.Equals(Constants.NLBE_ROLE) || role.Id.Equals(Constants.NLBE2_ROLE))
+				if (IsClanRole(role))
 				{
 					if (!oldName.StartsWith("[" + role.Name))
 					{
@@ -179,7 +183,7 @@ internal class UserService(ILogger<UserService> logger,
 		{
 			foreach (IDiscordRole role in memberRoles)
 			{
-				if (role.Id.Equals(Constants.NLBE_ROLE) || role.Id.Equals(Constants.NLBE2_ROLE))
+				if (IsClanRole(role))
 				{
 					if (!oldName.StartsWith(role.Name + "]"))
 					{
@@ -230,7 +234,7 @@ internal class UserService(ILogger<UserService> logger,
 		{
 			foreach (IDiscordRole role in memberRoles)
 			{
-				if (role.Id.Equals(Constants.NLBE_ROLE) || role.Id.Equals(Constants.NLBE2_ROLE))
+				if (IsClanRole(role))
 				{
 					string[] splitted = oldName.Split(' ');
 					if (splitted.Length > 1)
@@ -260,7 +264,7 @@ internal class UserService(ILogger<UserService> logger,
 		bool isFromNLBE = false;
 		foreach (IDiscordRole role in member.Roles)
 		{
-			if (role.Id.Equals(Constants.NLBE_ROLE) || role.Id.Equals(Constants.NLBE2_ROLE))
+			if (IsClanRole(role))
 			{
 				isFromNLBE = true;
 			}
@@ -988,5 +992,10 @@ internal class UserService(ILogger<UserService> logger,
 	private static double CalculateWinRate(int wins, int battles)
 	{
 		return battles == 0 ? 0 : (double) wins / battles * 100;
+	}
+
+	private bool IsClanRole(IDiscordRole role)
+	{
+		return role.Id == _options.RoleIds.Nlbe || role.Id == _options.RoleIds.Nlbe2;
 	}
 }

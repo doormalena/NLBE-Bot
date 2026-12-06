@@ -1,14 +1,17 @@
 namespace NLBE_Bot.Services;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
-internal class ChannelService(ILogger<ChannelService> logger) : IChannelService
+internal class ChannelService(ILogger<ChannelService> logger, IOptions<BotOptions> options) : IChannelService
 {
 	private readonly ILogger<ChannelService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 
 	public Task CleanChannelAsync(IDiscordChannel channel)
 	{
@@ -20,7 +23,7 @@ internal class ChannelService(ILogger<ChannelService> logger) : IChannelService
 		return CleanChannelInternalAsync(
 			channel,
 			m =>
-				(m.Author.Id == Constants.NLBE_BOT && m.Content.Contains($"<@{member.Id}>")) ||
+				(m.Author.Id == _options.BotUserId && m.Content.Contains($"<@{member.Id}>")) ||
 				m.Author.Id == member.Id
 		);
 	}

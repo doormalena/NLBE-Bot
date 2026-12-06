@@ -33,7 +33,7 @@ Both library projects declare `InternalsVisibleTo` for their test projects (Worl
 
 ## Architecture
 
-**Startup** – `Program.CreateHostBuilder` wires everything via DI (all services are singletons; HTTP-using services are registered with `AddHttpClient`). `IBotState` is loaded synchronously from `botstate.json` at startup. `Bot` is the `BackgroundService`: it registers `BotCommands` with CommandsNext, calls `IBotEventHandlers.Register(client, botState)`, then connects to Discord.
+**Startup** – `Program.CreateHostBuilder` wires everything via DI (all services are singletons; HTTP-using services are registered with `AddHttpClient`). `IBotState` is loaded synchronously from `botstate.json` in the content root (next to the app, not the working directory, which is System32 for a Windows Service). `Bot` is the `BackgroundService`: it registers `BotCommands` with CommandsNext, calls `IBotEventHandlers.Register(client, botState)`, then connects to Discord.
 
 **Discord abstraction layer** – DSharpPlus concrete types are hard to mock, so the code depends on interfaces in `Interfaces/DiscordInterfaces.cs` (`IDiscordClient`, `IDiscordGuild`, `IDiscordMember`, `IDiscordChannel`, `IDiscordMessage`, …) implemented by thin wrappers in `Models/DiscordWrappers.cs` (`DiscordClientWrapper`, `DiscordGuildWrapper`, …). New code should take/return these interfaces, not raw DSharpPlus entities; extend the interface + wrapper when a new Discord member is needed.
 
@@ -41,9 +41,9 @@ Both library projects declare `InternalsVisibleTo` for their test projects (Worl
 
 **Jobs** – periodic work (`Jobs/VerifyServerNicknamesJob`, `Jobs/AnnounceWeeklyWinnerJob`) implements `IJob<T>.Execute(guild, now)` and is triggered from `BotEventHandler.HandleHeartbeated` on Discord heartbeats (the first heartbeat is skipped). `now` is passed in for testability; jobs decide themselves whether it is time to run.
 
-**Feature switches** – `NLBEBot:Features` (`FeaturesOptions`) turns optional functionality on or off; `Tournaments` and `WeeklyEvent` default to `false`. A disabled feature is checked in its event handlers and jobs, and its commands are unregistered at startup (`Bot.TournamentCommands` / `Bot.WeeklyEventCommands`). Rules acceptance must never depend on the tournament channel.
+**Feature switches** – `NLBEBot:Features` (`FeaturesOptions`) turns optional functionality on or off; `Polls`, `ReactionTools`, `Tournaments` and `WeeklyEvent` all default to `false`. A disabled feature is checked in its event handlers and jobs, and its commands are unregistered at startup (`Bot.PollCommands`, `Bot.ReactionToolCommands`, `Bot.TournamentCommands`, `Bot.WeeklyEventCommands`). Rules acceptance must never depend on the tournament channel.
 
-**Configuration validation** – Discord IDs use `[RequiredId]` (not `[Required]`, which always passes for a `ulong` bound to 0), and nested option objects need `[ValidateObjectMembers]` to be validated at all.
+**Configuration validation** – Discord IDs use `[RequiredId]` (not `[Required]`, which always passes for a `ulong` bound to 0), and nested option objects need `[ValidateObjectMembers]` to be validated at all. IDs only needed by a feature are optional and checked in `BotOptions.Validate` (`IValidatableObject`) when that feature is enabled. Role IDs, the bot's own user ID (`BotUserId`) and poll creators (`PollCreatorUserIds`) come from configuration — don't hard-code Discord IDs in `Constants`.
 
 **Services** (`Services/`) – domain logic behind interfaces in `Interfaces/` (channels, users, messages, maps, replays, hall of fame, tournaments, weekly events, clans, Blitzstars). `BotCommands` holds the CommandsNext commands and delegates to these services. `BotState` persists runtime flags (`IgnoreCommands`, `IgnoreEvents`, weekly event winner, etc.) to JSON with auto-save.
 

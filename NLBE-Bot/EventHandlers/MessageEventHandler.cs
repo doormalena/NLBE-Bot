@@ -122,7 +122,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}
 
 		if (channel.Id == _options.ChannelIds.MasteryReplays &&
-			(member.Roles.Contains(guild.GetRole(Constants.NLBE_ROLE)) || member.Roles.Contains(guild.GetRole(Constants.NLBE2_ROLE))))
+			(member.Roles.Contains(guild.GetRole(_options.RoleIds.Nlbe)) || member.Roles.Contains(guild.GetRole(_options.RoleIds.Nlbe2))))
 		{
 			//MasteryChannel (komt wel in HOF)
 			if (message.Attachments.Count > 0)
@@ -354,7 +354,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 			bool removeInLog = true;
 			IDiscordMessage messageTmp = await tournamentSignUpChannel.GetMessageAsync(message.Id); // TODO: why not use message directly?
 
-			if (messageTmp.Author != null && !messageTmp.Author.Id.Equals(Constants.NLBE_BOT))
+			if (messageTmp.Author != null && !messageTmp.Author.Id.Equals(_options.BotUserId))
 			{
 				removeInLog = false;
 			}

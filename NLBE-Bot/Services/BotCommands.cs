@@ -563,8 +563,8 @@ internal class BotCommands(IDiscordClient discordClient,
 				}
 
 				bool goodOption = true;
-				IDiscordRole deputiesNLBERole = ctx.Guild.GetRole(Constants.DEPUTY_NLBE_ROLE);
-				IDiscordRole deputiesNLBE2Role = ctx.Guild.GetRole(Constants.DEPUTY_NLBE2_ROLE);
+				IDiscordRole deputiesNLBERole = ctx.Guild.GetRole(_options.RoleIds.DeputyNlbe);
+				IDiscordRole deputiesNLBE2Role = ctx.Guild.GetRole(_options.RoleIds.DeputyNlbe2);
 
 				switch (tag.ToLower())
 				{
@@ -575,7 +575,7 @@ internal class BotCommands(IDiscordClient discordClient,
 						tag = deputiesNLBE2Role != null ? deputiesNLBE2Role.Mention : "@Deputy-NLBE2";
 						break;
 					case "all":
-						IDiscordRole deputiesRole = ctx.Guild.GetRole(Constants.DEPUTY_ROLE);
+						IDiscordRole deputiesRole = ctx.Guild.GetRole(_options.RoleIds.Deputy);
 						tag = "@Deputy";
 
 						if (deputiesRole != null)
@@ -1008,7 +1008,7 @@ internal class BotCommands(IDiscordClient discordClient,
 								IDiscordMessage theMessage = messages[hoeveelste];
 								if (theMessage != null)
 								{
-									if (theMessage.Author.Id.Equals(Constants.NLBE_BOT))
+									if (theMessage.Author.Id.Equals(_options.BotUserId))
 									{
 										IReadOnlyList<IDiscordMessage> logMessages = await logChannel.GetMessagesAsync(100);
 										Dictionary<DateTime, List<IDiscordMessage>> sortedMessages = _discordMessageUtils.SortMessages(logMessages);
@@ -2309,25 +2309,28 @@ internal class BotCommands(IDiscordClient discordClient,
 
 		await action();
 	}
-	private static bool HasPermission(IDiscordMember? member, IDiscordCommand? command)
+	private bool HasPermission(IDiscordMember? member, IDiscordCommand? command)
 	{
+		RoleIdsOptions roles = _options.RoleIds;
+
 		return member != null && command != null && command.Name.ToLower() switch
 		{
 			"help" or "map" or "gebruiker" or "gebruikerslijst" or "clan" or "clanmembers" or "spelerinfo" or "bonuscode" => true, // These commands are allowed for everyone.
-			"toernooi" or "toernooien" => HasAnyRole(member, Constants.TOERNOOI_DIRECTIE),
-			"teams" => HasAnyRole(member, Constants.NLBE_ROLE, Constants.NLBE2_ROLE, Constants.DISCORD_ADMIN_ROLE, Constants.DEPUTY_ROLE, Constants.BEHEERDER_ROLE, Constants.TOERNOOI_DIRECTIE),
-			"tagteams" => HasAnyRole(member, Constants.DISCORD_ADMIN_ROLE, Constants.BEHEERDER_ROLE, Constants.TOERNOOI_DIRECTIE),
-			"hof" or "hofplayer" => HasAnyRole(member, Constants.NLBE_ROLE, Constants.NLBE2_ROLE),
-			"resethof" or "weekly" or "updategebruikers" => HasAnyRole(member, Constants.BEHEERDER_ROLE, Constants.DISCORD_ADMIN_ROLE),
-			"removeplayerhof" or "renameplayerhof" => HasAnyRole(member, Constants.DISCORD_ADMIN_ROLE, Constants.DEPUTY_ROLE),
-			"poll" => member.Id.Equals(414421187888676875) || HasAnyRole(member, Constants.DISCORD_ADMIN_ROLE, Constants.DEPUTY_ROLE, Constants.BEHEERDER_ROLE, Constants.TOERNOOI_DIRECTIE),
-			"deputypoll" => HasAnyRole(member, Constants.DEPUTY_ROLE, Constants.DEPUTY_NLBE_ROLE, Constants.DEPUTY_NLBE2_ROLE, Constants.DISCORD_ADMIN_ROLE),
-			_ => HasAnyRole(member, Constants.DISCORD_ADMIN_ROLE, Constants.DEPUTY_ROLE, Constants.BEHEERDER_ROLE, Constants.TOERNOOI_DIRECTIE),
+			"toernooi" or "toernooien" => HasAnyRole(member, roles.TournamentDirectors),
+			"teams" => HasAnyRole(member, roles.Nlbe, roles.Nlbe2, roles.DiscordAdmin, roles.Deputy, roles.Administrator, roles.TournamentDirectors),
+			"tagteams" => HasAnyRole(member, roles.DiscordAdmin, roles.Administrator, roles.TournamentDirectors),
+			"hof" or "hofplayer" => HasAnyRole(member, roles.Nlbe, roles.Nlbe2),
+			"resethof" or "weekly" or "updategebruikers" => HasAnyRole(member, roles.Administrator, roles.DiscordAdmin),
+			"removeplayerhof" or "renameplayerhof" => HasAnyRole(member, roles.DiscordAdmin, roles.Deputy),
+			"poll" => _options.PollCreatorUserIds.Contains(member.Id) || HasAnyRole(member, roles.DiscordAdmin, roles.Deputy, roles.Administrator, roles.TournamentDirectors),
+			"deputypoll" => HasAnyRole(member, roles.Deputy, roles.DeputyNlbe, roles.DeputyNlbe2, roles.DiscordAdmin),
+			_ => HasAnyRole(member, roles.DiscordAdmin, roles.Deputy, roles.Administrator, roles.TournamentDirectors),
 		};
 	}
 
 	private static bool HasAnyRole(IDiscordMember member, params ulong[] roleIds)
 	{
-		return member.Roles.Any(role => roleIds.Contains(role.Id));
+		// An optional role that is not configured (0) never matches.
+		return member.Roles.Any(role => role.Id != 0 && roleIds.Contains(role.Id));
 	}
 }

@@ -1,5 +1,9 @@
 namespace NLBE_Bot.Configuration;
 
+/// <summary>
+/// Discord channel IDs. IDs without <see cref="RequiredIdAttribute"/> belong to an optional feature and are only
+/// required when that feature is enabled (see <see cref="BotOptions"/>).
+/// </summary>
 public class ChannelIdsOptions
 {
 	[RequiredId]
@@ -8,7 +12,9 @@ public class ChannelIdsOptions
 		get; set;
 	}
 
-	[RequiredId]
+	/// <summary>
+	/// Required for <see cref="FeaturesOptions.Polls"/>.
+	/// </summary>
 	public ulong Deputies
 	{
 		get; set;
@@ -26,7 +32,9 @@ public class ChannelIdsOptions
 		get; set;
 	}
 
-	[RequiredId]
+	/// <summary>
+	/// Required for <see cref="FeaturesOptions.Tournaments"/> and <see cref="FeaturesOptions.ReactionTools"/>.
+	/// </summary>
 	public ulong Log
 	{
 		get; set;
@@ -50,18 +58,21 @@ public class ChannelIdsOptions
 		get; set;
 	}
 
-	[RequiredId]
+	/// <summary>
+	/// Required for <see cref="FeaturesOptions.Polls"/>.
+	/// </summary>
 	public ulong Polls
 	{
 		get; set;
 	}
 
-	[RequiredId]
+	/// <summary>
+	/// Required for <see cref="FeaturesOptions.Polls"/>.
+	/// </summary>
 	public ulong DeputiesPolls
 	{
 		get; set;
 	}
-
 
 	[RequiredId]
 	public ulong ReplayResults
@@ -75,13 +86,17 @@ public class ChannelIdsOptions
 		get; set;
 	}
 
-	[RequiredId]
+	/// <summary>
+	/// Required for <see cref="FeaturesOptions.Tournaments"/>.
+	/// </summary>
 	public ulong TournamentSignUp
 	{
 		get; set;
 	}
 
-	[RequiredId]
+	/// <summary>
+	/// Required for <see cref="FeaturesOptions.WeeklyEvent"/>.
+	/// </summary>
 	public ulong WeeklyEvent
 	{
 		get; set;

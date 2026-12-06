@@ -40,7 +40,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		bool addInLog = true;
 		if (message.Author != null)
 		{
-			if (!message.Author.Id.Equals(Constants.NLBE_BOT))
+			if (!message.Author.Id.Equals(_options.BotUserId))
 			{
 				addInLog = false;
 			}
@@ -55,7 +55,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 					IReadOnlyList<IDiscordUser> userListOfThisEmoji = await message.GetReactionsAsync(_discordMessageUtils.GetDiscordEmoji(emojiAsEmoji));
 					foreach (IDiscordUser user in userListOfThisEmoji)
 					{
-						if (user.Id.Equals(Constants.NLBE_BOT))
+						if (user.Id.Equals(_options.BotUserId))
 						{
 							botReactedWithThisEmoji = true;
 						}
@@ -604,7 +604,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 						IDiscordMessage theMessage = messages[hoeveelste];
 						if (theMessage != null)
 						{
-							if (theMessage.Author.Id.Equals(Constants.NLBE_BOT))
+							if (theMessage.Author.Id.Equals(_options.BotUserId))
 							{
 								IReadOnlyList<IDiscordMessage> logMessages = await logChannel.GetMessagesAsync(100);
 								Dictionary<DateTime, List<IDiscordMessage>> sortedMessages = _discordMessageUtils.SortMessages(logMessages);

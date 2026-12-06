@@ -28,6 +28,7 @@ public class ChannelServiceTests
 				Rules = 9876543210,
 				Welcome = 1122334455
 			},
+			BotUserId = 4242,
 			ServerId = 12345
 		};
 		_options = Options.Create(botOptions);
@@ -35,7 +36,7 @@ public class ChannelServiceTests
 		_discordClientMock = Substitute.For<IDiscordClient>();
 		_discordClientMock!.GetGuildAsync(_options!.Value.ServerId).Returns(Task.FromResult(_guildMock));
 		_loggerMock = Substitute.For<ILogger<ChannelService>>();
-		_channelService = new ChannelService(_loggerMock);
+		_channelService = new ChannelService(_loggerMock, _options);
 	}
 
 	[TestMethod]
@@ -51,12 +52,12 @@ public class ChannelServiceTests
 
 		IDiscordMessage botMessageMentioningUser = Substitute.For<IDiscordMessage>();
 		botMessageMentioningUser.Pinned.Returns(false);
-		botMessageMentioningUser.Author.Id.Returns(Constants.NLBE_BOT);
+		botMessageMentioningUser.Author.Id.Returns(_options.Value.BotUserId);
 		botMessageMentioningUser.Content.Returns($"<@{userId}> Welcome!");
 
 		IDiscordMessage botMessageNotMentioningUser = Substitute.For<IDiscordMessage>();
 		botMessageNotMentioningUser.Pinned.Returns(false);
-		botMessageNotMentioningUser.Author.Id.Returns(Constants.NLBE_BOT);
+		botMessageNotMentioningUser.Author.Id.Returns(_options.Value.BotUserId);
 		botMessageNotMentioningUser.Content.Returns("Hello world");
 
 		IDiscordMessage userMessage = Substitute.For<IDiscordMessage>();
@@ -111,6 +112,7 @@ public class ChannelServiceTests
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsException<ArgumentNullException>(() => new ChannelService(null!));
+		Assert.ThrowsException<ArgumentNullException>(() => new ChannelService(null!, _options!));
+		Assert.ThrowsException<ArgumentNullException>(() => new ChannelService(_loggerMock!, null!));
 	}
 }
