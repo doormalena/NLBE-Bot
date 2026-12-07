@@ -53,7 +53,7 @@ public class LoggingScopesTests
 	public void BeginInteractionScope_ThrowsArgumentNullException_WhenLoggerIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsException<ArgumentNullException>(() => LoggingScopes.BeginInteractionScope(null!, "Event"));
+		Assert.ThrowsExactly<ArgumentNullException>(() => LoggingScopes.BeginInteractionScope(null!, "Event"));
 	}
 
 	[TestMethod]

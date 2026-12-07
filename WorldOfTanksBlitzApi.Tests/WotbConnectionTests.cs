@@ -63,7 +63,7 @@ public class WotbConnectionTests
 		form.Add(new StringContent("value"), "key");
 
 		// Act & Assert.
-		await Assert.ThrowsExceptionAsync<InternalServerErrorException>(async () =>
+		await Assert.ThrowsExactlyAsync<InternalServerErrorException>(async () =>
 		{
 			await _connection!.PostAsync(RelativeUrl, form);
 		});
@@ -116,7 +116,7 @@ public class WotbConnectionTests
 	public async Task PostAsync_ThrowsArgumentNullException_WhenFormIsNull()
 	{
 		// Act & Assert.
-		await Assert.ThrowsExceptionAsync<ArgumentNullException>(async () =>
+		await Assert.ThrowsExactlyAsync<ArgumentNullException>(async () =>
 		{
 			await _connection!.PostAsync(RelativeUrl, null!);
 		});
@@ -148,7 +148,7 @@ public class WotbConnectionTests
 		form.Add(new StringContent("value"), "key");
 
 		// Act & Assert.
-		UnauthorizedAccessException ex = await Assert.ThrowsExceptionAsync<UnauthorizedAccessException>(async () =>
+		UnauthorizedAccessException ex = await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () =>
 		{
 			await _connection!.PostAsync(RelativeUrl, form);
 		});
@@ -192,7 +192,7 @@ public class WotbConnectionTests
 		form.Add(new StringContent("value"), "key");
 
 		// Act & Assert.
-		await Assert.ThrowsExceptionAsync<TimeoutException>(async () =>
+		await Assert.ThrowsExactlyAsync<TimeoutException>(async () =>
 		{
 			await _connection!.PostAsync(RelativeUrl, form);
 		});
@@ -232,7 +232,7 @@ public class WotbConnectionTests
 		form.Add(new StringContent("value"), "key");
 
 		// Act & Assert.
-		await Assert.ThrowsExceptionAsync<TimeoutException>(async () =>
+		await Assert.ThrowsExactlyAsync<TimeoutException>(async () =>
 		{
 			await _connection!.PostAsync(RelativeUrl, form);
 		});
@@ -280,7 +280,7 @@ public class WotbConnectionTests
 		form.Add(new StringContent("value"), "key");
 
 		// Act & Assert.
-		await Assert.ThrowsExceptionAsync<TimeoutException>(async () =>
+		await Assert.ThrowsExactlyAsync<TimeoutException>(async () =>
 		{
 			await _connection!.PostAsync(RelativeUrl, form);
 		});
@@ -378,7 +378,7 @@ public class WotbConnectionTests
 		form.Add(new StringContent("value"), "key");
 
 		// Act & Assert.
-		InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(async () =>
+		InvalidOperationException ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
 		{
 			await _connection!.PostAsync(RelativeUrl, form);
 		});
@@ -411,7 +411,7 @@ public class WotbConnectionTests
 		form.Add(new StringContent("value"), "key");
 
 		// Act & Assert.
-		InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(async () =>
+		InvalidOperationException ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
 		{
 			await _connection!.PostAsync(RelativeUrl, form);
 		});
@@ -423,13 +423,13 @@ public class WotbConnectionTests
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsException<ArgumentNullException>(() =>
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
 			  new WotbConnection(null!, _loggerMock!, BaseUri!, ApplicationId!));
-		Assert.ThrowsException<ArgumentNullException>(() =>
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
 			  new WotbConnection(_httpClient!, null!, BaseUri!, ApplicationId!));
-		Assert.ThrowsException<ArgumentNullException>(() =>
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
 			  new WotbConnection(_httpClient!, _loggerMock!, null!, ApplicationId!));
-		Assert.ThrowsException<ArgumentNullException>(() =>
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
 			  new WotbConnection(_httpClient!, _loggerMock!, BaseUri!, null!));
 	}
 	[TestMethod]
@@ -440,7 +440,7 @@ public class WotbConnectionTests
 		MultipartFormDataContent form = [];
 
 		// Act.
-		InternalServerErrorException ex = await Assert.ThrowsExceptionAsync<InternalServerErrorException>(() => _connection!.PostAsync(RelativeUrl, form));
+		InternalServerErrorException ex = await Assert.ThrowsExactlyAsync<InternalServerErrorException>(() => _connection!.PostAsync(RelativeUrl, form));
 
 		// Assert.
 		Assert.IsTrue(ex.Message.Contains("502"));
@@ -461,7 +461,7 @@ public class WotbConnectionTests
 		MultipartFormDataContent form = [];
 
 		// Act.
-		await Assert.ThrowsExceptionAsync<UnauthorizedAccessException>(() => _connection!.PostAsync(RelativeUrl, form));
+		await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => _connection!.PostAsync(RelativeUrl, form));
 
 		// Assert.
 		_loggerMock!.Received(1).Log(
@@ -481,7 +481,7 @@ public class WotbConnectionTests
 		MultipartFormDataContent form = [];
 
 		// Act.
-		InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => _connection!.PostAsync(RelativeUrl, form));
+		InvalidOperationException ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _connection!.PostAsync(RelativeUrl, form));
 
 		// Assert.
 		Assert.AreEqual("API error 402: ACCOUNT_ID_NOT_SPECIFIED", ex.Message);
@@ -502,7 +502,7 @@ public class WotbConnectionTests
 		MultipartFormDataContent form = [];
 
 		// Act.
-		InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => _connection!.PostAsync(RelativeUrl, form));
+		InvalidOperationException ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _connection!.PostAsync(RelativeUrl, form));
 
 		// Assert.
 		Assert.IsNotNull(ex.InnerException);
@@ -524,7 +524,7 @@ public class WotbConnectionTests
 		MultipartFormDataContent form = [];
 
 		// Act.
-		await Assert.ThrowsExceptionAsync<TimeoutException>(() => _connection!.PostAsync(RelativeUrl, form));
+		await Assert.ThrowsExactlyAsync<TimeoutException>(() => _connection!.PostAsync(RelativeUrl, form));
 
 		// Assert.
 		_loggerMock!.Received(1).Log(

@@ -31,7 +31,7 @@ public class WotInspectorAchievementMappingProviderTests
 		WotInspectorAchievementMappingProvider provider = new("WorldOfTanksBlitzApi.Tools.NonExistentResource.json");
 
 		// Act & Assert.
-		await Assert.ThrowsExceptionAsync<FileNotFoundException>(async () =>
+		await Assert.ThrowsExactlyAsync<FileNotFoundException>(async () =>
 		{
 			await provider.GetMappingAsync();
 		});

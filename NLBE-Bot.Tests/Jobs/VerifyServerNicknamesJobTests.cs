@@ -434,19 +434,19 @@ public class VerifyServerNicknamesJobTests
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsException<ArgumentNullException>(() =>
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
 			  new VerifyServerNicknamesJob(null!, _messageServcieMock!, _accountsRepositoryMock!, _clansRepositoryMock!, _optionsMock!, _botStateMock!, _loggerMock!));
-		Assert.ThrowsException<ArgumentNullException>(() =>
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
 			new VerifyServerNicknamesJob(_userServiceMock!, null!, _accountsRepositoryMock!, _clansRepositoryMock!, _optionsMock!, _botStateMock!, _loggerMock!));
-		Assert.ThrowsException<ArgumentNullException>(() =>
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
 			new VerifyServerNicknamesJob(_userServiceMock!, _messageServcieMock!, null!, _clansRepositoryMock!, _optionsMock!, _botStateMock!, _loggerMock!));
-		Assert.ThrowsException<ArgumentNullException>(() =>
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
 			new VerifyServerNicknamesJob(_userServiceMock!, _messageServcieMock!, _accountsRepositoryMock!, null!, _optionsMock!, _botStateMock!, _loggerMock!));
-		Assert.ThrowsException<ArgumentNullException>(() =>
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
 			new VerifyServerNicknamesJob(_userServiceMock!, _messageServcieMock!, _accountsRepositoryMock!, _clansRepositoryMock!, _optionsMock!, null!, _loggerMock!));
-		Assert.ThrowsException<ArgumentNullException>(() =>
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
 			new VerifyServerNicknamesJob(_userServiceMock!, _messageServcieMock!, _accountsRepositoryMock!, _clansRepositoryMock!, _optionsMock!, _botStateMock!, null!));
-		Assert.ThrowsException<ArgumentNullException>(() =>
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
 				new VerifyServerNicknamesJob(_userServiceMock!, _messageServcieMock!, _accountsRepositoryMock!, _clansRepositoryMock!, _optionsMock!, _botStateMock!, null!));
 	}
 }

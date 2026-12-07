@@ -112,7 +112,7 @@ public class ChannelServiceTests
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsException<ArgumentNullException>(() => new ChannelService(null!, _options!));
-		Assert.ThrowsException<ArgumentNullException>(() => new ChannelService(_loggerMock!, null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ChannelService(null!, _options!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ChannelService(_loggerMock!, null!));
 	}
 }

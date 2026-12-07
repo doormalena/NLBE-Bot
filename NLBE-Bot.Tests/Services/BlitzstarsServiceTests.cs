@@ -47,9 +47,9 @@ public class BlitzstarsServiceTests
 		optionsWithoutValue.Value.Returns((BotOptions) null!);
 
 		// Act & Assert.
-		Assert.ThrowsException<ArgumentNullException>(() => new BlitzstarsService(null!, _apiRequesterMock!));
-		Assert.ThrowsException<ArgumentNullException>(() => new BlitzstarsService(optionsWithoutValue, _apiRequesterMock!));
-		Assert.ThrowsException<ArgumentNullException>(() => new BlitzstarsService(_options!, null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsService(null!, _apiRequesterMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsService(optionsWithoutValue, _apiRequesterMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsService(_options!, null!));
 	}
 
 	#region Filter*DaysStats (Tank)
@@ -166,7 +166,7 @@ public class BlitzstarsServiceTests
 	public void Filter90DaysStats_TankHistory_ThrowsNullReferenceException_WhenInputIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsException<NullReferenceException>(() => _service!.Filter90DaysStats((List<TankHistory>) null!));
+		Assert.ThrowsExactly<NullReferenceException>(() => _service!.Filter90DaysStats((List<TankHistory>) null!));
 	}
 
 	#endregion
@@ -476,7 +476,7 @@ public class BlitzstarsServiceTests
 
 		// Act & Assert.
 		// BUG (current behaviour): an account without tank stats (data is null) crashes instead of returning 0.
-		await Assert.ThrowsExceptionAsync<ArgumentNullException>(() => _service!.Get90DayBattles(AccountId));
+		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => _service!.Get90DayBattles(AccountId));
 	}
 
 	[TestMethod]
@@ -488,7 +488,7 @@ public class BlitzstarsServiceTests
 
 		// Act & Assert.
 		// BUG (current behaviour): an unknown Blitzstars account ("null" body) crashes instead of returning 0.
-		await Assert.ThrowsExceptionAsync<NullReferenceException>(() => _service!.Get90DayBattles(AccountId));
+		await Assert.ThrowsExactlyAsync<NullReferenceException>(() => _service!.Get90DayBattles(AccountId));
 	}
 
 	[TestMethod]
@@ -498,7 +498,7 @@ public class BlitzstarsServiceTests
 		_apiRequesterMock!.GetRequest(BlitzstarsUrl, Arg.Any<Dictionary<string, string>>()).Returns(Task.FromException<string>(new HttpRequestException("down")));
 
 		// Act & Assert.
-		await Assert.ThrowsExceptionAsync<HttpRequestException>(() => _service!.Get90DayBattles(AccountId));
+		await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _service!.Get90DayBattles(AccountId));
 		await _apiRequesterMock!.DidNotReceive().GetRequest(WotbUrl, Arg.Any<Dictionary<string, string>>());
 	}
 

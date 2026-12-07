@@ -57,7 +57,7 @@ public class BattleRepositoryTests
 			.Returns<Task<string>>(x => throw new Exception("API error"));
 
 		// Act & Assert.
-		await Assert.ThrowsExceptionAsync<Exception>(async () =>
+		await Assert.ThrowsExactlyAsync<Exception>(async () =>
 		{
 			await _repository!.GetBattleAsync(fileName, fileContent, title);
 		});

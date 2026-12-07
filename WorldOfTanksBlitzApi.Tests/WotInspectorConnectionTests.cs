@@ -88,7 +88,7 @@ public class WotInspectorConnectionTests
 				.Respond(HttpStatusCode.InternalServerError);
 
 		// Act & Assert.
-		await Assert.ThrowsExceptionAsync<InternalServerErrorException>(async () =>
+		await Assert.ThrowsExactlyAsync<InternalServerErrorException>(async () =>
 		{
 			await _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title");
 		});
@@ -107,7 +107,7 @@ public class WotInspectorConnectionTests
 			});
 
 		// Act & Assert.
-		InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(async () =>
+		InvalidOperationException ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
 		{
 			await _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title");
 		});
@@ -131,7 +131,7 @@ public class WotInspectorConnectionTests
 			});
 
 		// Act & Assert.
-		HttpRequestException ex = await Assert.ThrowsExceptionAsync<HttpRequestException>(async () =>
+		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(async () =>
 		{
 			await _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, null!);
 		});
@@ -154,7 +154,7 @@ public class WotInspectorConnectionTests
 			});
 
 		// Act & Assert.
-		HttpRequestException ex = await Assert.ThrowsExceptionAsync<HttpRequestException>(async () =>
+		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(async () =>
 		{
 			await _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, null!);
 		});
@@ -166,11 +166,11 @@ public class WotInspectorConnectionTests
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsException<ArgumentNullException>(() =>
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
 			  new WotInspectorConnection(null!, _loggerMock!, BaseUri!));
-		Assert.ThrowsException<ArgumentNullException>(() =>
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
 			  new WotInspectorConnection(_httpClient!, null!, BaseUri!));
-		Assert.ThrowsException<ArgumentNullException>(() =>
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
 			  new WotInspectorConnection(_httpClient!, _loggerMock!, null!));
 	}
 	[TestMethod]
@@ -180,7 +180,7 @@ public class WotInspectorConnectionTests
 		_mockHttp!.When($"{BaseUri}/{RelativeUrl}").Respond(HttpStatusCode.ServiceUnavailable);
 
 		// Act.
-		InternalServerErrorException ex = await Assert.ThrowsExceptionAsync<InternalServerErrorException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
+		InternalServerErrorException ex = await Assert.ThrowsExactlyAsync<InternalServerErrorException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
 
 		// Assert.
 		Assert.IsTrue(ex.Message.Contains("503"));
@@ -204,7 +204,7 @@ public class WotInspectorConnectionTests
 			});
 
 		// Act.
-		await Assert.ThrowsExceptionAsync<HttpRequestException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, null!));
+		await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, null!));
 
 		// Assert.
 		_loggerMock!.Received(1).Log(
@@ -222,7 +222,7 @@ public class WotInspectorConnectionTests
 		_mockHttp!.When($"{BaseUri}/{RelativeUrl}").Respond(HttpStatusCode.BadRequest, "text/html", "<html>");
 
 		// Act.
-		InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
+		InvalidOperationException ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
 
 		// Assert.
 		Assert.IsNotNull(ex.InnerException);

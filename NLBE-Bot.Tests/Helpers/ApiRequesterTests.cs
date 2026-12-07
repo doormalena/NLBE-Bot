@@ -107,7 +107,7 @@ public class ApiRequesterTests
 		_mockHttp!.When(HttpMethod.Get, url).Throw(exception);
 
 		// Act & Assert.
-		await Assert.ThrowsExceptionAsync<HttpRequestException>(() => _requester!.GetRequest(url));
+		await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _requester!.GetRequest(url));
 		_loggerMock!.Received(1).Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),

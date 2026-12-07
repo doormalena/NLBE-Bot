@@ -126,7 +126,7 @@ public class UserServiceTests
 			.Returns(Task.FromException(unauthorizedException));
 
 		// Act & Assert.
-		UnauthorizedAccessException thrownException = await Assert.ThrowsExceptionAsync<UnauthorizedAccessException>(
+		UnauthorizedAccessException thrownException = await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(
 			() => _userService!.ChangeMemberNickname(_memberMock, newNickname));
 
 		Assert.IsNotNull(thrownException);

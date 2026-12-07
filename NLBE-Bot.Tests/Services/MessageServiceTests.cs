@@ -60,7 +60,7 @@ public class MessageServiceTests
 	public async Task AskQuestion_ShouldThrow_WhenChannelIsNull()
 	{
 		// Act & Assert.
-		await Assert.ThrowsExceptionAsync<ArgumentNullException>(() =>
+		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() =>
 			_service!.AskQuestion(null!, _userMock!, _guildMock!, "Q"));
 	}
 
@@ -867,10 +867,9 @@ public class MessageServiceTests
 		);
 	}
 
-	[DataTestMethod]
+	[TestMethod]
 	[DataRow("SayReplayNotWorthy", "TestMap", "http://image.url/", true, DisplayName = "NotWorthy - RespondAsync with thumbnail")]
 	[DataRow("SayReplayIsWorthy", "OtherMap", null, false, DisplayName = "IsWorthy - RespondAsync no map match")]
-	[DataRow("SayReplayNotWorthy", "TestMap", "http://image.url/", true, DisplayName = "NotWorthy - RespondAsync with thumbnail")]
 	[DataRow("SayReplayIsWorthy", "TestMap", null, false, DisplayName = "IsWorthy - RespondAsync no thumbnail (empty name)")]
 	public async Task SayReplay_Wrappers_ShouldBehaveAsExpected(string methodName, string battleMapName, string? mapUrl, bool expectThumbnail)
 	{
@@ -1071,7 +1070,7 @@ public class MessageServiceTests
 		Assert.AreSame(expectedMessage, result);
 	}
 
-	[DataTestMethod]
+	[TestMethod]
 	[DataRow("2", 5, 1, false, false, false, DisplayName = "Valid number in range")]
 	[DataRow("99", 5, -1, true, false, false, DisplayName = "Number too big")]
 	[DataRow("0", 5, -1, false, true, false, DisplayName = "Number too small")]
@@ -1151,7 +1150,7 @@ public class MessageServiceTests
 		}
 	}
 
-	[DataTestMethod]
+	[TestMethod]
 	[DataRow(true, new[] { 1 }, 5, 0, null, false, DisplayName = "Valid emoji reaction")]
 	[DataRow(true, new[] { 10 }, 5, -1, "**Dat was geen van de optionele emoji's!**", false, DisplayName = "Invalid emoji index")]
 	[DataRow(true, new[] { 1, 2 }, 5, -1, "**Je mocht maar 1 reactie geven!**", false, DisplayName = "Multiple emoji reactions")]

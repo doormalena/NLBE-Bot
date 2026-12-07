@@ -16,7 +16,7 @@ public class WotInspectorBattleTests
 		return model;
 	}
 
-	[DataTestMethod]
+	[TestMethod]
 	[DataRow(0, "Encounter")]
 	[DataRow(1, "Supremacy")]
 	[DataRow(-1, "")]
@@ -27,7 +27,7 @@ public class WotInspectorBattleTests
 		Assert.AreEqual(expected, model.BattleTypeAsString);
 	}
 
-	[DataTestMethod]
+	[TestMethod]
 	[DataRow(1, "Normal")]
 	[DataRow(2, "Training")]
 	[DataRow(4, "Tournament")]
@@ -50,7 +50,7 @@ public class WotInspectorBattleTests
 		Assert.AreEqual(expected, model.RoomTypeAsString);
 	}
 
-	[DataTestMethod]
+	[TestMethod]
 	[DataRow(1, "Victory")]
 	[DataRow(2, "Defeat")]
 	[DataRow(0, "Draw")]

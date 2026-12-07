@@ -38,8 +38,8 @@ public class ClanServiceTests
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsException<ArgumentNullException>(() => new ClanService(null!, _clansRepositoryMock!));
-		Assert.ThrowsException<ArgumentNullException>(() => new ClanService(_messageServiceMock!, null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ClanService(null!, _clansRepositoryMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ClanService(_messageServiceMock!, null!));
 	}
 
 	#region ShowClanInfo
@@ -258,7 +258,7 @@ public class ClanServiceTests
 
 		// Act & Assert.
 		// The index is not range-checked; MessageService.WaitForReply guarantees -1 or 0..count-1.
-		await Assert.ThrowsExceptionAsync<ArgumentOutOfRangeException>(() =>
+		await Assert.ThrowsExactlyAsync<ArgumentOutOfRangeException>(() =>
 			_clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!));
 	}
 
@@ -307,7 +307,7 @@ public class ClanServiceTests
 			.ThrowsAsync(new InvalidOperationException("API down"));
 
 		// Act & Assert.
-		await Assert.ThrowsExceptionAsync<InvalidOperationException>(() =>
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
 			_clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!));
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
 	}

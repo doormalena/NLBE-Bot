@@ -687,13 +687,13 @@ public class HallOfFameServiceTests
 	[TestMethod]
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
-		Assert.ThrowsException<ArgumentNullException>(() => new HallOfFameService(null!, _options, _discordMessageUtils, _messageServiceMock, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
-		Assert.ThrowsException<ArgumentNullException>(() => new HallOfFameService(_loggerMock, null!, _discordMessageUtils, _messageServiceMock, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
-		Assert.ThrowsException<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, null!, _messageServiceMock, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
-		Assert.ThrowsException<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, null!, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
-		Assert.ThrowsException<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, null!, _replayServiceMock, _vehiclesRepositoryMock));
-		Assert.ThrowsException<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, _mapServiceMock, null!, _vehiclesRepositoryMock));
-		Assert.ThrowsException<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, _mapServiceMock, _replayServiceMock, null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(null!, _options, _discordMessageUtils, _messageServiceMock, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, null!, _discordMessageUtils, _messageServiceMock, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, null!, _messageServiceMock, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, null!, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, null!, _replayServiceMock, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, _mapServiceMock, null!, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, _mapServiceMock, _replayServiceMock, null!));
 	}
 
 	#region Helpers
