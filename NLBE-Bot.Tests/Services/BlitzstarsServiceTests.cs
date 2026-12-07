@@ -353,9 +353,9 @@ public class BlitzstarsServiceTests
 		await _service!.Get90DayBattles(AccountId);
 
 		// Assert.
-		await _apiRequesterMock!.Received(1).GetRequest(BlitzstarsUrl, null);
-		await _apiRequesterMock!.Received(1).GetRequest(WotbUrl, null);
-		await _apiRequesterMock!.Received(2).GetRequest(Arg.Any<string>(), Arg.Any<Dictionary<string, string>>());
+		await _apiRequesterMock!.Received(1).GetRequest(BlitzstarsService.TankHistoriesRequest, BlitzstarsUrl, null);
+		await _apiRequesterMock!.Received(1).GetRequest(BlitzstarsService.TankStatisticsRequest, WotbUrl, null);
+		await _apiRequesterMock!.Received(2).GetRequest(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<Dictionary<string, string>>());
 	}
 
 	[TestMethod]
@@ -471,8 +471,8 @@ public class BlitzstarsServiceTests
 	public async Task Get90DayBattles_ThrowsArgumentNullException_WhenWotbResponseHasNoVehicleData()
 	{
 		// Arrange.
-		_apiRequesterMock!.GetRequest(BlitzstarsUrl, Arg.Any<Dictionary<string, string>>()).Returns("[]");
-		_apiRequesterMock!.GetRequest(WotbUrl, Arg.Any<Dictionary<string, string>>()).Returns("{\"status\":\"ok\",\"meta\":{\"count\":1},\"data\":{\"123\":null}}");
+		_apiRequesterMock!.GetRequest(BlitzstarsService.TankHistoriesRequest, BlitzstarsUrl, Arg.Any<Dictionary<string, string>>()).Returns("[]");
+		_apiRequesterMock!.GetRequest(BlitzstarsService.TankStatisticsRequest, WotbUrl, Arg.Any<Dictionary<string, string>>()).Returns("{\"status\":\"ok\",\"meta\":{\"count\":1},\"data\":{\"123\":null}}");
 
 		// Act & Assert.
 		// BUG (current behaviour): an account without tank stats (data is null) crashes instead of returning 0.
@@ -483,8 +483,8 @@ public class BlitzstarsServiceTests
 	public async Task Get90DayBattles_ThrowsNullReferenceException_WhenBlitzstarsReturnsNull()
 	{
 		// Arrange.
-		_apiRequesterMock!.GetRequest(BlitzstarsUrl, Arg.Any<Dictionary<string, string>>()).Returns("null");
-		_apiRequesterMock!.GetRequest(WotbUrl, Arg.Any<Dictionary<string, string>>()).Returns(WotbResponse([]));
+		_apiRequesterMock!.GetRequest(BlitzstarsService.TankHistoriesRequest, BlitzstarsUrl, Arg.Any<Dictionary<string, string>>()).Returns("null");
+		_apiRequesterMock!.GetRequest(BlitzstarsService.TankStatisticsRequest, WotbUrl, Arg.Any<Dictionary<string, string>>()).Returns(WotbResponse([]));
 
 		// Act & Assert.
 		// BUG (current behaviour): an unknown Blitzstars account ("null" body) crashes instead of returning 0.
@@ -495,19 +495,19 @@ public class BlitzstarsServiceTests
 	public async Task Get90DayBattles_PropagatesException_WhenApiRequestFails()
 	{
 		// Arrange.
-		_apiRequesterMock!.GetRequest(BlitzstarsUrl, Arg.Any<Dictionary<string, string>>()).Returns(Task.FromException<string>(new HttpRequestException("down")));
+		_apiRequesterMock!.GetRequest(BlitzstarsService.TankHistoriesRequest, BlitzstarsUrl, Arg.Any<Dictionary<string, string>>()).Returns(Task.FromException<string>(new HttpRequestException("down")));
 
 		// Act & Assert.
 		await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _service!.Get90DayBattles(AccountId));
-		await _apiRequesterMock!.DidNotReceive().GetRequest(WotbUrl, Arg.Any<Dictionary<string, string>>());
+		await _apiRequesterMock!.DidNotReceive().GetRequest(BlitzstarsService.TankStatisticsRequest, WotbUrl, Arg.Any<Dictionary<string, string>>());
 	}
 
 	#endregion
 
 	private void SetupApi(List<TankHistory> histories, List<Vehicle> vehicles)
 	{
-		_apiRequesterMock!.GetRequest(BlitzstarsUrl, Arg.Any<Dictionary<string, string>>()).Returns(JsonConvert.SerializeObject(histories));
-		_apiRequesterMock!.GetRequest(WotbUrl, Arg.Any<Dictionary<string, string>>()).Returns(WotbResponse(vehicles));
+		_apiRequesterMock!.GetRequest(BlitzstarsService.TankHistoriesRequest, BlitzstarsUrl, Arg.Any<Dictionary<string, string>>()).Returns(JsonConvert.SerializeObject(histories));
+		_apiRequesterMock!.GetRequest(BlitzstarsService.TankStatisticsRequest, WotbUrl, Arg.Any<Dictionary<string, string>>()).Returns(WotbResponse(vehicles));
 	}
 
 	private static string WotbResponse(List<Vehicle> vehicles)

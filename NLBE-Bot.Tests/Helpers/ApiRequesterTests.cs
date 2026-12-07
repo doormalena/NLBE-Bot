@@ -17,6 +17,7 @@ public class ApiRequesterTests
 	private MockHttpMessageHandler? _mockHttp;
 	private HttpClient? _client;
 	private ILogger<ApiRequester>? _loggerMock;
+	private const string Description = "Test request";
 	private ApiRequester? _requester;
 
 	[TestInitialize]
@@ -41,7 +42,7 @@ public class ApiRequesterTests
 		{ { "X-Api-Key", "abc123" } };
 
 		// Act.
-		string result = await _requester!.GetRequest(url, parameters);
+		string result = await _requester!.GetRequest(Description, url, parameters);
 
 		// Assert.
 		Assert.AreEqual("response body", result);
@@ -57,8 +58,8 @@ public class ApiRequesterTests
 		{ { "X-Api-Key", "abc123" } };
 
 		// Act.
-		await _requester!.GetRequest(url, parameters);
-		await _requester!.GetRequest(url, parameters);
+		await _requester!.GetRequest(Description, url, parameters);
+		await _requester!.GetRequest(Description, url, parameters);
 
 		// Assert.
 		Assert.IsFalse(_client!.DefaultRequestHeaders.Contains("X-Api-Key"));
@@ -72,28 +73,28 @@ public class ApiRequesterTests
 		_mockHttp!.When(HttpMethod.Get, url).Respond("text/plain", "ok");
 
 		// Act.
-		string result = await _requester!.GetRequest(url);
+		string result = await _requester!.GetRequest(Description, url);
 
 		// Assert.
 		Assert.AreEqual("ok", result);
 	}
 
 	[TestMethod]
-	public async Task GetRequest_LogsWarningWithoutQueryString_WhenStatusIsNotSuccessful()
+	public async Task GetRequest_LogsWarningWithDescriptionInsteadOfUrl_WhenStatusIsNotSuccessful()
 	{
 		// Arrange.
-		string url = "https://example.test/api?application_id=secret";
-		_mockHttp!.When(HttpMethod.Get, "https://example.test/api").Respond(HttpStatusCode.NotFound, "text/plain", "missing");
+		string url = "https://example.test/api/123?application_id=secret";
+		_mockHttp!.When(HttpMethod.Get, "https://example.test/api/123").Respond(HttpStatusCode.NotFound, "text/plain", "missing");
 
 		// Act.
-		string result = await _requester!.GetRequest(url);
+		string result = await _requester!.GetRequest(Description, url);
 
 		// Assert.
 		Assert.AreEqual("missing", result);
 		_loggerMock!.Received(1).Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("https://example.test/api returned 404") && !o!.ToString()!.Contains("secret")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Test request returned 404") && !o!.ToString()!.Contains("example.test") && !o!.ToString()!.Contains("123")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
 	}
@@ -107,11 +108,11 @@ public class ApiRequesterTests
 		_mockHttp!.When(HttpMethod.Get, url).Throw(exception);
 
 		// Act & Assert.
-		await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _requester!.GetRequest(url));
+		await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _requester!.GetRequest(Description, url));
 		_loggerMock!.Received(1).Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("GET https://example.test/api failed")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Test request failed")),
 			exception,
 			Arg.Any<Func<object, Exception?, string>>());
 	}

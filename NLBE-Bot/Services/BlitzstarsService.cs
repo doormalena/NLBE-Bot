@@ -15,6 +15,9 @@ internal class BlitzstarsService(IOptions<BotOptions> options,
 								 IApiRequester apiRequester) : IBlitzstarsService
 {
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
+	internal const string TankHistoriesRequest = "Blitzstars tank histories";
+	internal const string TankStatisticsRequest = "WotB tank statistics";
+
 	private readonly IApiRequester _apiRequester = apiRequester ?? throw new ArgumentNullException(nameof(apiRequester));
 
 	public List<Tank> Filter90DaysStats(List<Tank> tankHistories)
@@ -229,9 +232,9 @@ internal class BlitzstarsService(IOptions<BotOptions> options,
 	}
 	public async Task<int> Get90DayBattles(long accountId)
 	{
-		var response = await _apiRequester.GetRequest("https://www.blitzstars.com/api/tankhistories/for/" + accountId);
+		var response = await _apiRequester.GetRequest(TankHistoriesRequest, "https://www.blitzstars.com/api/tankhistories/for/" + accountId);
 		var tankHistories = JsonConvert.DeserializeObject<List<TankHistory>>(response);
-		var responseVehicles = await _apiRequester.GetRequest("https://api.wotblitz.eu/wotb/tanks/stats/?application_id=" + _options.WotbApi.ApplicationId + "&account_id=" + accountId);
+		var responseVehicles = await _apiRequester.GetRequest(TankStatisticsRequest, "https://api.wotblitz.eu/wotb/tanks/stats/?application_id=" + _options.WotbApi.ApplicationId + "&account_id=" + accountId);
 		responseVehicles = Regex.Replace(responseVehicles, "\"data\":{\"([0-9]*)\"", "\"data\":{\"Vehicles\"", RegexOptions.NonBacktracking);
 		var playerVehicleData = JsonConvert.DeserializeObject<PlayerVehicle>(responseVehicles);
 		var combined = Combine(playerVehicleData.data.Vehicles.ToList(), tankHistories);
