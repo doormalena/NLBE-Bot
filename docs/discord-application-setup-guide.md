@@ -38,25 +38,24 @@ This guide documents all Discord Developer Portal settings required to recreate 
 **Guild Install**
 
 **Scopes:**  
-- applications.commands  
 - bot  
+
+NLBE‑Bot uses prefix text commands (`nlbe …`), not slash commands, so the `applications.commands` scope is not needed.
 
 **Permissions:**  
 - Add Reactions  
-- Attach Files  
-- Change Nickname  
-- Connect  
+- Ban Members  
 - Embed Links  
+- Kick Members  
 - Manage Messages  
 - Manage Nicknames  
 - Manage Roles  
-- Mention Everyone  
-- Moderate Members  
 - Read Message History  
 - Send Messages  
-- Use External Emojis  
-- Use Slash Commands  
 - View Channels  
+- Mention Everyone (only for the Tournaments or Polls feature)  
+
+See [6. Required Discord Permissions](#6-required-discord-permissions) for why each permission is needed.
 
 ---
 
@@ -73,14 +72,78 @@ This guide documents all Discord Developer Portal settings required to recreate 
 ## 5. Bot Settings
 
 **Username:** NLBE-Bot (or NLBE-BOT (dev/test)
-**Token:** Generate a new token for production. Store it in `.env` as `NLBEBOT:DiscordToken`.  
+**Token:** Generate a new token for production. Store it as `NLBEBot:DiscordToken` in user secrets (`dotnet user-secrets set "NLBEBot:DiscordToken" "<token>" --project NLBE-Bot`) or in `appsettings.{Environment}.json` on the server. Never commit it.  
 **Public Bot:** ON  
 **Requires OAuth2 Code Grant:** OFF  
 
 ### Privileged Gateway Intents
 - Presence Intent: OFF  
-- Server Members Intent: ON  
-- Message Content Intent: ON  
+- Server Members Intent: ON — needed for member join/leave events and for loading all members for the daily nickname check.  
+- Message Content Intent: ON — needed to read `nlbe …` commands and replay attachments in the replay channels.  
+
+The bot requests these intents in code (`DiscordIntents.AllUnprivileged | MessageContents | GuildMembers` in `Program.cs`). It fails to connect if they are not enabled in the Developer Portal.
+
+---
+
+## 6. Required Discord Permissions
+
+The permissions below were derived from the Discord API calls in the code. Features that are disabled in `NLBEBot:Features` (all of them by default) don't need their extra permissions.
+
+### Invite link
+
+Replace `<APPLICATION_ID>` with the application ID:
+
+- Default features: `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot&permissions=402746438`
+- With Tournaments or Polls enabled (adds Mention Everyone): `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot&permissions=402877510`
+
+### Server permissions
+
+| Permission | Needed for |
+|---|---|
+| View Channels | Seeing every configured channel (`NLBEBot:ChannelIds`). |
+| Send Messages | Welcome and goodbye messages, replay results, Hall of Fame messages, command replies, and error reports in the bot test channel. |
+| Embed Links | Almost every bot reply is an embed: replay results, Hall of Fame, help, player, clan and map info. Without it, embeds are not shown. |
+| Add Reactions | Marking commands and uploads as in progress, done or failed, and the reaction choices on bot messages. Only standard (Unicode) emojis are used, so Use External Emojis is not needed. |
+| Read Message History | Reading the Hall of Fame tier messages, map images in the maps channel, old messages in the welcome channel, and reactions on messages in the rules channel. |
+| Manage Messages | Removing the in-progress reaction from a member's command message, removing a member's `:ok:` reaction in the rules channel after processing it, and cleaning up a member's messages in the welcome channel. |
+| Manage Roles | Giving new members the Noob role, swapping it for the MustReadRules role, and swapping MustReadRules for the Members role when the rules are accepted. |
+| Manage Nicknames | Setting the `[clan] name` nickname after a new member registers, updating it when the rules are accepted or a member changes their name, and correcting nicknames in the daily nickname check. |
+| Kick Members | Removing a new member who doesn't answer the bot's question in the welcome channel within `NewPlayerWaitTimeInDays`. |
+| Ban Members | Fallback when the kick fails: the bot bans and immediately unbans the member. |
+| Mention Everyone | Optional. Tournaments: the tournament announcement mentions `@everyone`. Polls: `Deputypoll` mentions the deputy roles, which needs this permission unless those roles are set to "Allow anyone to @mention this role". |
+
+Not needed, and can be removed if the bot already has them: Attach Files, Change Nickname, Connect, Moderate Members, Use External Emojis, Use Application (Slash) Commands, Administrator.
+
+### Role hierarchy
+
+Discord only lets a bot change roles and nicknames of members whose highest role is **below** the bot's highest role. Move the bot's role in **Server Settings → Roles**:
+
+- Above **Noob**, **MustReadRules** and **Members** (`NLBEBot:RoleIds`), or giving roles to new members fails.
+- Above the highest role of the members whose nickname it should correct. The bot can never change the server owner's nickname.
+- Above new members' roles, so it can kick them.
+
+### Channel overrides
+
+If channel permission overrides are used, make sure the bot keeps these permissions in each channel:
+
+| Channel (`NLBEBot:ChannelIds`) | Bot needs |
+|---|---|
+| `Welcome` | View, Send, Read Message History, Manage Messages |
+| `Rules` | View, Read Message History, Manage Messages |
+| `General`, `OldMembers` | View, Send, Embed Links |
+| `ReplayResults`, `MasteryReplays` | View, Send, Embed Links, Add Reactions, Manage Messages |
+| `HallOfFame` | View, Send, Embed Links, Read Message History |
+| `Maps` | View, Read Message History |
+| `BotTest` | View, Send, Embed Links |
+| Any channel where members use commands | View, Send, Embed Links, Add Reactions, Manage Messages |
+| `Polls`, `Deputies`, `DeputiesPolls` (Polls) | View, Send, Embed Links, Add Reactions, Mention Everyone |
+| `Log` (Tournaments, ReactionTools) | View, Send, Read Message History |
+| `TournamentSignUp` (Tournaments) | View, Send, Embed Links, Add Reactions, Read Message History, Manage Messages, Mention Everyone |
+| `WeeklyEvent` (WeeklyEvent) | View, Send, Embed Links, Read Message History |
+
+### Direct messages
+
+Direct messages need no permission, but only arrive if the member allows direct messages from server members. The bot sends them when the daily nickname check can't fix a nickname itself, and for the WeeklyEvent feature (tank selection).
 
 ---
 
