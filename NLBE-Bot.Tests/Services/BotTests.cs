@@ -25,6 +25,8 @@ public class BotTests
 	private ICommandsNextExtension? _commandsNextMock;
 	private Bot? _bot;
 
+	private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
 	[TestInitialize]
 	public void Setup()
 	{
@@ -53,13 +55,8 @@ public class BotTests
 		_discordClientMock!.ConnectAsync(Arg.Any<DiscordActivity>(), Arg.Any<UserStatus>())
 								.Returns(Task.CompletedTask);
 
-		using CancellationTokenSource cts = new();
-		cts.CancelAfter(50); // Cancel quickly to complete task.
-
 		// Act.
-		await _bot!.StartAsync(cts.Token);
-		await _bot.StartedSignal!.Task;
-		await _bot!.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10)); // Completes when ExecuteAsync, including its finally block, has finished.
+		await StartAndStopBotAsync();
 
 		// Assert.
 		_loggerMock!.Received().Log(
@@ -87,8 +84,8 @@ public class BotTests
 
 		// Act.
 		await _bot!.StartAsync(CancellationToken.None);
-		await _bot.StartedSignal!.Task;
-		await _bot!.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10)); // Completes when ExecuteAsync, including its finally block, has finished.
+		await _bot.StartedSignal!.Task.WaitAsync(Timeout);
+		await _bot!.ExecuteTask!.WaitAsync(Timeout); // Completes when ExecuteAsync, including its finally block, has finished.
 
 		// Assert.
 		_loggerMock!.Received().Log(
@@ -112,8 +109,8 @@ public class BotTests
 
 		// Act.
 		await _bot!.StartAsync(CancellationToken.None);
-		await _bot.StartedSignal!.Task;
-		await _bot!.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10)); // Completes when ExecuteAsync, including its finally block, has finished.
+		await _bot.StartedSignal!.Task.WaitAsync(Timeout);
+		await _bot!.ExecuteTask!.WaitAsync(Timeout); // Completes when ExecuteAsync, including its finally block, has finished.
 
 		// Assert.
 		_loggerMock!.Received().Log(
@@ -135,13 +132,9 @@ public class BotTests
 	public async Task ExecuteAsync_UnregistersCommandsOfDisabledFeatures()
 	{
 		// Arrange.
-		using CancellationTokenSource cts = new();
-		cts.CancelAfter(50);
 
 		// Act.
-		await _bot!.StartAsync(cts.Token);
-		await _bot.StartedSignal!.Task;
-		await _bot!.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10)); // Completes when ExecuteAsync, including its finally block, has finished.
+		await StartAndStopBotAsync();
 
 		// Assert.
 		_commandsNextMock!.Received(1).UnregisterCommands(Arg.Is<string[]>(names =>
@@ -156,13 +149,9 @@ public class BotTests
 		_options.Value.Features.ReactionTools = true;
 		_options.Value.Features.Tournaments = true;
 		_options.Value.Features.WeeklyEvent = true;
-		using CancellationTokenSource cts = new();
-		cts.CancelAfter(50);
 
 		// Act.
-		await _bot!.StartAsync(cts.Token);
-		await _bot.StartedSignal!.Task;
-		await _bot!.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10)); // Completes when ExecuteAsync, including its finally block, has finished.
+		await StartAndStopBotAsync();
 
 		// Assert.
 		_commandsNextMock!.Received(1).RegisterCommands<BotCommands>();
@@ -180,5 +169,18 @@ public class BotTests
 		Assert.ThrowsException<ArgumentNullException>(() => new Bot(_discordClientMock!, _eventHandlersMock!, _loggerMock!, _publicIpMock!, null!, _botStateMock!, _options!));
 		Assert.ThrowsException<ArgumentNullException>(() => new Bot(_discordClientMock!, _eventHandlersMock!, _loggerMock!, _publicIpMock!, _serviceProviderMock!, null!, _options!));
 		Assert.ThrowsException<ArgumentNullException>(() => new Bot(_discordClientMock!, _eventHandlersMock!, _loggerMock!, _publicIpMock!, _serviceProviderMock!, _botStateMock!, null!));
+	}
+
+	/// <summary>
+	/// Starts the bot and stops it once ExecuteAsync is running, like the host does. Cancelling the token passed
+	/// to StartAsync instead is racy: BackgroundService starts ExecuteAsync with Task.Run on the stopping token,
+	/// so when the token is already cancelled ExecuteAsync never runs and StartedSignal is never set.
+	/// </summary>
+	private async Task StartAndStopBotAsync()
+	{
+		await _bot!.StartAsync(CancellationToken.None);
+		await _bot.StartedSignal!.Task.WaitAsync(Timeout);
+		await _bot.StopAsync(CancellationToken.None).WaitAsync(Timeout); // Completes when ExecuteAsync, including its finally block, has finished.
+		Assert.IsTrue(_bot.ExecuteTask!.IsCompleted);
 	}
 }
