@@ -432,4 +432,125 @@ public class WotbConnectionTests
 		Assert.ThrowsException<ArgumentNullException>(() =>
 			  new WotbConnection(_httpClient!, _loggerMock!, BaseUri!, null!));
 	}
+	[TestMethod]
+	public async Task PostAsync_LogsWarningWithStatus_OnServerError()
+	{
+		// Arrange.
+		_mockHttp!.When(HttpMethod.Post, $"{BaseUri}/{RelativeUrl}").Respond(HttpStatusCode.BadGateway);
+		MultipartFormDataContent form = [];
+
+		// Act.
+		InternalServerErrorException ex = await Assert.ThrowsExceptionAsync<InternalServerErrorException>(() => _connection!.PostAsync(RelativeUrl, form));
+
+		// Assert.
+		Assert.IsTrue(ex.Message.Contains("502"));
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("WotB API endpoint returned 502")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task PostAsync_LogsErrorWithoutApplicationId_OnInvalidApplicationId()
+	{
+		// Arrange.
+		string errorJson = "{ \"status\": \"error\", \"error\": { \"code\": 407, \"message\": \"INVALID_APPLICATION_ID\" } }";
+		_mockHttp!.When(HttpMethod.Post, $"{BaseUri}/{RelativeUrl}").Respond("application/json", errorJson);
+		MultipartFormDataContent form = [];
+
+		// Act.
+		await Assert.ThrowsExceptionAsync<UnauthorizedAccessException>(() => _connection!.PostAsync(RelativeUrl, form));
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("refused the request: INVALID_APPLICATION_ID") && !o.ToString()!.Contains(ApplicationId)),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task PostAsync_LogsWarning_OnOtherApiError()
+	{
+		// Arrange.
+		string errorJson = "{ \"status\": \"error\", \"error\": { \"code\": 402, \"message\": \"ACCOUNT_ID_NOT_SPECIFIED\" } }";
+		_mockHttp!.When(HttpMethod.Post, $"{BaseUri}/{RelativeUrl}").Respond("application/json", errorJson);
+		MultipartFormDataContent form = [];
+
+		// Act.
+		InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => _connection!.PostAsync(RelativeUrl, form));
+
+		// Assert.
+		Assert.AreEqual("API error 402: ACCOUNT_ID_NOT_SPECIFIED", ex.Message);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("returned error 402: ACCOUNT_ID_NOT_SPECIFIED")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task PostAsync_LogsTruncatedContentAndKeepsInnerException_OnInvalidJson()
+	{
+		// Arrange.
+		string content = "<html>" + new string('x', 500);
+		_mockHttp!.When(HttpMethod.Post, $"{BaseUri}/{RelativeUrl}").Respond("text/html", content);
+		MultipartFormDataContent form = [];
+
+		// Act.
+		InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => _connection!.PostAsync(RelativeUrl, form));
+
+		// Assert.
+		Assert.IsNotNull(ex.InnerException);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("not JSON") && o.ToString()!.Length < 400),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task PostAsync_LogsWarning_WhenStillRateLimitedAfterMaxRetries()
+	{
+		// Arrange.
+		string errorJson = "{ \"status\": \"error\", \"error\": { \"code\": 407, \"message\": \"REQUEST_LIMIT_EXCEEDED\" } }";
+		_connection = new(_httpClient!, _loggerMock!, BaseUri, ApplicationId, maxRetries: 2, delayFunc: _ => Task.CompletedTask);
+		_mockHttp!.When(HttpMethod.Post, $"{BaseUri}/{RelativeUrl}").Respond("application/json", errorJson);
+		MultipartFormDataContent form = [];
+
+		// Act.
+		await Assert.ThrowsExceptionAsync<TimeoutException>(() => _connection!.PostAsync(RelativeUrl, form));
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("still rate limited after 2 attempts")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task PostAsync_LogsDebugWithoutQueryString_OnSuccess()
+	{
+		// Arrange.
+		_mockHttp!.When(HttpMethod.Post, $"{BaseUri}/{RelativeUrl}").Respond("application/json", ExpectedContent);
+		MultipartFormDataContent form = [];
+
+		// Act.
+		await _connection!.PostAsync(RelativeUrl, form);
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Debug,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("WotB API endpoint answered in") && !o.ToString()!.Contains(ApplicationId)),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
 }

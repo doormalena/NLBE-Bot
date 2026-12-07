@@ -3,6 +3,7 @@ namespace WorldOfTanksBlitzApi;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Text;
@@ -36,13 +37,16 @@ public class WotInspectorConnection(HttpClient client,
 			}
 		};
 
-		_logger.LogDebug("Uploading replay to WotInspector at {Url}", url);
+		_logger.LogDebug("Uploading replay {FileName} ({Size} bytes) to WotInspector at {Url}.", fileName, fileContent.Length, url);
 
-		HttpResponseMessage response = await _httpClient.PostAsync(url, form);
+		long started = Stopwatch.GetTimestamp();
+		using HttpResponseMessage response = await _httpClient.PostAsync(url, form);
+		double elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
 		if ((int) response.StatusCode >= 500)
 		{
-			throw new InternalServerErrorException();
+			_logger.LogWarning("WotInspector returned {StatusCode} {ReasonPhrase} for replay {FileName} after {ElapsedMs:F0} ms.", (int) response.StatusCode, response.ReasonPhrase, fileName, elapsedMs);
+			throw new InternalServerErrorException($"WotInspector returned {(int) response.StatusCode} {response.ReasonPhrase}.");
 		}
 
 		string content = await response.Content.ReadAsStringAsync();
@@ -66,14 +70,17 @@ public class WotInspectorConnection(HttpClient client,
 					}
 				}
 
+				_logger.LogWarning("WotInspector rejected replay {FileName}: {StatusCode} {ReasonPhrase}.{Errors}", fileName, (int) response.StatusCode, response.ReasonPhrase, errorMessages.ToString());
 				throw new HttpRequestException($"Upload failed: {(int) response.StatusCode} {response.ReasonPhrase}{errorMessages}");
 			}
 
+			_logger.LogDebug("WotInspector processed replay {FileName} in {ElapsedMs:F0} ms.", fileName, elapsedMs);
 			return content;
 		}
-		catch (JsonException)
+		catch (JsonException ex)
 		{
-			throw new InvalidOperationException("Failed to parse API response.");
+			_logger.LogWarning("WotInspector returned a response that is not JSON for replay {FileName}: {StatusCode}.", fileName, (int) response.StatusCode);
+			throw new InvalidOperationException("Failed to parse API response.", ex);
 		}
 	}
 }

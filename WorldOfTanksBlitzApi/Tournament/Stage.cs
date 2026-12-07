@@ -4,7 +4,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Threading.Tasks;
-using WorldOfTanksBlitzApi.Exceptions;
+using WorldOfTanksBlitzApi.Interfaces;
 
 namespace WorldOfTanksBlitzApi.Tournament
 {
@@ -161,21 +161,17 @@ namespace WorldOfTanksBlitzApi.Tournament
 			}
 		}
 
-		public static async Task<string> stageToString(string key, long tournament_id)
+		/// <summary>
+		/// Returns the JSON of the stages of a tournament.
+		/// </summary>
+		public static async Task<string> ListAsync(IWotbConnection connection, long tournament_id)
 		{
-			string url = @"https://api.wotblitz.eu/wotb/tournaments/stages/?application_id=" + key;
-			HttpClient httpClient = new HttpClient();
-			MultipartFormDataContent form1 = new MultipartFormDataContent();
+			using MultipartFormDataContent form = new MultipartFormDataContent();
 			if (tournament_id > 0)
 			{
-				form1.Add(new StringContent(tournament_id.ToString()), "tournament_id");
+				form.Add(new StringContent(tournament_id.ToString()), "tournament_id");
 			}
-			HttpResponseMessage response = await httpClient.PostAsync(url, form1);
-			if ((int) response.StatusCode >= 500)
-			{
-				throw new InternalServerErrorException();
-			}
-			return await response.Content.ReadAsStringAsync();
+			return await connection.PostAsync("tournaments/stages/", form);
 		}
 	}
 }

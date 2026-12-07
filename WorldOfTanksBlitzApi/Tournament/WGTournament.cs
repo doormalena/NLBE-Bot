@@ -4,7 +4,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Threading.Tasks;
-using WorldOfTanksBlitzApi.Exceptions;
+using WorldOfTanksBlitzApi.Interfaces;
 
 namespace WorldOfTanksBlitzApi.Tournament
 {
@@ -98,12 +98,23 @@ namespace WorldOfTanksBlitzApi.Tournament
 		{
 			setValues(json);
 		}
-		public WGTournament(Json json, string wg_application_id)
+		/// <summary>
+		/// Loads the details and stages of a tournament.
+		/// </summary>
+		public static async Task<WGTournament> LoadAsync(IWotbConnection connection, long tournament_id)
 		{
-			setValues(json);
-			if (wg_application_id.Length > 0)
+			using MultipartFormDataContent form = new MultipartFormDataContent();
+			form.Add(new StringContent(tournament_id.ToString()), "tournament_id");
+			string tournamentJson = await connection.PostAsync("tournaments/info/", form);
+
+			WGTournament tournament = new WGTournament(new Json(tournamentJson, "WGTournament"));
+			tournament.SetStages(await Stage.ListAsync(connection, tournament_id));
+			return tournament;
+		}
+
+		private void SetStages(string stageJsonString)
+		{
 			{
-				string stageJsonString = Stage.stageToString(wg_application_id, this.tournament_id).Result; // TODO: resolve potential deadlock issue with .Result().
 				Json stagesjson = new Json(stageJsonString, "Stage");
 				if (stagesjson != null)
 				{
@@ -235,19 +246,6 @@ namespace WorldOfTanksBlitzApi.Tournament
 					setValues(subJson);
 				}
 			}
-		}
-		public static async Task<string> tournamentsToString(string key, long tournament_id)
-		{
-			string url = @"https://api.wotblitz.eu/wotb/tournaments/info/?application_id=" + key;
-			HttpClient httpClient = new HttpClient();
-			MultipartFormDataContent form1 = new MultipartFormDataContent();
-			form1.Add(new StringContent(tournament_id.ToString()), "tournament_id");
-			HttpResponseMessage response = await httpClient.PostAsync(url, form1);
-			if ((int) response.StatusCode >= 500)
-			{
-				throw new InternalServerErrorException();
-			}
-			return await response.Content.ReadAsStringAsync();
 		}
 	}
 }

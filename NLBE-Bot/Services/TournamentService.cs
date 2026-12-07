@@ -14,6 +14,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Tournament;
 
 internal class TournamentService(ILogger<TournamentService> logger,
@@ -21,8 +22,10 @@ internal class TournamentService(ILogger<TournamentService> logger,
 								 IUserService userService,
 								 IMessageService messageService,
 								 IDiscordMessageUtils discordMessageUtils,
-								 IDiscordClient discordClient) : ITournamentService
+								 IDiscordClient discordClient,
+								 IWotbConnection wotbConnection) : ITournamentService
 {
+	private readonly IWotbConnection _wotbConnection = wotbConnection ?? throw new ArgumentNullException(nameof(wotbConnection));
 	private readonly ILogger<TournamentService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IUserService _userService = userService ?? throw new ArgumentNullException(nameof(userService));
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
@@ -91,7 +94,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 
 	public async Task<List<WGTournament>> InitialiseTournaments(bool all)
 	{
-		string tournamentJson = await Tournaments.tournamentsToString(_options.WotbApi.ApplicationId);
+		string tournamentJson = await Tournaments.ListAsync(_wotbConnection);
 		Json json = new(tournamentJson, "Tournaments");
 		List<WGTournament> tournamentsList = [];
 
@@ -108,10 +111,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 						{
 							if (tournaments.start_at.Value > DateTime.Now || all)
 							{
-								string wgTournamentJsonString = await WGTournament.tournamentsToString(_options.WotbApi.ApplicationId, tournaments.tournament_id);
-								Json wgTournamentJson = new(wgTournamentJsonString, "WGTournament");
-								WGTournament eenToernooi = new(wgTournamentJson, _options.WotbApi.ApplicationId);
-								tournamentsList.Add(eenToernooi);
+								tournamentsList.Add(await WGTournament.LoadAsync(_wotbConnection, tournaments.tournament_id));
 							}
 						}
 					}

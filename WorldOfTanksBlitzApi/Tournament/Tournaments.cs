@@ -4,7 +4,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Threading.Tasks;
-using WorldOfTanksBlitzApi.Exceptions;
+using WorldOfTanksBlitzApi.Interfaces;
 
 namespace WorldOfTanksBlitzApi.Tournament
 {
@@ -169,17 +169,13 @@ namespace WorldOfTanksBlitzApi.Tournament
 				}
 			}
 		}
-		public static async Task<string> tournamentsToString(string key)
+		/// <summary>
+		/// Returns the JSON of the tournament list. Goes through the shared connection for rate limiting and logging.
+		/// </summary>
+		public static async Task<string> ListAsync(IWotbConnection connection)
 		{
-			string url = @"https://api.wotblitz.eu/wotb/tournaments/list/?application_id=" + key;
-			HttpClient httpClient = new HttpClient();
-			MultipartFormDataContent form1 = new MultipartFormDataContent();
-			HttpResponseMessage response = await httpClient.PostAsync(url, form1);
-			if ((int) response.StatusCode >= 500)
-			{
-				throw new InternalServerErrorException();
-			}
-			return await response.Content.ReadAsStringAsync();
+			using MultipartFormDataContent form = new MultipartFormDataContent();
+			return await connection.PostAsync("tournaments/list/", form);
 		}
 	}
 }

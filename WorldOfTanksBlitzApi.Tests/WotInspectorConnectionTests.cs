@@ -173,4 +173,64 @@ public class WotInspectorConnectionTests
 		Assert.ThrowsException<ArgumentNullException>(() =>
 			  new WotInspectorConnection(_httpClient!, _loggerMock!, null!));
 	}
+	[TestMethod]
+	public async Task UploadReplayAsync_LogsWarningWithStatus_OnServerError()
+	{
+		// Arrange.
+		_mockHttp!.When($"{BaseUri}/{RelativeUrl}").Respond(HttpStatusCode.ServiceUnavailable);
+
+		// Act.
+		InternalServerErrorException ex = await Assert.ThrowsExceptionAsync<InternalServerErrorException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
+
+		// Assert.
+		Assert.IsTrue(ex.Message.Contains("503"));
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("WotInspector returned 503") && o.ToString()!.Contains(ExpectedFileName)),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task UploadReplayAsync_LogsWarning_WhenReplayIsRejected()
+	{
+		// Arrange.
+		const string errorJson = "{ \"title\": [\"This field may not be null.\"] }";
+		_mockHttp!.When(HttpMethod.Post, $"{BaseUri}/{RelativeUrl}")
+			.Respond(req => new HttpResponseMessage(HttpStatusCode.BadRequest)
+			{
+				Content = new StringContent(errorJson, Encoding.UTF8, "application/json")
+			});
+
+		// Act.
+		await Assert.ThrowsExceptionAsync<HttpRequestException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, null!));
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("WotInspector rejected replay file.wotbreplay: 400") && o.ToString()!.Contains("title: This field may not be null.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task UploadReplayAsync_LogsWarningAndKeepsInnerException_OnMalformedJson()
+	{
+		// Arrange.
+		_mockHttp!.When($"{BaseUri}/{RelativeUrl}").Respond(HttpStatusCode.BadRequest, "text/html", "<html>");
+
+		// Act.
+		InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
+
+		// Assert.
+		Assert.IsNotNull(ex.InnerException);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("not JSON for replay file.wotbreplay: 400")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
 }
