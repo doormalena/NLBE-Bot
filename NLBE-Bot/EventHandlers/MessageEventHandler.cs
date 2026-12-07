@@ -55,6 +55,13 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	private Task OnMessageCreated(DiscordClient sender, MessageCreateEventArgs e)
 	{
+		if (e.Guild == null)
+		{
+			// A direct message has no guild; wrapping it would throw.
+			return HandleDirectMessage(new DiscordClientWrapper(sender), new DiscordChannelWrapper(e.Channel),
+									   new DiscordMessageWrapper(e.Message), new DiscordUserWrapper(e.Author));
+		}
+
 		return HandleMessageCreated(new DiscordGuildWrapper(e.Guild), new DiscordChannelWrapper(e.Channel),
 									new DiscordMessageWrapper(e.Message), new DiscordUserWrapper(e.Author));
 	}
@@ -94,18 +101,46 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 			{
 				await ProcessSubmittedReplay(guild, channel, message, author, masteryChannel, replayChannel, botTestChannel);
 			}
+		}, channelId: channel.Id, userId: author.Id, username: author.Username, messageId: message.Id);
+	}
 
-			if (channel.IsPrivate)
+	/// <summary>
+	/// Handles a direct message to the bot. Direct messages have no guild, so the configured server is loaded to
+	/// apply the same checks as for server events. Only the weekly event winner's tank choice is handled.
+	/// </summary>
+	internal async Task HandleDirectMessage(IDiscordClient client, IDiscordChannel channel, IDiscordMessage message, IDiscordUser author)
+	{
+		if (author.IsBot)
+		{
+			return; // Includes the bot's own replies in the conversation.
+		}
+
+		IDiscordGuild guild;
+
+		try
+		{
+			guild = await client.GetGuildAsync(_options.ServerId);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Direct message from {Username} not handled: guild {GuildId} could not be loaded.", author.Username, _options.ServerId);
+			return;
+		}
+
+		await ExecuteIfAllowedAsync("DirectMessage", guild, async () =>
+		{
+			if (!_options.Features.WeeklyEvent)
 			{
-				if (!_options.Features.WeeklyEvent)
-				{
-					LogFeatureDisabled(nameof(FeaturesOptions.WeeklyEvent), "Direct message");
-				}
-				else if (!Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.WeeklyEvent), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel))
-				{
-					await HandleWeeklyEventDM(channel, message, weeklyEventChannel);
-				}
+				LogFeatureDisabled(nameof(FeaturesOptions.WeeklyEvent), "Direct message");
+				return;
 			}
+
+			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.WeeklyEvent), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel))
+			{
+				return;
+			}
+
+			await HandleWeeklyEventDM(channel, message, author, weeklyEventChannel);
 		}, channelId: channel.Id, userId: author.Id, username: author.Username, messageId: message.Id);
 	}
 
@@ -448,17 +483,23 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}, channelId: channel.Id, userId: user.Id, username: user.Username, messageId: message.Id);
 	}
 
-	private async Task HandleWeeklyEventDM(IDiscordChannel channel, IDiscordMessage lastMessage, IDiscordChannel weeklyEventChannel)
+	private async Task HandleWeeklyEventDM(IDiscordChannel channel, IDiscordMessage lastMessage, IDiscordUser author, IDiscordChannel weeklyEventChannel)
 	{
-		if (!channel.IsPrivate || _botState!.WeeklyEventWinner == null || _botState!.WeeklyEventWinner.UserId == 0)
+		if (_botState!.WeeklyEventWinner == null || _botState.WeeklyEventWinner.UserId == 0)
 		{
 			_logger.LogDebug("Direct message ignored: no weekly event winner is choosing a tank.");
 			return;
 		}
 
-		if (lastMessage.Author.IsBot || lastMessage.CreationTimestamp <= _botState.WeeklyEventWinner.LastEventDate)
+		if (author.Id != _botState.WeeklyEventWinner.UserId)
 		{
-			_logger.LogDebug("Direct message ignored: sent by a bot or before the last weekly event.");
+			_logger.LogInformation("Direct message from {Username} ignored: only the weekly event winner may choose the next tank.", author.Username);
+			return;
+		}
+
+		if (lastMessage.CreationTimestamp <= _botState.WeeklyEventWinner.LastEventDate)
+		{
+			_logger.LogDebug("Direct message ignored: sent before the last weekly event.");
 			return;
 		}
 
@@ -477,7 +518,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		if (!string.IsNullOrEmpty(chosenTank))
 		{
 			//tank was chosen
-			_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}.", lastMessage.Author.Username, chosenTank);
+			_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}.", author.Username, chosenTank);
 			await channel.SendMessageAsync("Je hebt de **" + chosenTank + "** geselecteerd. Goede keuze!\nIk zal hem onmiddelijk instellen als nieuwe tank voor het wekelijks event.");
 			await _weeklyEventService.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel);
 			_botState.WeeklyEventWinner = null;//dit vermijdt dat deze event telkens opnieuw zal opgeroepen worden + dat anderen het zomaar kunnen aanpassen

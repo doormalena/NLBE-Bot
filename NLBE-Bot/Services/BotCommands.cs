@@ -197,7 +197,12 @@ internal class BotCommands(IDiscordClient discordClient,
 				theNumber--;
 				List<WGTournament> tournamentsList = await _tournamentService.InitialiseTournaments(true);
 				_logger.LogInformation("Loaded {TournamentCount} Wargaming tournament(s).", tournamentsList.Count);
-				if (isInt)
+				if (isInt && theNumber >= tournamentsList.Count)
+				{
+					_logger.LogInformation("Tournament {Number} requested, but only {TournamentCount} tournament(s) are available.", theNumber + 1, tournamentsList.Count);
+					await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Er zijn maar " + tournamentsList.Count + " toernooien beschikbaar.**");
+				}
+				else if (isInt)
 				{
 					await _tournamentService.ShowTournamentInfo(ctx.Channel, tournamentsList[theNumber], (theNumber + 1) + (theNumber == 0 ? "ste" : "de") + " toernooi");
 				}
@@ -2267,7 +2272,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	{
 		await ExecuteIfAllowedAsync(ctx, async () =>
 		{
-			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel (used for the weekly event)", out IDiscordChannel weeklyEventChannel))
+			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.WeeklyEvent), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel))
 			{
 				return;
 			}

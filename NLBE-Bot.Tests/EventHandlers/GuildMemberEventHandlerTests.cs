@@ -324,6 +324,91 @@ public class GuildMemberEventHandlerTests
 	}
 
 	[TestMethod]
+	public async Task HandleMemberAdded_StopsRegistration_WhenNoPlayerNameIsGiven()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, IDiscordRole mustReadRulesRole) = ArrangeRegistration();
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, guild, Arg.Any<string>()).Returns(Task.FromResult(string.Empty)); // No answer: the member was removed.
+
+		// Act.
+		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
+
+		// Assert.
+		await _messageServiceMock.Received(1).AskQuestion(welcomeChannel, user, guild, Arg.Any<string>());
+		await _accountsRepository!.DidNotReceive().SearchByNameAsync(Arg.Any<SearchType>(), Arg.Any<string>(), Arg.Any<int>());
+		await member.DidNotReceive().GrantRoleAsync(mustReadRulesRole);
+	}
+
+	[TestMethod]
+	public async Task HandleMemberAdded_StopsRegistration_AfterMaxAttemptsWithoutMatchingAccount()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, IDiscordRole mustReadRulesRole) = ArrangeRegistration();
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, guild, Arg.Any<string>()).Returns(Task.FromResult("Unknown"));
+		_accountsRepository!.SearchByNameAsync(SearchType.StartsWith, "Unknown").Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>([]));
+
+		// Act.
+		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
+
+		// Assert.
+		await _messageServiceMock.Received(GuildMemberEventHandler.MaxRegistrationAttempts).AskQuestion(welcomeChannel, user, guild, Arg.Any<string>());
+		await welcomeChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("Een moderator helpt je")));
+		await member.DidNotReceive().GrantRoleAsync(mustReadRulesRole);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Registration of Tester stopped after 5 attempts: no matching WoTB player name.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleMemberAdded_StopsRegistration_AfterMaxAttemptsWithoutValidChoice()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, IDiscordRole mustReadRulesRole) = ArrangeRegistration();
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, guild, Arg.Any<string>()).Returns(Task.FromResult("Player"));
+		_accountsRepository!.SearchByNameAsync(SearchType.StartsWith, "Player").Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>(
+			[new WotbAccountListItem { Nickname = "Player1", AccountId = 1 }, new WotbAccountListItem { Nickname = "Player2", AccountId = 2 }]));
+		_messageServiceMock.WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<int>()).Returns(Task.FromResult(-1));
+
+		// Act.
+		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
+
+		// Assert.
+		await _messageServiceMock.Received(GuildMemberEventHandler.MaxRegistrationAttempts).WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<int>());
+		await welcomeChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("Een moderator helpt je")));
+		await member.DidNotReceive().GrantRoleAsync(mustReadRulesRole);
+	}
+
+	private (IDiscordGuild Guild, IDiscordChannel WelcomeChannel, IDiscordMember Member, IDiscordUser User, IDiscordRole MustReadRulesRole) ArrangeRegistration()
+	{
+		IDiscordChannel rulesChannel = Substitute.For<IDiscordChannel>();
+		IDiscordChannel welcomeChannel = Substitute.For<IDiscordChannel>();
+
+		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
+		guild.Id.Returns(_options!.Value.ServerId);
+		guild.GetChannel(_options.Value.ChannelIds.Rules).Returns(rulesChannel);
+		guild.GetChannel(_options.Value.ChannelIds.Welcome).Returns(welcomeChannel);
+
+		IDiscordRole noobRole = Substitute.For<IDiscordRole>();
+		guild.GetRole(_options.Value.RoleIds.Noob).Returns(noobRole);
+		IDiscordRole mustReadRulesRole = Substitute.For<IDiscordRole>();
+		guild.GetRole(_options.Value.RoleIds.MustReadRules).Returns(mustReadRulesRole);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Id.Returns(1000UL);
+		member.Username.Returns("Tester");
+
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		user.Username.Returns("Tester");
+		_discordClientMock!.GetUserAsync(member.Id).Returns(Task.FromResult(user));
+
+		_handler!.Register(_discordClientMock, Substitute.For<IBotState>());
+		return (guild, welcomeChannel, member, user, mustReadRulesRole);
+	}
+
+	[TestMethod]
 	public async Task HandleMemberAdded_ShouldPromptSelection_WhenMultipleAccountsFound()
 	{
 		// Arrange.

@@ -304,7 +304,7 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleMessageCreated_WeeklyEventDM_SelectsExactTank_AndCreatesNewEvent()
+	public async Task HandleDirectMessage_WeeklyEventDM_SelectsExactTank_AndCreatesNewEvent()
 	{
 		// Arrange
 		IBotState botState = Substitute.For<IBotState>();
@@ -320,6 +320,7 @@ public class MessageEventHandlerTests
 
 		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
 		msg.Author.IsBot.Returns(false);
+		msg.Author.Id.Returns(123UL);
 		msg.CreationTimestamp.Returns(DateTimeOffset.UtcNow);
 		msg.Content.Returns("Panther");
 
@@ -333,14 +334,14 @@ public class MessageEventHandlerTests
 		IDiscordChannel? weeklyEventChannel = _guildMock!.GetChannel(_options.Value.ChannelIds.WeeklyEvent);
 
 		// Act
-		await _handler.HandleMessageCreated(_guildMock, dmChannel, msg, msg.Author);
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
 
 		// Assert
 		await _weeklyEventServiceMock.Received(1)
 			.CreateNewWeeklyEvent("Panther", weeklyEventChannel!);
 	}
 	[TestMethod]
-	public async Task HandleMessageCreated_WeeklyEventDM_TooManyMatches_ShowsWarning()
+	public async Task HandleDirectMessage_WeeklyEventDM_TooManyMatches_ShowsWarning()
 	{
 		// Arrange
 		IBotState botState = Substitute.For<IBotState>();
@@ -356,6 +357,7 @@ public class MessageEventHandlerTests
 
 		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
 		msg.Author.IsBot.Returns(false);
+		msg.Author.Id.Returns(123UL);
 		msg.CreationTimestamp.Returns(DateTimeOffset.UtcNow);
 		msg.Content.Returns("Pan");
 
@@ -368,7 +370,7 @@ public class MessageEventHandlerTests
 		_vehiclesRepositoryMock.GetAllAsync().Returns(vehicles);
 
 		// Act
-		await _handler.HandleMessageCreated(_guildMock, dmChannel, msg, msg.Author);
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
 
 		// Assert
 		await dmChannel.Received(1).SendMessageAsync(
@@ -376,7 +378,7 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleMessageCreated_WeeklyEventDM_NoMatches_ShowsNotFound()
+	public async Task HandleDirectMessage_WeeklyEventDM_NoMatches_ShowsNotFound()
 	{
 		// Arrange
 		IBotState botState = Substitute.For<IBotState>();
@@ -392,12 +394,13 @@ public class MessageEventHandlerTests
 
 		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
 		msg.Author.IsBot.Returns(false);
+		msg.Author.Id.Returns(123UL);
 		msg.CreationTimestamp.Returns(DateTimeOffset.UtcNow);
 		msg.Content.Returns("UnknownTank");
 		_vehiclesRepositoryMock.GetAllAsync().Returns([]);
 
 		// Act
-		await _handler.HandleMessageCreated(_guildMock, dmChannel, msg, msg.Author);
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
 
 		// Assert
 		await dmChannel.Received(1).SendMessageAsync(
@@ -405,7 +408,7 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleMessageCreated_WeeklyEventDM_MultipleMatches_ShowsList()
+	public async Task HandleDirectMessage_WeeklyEventDM_MultipleMatches_ShowsList()
 	{
 		// Arrange
 		IBotState botState = Substitute.For<IBotState>();
@@ -421,6 +424,7 @@ public class MessageEventHandlerTests
 
 		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
 		msg.Author.IsBot.Returns(false);
+		msg.Author.Id.Returns(123UL);
 		msg.CreationTimestamp.Returns(DateTimeOffset.UtcNow);
 		msg.Content.Returns("Pan");
 
@@ -431,10 +435,62 @@ public class MessageEventHandlerTests
 		});
 
 		// Act
-		await _handler.HandleMessageCreated(_guildMock, dmChannel, msg, msg.Author);
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
 
 		// Assert
 		await dmChannel.Received(2).SendMessageAsync(Arg.Any<string>());
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_IgnoresTankChoice_WhenAuthorIsNotTheWinner()
+	{
+		// Arrange
+		IBotState botState = Substitute.For<IBotState>();
+		botState.WeeklyEventWinner = new WeeklyEventWinner
+		{
+			UserId = 123,
+			LastEventDate = DateTime.UnixEpoch
+		};
+		_handler.Register(_discordClientMock, botState);
+
+		IDiscordChannel dmChannel = Substitute.For<IDiscordChannel>();
+		dmChannel.IsPrivate.Returns(true);
+
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Author.IsBot.Returns(false);
+		msg.Author.Id.Returns(456UL);
+		msg.CreationTimestamp.Returns(DateTimeOffset.UtcNow);
+		msg.Content.Returns("Panther");
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await _vehiclesRepositoryMock.DidNotReceive().GetAllAsync();
+		await _weeklyEventServiceMock.DidNotReceive().CreateNewWeeklyEvent(Arg.Any<string>(), Arg.Any<IDiscordChannel>());
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_LogsError_WhenGuildCannotBeLoaded()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		Exception exception = new("guild failed");
+		_discordClientMock.GetGuildAsync(_options.Value.ServerId).Returns(Task.FromException<IDiscordGuild>(exception));
+
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.Username.Returns("user");
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, Substitute.For<IDiscordChannel>(), Substitute.For<IDiscordMessage>(), author);
+
+		// Assert
+		_loggerMock.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Direct message from user not handled")),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	#endregion
@@ -714,7 +770,7 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleMessageCreated_IgnoresWeeklyEventDM_WhenWeeklyEventDisabled()
+	public async Task HandleDirectMessage_IgnoresWeeklyEventDM_WhenWeeklyEventDisabled()
 	{
 		// Arrange
 		_options.Value.Features.WeeklyEvent = false;
@@ -731,11 +787,12 @@ public class MessageEventHandlerTests
 
 		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
 		msg.Author.IsBot.Returns(false);
+		msg.Author.Id.Returns(123UL);
 		msg.CreationTimestamp.Returns(DateTimeOffset.UtcNow);
 		msg.Content.Returns("Panther");
 
 		// Act
-		await _handler.HandleMessageCreated(_guildMock, dmChannel, msg, msg.Author);
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
 
 		// Assert
 		await _vehiclesRepositoryMock.DidNotReceive().GetAllAsync();

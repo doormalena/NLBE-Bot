@@ -59,7 +59,7 @@ public class BotTests
 		// Act.
 		await _bot!.StartAsync(cts.Token);
 		await _bot.StartedSignal!.Task;
-		await Task.Delay(500); // Give time for cancellation to propagate and finally block to run
+		await _bot!.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10)); // Completes when ExecuteAsync, including its finally block, has finished.
 
 		// Assert.
 		_loggerMock!.Received().Log(
@@ -88,7 +88,7 @@ public class BotTests
 		// Act.
 		await _bot!.StartAsync(CancellationToken.None);
 		await _bot.StartedSignal!.Task;
-		await Task.Delay(500); // Workaround to give the logger time to flush, otherwise causing the test to fail.
+		await _bot!.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10)); // Completes when ExecuteAsync, including its finally block, has finished.
 
 		// Assert.
 		_loggerMock!.Received().Log(
@@ -113,7 +113,7 @@ public class BotTests
 		// Act.
 		await _bot!.StartAsync(CancellationToken.None);
 		await _bot.StartedSignal!.Task;
-		await Task.Delay(500); // Workaround to give the logger time to flush, otherwise causing the test to fail.
+		await _bot!.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10)); // Completes when ExecuteAsync, including its finally block, has finished.
 
 		// Assert.
 		_loggerMock!.Received().Log(
@@ -141,7 +141,7 @@ public class BotTests
 		// Act.
 		await _bot!.StartAsync(cts.Token);
 		await _bot.StartedSignal!.Task;
-		await Task.Delay(500); // Give the startup code time to run.
+		await _bot!.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10)); // Completes when ExecuteAsync, including its finally block, has finished.
 
 		// Assert.
 		_commandsNextMock!.Received(1).UnregisterCommands(Arg.Is<string[]>(names =>
@@ -162,7 +162,7 @@ public class BotTests
 		// Act.
 		await _bot!.StartAsync(cts.Token);
 		await _bot.StartedSignal!.Task;
-		await Task.Delay(500); // Give the startup code time to run.
+		await _bot!.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10)); // Completes when ExecuteAsync, including its finally block, has finished.
 
 		// Assert.
 		_commandsNextMock!.Received(1).RegisterCommands<BotCommands>();

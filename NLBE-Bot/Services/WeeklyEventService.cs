@@ -260,7 +260,7 @@ internal class WeeklyEventService(IUserService userService,
 
 	public async Task ReadWeeklyEvent(IDiscordGuild guild)
 	{
-		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel (used for the weekly event)", out IDiscordChannel weeklyEventChannel))
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.WeeklyEvent), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel))
 		{
 			return;
 		}

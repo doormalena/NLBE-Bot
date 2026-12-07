@@ -28,6 +28,11 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 									   IAccountsRepository accountRepository,
 									   IClansRepository clanRepository) : EventHandlerBase(options, logger), IGuildMemberEventHandler
 {
+	/// <summary>
+	/// How often a new member is asked for their player name, or to choose an account, before registration stops.
+	/// </summary>
+	internal const int MaxRegistrationAttempts = 5;
+
 	private readonly ILogger<GuildMemberEventHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IChannelService _channelService = channelService ?? throw new ArgumentNullException(nameof(channelService));
 	private readonly IUserService _userService = userService ?? throw new ArgumentNullException(nameof(userService));
@@ -85,8 +90,14 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			_logger.LogDebug("Gave {Username} the Noob role.", member.Username);
 			await welcomeChannel.SendMessageAsync($"{member.Mention} welkom op de NLBE Discord-server! 👋\nBeantwoord eerst de vraag over je WoTB-spelersnaam en neem daarna even de tijd om de regels in {rulesChannel.Mention} goed door te lezen. Veel plezier!");
 
-			IReadOnlyList<WotbAccountListItem> searchResults = await FindMatchingAccountsAsync(welcomeChannel, user, guild);
-			WotbAccountListItem selectedAccount = await SelectAccountAsync(searchResults, welcomeChannel, user);
+			IReadOnlyList<WotbAccountListItem>? searchResults = await FindMatchingAccountsAsync(welcomeChannel, user, guild);
+			WotbAccountListItem? selectedAccount = searchResults == null ? null : await SelectAccountAsync(searchResults, welcomeChannel, user);
+
+			if (selectedAccount == null)
+			{
+				return; // The reason was logged; the member keeps the Noob role (or was removed for not answering).
+			}
+
 			_logger.LogInformation("Member {Username} identified as WoTB player {PlayerName} ({AccountId}).", member.Username, selectedAccount.Nickname, selectedAccount.AccountId);
 			await ProcessAccountInfoAsync(selectedAccount, member);
 
@@ -190,24 +201,26 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		}, userId: member.Id, username: member.Username);
 	}
 
-	private async Task<IReadOnlyList<WotbAccountListItem>> FindMatchingAccountsAsync(IDiscordChannel channel, IDiscordUser user, IDiscordGuild guild)
+	/// <summary>
+	/// Asks for the WoTB player name until it matches at least one account. Returns <c>null</c> when the member did not
+	/// answer (they were removed by <see cref="IMessageService.AskQuestion"/>) or after <see cref="MaxRegistrationAttempts"/> attempts.
+	/// </summary>
+	private async Task<IReadOnlyList<WotbAccountListItem>?> FindMatchingAccountsAsync(IDiscordChannel channel, IDiscordUser user, IDiscordGuild guild)
 	{
-		bool firstAttempt = true;
-
-		while (true) // TODO: add a retry limit to prevent a never ending loop.
+		for (int attempt = 1; attempt <= MaxRegistrationAttempts; attempt++)
 		{
-			string question;
-			if (firstAttempt)
-			{
-				question = $"{user.Mention} Wat is je WoTB-spelersnaam?";
-				firstAttempt = false;
-			}
-			else
-			{
-				question = $"**We konden je opgegeven WoTB-spelersnaam niet vinden. Kun je het nog eens proberen?** \n{user.Mention} Wat is je WoTB-spelersnaam?";
-			}
+			string question = attempt == 1
+				? $"{user.Mention} Wat is je WoTB-spelersnaam?"
+				: $"**We konden je opgegeven WoTB-spelersnaam niet vinden. Kun je het nog eens proberen?** \n{user.Mention} Wat is je WoTB-spelersnaam?";
 
 			string playerName = await _messageService.AskQuestion(channel, user, guild, question);
+
+			if (string.IsNullOrWhiteSpace(playerName))
+			{
+				_logger.LogInformation("Registration of {Username} stopped: no player name given.", user.Username);
+				return null;
+			}
+
 			IReadOnlyList<WotbAccountListItem> searchResults = await _accountRepository.SearchByNameAsync(SearchType.StartsWith, playerName);
 
 			if (searchResults.Count > 0)
@@ -216,10 +229,19 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 				return searchResults;
 			}
 
-			_logger.LogInformation("{Username} answered player name {PlayerName}: no matching WoTB account; asking again.", user.Username, playerName);
+			_logger.LogInformation("{Username} answered player name {PlayerName}: no matching WoTB account (attempt {Attempt} of {MaxAttempts}).", user.Username, playerName, attempt, MaxRegistrationAttempts);
 		}
+
+		await StopRegistrationAsync(channel, user, "no matching WoTB player name");
+		return null;
 	}
-	private async Task<WotbAccountListItem> SelectAccountAsync(IReadOnlyList<WotbAccountListItem> accounts, IDiscordChannel channel, IDiscordUser user)
+
+	private async Task StopRegistrationAsync(IDiscordChannel channel, IDiscordUser user, string reason)
+	{
+		_logger.LogWarning("Registration of {Username} stopped after {MaxAttempts} attempts: {Reason}. They keep the Noob role until a moderator helps them.", user.Username, MaxRegistrationAttempts, reason);
+		await channel.SendMessageAsync($"{user.Mention} Het is niet gelukt om je WoTB-account te vinden. Een moderator helpt je zo snel mogelijk verder.");
+	}
+	private async Task<WotbAccountListItem?> SelectAccountAsync(IReadOnlyList<WotbAccountListItem> accounts, IDiscordChannel channel, IDiscordUser user)
 	{
 		if (accounts.Count == 1)
 		{
@@ -247,18 +269,20 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 		_logger.LogDebug("Asking {Username} to choose one of {Count} matching accounts.", user.Username, counter);
 
-		int selected = -1;
-		while (selected == -1) // TODO: add a retry limit to prevent a never ending loop.
+		for (int attempt = 1; attempt <= MaxRegistrationAttempts; attempt++)
 		{
-			selected = await _messageService.WaitForReply(channel, user, sb.ToString(), counter);
+			int selected = await _messageService.WaitForReply(channel, user, sb.ToString(), counter);
 
-			if (selected == -1)
+			if (selected >= 0 && selected < accounts.Count)
 			{
-				_logger.LogDebug("{Username} gave no valid choice; asking again.", user.Username);
+				return accounts[selected];
 			}
+
+			_logger.LogDebug("{Username} gave no valid choice (attempt {Attempt} of {MaxAttempts}).", user.Username, attempt, MaxRegistrationAttempts);
 		}
 
-		return accounts[selected];
+		await StopRegistrationAsync(channel, user, "no valid account choice");
+		return null;
 	}
 
 	private async Task ProcessAccountInfoAsync(WotbAccountListItem account, IDiscordMember member)
