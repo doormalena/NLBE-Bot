@@ -58,7 +58,16 @@ jobs:
         -p:IncludeSourceRevisionInInformationalVersion=false
 
     - name: "Test"
-      run: dotnet-coverage collect "dotnet test --no-build" -f xml -o "coverage.xml"
+      # A test that runs longer than 5 minutes is treated as hung: the run fails and a dump is written.
+      run: dotnet-coverage collect "dotnet test --no-build --blame-hang-timeout 5m" -f xml -o "coverage.xml"
+
+    - name: "Upload hang dumps"
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: hang-dumps
+        path: "**/TestResults/**/*.dmp"
+        if-no-files-found: ignore
 
     - name: "Publish SonarCloud results"
       env:

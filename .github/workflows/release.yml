@@ -51,7 +51,16 @@ jobs:
         fi
 
     - name: "Test"
-      run: dotnet test
+      # A test that runs longer than 5 minutes is treated as hung: the run fails and a dump is written.
+      run: dotnet test --blame-hang-timeout 5m
+
+    - name: "Upload hang dumps"
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: hang-dumps
+        path: "**/TestResults/**/*.dmp"
+        if-no-files-found: ignore
 
     - name: "Publish"
       # The release is versioned without a pre-release label, because the
