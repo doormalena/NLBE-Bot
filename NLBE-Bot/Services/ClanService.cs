@@ -94,14 +94,15 @@ internal class ClanService(IMessageService messageService,
 
 		if (clanList.Count > 1)
 		{
+			// The tags all match the search term, so the name and member count tell the clans apart.
 			StringBuilder sbFound = new();
 			for (int i = 0; i < clanList.Count; i++)
 			{
-				sbFound.AppendLine(i + 1 + ". `" + clanList[i].Tag + "`");
+				sbFound.AppendLine(i + 1 + ". **" + clanList[i].Tag + "** - " + clanList[i].Name + " (" + clanList[i].MembersCount + " leden)");
 			}
 			if (sbFound.Length < 1024)
 			{
-				int index = await _messageService.WaitForReply(channel, user, name, clanList.Count);
+				int index = await _messageService.WaitForReply(channel, user, sbFound.ToString(), clanList.Count);
 				if (index >= 0)
 				{
 					return clanList[index];

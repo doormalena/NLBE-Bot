@@ -200,19 +200,23 @@ public class ClanServiceTests
 	}
 
 	[TestMethod]
-	public async Task SearchForClan_AsksUserToChooseWithSearchNameAsDescription_WhenMultipleTagsMatch()
+	public async Task SearchForClan_AsksUserToChooseFromNumberedListWithNamesAndMemberCounts_WhenMultipleTagsMatch()
 	{
 		// Arrange.
-		SetupSearchResult("NLBE", false, Clan("NLBE", 1), Clan("nlbe", 2));
+		WotbClanListItem first = Clan("NLBE", 1);
+		first.MembersCount = 42;
+		WotbClanListItem second = Clan("nlbe", 2, "Other clan");
+		second.MembersCount = 7;
+		SetupSearchResult("NLBE", false, first, Clan("NLBE2", 3), second);
 		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(0);
+		string expected = "1. **NLBE** - Clan 1 (42 leden)" + Environment.NewLine
+						+ "2. **nlbe** - Other clan (7 leden)" + Environment.NewLine;
 
 		// Act.
 		await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!);
 
 		// Assert.
-		// BUG (current behaviour): the numbered list of clans ("1. `NLBE`" ...) is built but never shown;
-		// WaitForReply receives only the search term as description, so the user cannot see what to choose from.
-		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, _userMock!, "NLBE", 2);
+		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, _userMock!, expected, 2);
 	}
 
 	[TestMethod]
@@ -266,13 +270,14 @@ public class ClanServiceTests
 	public async Task SearchForClan_SaysBeMoreSpecificAndReturnsNull_WhenChoiceListIsTooLong()
 	{
 		// Arrange.
-		// Each list line is "n. `<tag>`" + new line; with a 100 character tag, 10 matches exceed 1024 characters.
-		string longTag = new('A', 100);
-		WotbClanListItem[] clans = [.. Enumerable.Range(1, 10).Select(i => Clan(longTag, i))];
-		SetupSearchResult(longTag, false, clans);
+		// Each list line is "n. **NLBE** - " (14) + name + " (0 leden)" (10) + new line; with a 90 character name,
+		// 9 matches exceed 1024 characters.
+		string longName = new('A', 90);
+		WotbClanListItem[] clans = [.. Enumerable.Range(1, 9).Select(i => Clan("NLBE", i, longName))];
+		SetupSearchResult("NLBE", false, clans);
 
 		// Act.
-		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, longTag, false, _userMock!, _commandMock!);
+		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!);
 
 		// Assert.
 		Assert.IsNull(result);
@@ -285,17 +290,17 @@ public class ClanServiceTests
 	public async Task SearchForClan_AsksUserToChoose_WhenChoiceListIsJustBelowLimit()
 	{
 		// Arrange.
-		// 9 lines of "n. `" (4) + 100 + "`" (1) + new line => below 1024 characters on any platform.
-		string longTag = new('A', 100);
-		WotbClanListItem[] clans = [.. Enumerable.Range(1, 9).Select(i => Clan(longTag, i))];
-		SetupSearchResult(longTag, false, clans);
+		// 8 lines of 14 + 90 + 10 characters + new line => below 1024 characters on any platform.
+		string longName = new('A', 90);
+		WotbClanListItem[] clans = [.. Enumerable.Range(1, 8).Select(i => Clan("NLBE", i, longName))];
+		SetupSearchResult("NLBE", false, clans);
 		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(-1);
 
 		// Act.
-		await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, longTag, false, _userMock!, _commandMock!);
+		await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!);
 
 		// Assert.
-		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, _userMock!, longTag, 9);
+		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), 8);
 		await _messageServiceMock.DidNotReceiveWithAnyArgs().SayBeMoreSpecific(default!);
 	}
 
@@ -320,13 +325,13 @@ public class ClanServiceTests
 			.Returns(Task.FromResult<IReadOnlyList<WotbClanListItem>>(clans));
 	}
 
-	private static WotbClanListItem Clan(string tag, long clanId)
+	private static WotbClanListItem Clan(string tag, long clanId, string? name = null)
 	{
 		return new WotbClanListItem()
 		{
 			Tag = tag,
 			ClanId = clanId,
-			Name = "Clan " + clanId
+			Name = name ?? ("Clan " + clanId)
 		};
 	}
 
