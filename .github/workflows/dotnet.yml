@@ -25,6 +25,15 @@ jobs:
       with:
         dotnet-version: 10.0.x
 
+    - name: "Install GitVersion"
+      uses: gittools/actions/gitversion/setup@v4.7.2
+      with:
+        versionSpec: '6.8.x'
+
+    - name: "Determine version"
+      id: gitversion
+      uses: gittools/actions/gitversion/execute@v4.7.2
+
     - name: "Install SonarScanner"
       run: dotnet tool install --global dotnet-sonarscanner
 
@@ -34,13 +43,19 @@ jobs:
     - name: "Configure SonarCloud"
       env:
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-      run: dotnet sonarscanner begin /o:"doormalena" /k:"NLBE-Bot" /d:sonar.token=$SONAR_TOKEN /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml /d:sonar.coverage.exclusions=*.Tests/**/*
+      run: dotnet sonarscanner begin /o:"doormalena" /k:"NLBE-Bot" /v:"${{ env.GitVersion_SemVer }}" /d:sonar.token=$SONAR_TOKEN /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml /d:sonar.coverage.exclusions=*.Tests/**/*
 
     - name: "Restore dependencies"
       run: dotnet restore
 
     - name: "Build"
-      run: dotnet build --no-restore --no-incremental
+      run: >-
+        dotnet build --no-restore --no-incremental
+        -p:Version=${{ env.GitVersion_SemVer }}
+        -p:AssemblyVersion=${{ env.GitVersion_AssemblySemVer }}
+        -p:FileVersion=${{ env.GitVersion_AssemblySemFileVer }}
+        -p:InformationalVersion=${{ env.GitVersion_InformationalVersion }}
+        -p:IncludeSourceRevisionInInformationalVersion=false
 
     - name: "Test"
       run: dotnet-coverage collect "dotnet test --no-build" -f xml -o "coverage.xml"

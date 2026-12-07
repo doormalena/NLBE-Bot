@@ -20,6 +20,7 @@ dotnet run --project NLBE-Bot                  # uses launchSettings -> DOTNET_E
 
 - `NLBE-Bot.Tests` targets `net10.0-windows7.0`; the other projects target `net10.0`.
 - CI (`.github/workflows/dotnet.yml`) builds with `--no-incremental`, runs tests under `dotnet-coverage`, and reports to SonarCloud.
+- Versioning: GitVersion (`GitVersion.yml`) calculates the version in CI from the latest tag (e.g. `v2.12`) and Conventional Commit messages (`feat!:`/`BREAKING CHANGE:` → major, `feat:` → minor, `fix:`/`perf:` → patch) and passes it to `dotnet build`. Don't put a `<Version>` in the csproj; local builds report `1.0.0`. `Constants.Version` shows the informational version.
 - Configuration secrets (`NLBEBot:DiscordToken`, `NLBEBot:WotbApi:ApplicationId`, `NLBEBot:ServerId`, channel/role IDs) come from user secrets or `appsettings.{Environment}.json`. `BotOptions` is validated with data annotations on startup, so missing required values fail fast.
 
 ## Solution layout
