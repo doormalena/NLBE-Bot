@@ -2,10 +2,12 @@ namespace NLBE_Bot.Tests;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Jobs;
+using NLBE_Bot.Logging;
 using NLBE_Bot.Services;
 using WorldOfTanksBlitzApi.Interfaces;
 
@@ -48,6 +50,9 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<IWotbConnection>());
 		Assert.IsNotNull(services.GetService<IWotInspectorConnection>());
 		Assert.IsNotNull(botHostedService);
+		Assert.IsNotNull(hostedServices.OfType<DiscordAlertService>().FirstOrDefault());
+		Assert.IsTrue(services.GetServices<ILoggerProvider>().OfType<DiscordAlertLoggerProvider>().Any());
+		Assert.IsNotNull(services.GetService<AlertQueue>());
 		Assert.IsNotNull(services.GetService<BotCommands>());
 		Assert.IsNotNull(services.GetService<IBotEventHandlers>());
 		Assert.IsNotNull(services.GetService<IWeeklyEventService>());

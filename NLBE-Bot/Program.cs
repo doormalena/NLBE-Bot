@@ -13,6 +13,7 @@ using NLBE_Bot.EventHandlers;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Jobs;
+using NLBE_Bot.Logging;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using Serilog;
@@ -62,6 +63,11 @@ public static class Program
 				{
 					logging.AddEventLog();
 				}
+
+				// Errors are also posted in Discord (see NLBEBot:Alerts); DiscordAlertService does the posting.
+				logging.Services.Configure<AlertsOptions>(hostContext.Configuration.GetSection(AlertsOptions.SectionName));
+				logging.Services.AddSingleton<AlertQueue>();
+				logging.Services.AddSingleton<ILoggerProvider, DiscordAlertLoggerProvider>();
 			})
 			.ConfigureServices((hostContext, services) =>
 			{
@@ -91,6 +97,7 @@ public static class Program
 					return botState;
 				});
 				services.AddHostedService<Bot>();
+				services.AddHostedService<DiscordAlertService>();
 				services.AddSingleton<BotCommands>();
 				services.AddSingleton<IBotEventHandlers, BotEventHandler>();
 				services.AddSingleton<IWeeklyEventService, WeeklyEventService>();
