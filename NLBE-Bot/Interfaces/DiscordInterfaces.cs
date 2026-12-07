@@ -40,6 +40,13 @@ internal interface IDiscordClient
 	public event AsyncEventHandler<DiscordClient, GuildMemberRemoveEventArgs> GuildMemberRemoved;
 	public event AsyncEventHandler<DiscordClient, ClientErrorEventArgs> ClientErrored;
 	public event AsyncEventHandler<DiscordClient, SocketCloseEventArgs> SocketClosed;
+	public event AsyncEventHandler<DiscordClient, SocketErrorEventArgs> SocketErrored;
+	public event AsyncEventHandler<DiscordClient, SocketEventArgs> SocketOpened;
+	public event AsyncEventHandler<DiscordClient, ReadyEventArgs> Resumed;
+	public event AsyncEventHandler<DiscordClient, ZombiedEventArgs> Zombied;
+	public event AsyncEventHandler<DiscordClient, GuildCreateEventArgs> GuildAvailable;
+	public event AsyncEventHandler<DiscordClient, GuildDeleteEventArgs> GuildUnavailable;
+	public event AsyncEventHandler<DiscordClient, GuildDownloadCompletedEventArgs> GuildDownloadCompleted;
 
 }
 internal interface IDiscordInteractivityExtension

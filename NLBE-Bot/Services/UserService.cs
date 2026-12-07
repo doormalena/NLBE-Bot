@@ -36,8 +36,10 @@ internal class UserService(ILogger<UserService> logger,
 		return await guild.GetMemberAsync(userID);
 	}
 
-	public async Task ChangeMemberNickname(IDiscordMember member, string nickname)
+	public async Task<bool> ChangeMemberNickname(IDiscordMember member, string nickname)
 	{
+		string oldNickname = member.DisplayName;
+
 		try
 		{
 			void mem(MemberEditModel item)
@@ -46,6 +48,8 @@ internal class UserService(ILogger<UserService> logger,
 				item.AuditLogReason = "Changed by NLBE-Bot in compliance with the server rules.";
 			}
 			await member.ModifyAsync(mem);
+			_logger.LogInformation("Nickname of {Username} changed from {OldNickname} to {Nickname}.", member.Username, oldNickname, nickname);
+			return true;
 		}
 		catch (Exception ex) when (ex is UnauthorizedException or UnauthorizedAccessException)
 		{
@@ -53,7 +57,8 @@ internal class UserService(ILogger<UserService> logger,
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Failed to update nickname for {Username} to `{Nickname}`", member.Username, nickname);
+			_logger.LogError(ex, "Failed to change the nickname of {Username} from {OldNickname} to {Nickname}.", member.Username, oldNickname, nickname);
+			return false;
 		}
 	}
 
@@ -440,7 +445,7 @@ internal class UserService(ILogger<UserService> logger,
 			}
 			catch (Exception ex)
 			{
-				_logger.LogDebug(ex, ex.Message);
+				_logger.LogWarning(ex, "Could not add all account details of {PlayerName} ({AccountId}) to the info message.", account.Nickname, account.AccountId);
 			}
 			finally
 			{

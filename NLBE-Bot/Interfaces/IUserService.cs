@@ -9,7 +9,8 @@ internal interface IUserService
 {
 	public Task<IDiscordMember?> GetDiscordMember(IDiscordGuild guild, ulong userID);
 
-	public Task ChangeMemberNickname(IDiscordMember member, string nickname);
+	/// <summary>Changes the nickname; returns false when it failed. Throws <see cref="System.UnauthorizedAccessException"/> when the bot lacks permission.</summary>
+	public Task<bool> ChangeMemberNickname(IDiscordMember member, string nickname);
 
 	public string UpdateName(IDiscordMember member, string oldName);
 

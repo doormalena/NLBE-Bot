@@ -29,7 +29,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 								   IReplayService replayService,
 								   ITournamentService tournamentService,
 								   IHallOfFameService hallOfFameService,
-								   IMessageService messageService) : EventHandlerBase(options), IMessageEventHandler
+								   IMessageService messageService) : EventHandlerBase(options, logger), IMessageEventHandler
 {
 	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
 	private readonly IUserService _userService = userService ?? throw new ArgumentNullException(nameof(userService));
@@ -81,7 +81,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 	internal async Task HandleMessageCreated(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordUser author)
 	{
-		await ExecuteIfAllowedAsync(guild, async () =>
+		await ExecuteIfAllowedAsync("MessageCreated", guild, async () =>
 		{
 			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.MasteryReplays), _logger, "Mastery Replays channel", out IDiscordChannel masteryChannel) ||
 				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.ReplayResults), _logger, "Replay Results channel", out IDiscordChannel replayChannel) ||
@@ -95,12 +95,18 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				await ProcessSubmittedReplay(guild, channel, message, author, masteryChannel, replayChannel, botTestChannel);
 			}
 
-			if (channel.IsPrivate && _options.Features.WeeklyEvent &&
-				!Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.WeeklyEvent), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel))
+			if (channel.IsPrivate)
 			{
-				await HandleWeeklyEventDM(channel, message, weeklyEventChannel);
+				if (!_options.Features.WeeklyEvent)
+				{
+					LogFeatureDisabled(nameof(FeaturesOptions.WeeklyEvent), "Direct message");
+				}
+				else if (!Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.WeeklyEvent), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel))
+				{
+					await HandleWeeklyEventDM(channel, message, weeklyEventChannel);
+				}
 			}
-		});
+		}, channelId: channel.Id, userId: author.Id, username: author.Username, messageId: message.Id);
 	}
 
 	private async Task ProcessSubmittedReplay(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message,
@@ -118,6 +124,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 		if (member == null)
 		{
+			_logger.LogWarning("Message in {ChannelName} ignored: author {Username} is not a member of the server.", channel.Name, author.Username);
 			return;
 		}
 
@@ -132,7 +139,9 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 				if (replayAttachment != null)
 				{
+					_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; checking it for the Hall of Fame.", replayAttachment.FileName, member.Username, channel.Name);
 					Tuple<string, IDiscordMessage?> returnedTuple = await _hallOfFameService.Handle(string.Empty, replayAttachment, channel, guild, member, message);
+					_logger.LogInformation("Hall of Fame check of replay {FileName} finished: {Result}", replayAttachment.FileName, string.IsNullOrEmpty(returnedTuple.Item1) ? "no message" : returnedTuple.Item1);
 					await _hallOfFameService.HofAfterUpload(returnedTuple, message);
 				}
 			}
@@ -149,6 +158,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 														  where attachment.FileName.EndsWith(".wotbreplay")
 														  select attachment)
 				{
+					_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; reading the result.", attachment.FileName, member.Username, channel.Name);
 					await _messageService.ConfirmCommandExecuting(message);
 					wasReplay = true;
 					battle = await _replayService.GetReplayInfo(string.Empty, attachment);
@@ -167,8 +177,12 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 					}
 					catch (Exception ex)
 					{
-						_logger.LogError(ex, "Error while getting weekly event description for replay.");
+						_logger.LogError(ex, "Error while getting the weekly event description for the replay.");
 					}
+				}
+				else
+				{
+					LogFeatureDisabled(nameof(FeaturesOptions.WeeklyEvent), "Weekly event score of replay");
 				}
 
 				Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps(channel.Guild);
@@ -183,9 +197,11 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				};
 				await _messageService.CreateEmbed(channel, embedOptions, message);
 				await _messageService.ConfirmCommandExecuted(message);
+				_logger.LogInformation("Replay result posted: {Title}, player {PlayerName}, vehicle {VehicleId}, map {MapId}, {Damage} damage.", battle.Title, battle.PlayerName, battle.VehicleDescr, battle.MapId, battle.DamageMade);
 			}
 			else if (wasReplay)
 			{
+				_logger.LogWarning("Replay from {Username} could not be read (WotInspector returned no battle).", member.Username);
 				IDiscordEmoji inProgressEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!;
 				IDiscordEmoji errorEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.ERROR_REACTION)!;
 
@@ -197,24 +213,28 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 	internal async Task HandleMessageDeleted(IDiscordMessage message, IDiscordGuild guild, IDiscordChannel channel)
 	{
-		await ExecuteIfAllowedAsync(guild, async () =>
+		await ExecuteIfAllowedAsync("MessageDeleted", guild, async () =>
 		{
-			if (!_options.Features.Tournaments ||
-				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel) ||
-				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
+			if (channel.Id != _options.ChannelIds.TournamentSignUp)
 			{
 				return;
 			}
 
-			if (channel.Id != tournamentSignUpChannel.Id)
+			if (!_options.Features.Tournaments)
+			{
+				LogFeatureDisabled(nameof(FeaturesOptions.Tournaments), "Tournament sign-up message deletion");
+				return;
+			}
+
+			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
 			{
 				return;
 			}
 
-			// TODO: what is this even doing?
-
+			// A tournament sign-up message was deleted: remove the log entries of its sign-ups (matched on the timestamp).
 			DateTime timeStamp = message.Timestamp.LocalDateTime;
 			IReadOnlyList<IDiscordMessage> messages = await logChannel.GetMessagesAsync(100); // TODO: why this specific number?
+			int deleted = 0;
 
 			foreach (IDiscordMessage messageTmp in messages)
 			{
@@ -223,15 +243,18 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				if (DateTime.TryParse(splitted[0], new CultureInfo("nl-NL"), out DateTime tempDateTime) && tempDateTime.CompareDateTime(timeStamp))
 				{
 					await messageTmp.DeleteAsync();
+					deleted++;
 					await Task.Delay(875); // TODO: why this arbitrary delay?
 				}
 			}
-		});
+
+			_logger.LogInformation("Tournament sign-up message deleted; removed {Count} matching log entries.", deleted);
+		}, channelId: channel.Id, messageId: message.Id);
 	}
 
 	internal async Task HandleMessageReactionAdded(IDiscordMessage message, IDiscordGuild guild, IDiscordChannel channel, IDiscordUser user, IDiscordEmoji emoji)
 	{
-		await ExecuteIfAllowedAsync(guild, async () =>
+		await ExecuteIfAllowedAsync("MessageReactionAdded", guild, async () =>
 		{
 			if (user.IsBot)
 			{
@@ -241,9 +264,13 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 			// Tournament sign-ups are handled separately, so a missing tournament channel never blocks accepting the rules.
 			if (channel.Id == _options.ChannelIds.TournamentSignUp)
 			{
-				if (_options.Features.Tournaments &&
-					!Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel))
+				if (!_options.Features.Tournaments)
 				{
+					LogFeatureDisabled(nameof(FeaturesOptions.Tournaments), "Tournament sign-up reaction");
+				}
+				else if (!Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel))
+				{
+					_logger.LogInformation("{Username} signed up for a tournament with {Emoji}.", user.Username, emoji.Name);
 					IDiscordMessage messageTmp = await tournamentSignUpChannel.GetMessageAsync(message.Id); // TODO: why not use message directly?
 					await _tournamentService.GenerateLogMessage(messageTmp, tournamentSignUpChannel, user.Id, _discordMessageUtils.GetDiscordEmoji(emoji!.Name)?.ToString() ?? string.Empty);
 				}
@@ -273,8 +300,13 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 							await message.DeleteReactionAsync(emoji, userTmp);
 							IDiscordMember? member = await guild.GetMemberAsync(userTmp.Id);
 
-							if (member != null)
+							if (member == null)
 							{
+								_logger.LogWarning("Rules accepted by {Username}, who is no longer a member of the server.", userTmp.Username);
+							}
+							else
+							{
+								_logger.LogInformation("Member {Username} accepted the rules.", member.Username);
 								bool hadRulesNotReadrole = false;
 
 								if (member.Roles != null)
@@ -285,6 +317,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 									{
 										hadRulesNotReadrole = true;
 										await member.RevokeRoleAsync(memberRole);
+										_logger.LogInformation("Removed the MustReadRules role from {Username}.", member.Username);
 									}
 								}
 
@@ -315,6 +348,11 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 									await member.GrantRoleAsync(membersRole);
 									await generalChannel.SendMessageAsync($"{user.Mention}, welkom op de NLBE discord server. Good luck, have fun!");
+									_logger.LogInformation("Gave {Username} the Members role and welcomed them in {ChannelName}.", member.Username, generalChannel.Name);
+								}
+								else
+								{
+									_logger.LogInformation("{Username} has no roles; the Members role was not given.", member.Username);
 								}
 							}
 						}
@@ -322,6 +360,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				}
 				else
 				{
+					_logger.LogDebug("Removed reaction {Emoji} of {Username} in the rules channel: only {RulesEmoji} accepts the rules.", emoji.GetDiscordName(), user.Username, rulesReadEmoji);
 					IReadOnlyList<IDiscordUser> users = await message.GetReactionsAsync(emoji);
 					foreach (IDiscordUser u in users)
 					{
@@ -332,25 +371,31 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 					}
 				}
 			}
-		});
+		}, channelId: channel.Id, userId: user.Id, username: user.Username, messageId: message.Id);
 	}
 
 	internal async Task HandleMessageReactionRemoved(IDiscordMessage message, IDiscordGuild guild, IDiscordChannel channel, IDiscordUser user, IDiscordEmoji emoji)
 	{
-		await ExecuteIfAllowedAsync(guild, async () =>
+		await ExecuteIfAllowedAsync("MessageReactionRemoved", guild, async () =>
 		{
-			if (!_options.Features.Tournaments ||
-				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel) ||
+			if (channel.Id != _options.ChannelIds.TournamentSignUp)
+			{
+				return;
+			}
+
+			if (!_options.Features.Tournaments)
+			{
+				LogFeatureDisabled(nameof(FeaturesOptions.Tournaments), "Tournament sign-up reaction removal");
+				return;
+			}
+
+			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel) ||
 				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
 			{
 				return;
 			}
 
-			if (channel.Id != tournamentSignUpChannel.Id)
-			{
-				return;
-			}
-
+			_logger.LogInformation("{Username} withdrew a tournament sign-up ({Emoji}).", user.Username, emoji.Name);
 			bool removeInLog = true;
 			IDiscordMessage messageTmp = await tournamentSignUpChannel.GetMessageAsync(message.Id); // TODO: why not use message directly?
 
@@ -388,6 +433,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 									if (splitted[2].Replace("\\", string.Empty).ToLower().Equals(member.DisplayName.ToLower()) && _discordMessageUtils.GetEmojiAsString(splitted[3]).Equals(theEmoji))
 									{
 										await aMessage.Inner.DeleteAsync("Log updated: reaction was removed from message in Toernooi-aanmelden for this user.");
+										_logger.LogInformation("Removed the tournament log entry of {Username}.", member.Username);
 									}
 								}
 							}
@@ -395,22 +441,24 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 					}
 					catch (Exception ex)
 					{
-						_logger.LogError(ex, "Error while comparing timestamps in MessageReactionRemoved.");
+						_logger.LogError(ex, "Error while removing the tournament log entry of {Username}.", user.Username);
 					}
 				}
 			}
-		});
+		}, channelId: channel.Id, userId: user.Id, username: user.Username, messageId: message.Id);
 	}
 
 	private async Task HandleWeeklyEventDM(IDiscordChannel channel, IDiscordMessage lastMessage, IDiscordChannel weeklyEventChannel)
 	{
 		if (!channel.IsPrivate || _botState!.WeeklyEventWinner == null || _botState!.WeeklyEventWinner.UserId == 0)
 		{
+			_logger.LogDebug("Direct message ignored: no weekly event winner is choosing a tank.");
 			return;
 		}
 
 		if (lastMessage.Author.IsBot || lastMessage.CreationTimestamp <= _botState.WeeklyEventWinner.LastEventDate)
 		{
+			_logger.LogDebug("Direct message ignored: sent by a bot or before the last weekly event.");
 			return;
 		}
 
@@ -418,6 +466,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 		if (allVehicles == null)
 		{
+			_logger.LogWarning("Weekly event tank choice failed: the WoTB vehicle list could not be loaded.");
 			await channel.SendMessageAsync("Er zijn geen tanks beschikbaar.");
 			return;
 		}
@@ -428,6 +477,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		if (!string.IsNullOrEmpty(chosenTank))
 		{
 			//tank was chosen
+			_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}.", lastMessage.Author.Username, chosenTank);
 			await channel.SendMessageAsync("Je hebt de **" + chosenTank + "** geselecteerd. Goede keuze!\nIk zal hem onmiddelijk instellen als nieuwe tank voor het wekelijks event.");
 			await _weeklyEventService.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel);
 			_botState.WeeklyEventWinner = null;//dit vermijdt dat deze event telkens opnieuw zal opgeroepen worden + dat anderen het zomaar kunnen aanpassen
@@ -436,6 +486,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 		//specifieker vragen
 		IEnumerable<string> containsStringList = tanks.Where(tank => tank.Contains(lastMessage.Content, StringComparison.OrdinalIgnoreCase));
+		_logger.LogInformation("Weekly event winner searched for tank {SearchTerm}: {Count} match(es).", lastMessage.Content, containsStringList.Count());
 		if (containsStringList.Count() > 20)
 		{
 			await channel.SendMessageAsync("Wees iets specifieker want er werden te veel resultaten gevonden!");

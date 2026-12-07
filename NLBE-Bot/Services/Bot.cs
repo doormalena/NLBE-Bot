@@ -44,7 +44,14 @@ internal class Bot(IDiscordClient discordClient,
 		StartedSignal?.TrySetResult(true);
 
 		string ipAddress = await _publicIpAddress.GetPublicIpAddressAsync();
-		_logger.LogInformation("Ensure the public ip address {IpAddress} is allowed to access the WarGaming application.", ipAddress);
+		if (string.IsNullOrEmpty(ipAddress))
+		{
+			_logger.LogWarning("Public IP address unknown; ensure the server's public IP address is allowed to access the Wargaming application.");
+		}
+		else
+		{
+			_logger.LogInformation("Ensure the public IP address {IpAddress} is allowed to access the Wargaming application.", ipAddress);
+		}
 
 		try
 		{
@@ -84,7 +91,7 @@ internal class Bot(IDiscordClient discordClient,
 			}
 			catch (Exception ex)
 			{
-				_logger.LogError(ex, "An error occurred while disconnecting the Discord client gracefully. Cause: {Message}", ex.Message);
+				_logger.LogError(ex, "An error occurred while disconnecting the Discord client gracefully.");
 			}
 
 			_logger.LogInformation("NLBE Bot is stopped.");

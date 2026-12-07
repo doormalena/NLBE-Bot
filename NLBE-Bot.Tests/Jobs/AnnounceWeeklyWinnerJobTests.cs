@@ -169,7 +169,7 @@ public class AnnounceWeeklyWinnerJobTests
 		_loggerMock!.Received().Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v!.ToString()!.Contains("An error occured while anouncing the weekly winner.")),
+			Arg.Is<object>(v => v!.ToString()!.Contains("An error occurred while announcing the weekly winner; it will be retried.")),
 			ex,
 			Arg.Any<Func<object, Exception?, string>>());
 		Assert.AreEqual(_botStateMock!.LastWeeklyWinnerAnnouncement, monday15Minus1Day);

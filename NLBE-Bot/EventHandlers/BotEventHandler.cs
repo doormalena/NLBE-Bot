@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot;
 using NLBE_Bot.Configuration;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Jobs;
 using NLBE_Bot.Models;
@@ -21,7 +22,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 								IJob<VerifyServerNicknamesJob> verifyServerNicknamesJob,
 								IJob<AnnounceWeeklyWinnerJob> announceWeeklyWinnerJob,
 								ILogger<BotEventHandler> logger,
-								IOptions<BotOptions> options) : EventHandlerBase(options), IBotEventHandlers
+								IOptions<BotOptions> options) : EventHandlerBase(options, logger), IBotEventHandlers
 {
 	private readonly ICommandEventHandler _commandHandler = commandHandler ?? throw new ArgumentNullException(nameof(commandHandler));
 	private readonly IGuildMemberEventHandler _guildMemberHandler = guildMemberHandler ?? throw new ArgumentNullException(nameof(guildMemberHandler));
@@ -52,12 +53,75 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 		client.Ready += OnReady;
 		client.ClientErrored += OnClientErrored;
 		client.SocketClosed += OnSocketClosed;
+
+		// Connection lifecycle, logged so outages and reconnects can be traced.
+		client.SocketOpened += OnSocketOpened;
+		client.SocketErrored += OnSocketErrored;
+		client.Resumed += OnResumed;
+		client.Zombied += OnZombied;
+		client.GuildAvailable += OnGuildAvailable;
+		client.GuildUnavailable += OnGuildUnavailable;
+		client.GuildDownloadCompleted += OnGuildDownloadCompleted;
+	}
+
+	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
+	private Task OnSocketOpened(DiscordClient sender, SocketEventArgs e)
+	{
+		_logger.LogInformation("Gateway connection opened.");
+		return Task.CompletedTask;
+	}
+
+	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
+	private Task OnSocketErrored(DiscordClient sender, SocketErrorEventArgs e)
+	{
+		HandleSocketErrored(e.Exception);
+		return Task.CompletedTask;
+	}
+
+	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
+	private Task OnResumed(DiscordClient sender, ReadyEventArgs e)
+	{
+		_logger.LogInformation("Gateway session resumed after a reconnect.");
+		return Task.CompletedTask;
+	}
+
+	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
+	private Task OnZombied(DiscordClient sender, ZombiedEventArgs e)
+	{
+		_logger.LogWarning("Gateway connection zombied after {Failures} missed heartbeats; reconnecting.", e.Failures);
+		return Task.CompletedTask;
+	}
+
+	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
+	private Task OnGuildAvailable(DiscordClient sender, GuildCreateEventArgs e)
+	{
+		_logger.LogInformation("Guild {GuildName} ({GuildId}) is available with {MemberCount} members.", e.Guild.Name, e.Guild.Id, e.Guild.MemberCount);
+		return Task.CompletedTask;
+	}
+
+	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
+	private Task OnGuildUnavailable(DiscordClient sender, GuildDeleteEventArgs e)
+	{
+		_logger.LogWarning("Guild {GuildId} is unavailable (Discord outage or the bot was removed).", e.Guild.Id);
+		return Task.CompletedTask;
+	}
+
+	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
+	private Task OnGuildDownloadCompleted(DiscordClient sender, GuildDownloadCompletedEventArgs e)
+	{
+		_logger.LogInformation("Guild download completed: {GuildCount} guild(s).", e.Guilds.Count);
+		return Task.CompletedTask;
+	}
+
+	internal void HandleSocketErrored(Exception exception)
+	{
+		_logger.LogError(exception, "Gateway connection error.");
 	}
 
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	private Task OnClientErrored(DiscordClient sender, ClientErrorEventArgs e)
 	{
-		HandleClienErrored(e.EventName, e.Exception);
+		HandleClientErrored(e.EventName, e.Exception);
 		return Task.CompletedTask;
 	}
 
@@ -79,7 +143,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 		return HandleSocketClosed(e.CloseCode, e.CloseMessage);
 	}
 
-	internal void HandleClienErrored(string eventName, Exception exception)
+	internal void HandleClientErrored(string eventName, Exception exception)
 	{
 		_logger.LogError(exception, "An error occurred in the Discord client event: {EventName}.", eventName);
 	}
@@ -92,13 +156,41 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 
 		if (_heartBeatCounter == 1) // Skip the first heartbeat, as it is triggered on startup.
 		{
+			_logger.LogDebug("First heartbeat skipped; jobs start from the next heartbeat.");
 			return;
 		}
 
-		IDiscordGuild guild = await discordClient.GetGuildAsync(_options.ServerId);
+		IDiscordGuild guild;
 
-		await _verifyServerNicknamesJob.Execute(guild, now);
-		await _announceWeeklyWinnerJob.Execute(guild, now);
+		try
+		{
+			guild = await discordClient.GetGuildAsync(_options.ServerId);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Could not load guild {GuildId}; jobs skipped for this heartbeat.", _options.ServerId);
+			return;
+		}
+
+		await RunJobAsync("Job:VerifyServerNicknames", () => _verifyServerNicknamesJob.Execute(guild, now));
+		await RunJobAsync("Job:AnnounceWeeklyWinner", () => _announceWeeklyWinnerJob.Execute(guild, now));
+	}
+
+	/// <summary>
+	/// Runs a job in its own logging scope, so a failing job neither hides its context nor stops the other jobs.
+	/// </summary>
+	private async Task RunJobAsync(string jobName, Func<Task> job)
+	{
+		using IDisposable? scope = _logger.BeginInteractionScope(jobName, _options.ServerId);
+
+		try
+		{
+			await job();
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "{Job} failed.", jobName);
+		}
 	}
 
 	internal async Task HandleReady(IDiscordClient discordClient)

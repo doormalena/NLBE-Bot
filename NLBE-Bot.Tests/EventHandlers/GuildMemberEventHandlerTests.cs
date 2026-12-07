@@ -189,7 +189,7 @@ public class GuildMemberEventHandlerTests
 		_messageServiceMock.WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<int>())
 			.Returns(Task.FromResult(0));
 
-		_userServiceMock!.ChangeMemberNickname(member, Arg.Any<string>()).Returns(Task.CompletedTask);
+		_userServiceMock!.ChangeMemberNickname(member, Arg.Any<string>()).Returns(Task.FromResult(true));
 
 		WotbAccountInfo accountInfo = new()
 		{
@@ -307,7 +307,7 @@ public class GuildMemberEventHandlerTests
 			.Returns(Task.FromResult(0));
 
 		_userServiceMock!.ChangeMemberNickname(member, Arg.Any<string>())
-			.Returns(Task.CompletedTask);
+			.Returns(Task.FromResult(true));
 
 		_channelServiceMock!.CleanChannelAsync(welcomeChannel, member).Returns(Task.CompletedTask);
 
@@ -407,7 +407,7 @@ public class GuildMemberEventHandlerTests
 		_clansRepository!.GetAccountClanInfoAsync(account2.AccountId).Returns(Task.FromResult<WotbAccountClanInfo?>(null));
 
 		_userServiceMock!.ChangeMemberNickname(member, Arg.Any<string>())
-			.Returns(Task.CompletedTask);
+			.Returns(Task.FromResult(true));
 
 		_channelServiceMock!.CleanChannelAsync(welcomeChannel, member).Returns(Task.CompletedTask);
 
@@ -495,7 +495,7 @@ public class GuildMemberEventHandlerTests
 			.Returns(Task.FromResult(0));
 
 		_userServiceMock!.ChangeMemberNickname(member, Arg.Any<string>())
-			.Returns(Task.CompletedTask);
+			.Returns(Task.FromResult(true));
 
 		_channelServiceMock!.CleanChannelAsync(welcomeChannel, member).Returns(Task.CompletedTask);
 

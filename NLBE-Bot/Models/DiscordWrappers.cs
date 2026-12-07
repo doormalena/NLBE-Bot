@@ -104,6 +104,34 @@ internal class DiscordClientWrapper(DiscordClient discordClient) : IDiscordClien
 	{
 		add => _discordClient.SocketClosed += value; remove => _discordClient.SocketClosed -= value;
 	}
+	public event AsyncEventHandler<DiscordClient, SocketErrorEventArgs> SocketErrored
+	{
+		add => _discordClient.SocketErrored += value; remove => _discordClient.SocketErrored -= value;
+	}
+	public event AsyncEventHandler<DiscordClient, SocketEventArgs> SocketOpened
+	{
+		add => _discordClient.SocketOpened += value; remove => _discordClient.SocketOpened -= value;
+	}
+	public event AsyncEventHandler<DiscordClient, ReadyEventArgs> Resumed
+	{
+		add => _discordClient.Resumed += value; remove => _discordClient.Resumed -= value;
+	}
+	public event AsyncEventHandler<DiscordClient, ZombiedEventArgs> Zombied
+	{
+		add => _discordClient.Zombied += value; remove => _discordClient.Zombied -= value;
+	}
+	public event AsyncEventHandler<DiscordClient, GuildCreateEventArgs> GuildAvailable
+	{
+		add => _discordClient.GuildAvailable += value; remove => _discordClient.GuildAvailable -= value;
+	}
+	public event AsyncEventHandler<DiscordClient, GuildDeleteEventArgs> GuildUnavailable
+	{
+		add => _discordClient.GuildUnavailable += value; remove => _discordClient.GuildUnavailable -= value;
+	}
+	public event AsyncEventHandler<DiscordClient, GuildDownloadCompletedEventArgs> GuildDownloadCompleted
+	{
+		add => _discordClient.GuildDownloadCompleted += value; remove => _discordClient.GuildDownloadCompleted -= value;
+	}
 }
 
 internal class DiscordInteractivityExtensionWrapper(InteractivityExtension interactivity) : IDiscordInteractivityExtension

@@ -26,7 +26,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 									   IUserService userService,
 									   IMessageService messageService,
 									   IAccountsRepository accountRepository,
-									   IClansRepository clanRepository) : EventHandlerBase(options), IGuildMemberEventHandler
+									   IClansRepository clanRepository) : EventHandlerBase(options, logger), IGuildMemberEventHandler
 {
 	private readonly ILogger<GuildMemberEventHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IChannelService _channelService = channelService ?? throw new ArgumentNullException(nameof(channelService));
@@ -68,7 +68,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 	internal async Task HandleMemberAdded(IDiscordClient sender, IDiscordGuild guild, IDiscordMember member)
 	{
-		await ExecuteIfAllowedAsync(guild, async () =>
+		await ExecuteIfAllowedAsync("GuildMemberAdded", guild, async () =>
 		{
 			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Welcome), _logger, "Welcome channel", out IDiscordChannel welcomeChannel) ||
 				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Rules), _logger, "Rules channel", out IDiscordChannel rulesChannel) ||
@@ -79,16 +79,21 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 				return;
 			}
 
+			_logger.LogInformation("Member {Username} joined the server; starting registration.", member.Username);
+
 			await member.GrantRoleAsync(noobRole);
+			_logger.LogDebug("Gave {Username} the Noob role.", member.Username);
 			await welcomeChannel.SendMessageAsync($"{member.Mention} welkom op de NLBE Discord-server! 👋\nBeantwoord eerst de vraag over je WoTB-spelersnaam en neem daarna even de tijd om de regels in {rulesChannel.Mention} goed door te lezen. Veel plezier!");
 
 			IReadOnlyList<WotbAccountListItem> searchResults = await FindMatchingAccountsAsync(welcomeChannel, user, guild);
 			WotbAccountListItem selectedAccount = await SelectAccountAsync(searchResults, welcomeChannel, user);
+			_logger.LogInformation("Member {Username} identified as WoTB player {PlayerName} ({AccountId}).", member.Username, selectedAccount.Nickname, selectedAccount.AccountId);
 			await ProcessAccountInfoAsync(selectedAccount, member);
 
 			await member.SendMessageAsync("We zijn er bijna!\nNeem nog even een moment om de regels in **#regels** door te nemen, dan ben je helemaal klaar ✅.");
 			await member.RevokeRoleAsync(noobRole);
 			await member.GrantRoleAsync(rulesNotReadRole);
+			_logger.LogInformation("Registration of {Username} finished: Noob role replaced by MustReadRules; waiting for the rules to be accepted.", member.Username);
 
 			// Note: we do not remove the MustReadRules role here. When the user reacts on the rules message (see MessageEventHandler.HandleMessageReactionAdded):
 			// - The MustReadRules role will be removed.
@@ -97,18 +102,19 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			// - The user will be welcomed in the general channel.
 
 			await _channelService.CleanChannelAsync(welcomeChannel, member);
-		});
+		}, userId: member.Id, username: member.Username);
 	}
 
 	internal async Task HandleMemberUpdated(IDiscordGuild guild, IDiscordMember member, IReadOnlyList<IDiscordRole> rolesAfter, string nicknameAfter)
 	{
-		await ExecuteIfAllowedAsync(guild, async () =>
+		await ExecuteIfAllowedAsync("GuildMemberUpdated", guild, async () =>
 		{
 			IEnumerable<IDiscordRole> roles = member.Roles;
 
 			// TODO: why do we check rolesAfter and nicknameAfter? Filtering out changes that do not effect the name of the member?
 			if (roles.Any(role => role.Id.Equals(_options.RoleIds.Noob)) || !roles.Any() || rolesAfter.Count == 0 || string.IsNullOrEmpty(nicknameAfter))
 			{
+				_logger.LogDebug("Update of {Username} skipped: still registering, no roles or no nickname.", member.Username);
 				return;
 			}
 
@@ -116,14 +122,15 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 			if (!string.IsNullOrEmpty(editedName) && !editedName.Equals(member.DisplayName, StringComparison.Ordinal))
 			{
+				_logger.LogInformation("Nickname {Nickname} of {Username} does not follow the server rules; correcting it.", member.DisplayName, member.Username);
 				await _userService.ChangeMemberNickname(member, editedName);
 			}
-		});
+		}, userId: member.Id, username: member.Username);
 	}
 
 	internal async Task HandleMemberRemoved(IDiscordGuild guild, IDiscordMember member)
 	{
-		await ExecuteIfAllowedAsync(guild, async () =>
+		await ExecuteIfAllowedAsync("GuildMemberRemoved", guild, async () =>
 		{
 			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.OldMembers), _logger, "Old Members channel", out IDiscordChannel oudLedenChannel) ||
 				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Welcome), _logger, "Welcome channel", out IDiscordChannel welcomeChannel))
@@ -133,9 +140,13 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 			IReadOnlyDictionary<ulong, IDiscordRole> serverRoles = guild.Roles;
 			IEnumerable<IDiscordRole> roles = member.Roles;
+			string roleList = GetCommaSeperatedRoleList(serverRoles, roles);
+
+			_logger.LogInformation("Member {Username} ({Nickname}) left the server. Roles: {Roles}.", member.Username, member.DisplayName, roleList);
 
 			if (roles.Any(role => role.Id.Equals(_options.RoleIds.Noob)))
 			{
+				_logger.LogInformation("Member {Username} left during registration; cleaning up the welcome channel.", member.Username);
 				await _channelService.CleanChannelAsync(welcomeChannel, member);
 			}
 
@@ -166,7 +177,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			{
 				Inline = true,
 				Name = "Rollen:",
-				Value = GetCommaSeperatedRoleList(serverRoles, roles)
+				Value = roleList
 			});
 
 			EmbedOptions embedOptions = new()
@@ -176,7 +187,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			};
 
 			await _messageService.CreateEmbed(oudLedenChannel, embedOptions);
-		});
+		}, userId: member.Id, username: member.Username);
 	}
 
 	private async Task<IReadOnlyList<WotbAccountListItem>> FindMatchingAccountsAsync(IDiscordChannel channel, IDiscordUser user, IDiscordGuild guild)
@@ -201,8 +212,11 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 			if (searchResults.Count > 0)
 			{
+				_logger.LogInformation("{Username} answered player name {PlayerName}: {Count} matching WoTB account(s).", user.Username, playerName, searchResults.Count);
 				return searchResults;
 			}
+
+			_logger.LogInformation("{Username} answered player name {PlayerName}: no matching WoTB account; asking again.", user.Username, playerName);
 		}
 	}
 	private async Task<WotbAccountListItem> SelectAccountAsync(IReadOnlyList<WotbAccountListItem> accounts, IDiscordChannel channel, IDiscordUser user)
@@ -231,10 +245,17 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			sb.AppendLine($"{(++counter)}. {accountInfo?.Nickname}{clan}");
 		}
 
+		_logger.LogDebug("Asking {Username} to choose one of {Count} matching accounts.", user.Username, counter);
+
 		int selected = -1;
 		while (selected == -1) // TODO: add a retry limit to prevent a never ending loop.
 		{
 			selected = await _messageService.WaitForReply(channel, user, sb.ToString(), counter);
+
+			if (selected == -1)
+			{
+				_logger.LogDebug("{Username} gave no valid choice; asking again.", user.Username);
+			}
 		}
 
 		return accounts[selected];
@@ -249,6 +270,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		{
 			if (clanInfo.ClanId.Equals(Constants.NLBE_CLAN_ID) || clanInfo.ClanId.Equals(Constants.NLBE2_CLAN_ID)) // TODO: move to configuration
 			{
+				_logger.LogInformation("{Username} is in clan {ClanTag}; asked to request the clan role from a deputy.", member.Username, clanInfo.Clan.Tag);
 				await member.SendMessageAsync("Indien je echt van **" + clanInfo.Clan.Tag + "** bent dan moet je even vragen of iemand jouw de **" + clanInfo.Clan.Tag + "** rol wilt geven."); // TODO: why is this manual, and not automated.
 			}
 			else if (clanInfo.Clan != null && clanInfo.Clan.Tag != null)

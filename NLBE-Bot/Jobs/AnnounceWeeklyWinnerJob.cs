@@ -21,14 +21,27 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 	private readonly IBotState _botState = botState ?? throw new ArgumentNullException(nameof(botState));
 	private readonly ILogger<AnnounceWeeklyWinnerJob> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
+	private bool _disabledLogged;
 
 	public async Task Execute(IDiscordGuild guild, DateTime now)
 	{
-		if (!_options.Features.WeeklyEvent || !ShouldAnnounceWeeklyWinner(now, _botState.LastWeeklyWinnerAnnouncement))
+		if (!ShouldAnnounceWeeklyWinner(now, _botState.LastWeeklyWinnerAnnouncement))
 		{
 			return;
 		}
 
+		if (!_options.Features.WeeklyEvent)
+		{
+			if (!_disabledLogged)
+			{
+				_logger.LogDebug("Weekly winner announcement skipped: the WeeklyEvent feature is disabled.");
+				_disabledLogged = true; // Log once, not on every heartbeat.
+			}
+
+			return;
+		}
+
+		_logger.LogInformation("Weekly winner announcement started.");
 		await AnnounceWeeklyWinner(guild, now);
 	}
 
@@ -66,7 +79,12 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 
 			if (weeklyEventItemMostDMG != null && !string.IsNullOrEmpty(weeklyEventItemMostDMG.Player))
 			{
+				_logger.LogInformation("Weekly event winner: {PlayerName} with the {TankName}.", weeklyEventItemMostDMG.Player, _weeklyEventService.WeeklyEvent.Tank);
 				await _weeklyEventService.WeHaveAWinner(bottestChannel.Guild, weeklyEventItemMostDMG, _weeklyEventService.WeeklyEvent.Tank);
+			}
+			else
+			{
+				_logger.LogInformation("Weekly event finished without a winner (no most-damage entry).");
 			}
 
 			await bottestChannel.SendMessageAsync(winnerMessage.ToString());
@@ -74,7 +92,7 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 		catch (Exception ex)
 		{
 			_botState.LastWeeklyWinnerAnnouncement = lastSuccessfull; // Reset the last announce time to the last known good state.
-			_logger.LogError(ex, "An error occured while anouncing the weekly winner.");
+			_logger.LogError(ex, "An error occurred while announcing the weekly winner; it will be retried.");
 		}
 	}
 }

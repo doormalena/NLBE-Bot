@@ -66,6 +66,7 @@ internal class WeeklyEventService(IUserService userService,
 					if (x == weeklyEventItemMostDMGPlayer)
 					{
 						userNotFound = false;
+						_logger.LogInformation("Weekly event winner {PlayerName} matched to server member {Username}.", weeklyEventItemMostDMG.Player, member.Username);
 
 						_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = member.Id, LastEventDate = DateTime.Now };
 
@@ -79,7 +80,7 @@ internal class WeeklyEventService(IUserService userService,
 						}
 						catch (Exception ex)
 						{
-							_logger.LogError(ex, "Could not send private message to weekly event winner {PlayerName}.", member.DisplayName);
+							_logger.LogError(ex, "Could not send the private message to weekly event winner {Username}; they cannot choose the next tank. Start the next event with the weekly command.", member.Username);
 						}
 						try
 						{
@@ -91,7 +92,7 @@ internal class WeeklyEventService(IUserService userService,
 						}
 						catch (Exception ex)
 						{
-							_logger.LogError(ex, "Could not send message in algemeen channel for weekly event winner announcement.");
+							_logger.LogError(ex, "Could not announce the weekly event winner in the General channel.");
 						}
 						break;
 					}
@@ -100,6 +101,7 @@ internal class WeeklyEventService(IUserService userService,
 		}
 		else
 		{
+			_logger.LogInformation("Weekly event finished without participants.");
 			await generalChannel.SendMessageAsync("Het wekelijkse event is gedaan, helaas heeft er __niemand__ deelgenomen en is er dus geen winnaar.");
 		}
 
@@ -108,7 +110,7 @@ internal class WeeklyEventService(IUserService userService,
 			string message = "Een weekly event winnaar was niet gevonden. Je zal handmatig een nieuw weekly event moeten aanmaken middels het `weekly` commando.";
 			await botTestChannel.SendMessageAsync(message);
 
-			_logger.LogWarning("A weekly event winner was not found. You will have setup a new weeky event using the `weekly` command.");
+			_logger.LogWarning("No server member matches weekly event winner {PlayerName}; start the next weekly event manually with the weekly command.", weeklyEventItemMostDMG.Player);
 		}
 		else
 		{
@@ -125,7 +127,7 @@ internal class WeeklyEventService(IUserService userService,
 
 		if (WeeklyEvent == null)
 		{
-			_logger.LogError("WeeklyEvent was null while executing CheckAndHandleWeeklyEvent method.");
+			_logger.LogError("No weekly event loaded; the replay score of {PlayerName} was not checked.", battle.PlayerName);
 			return weeklyEventTypes;
 		}
 
@@ -133,7 +135,7 @@ internal class WeeklyEventService(IUserService userService,
 
 		if (vehicle == null)
 		{
-			_logger.LogWarning("The vehicle could not be found in the vehicles repository.");
+			_logger.LogWarning("Vehicle {VehicleId} of replay {BattleId} not found in the vehicles repository; weekly event score not checked.", battle.VehicleDescr, battle.Id);
 			return weeklyEventTypes;
 		}
 
@@ -143,7 +145,7 @@ internal class WeeklyEventService(IUserService userService,
 
 			if (protagonistPlayerData == null)
 			{
-				_logger.LogWarning("The player data could not be found in the replay data.");
+				_logger.LogWarning("Replay {BattleId} has no player data; only damage, experience and credits are checked for the weekly event.", battle.Id);
 			}
 
 			//TODO: refactor into a switch statement
@@ -190,6 +192,15 @@ internal class WeeklyEventService(IUserService userService,
 				WeeklyEvent.WeeklyEventItems[6] = new WeeklyEventItem(protagonistPlayerData.ShotsPen, battle.PlayerName, battle.DetailsUrl, weeklyEventTypes[weeklyEventTypes.Count - 1]);
 			}
 
+			if (weeklyEventTypes.Count > 0)
+			{
+				_logger.LogInformation("New weekly event best score(s) by {PlayerName}: {Categories}.", battle.PlayerName, string.Join(", ", weeklyEventTypes));
+			}
+			else
+			{
+				_logger.LogInformation("Replay of {PlayerName} in the weekly event tank did not beat any best score.", battle.PlayerName);
+			}
+
 			await UpdateLastWeeklyEvent();
 		}
 
@@ -204,7 +215,7 @@ internal class WeeklyEventService(IUserService userService,
 
 		if (vehicle == null)
 		{
-			_logger.LogWarning("The vehicle could not be found in the vehicles repository.");
+			_logger.LogWarning("Vehicle {VehicleId} of replay {BattleId} not found in the vehicles repository; weekly event score not checked.", battle.VehicleDescr, battle.Id);
 			return content;
 		}
 
@@ -238,12 +249,18 @@ internal class WeeklyEventService(IUserService userService,
 			}
 		}
 
+		else
+		{
+			_logger.LogDebug("Replay {BattleId} does not count for the weekly event (event loaded: {EventLoaded}, tank {VehicleName}, room type {RoomType}, started {BattleStartTime}).",
+				battle.Id, WeeklyEvent != null && DiscordMessage != null, vehicle.Name, battle.RoomType, battle.BattleStartTime);
+		}
+
 		return content + (content.Length > 0 ? Environment.NewLine : string.Empty);
 	}
 
 	public async Task ReadWeeklyEvent(IDiscordGuild guild)
 	{
-		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel))
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel (used for the weekly event)", out IDiscordChannel weeklyEventChannel))
 		{
 			return;
 		}
@@ -264,15 +281,23 @@ internal class WeeklyEventService(IUserService userService,
 				}
 				else
 				{
-					_logger.LogError("The last DiscordMessage in weeklyEventChannel was null while executing ReadWeeklyEvent method.");
+					_logger.LogError("The last message in the weekly event channel could not be read.");
 				}
+			}
+			else
+			{
+				_logger.LogWarning("The weekly event channel has no messages; no weekly event loaded.");
 			}
 		}
 		catch (Exception ex)
 		{
 			if (ex.Message != "Not found: 404")
 			{
-				_logger.LogError(ex, "Error while reading the last message in weekly event channel.");
+				_logger.LogError(ex, "Error while reading the weekly event from the last message in the weekly event channel.");
+			}
+			else
+			{
+				_logger.LogWarning(ex, "The last message in the weekly event channel was not found; no weekly event loaded.");
 			}
 		}
 	}
@@ -281,7 +306,7 @@ internal class WeeklyEventService(IUserService userService,
 	{
 		if (DiscordMessage == null || WeeklyEvent == null)
 		{
-			_logger.LogError("DiscordMessage or WeeklyEvent was null while executing UpdateLastWeeklyEvent method.");
+			_logger.LogError("No weekly event loaded; the weekly event message was not updated.");
 			return;
 		}
 
@@ -309,10 +334,11 @@ internal class WeeklyEventService(IUserService userService,
 		try
 		{
 			await weeklyEventChannel.SendMessageAsync(weeklyEvent.GenerateEmbed());
+			_logger.LogInformation("New weekly event with tank {TankName} posted in {ChannelName}.", tank, weeklyEventChannel.Name);
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Error while sending new weekly event message to the weekly event channel.");
+			_logger.LogError(ex, "Could not post the new weekly event with tank {TankName}.", tank);
 		}
 	}
 }

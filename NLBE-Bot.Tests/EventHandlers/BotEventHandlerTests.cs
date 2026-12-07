@@ -68,14 +68,14 @@ public class BotEventHandlerTests
 	}
 
 	[TestMethod]
-	public void HandleClienErrored_CallsErrorHandler_WithCorrectArguments()
+	public void HandleClientErrored_CallsErrorHandler_WithCorrectArguments()
 	{
 		// Arrange.
 		string eventName = "TestEvent";
 		Exception exception = new("Test exception");
 
 		// Act.
-		_handler!.HandleClienErrored(eventName, exception);
+		_handler!.HandleClientErrored(eventName, exception);
 
 		// Assert.
 		_loggerMock!.Received().Log(
@@ -169,6 +169,84 @@ public class BotEventHandlerTests
 		// Assert.
 		await _verifyServerNicknamesJobMock!.Received(1).Execute(_guildMock!, now);
 		await _announceWeeklyWinnerJobMock!.Received(1).Execute(_guildMock!, now);
+	}
+
+	[TestMethod]
+	public async Task HandleHeartbeated_RunsNextJob_WhenAJobThrows()
+	{
+		// Arrange.
+		DateTime now = DateTime.Now;
+		Exception exception = new("job failed");
+		_verifyServerNicknamesJobMock!.Execute(_guildMock!, now).Returns(Task.FromException(exception));
+
+		// Act.
+		await _handler!.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now); // First call (should skip).
+		await _handler!.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now);
+
+		// Assert.
+		await _announceWeeklyWinnerJobMock!.Received(1).Execute(_guildMock!, now);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Job:VerifyServerNicknames failed.")),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleHeartbeated_SkipsJobsAndLogsError_WhenGuildCannotBeLoaded()
+	{
+		// Arrange.
+		DateTime now = DateTime.Now;
+		Exception exception = new("guild failed");
+		_discordClientMock!.GetGuildAsync(_optionsMock!.Value.ServerId).Returns(Task.FromException<IDiscordGuild>(exception));
+
+		// Act.
+		await _handler!.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now); // First call (should skip).
+		await _handler!.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now);
+
+		// Assert.
+		await _verifyServerNicknamesJobMock!.DidNotReceive().Execute(Arg.Any<IDiscordGuild>(), Arg.Any<DateTime>());
+		await _announceWeeklyWinnerJobMock!.DidNotReceive().Execute(Arg.Any<IDiscordGuild>(), Arg.Any<DateTime>());
+		_loggerMock!.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Could not load guild 1000000; jobs skipped for this heartbeat.")),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleHeartbeated_RunsJobsInScope()
+	{
+		// Arrange.
+		DateTime now = DateTime.Now;
+
+		// Act.
+		await _handler!.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now); // First call (should skip).
+		await _handler!.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now);
+
+		// Assert.
+		_loggerMock!.Received(1).BeginScope(Arg.Is<Dictionary<string, object>>(s => (string) s!["Event"] == "Job:VerifyServerNicknames"));
+		_loggerMock!.Received(1).BeginScope(Arg.Is<Dictionary<string, object>>(s => (string) s!["Event"] == "Job:AnnounceWeeklyWinner"));
+	}
+
+	[TestMethod]
+	public void HandleSocketErrored_LogsError()
+	{
+		// Arrange.
+		Exception exception = new("socket failed");
+
+		// Act.
+		_handler!.HandleSocketErrored(exception);
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Gateway connection error.")),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]

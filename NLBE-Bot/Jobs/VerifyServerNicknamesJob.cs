@@ -37,7 +37,12 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			return;
 		}
 
+		_logger.LogInformation("Daily nickname check started.");
+		long started = System.Diagnostics.Stopwatch.GetTimestamp();
+
 		await VerifyServerNicknames(guild, now);
+
+		_logger.LogInformation("Daily nickname check finished in {ElapsedSeconds:F1} s.", System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds);
 	}
 
 	private static bool ShouldVerifyServerNicknames(DateTime now, DateTime? lastUpdate)
@@ -64,6 +69,8 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			List<IDiscordMember> invalidPlayerMatches = [];
 			Dictionary<IDiscordMember, string> invalidPlayerClanMatches = [];
 
+			_logger.LogInformation("Checking the nicknames of {MemberCount} server members.", members.Count);
+
 			foreach (IDiscordMember member in members)
 			{
 				await EvaluateMember(memberRole, invalidPlayerMatches, invalidPlayerClanMatches, member);
@@ -74,7 +81,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		catch (Exception ex)
 		{
 			_botState.LasTimeServerNicknamesWereVerified = lastSuccessfull; // Reset the last successful verification time to the last known good state.
-			_logger.LogError(ex, "An error occured while verifing all server nicknames.");
+			_logger.LogError(ex, "An error occurred while verifying all server nicknames; the check will be retried.");
 		}
 	}
 
@@ -90,6 +97,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 
 		if (wotbAccounts.Count <= 0)
 		{
+			_logger.LogDebug("Nickname {Nickname} of {Username}: no WoTB player named {PlayerName}.", member.DisplayName, member.Username, playerNameInfo.PlayerName);
 			invalidPlayerMatches.Add(member); // No match has been found using the player name.
 		}
 		else
@@ -102,6 +110,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 
 			if (!member.DisplayName.Equals(expectedDisplayName))
 			{
+				_logger.LogDebug("Nickname {Nickname} of {Username} should be {ExpectedNickname}.", member.DisplayName, member.Username, expectedDisplayName);
 				invalidPlayerClanMatches.TryAdd(member, expectedDisplayName); // An exact match has been found using the player name, however, the clan tag does not match.
 			}
 		}
@@ -113,36 +122,65 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		{
 			await bottestChannel.SendMessageAsync("De gebruikersbijnamen zijn nagekeken; geen wijzigingen waren nodig.");
 			_logger.LogInformation("All nicknames have been reviewed; no changes were necessary.");
+			return;
 		}
+
+		int changed = 0, failed = 0, notAllowed = 0, privateMessagesSent = 0;
 
 		// Apply changes and notify users
 		foreach (KeyValuePair<IDiscordMember, string> memberChange in invalidPlayerClanMatches)
 		{
+			string oldNickname = memberChange.Key.DisplayName;
+
 			try
 			{
-				await _userService.ChangeMemberNickname(memberChange.Key, memberChange.Value);
-				await _messageService.SendMessage(bottestChannel, null, guild.Name, $"De gebruikersbijnaam van **{memberChange.Key.Username}** is aangepast van **{memberChange.Key.DisplayName}** naar **{memberChange.Value}**");
-				_logger.LogInformation("Nickname for `{Username}` updated from `{DisplayName}` to `{Value}`", memberChange.Key.Username, memberChange.Key.DisplayName, memberChange.Value);
+				if (await _userService.ChangeMemberNickname(memberChange.Key, memberChange.Value))
+				{
+					changed++;
+					await _messageService.SendMessage(bottestChannel, null, guild.Name, $"De gebruikersbijnaam van **{memberChange.Key.Username}** is aangepast van **{oldNickname}** naar **{memberChange.Value}**");
+				}
+				else
+				{
+					failed++; // UserService logged the error.
+				}
 			}
 			catch (UnauthorizedAccessException ex)
 			{
-				await SendPrivateMessageToUpdateNickname(memberChange.Key, guild);
-				_logger.LogWarning(ex, "Failed to change nickname for user `{Username}`", memberChange.Key.Username);
+				notAllowed++;
+				_logger.LogWarning(ex, "Not allowed to change the nickname of {Username} (role above the bot's role, or server owner); asking them by private message.", memberChange.Key.Username);
+
+				if (await SendPrivateMessageToUpdateNickname(memberChange.Key, guild))
+				{
+					privateMessagesSent++;
+				}
 			}
 		}
 
 		foreach (IDiscordMember memberNotFound in invalidPlayerMatches)
 		{
-			await SendPrivateMessageToUpdateNickname(memberNotFound, guild);
-			await _messageService.SendMessage(bottestChannel, null, guild.Name, $"De gebruikersbijnaam **{memberNotFound.DisplayName}** van **{memberNotFound.Username}** komt niet overeen met een WoTB-spelersnaam. Er is een privébericht verstuurd met het verzoek tot correctie.");
-			_logger.LogWarning("Nickname `{DisplayName}` for user `{Username}` does not match any WoTB player name. A private message has been sent requesting correction.", memberNotFound.DisplayName, memberNotFound.Username);
+			bool sent = await SendPrivateMessageToUpdateNickname(memberNotFound, guild);
+
+			if (sent)
+			{
+				privateMessagesSent++;
+				_logger.LogWarning("Nickname {Nickname} of {Username} does not match any WoTB player name; a private message asked them to correct it.", memberNotFound.DisplayName, memberNotFound.Username);
+				await _messageService.SendMessage(bottestChannel, null, guild.Name, $"De gebruikersbijnaam **{memberNotFound.DisplayName}** van **{memberNotFound.Username}** komt niet overeen met een WoTB-spelersnaam. Er is een privébericht verstuurd met het verzoek tot correctie.");
+			}
+			else
+			{
+				_logger.LogWarning("Nickname {Nickname} of {Username} does not match any WoTB player name, and the private message asking them to correct it could not be sent.", memberNotFound.DisplayName, memberNotFound.Username);
+				await _messageService.SendMessage(bottestChannel, null, guild.Name, $"De gebruikersbijnaam **{memberNotFound.DisplayName}** van **{memberNotFound.Username}** komt niet overeen met een WoTB-spelersnaam. Het privébericht met het verzoek tot correctie kon niet verstuurd worden.");
+			}
 		}
+
+		_logger.LogInformation("Nickname check summary: {Changed} changed, {Failed} failed, {NotAllowed} not allowed, {NotFound} without matching WoTB player, {PrivateMessagesSent} private messages sent.",
+			changed, failed, notAllowed, invalidPlayerMatches.Count, privateMessagesSent);
 	}
 
-	private async Task SendPrivateMessageToUpdateNickname(IDiscordMember member, IDiscordGuild guild)
+	private async Task<bool> SendPrivateMessageToUpdateNickname(IDiscordMember member, IDiscordGuild guild)
 	{
 		string message = "Hallo,\n\nVoor iedere gebruiker in de NLBE discord server wordt gecontroleerd of de ingestelde bijnaam overeenkomt met je WoTB spelersnaam.\nHelaas is dit voor jou niet het geval.\nWil je dit aanpassen?\nVoor meer informatie, zie het #regels kanaal.\n\nAlvast bedankt!\n- [NLBE] sjtubbers#4241";
-		await _messageService.SendPrivateMessage(member, guild.Name, message);
+		return await _messageService.SendPrivateMessage(member, guild.Name, message) != null;
 	}
 
 	private static string FormatExpectedDisplayName(string nickname, string currentClanTag)

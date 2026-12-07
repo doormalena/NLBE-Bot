@@ -66,26 +66,32 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	{
 		if (battle.BattleType is not (0 or 1)) // 0 = encounter, 1 = supremacy
 		{
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: battle type {BattleType} is not a standard battle.", battle.Id, battle.PlayerName, battle.BattleType);
 			IDiscordMessage? rejection = await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Je mag enkel de standaardbattles gebruiken! (Geen speciale gamemodes)**");
 			return await ShowReplayResult(guild, battle, channel, rejection);
 		}
 
 		if (battle.RoomType is not (1 or 4 or 5 or 7)) // 1 = normal, 4 = tournament, 5 = tournament, 7 = rating
 		{
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: room type {RoomType} is not allowed.", battle.Id, battle.PlayerName, battle.RoomTypeAsString);
 			IDiscordMessage? rejection = await _messageService.SayCannotBePlayedAt(channel, member, guild.Name, battle.RoomTypeAsString);
 			return await ShowReplayResult(guild, battle, channel, rejection);
 		}
 
 		try
 		{
-			return battle.PlayersData != null
-				? await ReplayHOF(guild, battle, channel, member, lastCreatedDiscordMessage)
-				: new Tuple<string, IDiscordMessage?>("Replay does not contain player data.", null);
+			if (battle.PlayersData == null)
+			{
+				_logger.LogWarning("Replay {BattleId} does not contain player data; Hall of Fame check skipped.", battle.Id);
+				return new Tuple<string, IDiscordMessage?>("Replay does not contain player data.", null);
+			}
+
+			return await ReplayHOF(guild, battle, channel, member, lastCreatedDiscordMessage);
 		}
 		catch (Exception ex)
 		{
 			_ = await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Er ging iets mis bij het controleren van de HOF!**");
-			_logger.LogError(ex, "Error while checking HOF with a replay.");
+			_logger.LogError(ex, "Error while checking replay {BattleId} for the Hall of Fame.", battle.Id);
 		}
 
 		IDiscordMessage? specialReplayMessage = await _messageService.SendMessage(channel, member, guild.Name, "**Dit is een speciale replay waardoor de gegevens niet fatsoenlijk ingelezen konden worden!**");
@@ -112,6 +118,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	{
 		if (battle.ProtagonistClan is not (Constants.NLBE_CLAN_ID or Constants.NLBE2_CLAN_ID))
 		{
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: clan {ClanId} is not an NLBE clan.", battle.Id, battle.PlayerName, battle.ProtagonistClan);
 			return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Enkel replays van NLBE-clanleden mogen gebruikt worden!**"));
 		}
 
@@ -127,6 +134,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 		if (message == null)
 		{
+			_logger.LogWarning("No Hall of Fame message found or created for tier {Tier} ({VehicleName}); replay {BattleId} not added.", vehicle.Tier, vehicle.Name, battle.Id);
 			return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Het bericht van de tier van de replay kon niet gevonden worden!**"));
 		}
 
@@ -139,6 +147,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 		if (ContainsReplay(tierHOF, battle))
 		{
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} is already in the Hall of Fame.", battle.Id, battle.PlayerName);
 			return await SayReplayAlreadyAdded(guild, battle, channel);
 		}
 
@@ -182,6 +191,8 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	{
 		if (tankEntries[^1].Damage >= battle.DamageMade)
 		{
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} not added to the Hall of Fame: {Damage} damage in the {VehicleName} does not beat the lowest entry ({LowestDamage}).",
+				battle.Id, battle.PlayerName, battle.DamageMade, vehicle.Name, tankEntries[^1].Damage);
 			string description = await _replayService.GetDescriptionForReplay(guild, battle, 0);
 			IDiscordMessage notWorthyMessage = await _messageService.SayReplayNotWorthy(channel, battle, description, lastCreatedDiscordMessage);
 			return ToResult(notWorthyMessage);
@@ -195,6 +206,8 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 		int position = UpdatePlaces(tankEntries, battle);
 		await EditHOFMessage(message, tierHOF);
+		_logger.LogInformation("Replay {BattleId} of {PlayerName} replaced the lowest Hall of Fame entry of the {VehicleName}: position {Position} with {Damage} damage.",
+			battle.Id, battle.PlayerName, vehicle.Name, position, battle.DamageMade);
 
 		string extraDescription = await _replayService.GetDescriptionForReplay(guild, battle, position);
 		IDiscordMessage worthyMessage = await _messageService.SayReplayIsWorthy(channel, battle, extraDescription, position, lastCreatedDiscordMessage);
@@ -219,6 +232,8 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		}
 
 		await EditHOFMessage(message, tierHOF);
+		_logger.LogInformation("Replay {BattleId} of {PlayerName} added to the Hall of Fame of the {VehicleName}: position {Position} with {Damage} damage.",
+			battle.Id, battle.PlayerName, vehicle.Name, position, battle.DamageMade);
 
 		string extraDescription = await _replayService.GetDescriptionForReplay(guild, battle, position);
 		return await _messageService.SayReplayIsWorthy(channel, battle, extraDescription, position, lastCreatedDiscordMessage);
@@ -276,6 +291,8 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			.Where(message => message.Embeds != null && message.Embeds.Count > 0)
 			.TakeWhile(message => GetTier(message) < tier)
 			.Reverse()];
+
+		_logger.LogInformation("Creating a Hall of Fame message for tier {Tier}; moving {MessageCount} lower tier message(s) down.", tier, lowerTierMessages.Count);
 
 		if (lowerTierMessages.Count == 0)
 		{
@@ -395,7 +412,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Error while editing HOF message.");
+			_logger.LogError(ex, "Error while editing Hall of Fame message {MessageId}; marked it with the maintenance reaction.", message.Id);
 			await message.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.MAINTENANCE_REACTION)!);
 		}
 	}
@@ -524,7 +541,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Error while editing Resultaat message.");
+			_logger.LogError(ex, "Error while shortening the replay result message {MessageId}.", resultMessage?.Id);
 		}
 	}
 

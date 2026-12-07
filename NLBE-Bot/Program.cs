@@ -15,6 +15,7 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Jobs;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
+using Serilog;
 using System;
 using System.IO;
 using System.Net.Http;
@@ -28,6 +29,8 @@ using WorldOfTanksBlitzApi.Tools;
 
 public static class Program
 {
+	internal const string LogDirectory = "logs";
+
 	public static void Main(string[] args)
 	{
 		CreateHostBuilder(args).Build().Run();
@@ -44,14 +47,16 @@ public static class Program
 				config.AddJsonFile($"appsettings.{hostContext.HostingEnvironment.EnvironmentName}.json", optional: true, reloadOnChange: true);
 				config.AddUserSecrets(Assembly.GetExecutingAssembly());
 			})
-			.ConfigureLogging(logging =>
+			.ConfigureLogging((hostContext, logging) =>
 			{
 				logging.ClearProviders();
 				logging.AddSimpleConsole(options =>
 				{
 					options.SingleLine = true;
+					options.IncludeScopes = true;
 					options.TimestampFormat = "HH:mm:ss ";
 				});
+				logging.AddSerilog(CreateFileLogger(hostContext.HostingEnvironment.ContentRootPath), dispose: true);
 
 				if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
 				{
@@ -115,6 +120,24 @@ public static class Program
 				services.AddSingleton<IVehiclesRepository, VehiclesRepository>();
 				services.AddSingleton<IWotInspectorAchievementMappingProvider, WotInspectorAchievementMappingProvider>();
 			});
+	}
+
+	/// <summary>
+	/// Daily rolling log files next to the app. Which levels are written is decided by the <c>Logging:LogLevel</c>
+	/// configuration (reloaded without restart), so the Serilog minimum level is left at its lowest.
+	/// </summary>
+	internal static Serilog.ILogger CreateFileLogger(string contentRootPath)
+	{
+		return new LoggerConfiguration()
+			.MinimumLevel.Verbose()
+			.WriteTo.File(
+				Path.Combine(contentRootPath, LogDirectory, "nlbe-bot-.log"),
+				outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext}: {Message:lj} {Properties:j}{NewLine}{Exception}",
+				rollingInterval: RollingInterval.Day,
+				retainedFileCountLimit: 30,
+				fileSizeLimitBytes: 50 * 1024 * 1024,
+				rollOnFileSizeLimit: true)
+			.CreateLogger();
 	}
 
 	private static WotbConnection CreateWotbConnection(IServiceProvider provider, HttpClient client)

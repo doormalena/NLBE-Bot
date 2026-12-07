@@ -133,19 +133,24 @@ internal class BotCommands(IDiscordClient discordClient,
 							Emojis = emojiList
 						};
 						await _messageService.CreateEmbed(tournamentSignUpChannel, embedOptions);
+						_logger.LogInformation("Tournament sign-up posted in {ChannelName}: {TournamentType}, {When}, tiers {Tiers}.",
+							tournamentSignUpChannel.Name, string.IsNullOrEmpty(type) ? "Quick Tournament" : type, wanneer, string.Join(", ", tiers_gesplitst_met_spatie));
 					}
 					else
 					{
+						_logger.LogInformation("Tournament sign-up not posted: tiers {Tiers} are not between 1 and 10.", string.Join(", ", tiers_gesplitst_met_spatie));
 						await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**De tiers moeten groter dan 0 en maximum 10 zijn!**");
 					}
 				}
 				else
 				{
+					_logger.LogInformation("Tournament sign-up not posted: tiers {Tiers} are not numbers.", string.Join(", ", tiers_gesplitst_met_spatie));
 					await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Je moet als tiers getallen opgeven!**");
 				}
 			}
 			else
 			{
+				_logger.LogInformation("Tournament sign-up not posted: no tiers given.");
 				await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Je moet minstens één tier geven!**");
 			}
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
@@ -191,6 +196,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				}
 				theNumber--;
 				List<WGTournament> tournamentsList = await _tournamentService.InitialiseTournaments(true);
+				_logger.LogInformation("Loaded {TournamentCount} Wargaming tournament(s).", tournamentsList.Count);
 				if (isInt)
 				{
 					await _tournamentService.ShowTournamentInfo(ctx.Channel, tournamentsList[theNumber], (theNumber + 1) + (theNumber == 0 ? "ste" : "de") + " toernooi");
@@ -324,14 +330,17 @@ internal class BotCommands(IDiscordClient discordClient,
 							sb.Append(sbTekst);
 						}
 						await ctx.Channel.SendMessageAsync(sb.ToString());
+						_logger.LogInformation("Tagged {ParticipantCount} tournament participant(s) in {ChannelName}.", mentionList.Count, ctx.Channel.Name);
 					}
 					else
 					{
+						_logger.LogInformation("No tournament participants to tag.");
 						await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Er konden geen mentions geladen worden.**");
 					}
 				}
 				else
 				{
+					_logger.LogWarning("The mentions of the tournament participants could not be loaded.");
 					await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**De mentions konden niet geladen worden.**");
 				}
 				//zet individuele spelers in lijst --> pas bot.getindividual... aan naar Tuple<ulong, string>
@@ -339,6 +348,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			}
 			else
 			{
+				_logger.LogWarning("Tagteams: the tournament teams could not be loaded.");
 				await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**De teams konden niet geladen worden.**");
 			}
 		});
@@ -391,7 +401,8 @@ internal class BotCommands(IDiscordClient discordClient,
 							}
 							catch (Exception ex)
 							{
-								_logger.LogDebug(ex, "Error while getting member for user ID {UserId} in guild {GuildName}.", user.Item1, ctx.Guild.Name);
+								// Expected when the participant left the server; the stored name is used instead.
+								_logger.LogDebug(ex, "Member {UserId} not found; using the stored name {Name}.", user.Item1, user.Item2);
 							}
 
 							if (string.IsNullOrEmpty(tempName))
@@ -433,10 +444,16 @@ internal class BotCommands(IDiscordClient discordClient,
 				};
 
 				await _messageService.CreateEmbed(ctx.Channel, embedOptions);
+				_logger.LogInformation("Teams shown: {TierCount} tier(s), {ParticipantCount} participant(s).", tiers.Count, participants.Count);
 			}
 			else if (tiers == null)
 			{
+				_logger.LogWarning("Teams: the tournament teams could not be loaded.");
 				await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**De teams konden niet geladen worden.**");
+			}
+			else
+			{
+				_logger.LogInformation("Teams: the tournament has no participants yet.");
 			}
 
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
@@ -481,7 +498,8 @@ internal class BotCommands(IDiscordClient discordClient,
 				}
 				catch (Exception ex)
 				{
-					_logger.LogDebug(ex, "Error while trying to get emoji from string: {EmojiString}", opties_gesplitst_met_emoji_als_laatste_en_mag_met_spaties[i]);
+					// Expected: words of an option are not emojis.
+					_logger.LogDebug(ex, "Poll argument {Argument} is not an emoji; treated as option text.", opties_gesplitst_met_emoji_als_laatste_en_mag_met_spaties[i]);
 				}
 
 				if (isEmoji)
@@ -518,6 +536,12 @@ internal class BotCommands(IDiscordClient discordClient,
 				Emojis = emojiList,
 			};
 			await _messageService.CreateEmbed(pollChannel, embedOptions);
+			_logger.LogInformation("Poll posted in {ChannelName} with {OptionCount} option(s): {Question}", pollChannel.Name, deflist.Count, uitleg);
+
+			if (sb.Length > 0)
+			{
+				_logger.LogInformation("Poll text {Text} was ignored: an option must end with an emoji.", sb.ToString());
+			}
 
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
 		});
@@ -637,6 +661,7 @@ internal class BotCommands(IDiscordClient discordClient,
 								}
 								else
 								{
+									_logger.LogInformation("Deputy poll stopped: no new player name given in time.");
 									await _messageService.SayNoResponse(ctx.Channel);
 									break;
 								}
@@ -658,6 +683,7 @@ internal class BotCommands(IDiscordClient discordClient,
 									}
 									else if (message.Result.Content.ToLower().Equals("stop"))
 									{
+										_logger.LogInformation("Deputy poll stopped by {Username}.", ctx.User.Username);
 										hasAnswered = true;
 										hasConfirmed = false;
 										break;
@@ -665,12 +691,14 @@ internal class BotCommands(IDiscordClient discordClient,
 								}
 								else
 								{
+									_logger.LogInformation("Deputy poll stopped: no confirmation of player {PlayerName} given in time.", account.Nickname);
 									await _messageService.SayNoResponse(ctx.Channel);
 									break;
 								}
 							}
 							else
 							{
+								_logger.LogInformation("Deputy poll stopped: no WoTB player found for {PlayerName}.", speler_naam);
 								break;
 							}
 						}
@@ -709,6 +737,7 @@ internal class BotCommands(IDiscordClient discordClient,
 											}
 											else
 											{
+												_logger.LogInformation("Deputy poll not posted: no clan given for the new candidate {PlayerName}.", account.Nickname);
 												await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Je moet de clan meegeven waarin de speler wilt joinen!**");
 												allGood = false;
 											}
@@ -746,6 +775,7 @@ internal class BotCommands(IDiscordClient discordClient,
 												Author = author,
 											};
 											await _messageService.CreateEmbed(deputiesPollsChannel, embedOptions);
+											_logger.LogInformation("Deputy poll ({Subject}) about {PlayerName} posted in {ChannelName}.", originalWat, account.Nickname, deputiesPollsChannel.Name);
 										}
 									}
 								}
@@ -762,16 +792,19 @@ internal class BotCommands(IDiscordClient discordClient,
 					}
 					else
 					{
+						_logger.LogInformation("Deputy poll not posted: unknown subject {Subject}.", originalWat);
 						await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Je hebt een verkeerde `Wat` meegegeven.**");
 					}
 				}
 				else
 				{
+					_logger.LogInformation("Deputy poll not posted: unknown tag {Tag}.", tag);
 					await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Je hebt een verkeerde `Tag` meegegeven.**");
 				}
 			}
 			else
 			{
+				_logger.LogInformation("Deputy poll not posted: used in {ChannelName} instead of the deputies channel.", ctx.Channel.Name);
 				await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Je mag deze commando enkel vanuit " + deputiesChannel.Mention + " uitvoeren!**");
 			}
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
@@ -895,6 +928,7 @@ internal class BotCommands(IDiscordClient discordClient,
 						try
 						{
 							await xMessages[i].CreateReactionAsync(theEmoji);
+							_logger.LogInformation("Added reaction {Emoji} to message {MessageNumber} in {ChannelName}.", emoji, hoeveelste_bericht, naam_van_kanaal);
 							await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name,
 								$"**Reactie({emoji}) van bericht({hoeveelste_bericht}) in kanaal({naam_van_kanaal}) is toegevoegd!**");
 						}
@@ -903,12 +937,13 @@ internal class BotCommands(IDiscordClient discordClient,
 							await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name,
 								$"**Kon geen reactie({emoji}) toevoegen bij bericht({hoeveelste_bericht}) in kanaal({naam_van_kanaal})!**");
 							_logger.LogWarning(ex,
-								"Could not add reaction ({Emoji}) for message ({MessageNumber}) in channel ({ChannelName}): {Message}",
-								emoji, hoeveelste_bericht, naam_van_kanaal, ex.Message);
+								"Could not add reaction {Emoji} to message {MessageNumber} in {ChannelName}.",
+								emoji, hoeveelste_bericht, naam_van_kanaal);
 						}
 					}
 					else
 					{
+						_logger.LogInformation("Reaction not added: {Emoji} is not an emoji.", emoji);
 						await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name,
 							$"**De emoji({emoji}) geen bestaande emoji!**");
 					}
@@ -980,12 +1015,13 @@ internal class BotCommands(IDiscordClient discordClient,
 						{
 							userReactionsFromTheEmoji = await zMessages[hoeveelste].GetReactionsAsync(theEmoji);
 							await zMessages[hoeveelste].DeleteReactionsEmojiAsync(theEmoji);
+							_logger.LogInformation("Removed reaction {Emoji} ({ReactionCount} user(s)) from message {MessageNumber} in {ChannelName}.", emoji, userReactionsFromTheEmoji.Count, hoeveelste + 1, naam_van_kanaal);
 							await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Reactie(" + emoji + ") van bericht(" + (hoeveelste + 1) + ") in kanaal(" + naam_van_kanaal + ") is verwijderd!**");
 						}
 						catch (Exception ex)
 						{
 							await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Kon reactie(" + emoji + ") van bericht(" + (hoeveelste + 1) + ") in kanaal(" + naam_van_kanaal + ") niet verwijderen!**");
-							_logger.LogWarning(ex, "Could not remove reaction ({Emoji}) from message ({MessageNumber}) in channel ({ChannelName}): {Message}", emoji, hoeveelste + 1, naam_van_kanaal, ex.Message);
+							_logger.LogWarning(ex, "Could not remove reaction {Emoji} from message {MessageNumber} in {ChannelName}.", emoji, hoeveelste + 1, naam_van_kanaal);
 						}
 						if (channel.Id == options.Value.ChannelIds.TournamentSignUp)
 						{
@@ -1040,6 +1076,8 @@ internal class BotCommands(IDiscordClient discordClient,
 												{
 													await toDeleteMessage.DeleteAsync();
 												}
+												_logger.LogInformation("Removed {Count} matching tournament log entries.", messagesToDelete.Count);
+
 												if (messagesToDelete.Count > 0)
 												{
 													await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**In de log werden er ook aanpassingen gedaan om het teams commando up-to-date te houden.**");
@@ -1058,6 +1096,7 @@ internal class BotCommands(IDiscordClient discordClient,
 					}
 					else
 					{
+						_logger.LogInformation("Reaction not removed: {Emoji} is not an emoji.", emoji);
 						await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Het gegeven emoji is geen bestaande emoji!**");
 					}
 
@@ -1066,6 +1105,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 				if (!channelFound)
 				{
+					_logger.LogInformation("Reaction not removed: channel {ChannelName} not found.", naam_van_kanaal);
 					await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Kanaal kon niet gevonden worden.**");
 				}
 			}
@@ -1280,7 +1320,6 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
-			const string NotAnyMoreLiteral = " niet meer";
 			bool ignoreEvents = false;
 
 			if (options.Length > 0 && options[0].Contains("event", StringComparison.OrdinalIgnoreCase))
@@ -1291,13 +1330,13 @@ internal class BotCommands(IDiscordClient discordClient,
 			if (ignoreEvents)
 			{
 				_botState.IgnoreEvents = !_botState.IgnoreEvents;
-				_logger.LogWarning(">>> NLBE-Bot negeert nu de events{NotAnyMore}! <<<", _botState.IgnoreEvents ? "" : NotAnyMoreLiteral);
+				_logger.LogWarning("Events are now {State} by {Username}.", _botState.IgnoreEvents ? "ignored" : "handled again", ctx.Member?.Username);
 				await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**NLBE-Bot (`v " + Constants.Version + "`) negeert nu de events" + (_botState.IgnoreEvents ? "" : " niet meer") + "!**");
 			}
 			else
 			{
 				_botState.IgnoreCommands = !_botState.IgnoreCommands;
-				_logger.LogWarning(">>> NLBE-Bot negeert nu de commando's{NotAnyMore}! <<<", _botState.IgnoreCommands ? "" : NotAnyMoreLiteral);
+				_logger.LogWarning("Commands are now {State} by {Username}.", _botState.IgnoreCommands ? "ignored" : "handled again", ctx.Member?.Username);
 				await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**NLBE-Bot (`v " + Constants.Version + "`) negeert nu de commando's" + (_botState.IgnoreCommands ? "" : " niet meer") + "!**");
 			}
 
@@ -1636,8 +1675,9 @@ internal class BotCommands(IDiscordClient discordClient,
 										}
 									}
 								}
-								catch
+								catch (Exception ex)
 								{
+									_logger.LogWarning(ex, "Could not load the account details of {PlayerName} ({AccountId}) for the user list.", account.Nickname, account.AccountId);
 									await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Kon gegevens niet nakijken bij **`" + account.Nickname.Replace("\\", string.Empty) + "`** met als ID **`" + account.AccountId + "`");
 								}
 							}
@@ -1892,8 +1932,11 @@ internal class BotCommands(IDiscordClient discordClient,
 			}
 			if (noErrors)
 			{
+				_logger.LogInformation("Resetting the Hall of Fame: found {TierMessageCount} existing tier message(s).", tiersFound.Count);
+
 				if (await _hallOfFameService.CreateOrCleanHOFMessages(hallOfFameChannel, tiersFound))
 				{
+					_logger.LogInformation("Hall of Fame reset.");
 					await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**De Hall Of Fame is gereset!**");
 				}
 				else
@@ -1976,6 +2019,7 @@ internal class BotCommands(IDiscordClient discordClient,
 							foundAtLeastOnce = true;
 						}
 						await _hallOfFameService.EditHOFMessage(message, tupleList);
+						_logger.LogInformation("Removed {PlayerName} from the tier {Tier} Hall of Fame.", naam, i);
 						await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**" + naam + " werd verwijdert uit tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(i)) + "**");
 					}
 				}
@@ -1983,6 +2027,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 			if (!foundAtLeastOnce)
 			{
+				_logger.LogInformation("{PlayerName} does not appear in the Hall of Fame; nothing removed.", naam);
 				await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Persoon met `" + naam + "` als naam komt niet voor in de HOF.**");
 			}
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
@@ -2041,6 +2086,7 @@ internal class BotCommands(IDiscordClient discordClient,
 							foundAtLeastOnce = true;
 						}
 						await _hallOfFameService.EditHOFMessage(message, tupleList);
+						_logger.LogInformation("Renamed {OldName} to {NewName} in the tier {Tier} Hall of Fame.", oldName, niewe_naam, i);
 						await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**" + oldName + " werd verandert naar " + niewe_naam + " in tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(i)) + "**");
 					}
 				}
@@ -2048,6 +2094,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 			if (!foundAtLeastOnce)
 			{
+				_logger.LogInformation("{OldName} does not appear in the Hall of Fame; nothing renamed.", oldName);
 				await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, "**Persoon met `" + oldName + "` als naam komt niet voor in de HOF.**");
 			}
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
@@ -2220,7 +2267,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	{
 		await ExecuteIfAllowedAsync(ctx, async () =>
 		{
-			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel))
+			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel (used for the weekly event)", out IDiscordChannel weeklyEventChannel))
 			{
 				return;
 			}
@@ -2241,12 +2288,14 @@ internal class BotCommands(IDiscordClient discordClient,
 					sb.Append(options[i]);
 				}
 
+				_logger.LogInformation("Starting a new weekly event with tank {TankName}.", sb.ToString());
 				await _weeklyEventHandler.CreateNewWeeklyEvent(sb.ToString(), weeklyEventChannel);
 			}
 			else
 			{
 				await ctx.Member.SendMessageAsync("Hallo\nWelke tank wil je bij het volgende wekelijkse event instellen?"); //deze triggert OOK het dmchannelcreated event
 				_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = ctx.Member.Id, LastEventDate = DateTime.Now };
+				_logger.LogInformation("Asked {Username} by private message which tank to use for the next weekly event.", ctx.Member.Username);
 			}
 
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
@@ -2295,21 +2344,42 @@ internal class BotCommands(IDiscordClient discordClient,
 		return temp;
 	}
 
+	/// <summary>
+	/// Runs the command inside a logging scope (command, user, channel, correlation ID) when commands are not ignored,
+	/// the guild is the configured server and the member has permission, and logs that outcome.
+	/// Errors are not caught here: CommandsNext reports them to <see cref="EventHandlers.CommandEventHandler"/>.
+	/// </summary>
 	private async Task ExecuteIfAllowedAsync(IDiscordCommandContext ctx, Func<Task> action)
 	{
-		if (_botState.IgnoreCommands || ctx.Guild.Id != _options.ServerId)
+		string? commandName = ctx.Command?.Name;
+		using IDisposable? scope = _logger.BeginInteractionScope("Command", ctx.Guild.Id, ctx.Channel.Id, ctx.Member?.Id, ctx.Member?.Username, ctx.Message.Id, commandName);
+
+		if (_botState.IgnoreCommands)
 		{
+			_logger.LogInformation("Command {CommandName} ignored: commands are disabled (nlbe ignore commands).", commandName);
+			return;
+		}
+
+		if (ctx.Guild.Id != _options.ServerId)
+		{
+			_logger.LogDebug("Command {CommandName} ignored: guild {GuildId} is not the configured server.", commandName, ctx.Guild.Id);
 			return;
 		}
 
 		// TODO: refactor the ignore command and permission check using Preconditions (https://docs.discordnet.dev/guides/text_commands/preconditions.html)
 		if (!HasPermission(ctx.Member, ctx.Command))
 		{
+			_logger.LogInformation("Command {CommandName} denied: {Username} does not have a required role.", commandName, ctx.Member?.Username);
 			await _messageService.SayTheUserIsNotAllowed(ctx.Channel);
 			return;
 		}
 
+		_logger.LogInformation("Command {CommandName} started by {Username} in {ChannelName}: {Content}", commandName, ctx.Member?.Username, ctx.Channel.Name, ctx.Message.Content);
+		long started = System.Diagnostics.Stopwatch.GetTimestamp();
+
 		await action();
+
+		_logger.LogInformation("Command {CommandName} finished in {ElapsedMs:F0} ms.", commandName, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
 	}
 	private bool HasPermission(IDiscordMember? member, IDiscordCommand? command)
 	{

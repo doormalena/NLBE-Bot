@@ -1,17 +1,22 @@
 namespace NLBE_Bot.Tests.Helpers;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NLBE_Bot.Helpers;
+using NSubstitute;
 using RichardSzalay.MockHttp;
+using System;
+using System.Collections.Generic;
+using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
-using System.Collections.Generic;
 
 [TestClass]
 public class ApiRequesterTests
 {
 	private MockHttpMessageHandler? _mockHttp;
 	private HttpClient? _client;
+	private ILogger<ApiRequester>? _loggerMock;
 	private ApiRequester? _requester;
 
 	[TestInitialize]
@@ -19,7 +24,8 @@ public class ApiRequesterTests
 	{
 		_mockHttp = new MockHttpMessageHandler();
 		_client = new HttpClient(_mockHttp);
-		_requester = new ApiRequester(_client);
+		_loggerMock = Substitute.For<ILogger<ApiRequester>>();
+		_requester = new ApiRequester(_client, _loggerMock);
 	}
 
 	[TestMethod]
@@ -42,6 +48,23 @@ public class ApiRequesterTests
 	}
 
 	[TestMethod]
+	public async Task GetRequest_DoesNotKeepHeaders_WhenCalledAgain()
+	{
+		// Arrange.
+		string url = "https://example.test/api";
+		_mockHttp!.When(HttpMethod.Get, url).Respond("text/plain", "ok");
+		Dictionary<string, string> parameters = new()
+		{ { "X-Api-Key", "abc123" } };
+
+		// Act.
+		await _requester!.GetRequest(url, parameters);
+		await _requester!.GetRequest(url, parameters);
+
+		// Assert.
+		Assert.IsFalse(_client!.DefaultRequestHeaders.Contains("X-Api-Key"));
+	}
+
+	[TestMethod]
 	public async Task GetRequest_NoParameters_ReturnsContent()
 	{
 		// Arrange.
@@ -53,5 +76,43 @@ public class ApiRequesterTests
 
 		// Assert.
 		Assert.AreEqual("ok", result);
+	}
+
+	[TestMethod]
+	public async Task GetRequest_LogsWarningWithoutQueryString_WhenStatusIsNotSuccessful()
+	{
+		// Arrange.
+		string url = "https://example.test/api?application_id=secret";
+		_mockHttp!.When(HttpMethod.Get, "https://example.test/api").Respond(HttpStatusCode.NotFound, "text/plain", "missing");
+
+		// Act.
+		string result = await _requester!.GetRequest(url);
+
+		// Assert.
+		Assert.AreEqual("missing", result);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("https://example.test/api returned 404") && !o!.ToString()!.Contains("secret")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task GetRequest_LogsErrorAndRethrows_WhenRequestFails()
+	{
+		// Arrange.
+		string url = "https://example.test/api";
+		HttpRequestException exception = new("Network error");
+		_mockHttp!.When(HttpMethod.Get, url).Throw(exception);
+
+		// Act & Assert.
+		await Assert.ThrowsExceptionAsync<HttpRequestException>(() => _requester!.GetRequest(url));
+		_loggerMock!.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("GET https://example.test/api failed")),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 }

@@ -68,16 +68,22 @@ internal class TournamentService(ILogger<TournamentService> logger,
 							string organisator = await GetOrganisator(await toernooiAanmeldenChannel.GetMessageAsync(message.Id));
 							string logMessage = "Teams|" + member.DisplayName.AdaptToChat() + "|" + emojiAsEmoji + "|" + organisator + "|" + userID;
 							await logChannel.SendMessageAsync(message.Timestamp.LocalDateTime.ConvertToDate() + "|" + logMessage);
+							_logger.LogInformation("Logged the tournament sign-up of {Username} for tier {Emoji}.", member.Username, emojiAsEmoji);
+						}
+						else
+						{
+							_logger.LogWarning("Tournament sign-up of user {UserId} not logged: they are not a server member.", userID);
 						}
 					}
 					else
 					{
+						_logger.LogInformation("Removed reaction {Emoji} from the tournament sign-up: it is not one of the offered tiers.", emojiAsEmoji);
 						await message.DeleteReactionsEmojiAsync(_discordMessageUtils.GetDiscordEmoji(emojiAsEmoji));
 					}
 				}
 				catch (Exception ex)
 				{
-					_logger.LogError(ex, "Error while adding to log.");
+					_logger.LogError(ex, "Error while logging the tournament sign-up of user {UserId} for tier {Emoji}.", userID, emojiAsEmoji);
 				}
 			}
 		}
@@ -112,6 +118,11 @@ internal class TournamentService(ILogger<TournamentService> logger,
 				}
 			}
 		}
+		else
+		{
+			_logger.LogWarning("The Wargaming tournaments response contained no data.");
+		}
+
 		tournamentsList.Reverse();
 		return tournamentsList;
 	}
@@ -597,7 +608,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 					}
 					catch (Exception ex)
 					{
-						_logger.LogError(ex, "Could not load messages from {ChannelName}:", tournamentSignUpChannel.Name);
+						_logger.LogError(ex, "Could not load messages from {ChannelName}.", tournamentSignUpChannel.Name);
 					}
 					if (messages.Count == hoeveelste + 1)
 					{
@@ -850,7 +861,8 @@ internal class TournamentService(ILogger<TournamentService> logger,
 						}
 						catch (Exception ex)
 						{
-							_logger.LogDebug(ex, ex.Message);
+							// Expected when the participant left the server; the stored name is used instead.
+							_logger.LogDebug(ex, "Member {UserId} not found; using the stored name {Name}.", participant.Item1, participant.Item2);
 						}
 
 						temp = string.IsNullOrEmpty(temp) ? participant.Item2 : participant.Item2.RemoveSyntax();

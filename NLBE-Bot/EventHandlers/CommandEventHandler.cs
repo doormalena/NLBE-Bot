@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot;
 using NLBE_Bot.Configuration;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
@@ -42,13 +43,17 @@ internal class CommandEventHandler(ILogger<CommandEventHandler> logger,
 
 	internal async Task HandleCommandError(IDiscordCommandContext context, IDiscordCommand? command, Exception exception)
 	{
+		using IDisposable? scope = _logger.BeginInteractionScope("Command", context.GuildId, context.Channel?.Id, context.User?.Id, context.User?.Username, context.Message?.Id, command?.Name);
+
 		if (context.GuildId != _options.ServerId)
 		{
+			_logger.LogDebug("Command error ignored: guild {GuildId} is not the configured server.", context.GuildId);
 			return;
 		}
 
 		if (exception.Message.Contains("unauthorized", StringComparison.CurrentCultureIgnoreCase))
 		{
+			_logger.LogWarning(exception, "Command {CommandName} failed: the bot is not authorized to perform an action.", command?.Name);
 			await context.SendUnauthorizedMessageAsync();
 		}
 		else if (command != null)
@@ -60,11 +65,17 @@ internal class CommandEventHandler(ILogger<CommandEventHandler> logger,
 			await context.AddErrorReactionAsync(errorEmoji);
 			_logger.LogError(exception, "Error with command {CommandName}.", command.Name);
 		}
+		else
+		{
+			// CommandsNext reports unknown commands and invalid arguments here, without a command.
+			_logger.LogInformation("Command not executed: {Reason} Message: {Content}", exception.Message, context.Message?.Content);
+		}
 	}
 
 	internal Task HandleCommandExecuted(IDiscordCommand? command)
 	{
-		_logger.LogInformation("Command executed: {CommandName}", command?.Name);
+		// Also raised for commands that were ignored or denied; BotCommands logs the actual outcome.
+		_logger.LogDebug("Command executed: {CommandName}", command?.Name);
 		return Task.CompletedTask;
 	}
 }

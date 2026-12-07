@@ -119,6 +119,7 @@ public class MessageServiceTests
 					 .Returns(Task.FromResult(resultMock));
 
 		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Username.Returns("User");
 		_guildMock!.GetMemberAsync(_userMock!.Id).Returns(member);
 
 		// Act.
@@ -128,6 +129,12 @@ public class MessageServiceTests
 		Assert.AreEqual(string.Empty, answer);
 		await member.Received(1).RemoveAsync("[New member] No answer");
 		await _channelServiceMock!.Received(1).CleanChannelAsync(_channelMock!);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Kicked User for not answering.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -159,7 +166,7 @@ public class MessageServiceTests
 	}
 
 	[TestMethod]
-	public async Task AskQuestion_ShouldLogWarning_WhenBanFails()
+	public async Task AskQuestion_ShouldLogError_WhenKickAndBanFail()
 	{
 		// Arrange.
 		IDiscordInteractivityResult<IDiscordMessage> resultMock =
@@ -186,10 +193,18 @@ public class MessageServiceTests
 		_loggerMock!.Received(1).Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
-			Arg.Any<object>(),
-			Arg.Any<Exception>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Could not kick User")),
+			Arg.Is<Exception>(e => e!.Message == "remove fail"),
 			Arg.Any<Func<object, Exception?, string>>()
 		);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("kicking and banning both failed")),
+			Arg.Is<Exception>(e => e!.Message == "ban fail"),
+			Arg.Any<Func<object, Exception?, string>>()
+		);
+		await _guildMock.DidNotReceive().UnbanMemberAsync(Arg.Any<IDiscordUser>());
 		await _channelServiceMock!.Received(1).CleanChannelAsync(_channelMock!);
 	}
 

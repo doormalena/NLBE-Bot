@@ -280,6 +280,66 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
+	public async Task ExecuteIfAllowedAsync_LogsStartAndFinish_WhenCommandRuns()
+	{
+		// Arrange.
+		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
+		commandMock.Name.Returns("Bonuscode");
+		_ctxMock!.Command.Returns(commandMock);
+		_memberMock!.Username.Returns("user");
+		_messageMock!.Content.Returns("nlbe bonuscode");
+
+		// Act.
+		await _commands!.HandleBonusCode(_ctxMock!);
+
+		// Assert.
+		_loggerMock!.Received(1).BeginScope(Arg.Is<Dictionary<string, object>>(s => (string) s!["Event"] == "Command" && (string) s["Command"] == "Bonuscode"));
+		VerifyLogged(LogLevel.Information, "Command Bonuscode started by user");
+		VerifyLogged(LogLevel.Information, "Command Bonuscode finished in");
+	}
+
+	[TestMethod]
+	public async Task ExecuteIfAllowedAsync_LogsIgnored_WhenCommandsAreIgnored()
+	{
+		// Arrange.
+		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
+		commandMock.Name.Returns("Bonuscode");
+		_ctxMock!.Command.Returns(commandMock);
+		_botStateMock!.IgnoreCommands.Returns(true);
+
+		// Act.
+		await _commands!.HandleBonusCode(_ctxMock!);
+
+		// Assert.
+		VerifyLogged(LogLevel.Information, "Command Bonuscode ignored: commands are disabled");
+		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuting(Arg.Any<IDiscordMessage>());
+	}
+
+	[TestMethod]
+	public async Task ExecuteIfAllowedAsync_LogsDenied_WhenMemberHasNoRequiredRole()
+	{
+		// Arrange.
+		SetCommand("hof", DeputyRoleId);
+		_memberMock!.Username.Returns("user");
+
+		// Act.
+		await _commands!.HandleHof(_ctxMock!);
+
+		// Assert.
+		VerifyLogged(LogLevel.Information, "Command hof denied: user does not have a required role.");
+	}
+
+	private void VerifyLogged(LogLevel level, string text)
+	{
+		_loggerMock!.Received(1).Log(
+			level,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains(text)),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
 	[DataRow("hof")]
 	[DataRow("hofplayer")]
 	public async Task HofCommands_ShouldSayNotAllowed_WhenMemberIsNotInAClan(string command)

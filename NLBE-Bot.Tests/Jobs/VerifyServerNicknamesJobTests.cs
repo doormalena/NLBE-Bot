@@ -85,7 +85,7 @@ public class VerifyServerNicknamesJobTests
 		_loggerMock!.Received().Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v!.ToString()!.Contains("An error occured while verifing all server nicknames.")),
+			Arg.Is<object>(v => v!.ToString()!.Contains("An error occurred while verifying all server nicknames; the check will be retried.")),
 			ex,
 			Arg.Any<Func<object, Exception?, string>>());
 		Assert.AreEqual(_botStateMock!.LasTimeServerNicknamesWereVerified, yesterday);
@@ -266,6 +266,7 @@ public class VerifyServerNicknamesJobTests
 		_accountsRepositoryMock!.SearchByNameAsync(SearchType.Exact, accountInfo2.Nickname, 1)
 			.Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>([accountInfo2]));
 		_clansRepositoryMock!.GetAccountClanInfoAsync(accountInfo2.AccountId).Returns(Task.FromResult<WotbAccountClanInfo?>(accountClanInfo2));
+		_userServiceMock!.ChangeMemberNickname(Arg.Any<IDiscordMember>(), Arg.Any<string>()).Returns(Task.FromResult(true));
 
 		// Act.
 		await _job!.Execute(_guildMock!, DateTime.Today);
@@ -281,10 +282,10 @@ public class VerifyServerNicknamesJobTests
 			_guildMock.Name,
 			Arg.Is<string>(msg => msg!.Contains("is aangepast van"))
 		);
-		_loggerMock!.Received(2).Log(
+		_loggerMock!.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("updated from")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Nickname check summary: 2 changed, 0 failed, 0 not allowed")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -424,7 +425,7 @@ public class VerifyServerNicknamesJobTests
 		_loggerMock!.Received().Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v!.ToString()!.Contains("Failed to change nickname for user `Player`")),
+			Arg.Is<object>(v => v!.ToString()!.Contains("Not allowed to change the nickname of")),
 			ex,
 			Arg.Any<Func<object, Exception?, string>>());
 	}

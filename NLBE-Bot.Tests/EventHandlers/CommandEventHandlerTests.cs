@@ -59,7 +59,7 @@ public class CommandEventHandlerTests
 
 		// Assert.
 		_loggerMock!.Received().Log(
-			LogLevel.Information,
+			LogLevel.Debug,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("testcmd")),
 			null,
@@ -78,11 +78,18 @@ public class CommandEventHandlerTests
 		await _handler!.HandleCommandError(contextMock, null!, null!);
 
 		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Debug,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Command error ignored: guild 123 is not the configured server.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>()
+		);
 		_loggerMock!.DidNotReceive().Log(
-			Arg.Any<LogLevel>(),
+			Arg.Is<LogLevel>(level => level > LogLevel.Debug),
 			Arg.Any<EventId>(),
 			Arg.Any<object>(),
-			null,
+			Arg.Any<Exception?>(),
 			Arg.Any<Func<object, Exception?, string>>()
 		);
 	}
