@@ -125,6 +125,7 @@ public static class Program
 				services.AddSingleton<IAchievementsRepository, AchievementsRepository>();
 				services.AddSingleton<IMapsRepository, MapsRepository>();
 				services.AddSingleton<IVehiclesRepository, VehiclesRepository>();
+				services.AddSingleton<ITournamentsRepository, TournamentsRepository>();
 				services.AddSingleton<IWotInspectorAchievementMappingProvider, WotInspectorAchievementMappingProvider>();
 			});
 	}

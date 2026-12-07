@@ -11,7 +11,6 @@ using NLBE_Bot.Services;
 using NSubstitute;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
-using WorldOfTanksBlitzApi.Tournament;
 
 [TestClass]
 public class BotCommandsTests
@@ -335,13 +334,13 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("Tournaments", TournamentDirectorsRoleId);
-		_tournamentServiceMock!.InitialiseTournaments(true).Returns(Task.FromResult<List<WGTournament>>([]));
+		_tournamentServiceMock!.InitialiseTournaments(true).Returns(Task.FromResult<List<WotbTournamentInfo>>([]));
 
 		// Act.
 		await _commands!.HandleTournaments(_ctxMock!, "3");
 
 		// Assert.
-		await _tournamentServiceMock.DidNotReceive().ShowTournamentInfo(Arg.Any<IDiscordChannel>(), Arg.Any<WGTournament>(), Arg.Any<string>());
+		await _tournamentServiceMock.DidNotReceive().ShowTournamentInfo(Arg.Any<IDiscordChannel>(), Arg.Any<WotbTournamentInfo>(), Arg.Any<string>());
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("Er zijn maar 0 toernooien beschikbaar.")));
 	}
 

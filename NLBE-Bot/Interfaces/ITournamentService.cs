@@ -4,15 +4,15 @@ using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using WorldOfTanksBlitzApi.Tournament;
+using WorldOfTanksBlitzApi.Models;
 
 internal interface ITournamentService
 {
 	public Task GenerateLogMessage(IDiscordMessage message, IDiscordChannel toernooiAanmeldenChannel, ulong userID, string emojiAsEmoji);
 
-	public Task<List<WGTournament>> InitialiseTournaments(bool all);
+	public Task<List<WotbTournamentInfo>> InitialiseTournaments(bool all);
 
-	public Task ShowTournamentInfo(IDiscordChannel channel, WGTournament tournament, string titel);
+	public Task ShowTournamentInfo(IDiscordChannel channel, WotbTournamentInfo tournament, string titel);
 
 	public Task<List<Tier>> ReadTeams(IDiscordChannel channel, IDiscordMember member, string guildName, string[] parameters_as_in_hoeveelste_team);
 

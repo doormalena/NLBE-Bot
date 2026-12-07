@@ -26,8 +26,7 @@ dotnet run --project NLBE-Bot                  # uses launchSettings -> DOTNET_E
 ## Solution layout
 
 - **NLBE-Bot** – the bot (host, services, event handlers, jobs, commands).
-- **WorldOfTanksBlitzApi** – client library for the Wargaming WotB API (`WotbConnection`) and WotInspector (`WotInspectorConnection`), exposed through repositories (`AccountsRepository`, `ClansRepository`, `VehiclesRepository`, `MapsRepository`, `BattleRepository`, `AchievementsRepository`). Map and achievement mapping data are embedded resources under `Resources/`. All Wargaming calls, including the tournament models (`Tournaments.ListAsync`, `WGTournament.LoadAsync`), go through `IWotbConnection`, which adds the application ID and retries on rate limits; don't create an `HttpClient` or build API URLs elsewhere.
-- **JsonObjectConverter** – legacy dynamic JSON helper used by WorldOfTanksBlitzApi.
+- **WorldOfTanksBlitzApi** – client library for the Wargaming WotB API (`WotbConnection`) and WotInspector (`WotInspectorConnection`), exposed through repositories (`AccountsRepository`, `ClansRepository`, `VehiclesRepository`, `MapsRepository`, `BattleRepository`, `AchievementsRepository`, `TournamentsRepository`). Responses are parsed with `System.Text.Json` into the models in `Models/` (`[JsonPropertyName]`, Unix timestamps as UTC `DateTime` via `UnixTimestampConverter`). Map and achievement mapping data are embedded resources under `Resources/`. All Wargaming calls go through `IWotbConnection`, which adds the application ID and retries on rate limits; don't create an `HttpClient` or build API URLs elsewhere.
 - **NLBE-Bot.Tests**, **WorldOfTanksBlitzApi.Tests** – MSTest (`MSTest.Sdk`) + NSubstitute + RichardSzalay.MockHttp. Tests run in parallel at method level (`MSTestSettings.cs`).
 
 Both library projects declare `InternalsVisibleTo` for their test projects (WorldOfTanksBlitzApi also exposes internals to `NLBE-Bot.Tests`), so most types are `internal`.

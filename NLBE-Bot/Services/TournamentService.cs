@@ -1,7 +1,6 @@
 namespace NLBE_Bot.Services;
 
 using DSharpPlus.Entities;
-using JsonObjectConverter;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -15,7 +14,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Interfaces;
-using WorldOfTanksBlitzApi.Tournament;
+using WorldOfTanksBlitzApi.Models;
 
 internal class TournamentService(ILogger<TournamentService> logger,
 								 IOptions<BotOptions> options,
@@ -23,9 +22,9 @@ internal class TournamentService(ILogger<TournamentService> logger,
 								 IMessageService messageService,
 								 IDiscordMessageUtils discordMessageUtils,
 								 IDiscordClient discordClient,
-								 IWotbConnection wotbConnection) : ITournamentService
+								 ITournamentsRepository tournamentsRepository) : ITournamentService
 {
-	private readonly IWotbConnection _wotbConnection = wotbConnection ?? throw new ArgumentNullException(nameof(wotbConnection));
+	private readonly ITournamentsRepository _tournamentsRepository = tournamentsRepository ?? throw new ArgumentNullException(nameof(tournamentsRepository));
 	private readonly ILogger<TournamentService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IUserService _userService = userService ?? throw new ArgumentNullException(nameof(userService));
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
@@ -92,241 +91,194 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		}
 	}
 
-	public async Task<List<WGTournament>> InitialiseTournaments(bool all)
+	public async Task<List<WotbTournamentInfo>> InitialiseTournaments(bool all)
 	{
-		string tournamentJson = await Tournaments.ListAsync(_wotbConnection);
-		Json json = new(tournamentJson, "Tournaments");
-		List<WGTournament> tournamentsList = [];
+		IReadOnlyList<WotbTournament> tournaments = await _tournamentsRepository.GetAllAsync();
+		List<WotbTournamentInfo> tournamentsList = [];
 
-		if (json.subJsons != null)
-		{
-			foreach (Json subjson in json.subJsons)
-			{
-				if (subjson.head.ToLower().Equals("data"))
-				{
-					foreach (Json subsubjson in subjson.subJsons)
-					{
-						Tournaments tournaments = new(subsubjson);
-						if (tournaments.start_at.HasValue)
-						{
-							if (tournaments.start_at.Value > DateTime.Now || all)
-							{
-								tournamentsList.Add(await WGTournament.LoadAsync(_wotbConnection, tournaments.tournament_id));
-							}
-						}
-					}
-				}
-			}
-		}
-		else
+		if (tournaments.Count == 0)
 		{
 			_logger.LogWarning("The Wargaming tournaments response contained no data.");
+		}
+
+		foreach (WotbTournament tournament in tournaments)
+		{
+			if (tournament.StartAt.HasValue && (all || tournament.StartAt.Value > DateTime.UtcNow))
+			{
+				WotbTournamentInfo? info = await _tournamentsRepository.GetByIdAsync(tournament.TournamentId);
+
+				if (info == null)
+				{
+					_logger.LogWarning("Wargaming returned no details for tournament {TournamentId}.", tournament.TournamentId);
+				}
+				else
+				{
+					tournamentsList.Add(info);
+				}
+			}
 		}
 
 		tournamentsList.Reverse();
 		return tournamentsList;
 	}
 
-	public async Task ShowTournamentInfo(IDiscordChannel channel, WGTournament tournament, string titel)
+	public async Task ShowTournamentInfo(IDiscordChannel channel, WotbTournamentInfo tournament, string titel)
 	{
 		List<DEF> deflist = [];
 		DEF newDef1 = new()
 		{
 			Name = "Titel",
-			Value = tournament.title,
+			Value = tournament.Title,
 			Inline = true
 		};
 		deflist.Add(newDef1);
 		DEF newDef2 = new()
 		{
 			Name = "Status",
-			Value = tournament.status.Replace('_', ' '),
+			Value = tournament.Status.Replace('_', ' '),
 			Inline = true
 		};
 		deflist.Add(newDef2);
-		if (tournament.other_rules != null)
+		if (tournament.OtherRules != null)
 		{
-			if (tournament.other_rules.Length > 0)
+			if (tournament.OtherRules.Length > 0)
 			{
 				DEF newDef7 = new()
 				{
 					Name = "Prijsbeschrijving",
-					Value = tournament.other_rules,
+					Value = tournament.OtherRules,
 					Inline = true
 				};
 				deflist.Add(newDef7);
 			}
 		}
-		if (tournament.start_at.HasValue)
+		if (tournament.StartAt.HasValue)
 		{
 			DEF newDef5 = new()
 			{
 				Name = "Start op"
 			};
-			string[] splittedx = tournament.start_at.Value.ConvertToDate().Split(' ');
+			string[] splittedx = tournament.StartAt.Value.ToLocalTime().ConvertToDate().Split(' ');
 			newDef5.Value = splittedx[0] + " " + splittedx[1];
 			newDef5.Inline = true;
 			deflist.Add(newDef5);
 		}
-		if (tournament.registration_start_at.HasValue)
+		if (tournament.RegistrationStartAt.HasValue)
 		{
 			DEF newDef5 = new()
 			{
 				Name = "Registreren"
 			};
-			string[] splittedx = tournament.registration_start_at.Value.ConvertToDate().Split(' ');
+			string[] splittedx = tournament.RegistrationStartAt.Value.ToLocalTime().ConvertToDate().Split(' ');
 			StringBuilder sb = new("Vanaf\n" + splittedx[0] + " " + splittedx[1]);
-			if (tournament.registration_end_at.HasValue)
+			if (tournament.RegistrationEndAt.HasValue)
 			{
-				string[] splittedb = tournament.registration_end_at.Value.ConvertToDate().Split(' ');
+				string[] splittedb = tournament.RegistrationEndAt.Value.ToLocalTime().ConvertToDate().Split(' ');
 				sb.Append("\ntot\n" + splittedb[0] + " " + splittedb[1]);
 			}
 			newDef5.Value = sb.ToString();
 			newDef5.Inline = true;
 			deflist.Add(newDef5);
 		}
-		if (tournament.matches_start_at.HasValue)
+		if (tournament.MatchesStartAt.HasValue)
 		{
 			DEF newDef7 = new()
 			{
 				Name = "Matchen beginnen op"
 			};
-			string[] splittedb = tournament.matches_start_at.Value.ConvertToDate().Split(' ');
+			string[] splittedb = tournament.MatchesStartAt.Value.ToLocalTime().ConvertToDate().Split(' ');
 			newDef7.Value = splittedb[0] + " " + splittedb[1];
 			newDef7.Inline = true;
 			deflist.Add(newDef7);
 		}
-		if (tournament.end_at.HasValue)
+		if (tournament.EndAt.HasValue)
 		{
 			DEF newDef7 = new()
 			{
 				Name = "Matchen eindigen op"
 			};
-			string[] splittedb = tournament.end_at.Value.ConvertToDate().Split(' ');
+			string[] splittedb = tournament.EndAt.Value.ToLocalTime().ConvertToDate().Split(' ');
 			newDef7.Value = splittedb[0] + " " + splittedb[1];
 			newDef7.Inline = true;
 			deflist.Add(newDef7);
 		}
-		if (tournament.min_players_count > 0)
+		if (tournament.MinPlayersCount > 0)
 		{
 			DEF newDef7 = new()
 			{
 				Name = "Minimum spelers vereist",
-				Value = tournament.min_players_count.ToString(),
+				Value = tournament.MinPlayersCount.GetValueOrDefault().ToString(),
 				Inline = true
 			};
 			deflist.Add(newDef7);
 		}
-		if (tournament.prize_description != null)
+		if (tournament.PrizeDescription != null)
 		{
-			if (tournament.prize_description.Length > 0)
+			if (tournament.PrizeDescription.Length > 0)
 			{
 				DEF newDef7 = new()
 				{
 					Name = "Prijsbeschrijving",
-					Value = tournament.prize_description,
+					Value = tournament.PrizeDescription,
 					Inline = true
 				};
 				deflist.Add(newDef7);
 			}
 		}
-		if (tournament.fee != null)
+		if (tournament.Fee != null)
 		{
-			if (tournament.fee.amount > 0)
+			if (tournament.Fee.Amount > 0)
 			{
 				DEF newDef7 = new()
 				{
 					Name = "Inschrijvingsgeld",
-					Value = tournament.fee.amount.ToString() + (!string.IsNullOrEmpty(tournament.fee.currency) ? " (" + tournament.fee.currency + ")" : string.Empty),
+					Value = tournament.Fee.Amount.ToString() + (!string.IsNullOrEmpty(tournament.Fee.Currency) ? " (" + tournament.Fee.Currency + ")" : string.Empty),
 					Inline = true
 				};
 				deflist.Add(newDef7);
 			}
 		}
-		if (tournament.winner_award != null)
+		if (tournament.WinnerAward != null)
 		{
-			if (tournament.winner_award.amount > 0)
+			if (tournament.WinnerAward.Amount > 0)
 			{
 				DEF newDef7 = new()
 				{
 					Name = "Winnaarsgeld",
-					Value = tournament.winner_award.amount.ToString() + (!string.IsNullOrEmpty(tournament.winner_award.currency) ? " (" + tournament.winner_award.currency + ")" : string.Empty),
+					Value = tournament.WinnerAward.Amount.ToString() + (!string.IsNullOrEmpty(tournament.WinnerAward.Currency) ? " (" + tournament.WinnerAward.Currency + ")" : string.Empty),
 					Inline = true
 				};
 				deflist.Add(newDef7);
 			}
 		}
-		if (tournament.media_Links != null)
+		string? mediaUrl = tournament.MediaLinks.Select(link => link.Url).FirstOrDefault(url => !string.IsNullOrEmpty(url));
+		if (mediaUrl != null)
 		{
-			if (tournament.media_Links.url.Length > 0)
+			if (mediaUrl.Length > 0)
 			{
 				DEF newDef7 = new()
 				{
 					Name = "Extra media link",
-					Value = "[" + tournament.media_Links.url.Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR) + "](" + tournament.media_Links.url + ")",
+					Value = "[" + mediaUrl.Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR) + "](" + mediaUrl + ")",
 					Inline = true
 				};
 				deflist.Add(newDef7);
 			}
 		}
 
-		if (tournament.stages != null)
+		if (tournament.Stages.Count > 0)
 		{
-			int hoogsteTier = 0;
-			int laagsteTier = 0;
-			int bestOff = 0;
-			string type = string.Empty;
-			string state = string.Empty;
-			foreach (Stage stage in tournament.stages)
+			int hoogsteTier = tournament.Stages.Max(stage => stage.MaxTier);
+			int laagsteTier = tournament.Stages.Min(stage => stage.MinTier);
+			int bestOff = tournament.Stages.Select(stage => stage.BattleLimit).FirstOrDefault(limit => limit > 0);
+			string type = tournament.Stages.Select(stage => stage.Type?.ToLowerInvariant() switch
 			{
-				if (hoogsteTier < stage.max_tier)
-				{
-					hoogsteTier = stage.max_tier;
-					if (laagsteTier == 0)
-					{
-						laagsteTier = hoogsteTier;
-					}
-				}
-				if (laagsteTier < stage.min_tier)
-				{
-					laagsteTier = stage.min_tier;
-				}
-				if (bestOff == 0)
-				{
-					bestOff = stage.battle_limit;
-				}
-				if (stage.type != null)
-				{
-					if (stage.type.Length > 0)
-					{
-						if (type.Length > 0)
-						{
-							switch (stage.type.ToLower())
-							{
-								case "rr":
-									type = "Round robin";
-									break;
-								case "se":
-									type = "Single elimination";
-									break;
-								case "de":
-									type = "Double elimination";
-									break;
-							}
-						}
-					}
-				}
-				if (stage.state != null)
-				{
-					if (stage.state.Length > 0)
-					{
-						if (state.Length > 0)
-						{
-							state = stage.state.Replace("_", string.Empty);
-						}
-					}
-				}
-			}
+				"rr" => "Round robin",
+				"se" => "Single elimination",
+				"de" => "Double elimination",
+				_ => string.Empty
+			}).FirstOrDefault(name => name.Length > 0) ?? string.Empty;
+			string state = tournament.Stages.Select(stage => stage.State).FirstOrDefault(value => !string.IsNullOrEmpty(value))?.Replace('_', ' ') ?? string.Empty;
 			if (hoogsteTier > 0)
 			{
 				string tiers = Emoj.GetName(laagsteTier) + (laagsteTier != hoogsteTier ? " tot " + Emoj.GetName(hoogsteTier) : string.Empty);
@@ -370,25 +322,25 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			}
 		}
 
-		if (tournament.rules != null)
+		if (tournament.Rules != null)
 		{
-			if (tournament.rules.Length > 0)
+			if (tournament.Rules.Length > 0)
 			{
 				bool voegToe = true;
-				if (tournament.description != null)
+				if (tournament.Description != null)
 				{
-					if (tournament.rules.Equals(tournament.description))
+					if (tournament.Rules.Equals(tournament.Description))
 					{
 						voegToe = false;
 					}
 				}
 				if (voegToe)
 				{
-					string tempRules = tournament.rules.AdaptLink().AdaptToChat().AdaptMutlipleLines();
+					string tempRules = tournament.Rules.AdaptLink().AdaptToChat().AdaptMutlipleLines();
 					if (tempRules.Length > 1024)
 					{
 						StringBuilder sbRules = new();
-						string[] splitted = tournament.description.Split('\n');
+						string[] splitted = tournament.Rules.Split('\n');
 						for (int i = 0; i < splitted.Length; i++)
 						{
 							if (splitted[i].EndsWith(':'))
@@ -448,11 +400,12 @@ internal class TournamentService(ILogger<TournamentService> logger,
 				}
 			}
 		}
-		string tempDescription = tournament.description.AdaptLink().AdaptToChat().AdaptMutlipleLines();
+		string description = tournament.Description ?? string.Empty;
+		string tempDescription = description.AdaptLink().AdaptToChat().AdaptMutlipleLines();
 		if (tempDescription.Length > 1024)
 		{
 			StringBuilder sbDescription = new();
-			string[] splitted = tournament.description.Split('\n');
+			string[] splitted = description.Split('\n');
 			for (int i = 0; i < splitted.Length; i++)
 			{
 				if (splitted[i].EndsWith(':'))
@@ -517,7 +470,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		{
 			Title = titel,
 			Fields = deflist,
-			ImageUrl = tournament.logo != null ? tournament.logo.original ?? string.Empty : string.Empty,
+			ImageUrl = tournament.Logo?.Original ?? string.Empty,
 		};
 		await _messageService.CreateEmbed(channel, options);
 	}

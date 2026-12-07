@@ -19,7 +19,6 @@ using System.Threading.Tasks;
 using WorldOfTanksBlitzApi;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
-using WorldOfTanksBlitzApi.Tournament;
 
 internal class BotCommands(IDiscordClient discordClient,
 						   ILogger<BotCommands> logger,
@@ -195,7 +194,7 @@ internal class BotCommands(IDiscordClient discordClient,
 					isInt = false;
 				}
 				theNumber--;
-				List<WGTournament> tournamentsList = await _tournamentService.InitialiseTournaments(true);
+				List<WotbTournamentInfo> tournamentsList = await _tournamentService.InitialiseTournaments(true);
 				_logger.LogInformation("Loaded {TournamentCount} Wargaming tournament(s).", tournamentsList.Count);
 				if (isInt && theNumber >= tournamentsList.Count)
 				{
@@ -213,27 +212,17 @@ internal class BotCommands(IDiscordClient discordClient,
 						StringBuilder sb = new();
 						for (int i = 0; i < tournamentsList.Count; i++)
 						{
-							int laagste = -1;
-							int hoogste = -1;
-							if (tournamentsList[i].stages != null)
+							WotbTournamentInfo tournament = tournamentsList[i];
+							string tiers = string.Empty;
+							if (tournament.Stages.Count > 0)
 							{
-								foreach (Stage stage in tournamentsList[i].stages)
-								{
-									if (laagste > stage.min_tier)
-									{
-										laagste = stage.min_tier;
-									}
-									if (hoogste < stage.max_tier)
-									{
-										hoogste = stage.max_tier;
-										if (laagste == -1)
-										{
-											laagste = hoogste;
-										}
-									}
-								}
+								int laagste = tournament.Stages.Min(stage => stage.MinTier);
+								int hoogste = tournament.Stages.Max(stage => stage.MaxTier);
+								tiers = " -> Tier" + (hoogste != laagste ? "s" : "") + ": " + laagste + (laagste != hoogste ? " - " + hoogste : "");
 							}
-							sb.AppendLine((i + 1) + ": " + tournamentsList[i].title + (tournamentsList[i].stages != null ? " -> Tier" + (hoogste != laagste ? "s" : "") + ": " + laagste + (laagste != hoogste ? " - " + hoogste : "") : "") + " -> Registraties: " + tournamentsList[i].registration_start_at + " - " + tournamentsList[i].registration_end_at + "\n");
+							string registrationStart = tournament.RegistrationStartAt?.ToLocalTime().ConvertToDate() ?? "?";
+							string registrationEnd = tournament.RegistrationEndAt?.ToLocalTime().ConvertToDate() ?? "?";
+							sb.AppendLine((i + 1) + ": " + tournament.Title + tiers + " -> Registraties: " + registrationStart + " - " + registrationEnd + "\n");
 						}
 						await _messageService.SendMessage(ctx.Channel, ctx.Member, ctx.Guild.Name, sb.ToString());
 					}
