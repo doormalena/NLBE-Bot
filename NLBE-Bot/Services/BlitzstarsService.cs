@@ -1,23 +1,21 @@
 namespace NLBE_Bot.Services;
 
-using Microsoft.Extensions.Options;
 using Newtonsoft.Json;
 using NLBE_Bot.Blitzstars;
-using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using WorldOfTanksBlitzApi.Interfaces;
+using WorldOfTanksBlitzApi.Models;
 
-internal class BlitzstarsService(IOptions<BotOptions> options,
+internal class BlitzstarsService(IAccountsRepository accountsRepository,
 								 IApiRequester apiRequester) : IBlitzstarsService
 {
-	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 	internal const string TankHistoriesRequest = "Blitzstars tank histories";
-	internal const string TankStatisticsRequest = "WotB tank statistics";
 
+	private readonly IAccountsRepository _accountsRepository = accountsRepository ?? throw new ArgumentNullException(nameof(accountsRepository));
 	private readonly IApiRequester _apiRequester = apiRequester ?? throw new ArgumentNullException(nameof(apiRequester));
 
 	public List<Tank> Filter90DaysStats(List<Tank> tankHistories)
@@ -234,10 +232,8 @@ internal class BlitzstarsService(IOptions<BotOptions> options,
 	{
 		var response = await _apiRequester.GetRequest(TankHistoriesRequest, "https://www.blitzstars.com/api/tankhistories/for/" + accountId);
 		var tankHistories = JsonConvert.DeserializeObject<List<TankHistory>>(response);
-		var responseVehicles = await _apiRequester.GetRequest(TankStatisticsRequest, "https://api.wotblitz.eu/wotb/tanks/stats/?application_id=" + _options.WotbApi.ApplicationId + "&account_id=" + accountId);
-		responseVehicles = Regex.Replace(responseVehicles, "\"data\":{\"([0-9]*)\"", "\"data\":{\"Vehicles\"", RegexOptions.NonBacktracking);
-		var playerVehicleData = JsonConvert.DeserializeObject<PlayerVehicle>(responseVehicles);
-		var combined = Combine(playerVehicleData.data.Vehicles.ToList(), tankHistories);
+		IReadOnlyList<WotbTankStatistics> tankStatistics = await _accountsRepository.GetTankStatisticsAsync(accountId);
+		var combined = Combine([.. tankStatistics.Select(ToVehicle)], tankHistories);
 		var dict = new Dictionary<int, TankHistory[]>();
 
 		while (combined.Count > 0)
@@ -357,5 +353,51 @@ internal class BlitzstarsService(IOptions<BotOptions> options,
 		// return DateTimeOffset.Now.ToUnixTimeMilliseconds();
 		var datum = new DateTime(1970, 1, 1);
 		return (long) DateTime.Now.Subtract(datum).TotalMilliseconds;
+	}
+
+	/// <summary>
+	/// Converts the WotB tank statistics to the Blitzstars vehicle model used by the 90-day calculation.
+	/// </summary>
+	internal static Vehicle ToVehicle(WotbTankStatistics statistics)
+	{
+		WotbAccountStatisticsDetails? all = statistics.All;
+
+		return new Vehicle
+		{
+			tank_id = (int) statistics.TankId,
+			account_id = (int) statistics.AccountId,
+			last_battle_time = ToUnixTime(statistics.LastBattleTime),
+			in_garage_updated = ToUnixTime(statistics.InGarageUpdated),
+			in_garage = statistics.InGarage?.ToString().ToLowerInvariant()!,
+			battle_life_time = (int) statistics.BattleLifeTime,
+			max_xp = statistics.MaxXp,
+			max_frags = statistics.MaxFrags,
+			mark_of_mastery = statistics.MarkOfMastery,
+			all = all == null ? new All() : new All
+			{
+				spotted = all.Spotted,
+				hits = all.Hits,
+				frags = all.Frags,
+				max_xp = all.MaxXp,
+				wins = all.Wins,
+				losses = all.Losses,
+				capture_points = all.CapturePoints,
+				battles = all.Battles,
+				damage_dealt = all.DamageDealt,
+				damage_received = all.DamageReceived,
+				max_frags = all.MaxFrags,
+				shots = all.Shots,
+				frags8p = all.Frags8p,
+				xp = all.Xp,
+				win_and_survived = all.WinAndSurvived,
+				survived_battles = all.SurvivedBattles,
+				dropped_capture_points = all.DroppedCapturePoints
+			}
+		};
+	}
+
+	private static int ToUnixTime(DateTime? dateTime)
+	{
+		return dateTime.HasValue ? (int) new DateTimeOffset(dateTime.Value, TimeSpan.Zero).ToUnixTimeSeconds() : 0;
 	}
 }

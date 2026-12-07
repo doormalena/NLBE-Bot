@@ -1,55 +1,40 @@
 namespace NLBE_Bot.Tests.Services;
 
-using Microsoft.Extensions.Options;
 using Newtonsoft.Json;
 using NLBE_Bot.Blitzstars;
-using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Services;
 using NSubstitute;
 using System;
 using System.Collections.Generic;
+using WorldOfTanksBlitzApi.Interfaces;
+using WorldOfTanksBlitzApi.Models;
 
 [TestClass]
 public class BlitzstarsServiceTests
 {
 	private const long AccountId = 123;
-	private const string ApplicationId = "test-app-id";
 	private const string BlitzstarsUrl = "https://www.blitzstars.com/api/tankhistories/for/123";
-	private const string WotbUrl = "https://api.wotblitz.eu/wotb/tanks/stats/?application_id=test-app-id&account_id=123";
 	private const long SecondsPerDay = 86400;
 
-	private IOptions<BotOptions>? _options;
+	private IAccountsRepository? _accountsRepositoryMock;
 	private IApiRequester? _apiRequesterMock;
 	private BlitzstarsService? _service;
 
 	[TestInitialize]
 	public void Setup()
 	{
-		_options = Options.Create(new BotOptions()
-		{
-			WotbApi = new WotbApiOptions()
-			{
-				// The service ignores BaseUri and always uses the hard-coded EU endpoint.
-				BaseUri = "https://api.example.com",
-				ApplicationId = ApplicationId
-			}
-		});
+		_accountsRepositoryMock = Substitute.For<IAccountsRepository>();
 		_apiRequesterMock = Substitute.For<IApiRequester>();
-		_service = new BlitzstarsService(_options, _apiRequesterMock);
+		_service = new BlitzstarsService(_accountsRepositoryMock, _apiRequesterMock);
 	}
 
 	[TestMethod]
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
-		// Arrange.
-		IOptions<BotOptions> optionsWithoutValue = Substitute.For<IOptions<BotOptions>>();
-		optionsWithoutValue.Value.Returns((BotOptions) null!);
-
 		// Act & Assert.
 		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsService(null!, _apiRequesterMock!));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsService(optionsWithoutValue, _apiRequesterMock!));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsService(_options!, null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsService(_accountsRepositoryMock!, null!));
 	}
 
 	#region Filter*DaysStats (Tank)
@@ -344,7 +329,7 @@ public class BlitzstarsServiceTests
 	#region Get90DayBattles
 
 	[TestMethod]
-	public async Task Get90DayBattles_RequestsBlitzstarsAndHardCodedEuWotbEndpoints()
+	public async Task Get90DayBattles_RequestsBlitzstarsHistoriesAndWotbTankStatisticsThroughRepository()
 	{
 		// Arrange.
 		SetupApi([], []);
@@ -354,8 +339,8 @@ public class BlitzstarsServiceTests
 
 		// Assert.
 		await _apiRequesterMock!.Received(1).GetRequest(BlitzstarsService.TankHistoriesRequest, BlitzstarsUrl, null);
-		await _apiRequesterMock!.Received(1).GetRequest(BlitzstarsService.TankStatisticsRequest, WotbUrl, null);
-		await _apiRequesterMock!.Received(2).GetRequest(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<Dictionary<string, string>>());
+		await _apiRequesterMock!.Received(1).GetRequest(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<Dictionary<string, string>>());
+		await _accountsRepositoryMock!.Received(1).GetTankStatisticsAsync(AccountId);
 	}
 
 	[TestMethod]
@@ -468,15 +453,17 @@ public class BlitzstarsServiceTests
 	}
 
 	[TestMethod]
-	public async Task Get90DayBattles_ThrowsArgumentNullException_WhenWotbResponseHasNoVehicleData()
+	public async Task Get90DayBattles_ReturnsZero_WhenAccountHasNoTankStatistics()
 	{
 		// Arrange.
 		_apiRequesterMock!.GetRequest(BlitzstarsService.TankHistoriesRequest, BlitzstarsUrl, Arg.Any<Dictionary<string, string>>()).Returns("[]");
-		_apiRequesterMock!.GetRequest(BlitzstarsService.TankStatisticsRequest, WotbUrl, Arg.Any<Dictionary<string, string>>()).Returns("{\"status\":\"ok\",\"meta\":{\"count\":1},\"data\":{\"123\":null}}");
+		_accountsRepositoryMock!.GetTankStatisticsAsync(AccountId).Returns([]);
 
-		// Act & Assert.
-		// BUG (current behaviour): an account without tank stats (data is null) crashes instead of returning 0.
-		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => _service!.Get90DayBattles(AccountId));
+		// Act.
+		int result = await _service!.Get90DayBattles(AccountId);
+
+		// Assert.
+		Assert.AreEqual(0, result);
 	}
 
 	[TestMethod]
@@ -484,7 +471,7 @@ public class BlitzstarsServiceTests
 	{
 		// Arrange.
 		_apiRequesterMock!.GetRequest(BlitzstarsService.TankHistoriesRequest, BlitzstarsUrl, Arg.Any<Dictionary<string, string>>()).Returns("null");
-		_apiRequesterMock!.GetRequest(BlitzstarsService.TankStatisticsRequest, WotbUrl, Arg.Any<Dictionary<string, string>>()).Returns(WotbResponse([]));
+		_accountsRepositoryMock!.GetTankStatisticsAsync(AccountId).Returns([]);
 
 		// Act & Assert.
 		// BUG (current behaviour): an unknown Blitzstars account ("null" body) crashes instead of returning 0.
@@ -499,7 +486,31 @@ public class BlitzstarsServiceTests
 
 		// Act & Assert.
 		await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _service!.Get90DayBattles(AccountId));
-		await _apiRequesterMock!.DidNotReceive().GetRequest(BlitzstarsService.TankStatisticsRequest, WotbUrl, Arg.Any<Dictionary<string, string>>());
+		await _accountsRepositoryMock!.DidNotReceive().GetTankStatisticsAsync(Arg.Any<long>());
+	}
+
+	[TestMethod]
+	public void ToVehicle_CopiesStatisticsAndConvertsDatesToUnixTime()
+	{
+		// Arrange.
+		Vehicle original = CreateVehicle(5, 3, 250);
+		original.account_id = (int) AccountId;
+		original.max_xp = 1500;
+		original.mark_of_mastery = 4;
+		original.all.wins = 120;
+		WotbTankStatistics statistics = ToTankStatistics([original])[0];
+
+		// Act.
+		Vehicle result = BlitzstarsService.ToVehicle(statistics);
+
+		// Assert.
+		Assert.AreEqual(5, result.tank_id);
+		Assert.AreEqual((int) AccountId, result.account_id);
+		Assert.AreEqual(original.last_battle_time, result.last_battle_time);
+		Assert.AreEqual(1500, result.max_xp);
+		Assert.AreEqual(4, result.mark_of_mastery);
+		Assert.AreEqual(250, result.all.battles);
+		Assert.AreEqual(120, result.all.wins);
 	}
 
 	#endregion
@@ -507,12 +518,15 @@ public class BlitzstarsServiceTests
 	private void SetupApi(List<TankHistory> histories, List<Vehicle> vehicles)
 	{
 		_apiRequesterMock!.GetRequest(BlitzstarsService.TankHistoriesRequest, BlitzstarsUrl, Arg.Any<Dictionary<string, string>>()).Returns(JsonConvert.SerializeObject(histories));
-		_apiRequesterMock!.GetRequest(BlitzstarsService.TankStatisticsRequest, WotbUrl, Arg.Any<Dictionary<string, string>>()).Returns(WotbResponse(vehicles));
+		_accountsRepositoryMock!.GetTankStatisticsAsync(AccountId).Returns(ToTankStatistics(vehicles));
 	}
 
-	private static string WotbResponse(List<Vehicle> vehicles)
+	/// <summary>
+	/// Reads the vehicles as the WotB API returns them into the tank statistics model, like AccountsRepository does.
+	/// </summary>
+	private static List<WotbTankStatistics> ToTankStatistics(List<Vehicle> vehicles)
 	{
-		return "{\"status\":\"ok\",\"meta\":{\"count\":1},\"data\":{\"" + AccountId + "\":" + JsonConvert.SerializeObject(vehicles) + "}}";
+		return System.Text.Json.JsonSerializer.Deserialize<List<WotbTankStatistics>>(JsonConvert.SerializeObject(vehicles))!;
 	}
 
 	private static long DaysAgo(double days)

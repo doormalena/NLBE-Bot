@@ -43,6 +43,21 @@ public class AccountsRepository(IWotbConnection connection) : IAccountsRepositor
 		return null;
 	}
 
+	public async Task<IReadOnlyList<WotbTankStatistics>> GetTankStatisticsAsync(long accountId)
+	{
+		using MultipartFormDataContent form = [];
+		form.Add(new StringContent(accountId.ToString()), "account_id");
+
+		string json = await _connection.PostAsync("tanks/stats/", form);
+
+		// The API returns: { "status": "...", "data": { "account_id": [ ...tank statistics... ] } }, or null for the account when it has none.
+		JsonNode? statisticsNode = JsonNode.Parse(json)?["data"]?[accountId.ToString()];
+
+		return statisticsNode is JsonArray
+			? statisticsNode.Deserialize<List<WotbTankStatistics>>() ?? []
+			: [];
+	}
+
 	private async Task<string> SearchByName(string searchTerm, SearchType searchType, int limit)
 	{
 		const string relativeUrl = "/account/list/";
