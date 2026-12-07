@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-NLBE-Bot is a Discord bot for the NLBE World of Tanks Blitz community server. It is a .NET 10 generic host (`Microsoft.Extensions.Hosting`) that runs as a Windows Service, built on DSharpPlus 4.x (CommandsNext + Interactivity). User-facing bot text and command names are in Dutch (e.g. `nlbe toernooi`); the command prefix is `Constants.Prefix` (`"nlbe "`).
+NLBE-Bot is a Discord bot for the NLBE World of Tanks Blitz community server. It is a .NET 10 generic host (`Microsoft.Extensions.Hosting`) that runs as a Windows Service, built on DSharpPlus 4.x (CommandsNext + Interactivity). User-facing bot text (messages, descriptions) is in Dutch; command names are in English, with the former Dutch names kept as aliases (e.g. `nlbe tournament` / `nlbe toernooi`). Permission checks in `BotCommands.HasPermission` and the feature command lists in `Bot` use the English primary name. The command prefix is `Constants.Prefix` (`"nlbe "`).
 
 ## Commands
 

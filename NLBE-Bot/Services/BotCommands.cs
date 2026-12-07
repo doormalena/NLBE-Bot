@@ -56,8 +56,8 @@ internal class BotCommands(IDiscordClient discordClient,
 	private readonly IUserService _userService = userService ?? throw new ArgumentNullException(nameof(userService));
 	private readonly IClanService _clanService = clanService ?? throw new ArgumentNullException(nameof(clanService));
 
-	[Command("Toernooi")]
-	[Aliases("to", "toer", "t")]
+	[Command("Tournament")]
+	[Aliases("toernooi", "to", "toer", "t")]
 	[Description("Creëert het aanmelden van een nieuw toernooi." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "toernooi \"Quick Tournament\" \"Morgen 20u\" 6 8 10`\n" +
 		"`" + Constants.Prefix + "toernooi \"\" \"Morgen 20u\" 6 8 10` --> \"\" = Quick Tournament (is default waarde)")]
@@ -152,8 +152,8 @@ internal class BotCommands(IDiscordClient discordClient,
 		});
 	}
 
-	[Command("Toernooien")]
-	[Aliases("trn")]
+	[Command("Tournaments")]
+	[Aliases("toernooien", "trn")]
 	[Description("Geeft zowel de recente toernooien als de komende toernooien.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task Tournaments(CommandContext ctx, params string[] optioneel_nummer)
@@ -841,8 +841,8 @@ internal class BotCommands(IDiscordClient discordClient,
 		});
 	}
 
-	[Command("Reageer")]
-	[Aliases("r", "re", "rea", "reag", "reage", "reagee")]
+	[Command("React")]
+	[Aliases("reageer", "r", "re", "rea", "reag", "reage", "reagee")]
 	[Description("Geeft een reactie op het gegeven bericht in het gegeven kanaal met de gegeven emoji." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "reageer toernooi-aanmelden 1 :two:`--> zorgt ervoor dat de bot in toernooi-aanmelden bij het meest recente bericht de emoji :two: zet\n`" + Constants.Prefix + "reageer polls 4 :tada:` --> zorgt ervoor dat de bot in polls bij het 4de meest recente bericht de emoji :tada: zet")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -919,8 +919,8 @@ internal class BotCommands(IDiscordClient discordClient,
 		});
 	}
 
-	[Command("Verwijderreactie")]
-	[Aliases("vr", "v", "ve", "ver", "verw", "verwi", "verwij", "verwijd", "verwijde", "verwijder", "verwijderr", "verwijderre", "verwijderrea", "verwijderreac", "verwijderreact", "verwijderreacti", "verwijdereactie")]
+	[Command("RemoveReaction")]
+	[Aliases("verwijderreactie", "vr", "v", "ve", "ver", "verw", "verwi", "verwij", "verwijd", "verwijde", "verwijder", "verwijderr", "verwijderre", "verwijderrea", "verwijderreac", "verwijderreact", "verwijderreacti", "verwijdereactie")]
 	[Description("Verwijdert een reactie van het gegeven bericht in het gegeven kanaal met de gegeven emoji." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "verwijderreactie toernooi-aanmelden 1 :two:`--> zorgt ervoor dat de bot in toernooi-aanmelden bij het meest recente bericht de emoji :two: verwijdert\n`" + Constants.Prefix + "verwijderreactie polls 4 :tada:` --> zorgt ervoor dat de bot in polls bij het 4de meest recente bericht de emoji :tada: verwijdert")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -1305,8 +1305,8 @@ internal class BotCommands(IDiscordClient discordClient,
 		});
 	}
 
-	[Command("Gebruiker")]
-	[Aliases("speler", "spele", "spel", "spe", "sp", "s", "g", "ge", "geb", "gebr", "gebru", "gebrui", "gebruik", "gebruike", "gbruiker", "gbruikr", "gbrkr")]
+	[Command("User")]
+	[Aliases("gebruiker", "speler", "spele", "spel", "spe", "sp", "s", "g", "ge", "geb", "gebr", "gebru", "gebrui", "gebruik", "gebruike", "gbruiker", "gbruikr", "gbrkr")]
 	[Description("Geeft info over een speler.\n-i --> op ID zoeken (zoekt ook buiten de discord server)\nAnders zoekt de bot op basis van de originele gebruikersnamen van de personen in deze server." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "gebruiker 1`\n`" + Constants.Prefix + "gebruiker sjt`")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -1483,8 +1483,8 @@ internal class BotCommands(IDiscordClient discordClient,
 		});
 	}
 
-	[Command("Gebruikerslijst")]
-	[Aliases("gl")]
+	[Command("UserList")]
+	[Aliases("gebruikerslijst", "gl")]
 	[Description("Geeft alle members van de server als format: username#discriminator.\n-u --> username\n-d --> discriminator\n-n --> nickname\n-! --> not\n-b --> geeft bijnamen ipv standaard format (enkel voor de weergave, niet voor de filtering)\n-o --> sorteert op datum van creatie van WarGaming account (de niet gevonden accounts sorteert ie alfabetisch)\n-c --> sorteert op clanjoindatum (de niet gevonden accounts sorteert ie alfabetisch)"
 	+ "Bijvoorbeeld:\n`" + Constants.Prefix + "gl -n [NLBE]` --> geeft alle leden waarbij \"[NLBE]\" in de bijnaam voorkomt (die dus de NLBE rol hebben)\n" +
 		"`" + Constants.Prefix + "gl -n!u [NLBE]` --> geeft de gebruikers waarbij \"[NLBE]\" niet in de gebruikersnaam voorkomt maar wel in de bijnaam\n" +
@@ -1780,8 +1780,8 @@ internal class BotCommands(IDiscordClient discordClient,
 		});
 	}
 
-	[Command("SpelerInfo")]
-	[Aliases("si")]
+	[Command("PlayerInfo")]
+	[Aliases("spelerinfo", "si")]
 	[Description("Geeft wotb info van een account.\n-i --> zoekt op spelerID")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task PlayerInfo(CommandContext ctx, params string[] optioneel_zoeken_op_ID__ign_naam)
@@ -1910,7 +1910,8 @@ internal class BotCommands(IDiscordClient discordClient,
 		});
 	}
 
-	[Command("VerwijderSpelerHOF")]
+	[Command("RemovePlayerHOF")]
+	[Aliases("verwijderspelerhof")]
 	[Description("Verwijdert een bepaalde persoon van de HOF. (Hoofdlettergevoelig)")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task RemovePlayerFromHOF(CommandContext ctx, string naam)
@@ -1988,7 +1989,8 @@ internal class BotCommands(IDiscordClient discordClient,
 		});
 	}
 
-	[Command("HernoemSpelerHOF")]
+	[Command("RenamePlayerHOF")]
+	[Aliases("hernoemspelerhof")]
 	[Description("Verandert de naam in de HOF naar een andere naam. (Hoofdlettergevoelig)")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task RenamePlayerHOF(CommandContext ctx, string oldName, string niewe_naam)
@@ -2315,13 +2317,13 @@ internal class BotCommands(IDiscordClient discordClient,
 
 		return member != null && command != null && command.Name.ToLower() switch
 		{
-			"help" or "map" or "gebruiker" or "gebruikerslijst" or "clan" or "clanmembers" or "spelerinfo" or "bonuscode" => true, // These commands are allowed for everyone.
-			"toernooi" or "toernooien" => HasAnyRole(member, roles.TournamentDirectors),
+			"help" or "map" or "user" or "userlist" or "clan" or "clanmembers" or "playerinfo" or "bonuscode" => true, // These commands are allowed for everyone.
+			"tournament" or "tournaments" => HasAnyRole(member, roles.TournamentDirectors),
 			"teams" => HasAnyRole(member, roles.Nlbe, roles.Nlbe2, roles.DiscordAdmin, roles.Deputy, roles.Administrator, roles.TournamentDirectors),
 			"tagteams" => HasAnyRole(member, roles.DiscordAdmin, roles.Administrator, roles.TournamentDirectors),
 			"hof" or "hofplayer" => HasAnyRole(member, roles.Nlbe, roles.Nlbe2),
 			"resethof" or "weekly" or "updategebruikers" => HasAnyRole(member, roles.Administrator, roles.DiscordAdmin),
-			"verwijderspelerhof" or "hernoemspelerhof" => HasAnyRole(member, roles.DiscordAdmin, roles.Deputy),
+			"removeplayerhof" or "renameplayerhof" => HasAnyRole(member, roles.DiscordAdmin, roles.Deputy),
 			"poll" => _options.PollCreatorUserIds.Contains(member.Id) || HasAnyRole(member, roles.DiscordAdmin, roles.Deputy, roles.Administrator, roles.TournamentDirectors),
 			"deputypoll" => HasAnyRole(member, roles.Deputy, roles.DeputyNlbe, roles.DeputyNlbe2, roles.DiscordAdmin),
 			_ => HasAnyRole(member, roles.DiscordAdmin, roles.Deputy, roles.Administrator, roles.TournamentDirectors),

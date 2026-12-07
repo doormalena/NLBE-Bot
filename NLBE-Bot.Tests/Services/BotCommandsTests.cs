@@ -433,7 +433,7 @@ public class BotCommandsTests
 	public async Task HandleRemovePlayerFromHOF_ShouldRemovePlayerFromEveryTierMessage()
 	{
 		// Arrange.
-		SetCommand("VerwijderSpelerHOF", DeputyRoleId);
+		SetCommand("RemovePlayerHOF", DeputyRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
 		IDiscordMessage tier7Message = Substitute.For<IDiscordMessage>();
 		hofChannel.GetMessagesAsync(100).Returns([tier7Message]);
@@ -460,7 +460,7 @@ public class BotCommandsTests
 	public async Task HandleRemovePlayerFromHOF_ShouldSayPlayerNotFound_WhenNameDoesNotOccur()
 	{
 		// Arrange.
-		SetCommand("VerwijderSpelerHOF", DiscordAdminRoleId);
+		SetCommand("RemovePlayerHOF", DiscordAdminRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
 		IDiscordMessage tier7Message = Substitute.For<IDiscordMessage>();
 		hofChannel.GetMessagesAsync(100).Returns([tier7Message]);
@@ -480,7 +480,7 @@ public class BotCommandsTests
 	public async Task HandleRenamePlayerHOF_ShouldRenamePlayerInEveryTierMessage()
 	{
 		// Arrange.
-		SetCommand("HernoemSpelerHOF", DeputyRoleId);
+		SetCommand("RenamePlayerHOF", DeputyRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
 		IDiscordMessage tier8Message = Substitute.For<IDiscordMessage>();
 		IDiscordMessage tier10Message = Substitute.For<IDiscordMessage>();
@@ -507,7 +507,7 @@ public class BotCommandsTests
 	public async Task HandleRenamePlayerHOF_ShouldSayPlayerNotFound_WhenNameDoesNotOccur()
 	{
 		// Arrange.
-		SetCommand("HernoemSpelerHOF", DeputyRoleId);
+		SetCommand("RenamePlayerHOF", DeputyRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
 		hofChannel.GetMessagesAsync(100).Returns([]);
 		_hallOfFameServiceMock!.GetTierMessages(Arg.Any<int>(), Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns([]);
@@ -524,16 +524,16 @@ public class BotCommandsTests
 	/// Only DiscordAdmin and Deputy may edit players in the Hall Of Fame.
 	/// </summary>
 	[TestMethod]
-	[DataRow("VerwijderSpelerHOF", DeputyRoleId, true)]
-	[DataRow("VerwijderSpelerHOF", DiscordAdminRoleId, true)]
-	[DataRow("VerwijderSpelerHOF", AdministratorRoleId, false)]
-	[DataRow("VerwijderSpelerHOF", TournamentDirectorsRoleId, false)]
-	[DataRow("VerwijderSpelerHOF", NlbeRoleId, false)]
-	[DataRow("HernoemSpelerHOF", DeputyRoleId, true)]
-	[DataRow("HernoemSpelerHOF", DiscordAdminRoleId, true)]
-	[DataRow("HernoemSpelerHOF", AdministratorRoleId, false)]
-	[DataRow("HernoemSpelerHOF", TournamentDirectorsRoleId, false)]
-	[DataRow("HernoemSpelerHOF", NlbeRoleId, false)]
+	[DataRow("RemovePlayerHOF", DeputyRoleId, true)]
+	[DataRow("RemovePlayerHOF", DiscordAdminRoleId, true)]
+	[DataRow("RemovePlayerHOF", AdministratorRoleId, false)]
+	[DataRow("RemovePlayerHOF", TournamentDirectorsRoleId, false)]
+	[DataRow("RemovePlayerHOF", NlbeRoleId, false)]
+	[DataRow("RenamePlayerHOF", DeputyRoleId, true)]
+	[DataRow("RenamePlayerHOF", DiscordAdminRoleId, true)]
+	[DataRow("RenamePlayerHOF", AdministratorRoleId, false)]
+	[DataRow("RenamePlayerHOF", TournamentDirectorsRoleId, false)]
+	[DataRow("RenamePlayerHOF", NlbeRoleId, false)]
 	public async Task HofEditCommands_AreOnlyAllowedForDiscordAdminAndDeputy(string command, ulong roleId, bool allowed)
 	{
 		// Arrange.
@@ -543,7 +543,7 @@ public class BotCommandsTests
 		_hallOfFameServiceMock!.GetTierMessages(Arg.Any<int>(), Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns([]);
 
 		// Act.
-		if (command == "VerwijderSpelerHOF")
+		if (command == "RemovePlayerHOF")
 		{
 			await _commands!.HandleRemovePlayerFromHOF(_ctxMock!, "player");
 		}

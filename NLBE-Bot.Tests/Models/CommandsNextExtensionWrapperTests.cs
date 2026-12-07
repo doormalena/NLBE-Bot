@@ -21,7 +21,7 @@ public class CommandsNextExtensionWrapperTests
 		wrapper.RegisterCommands<TestCommands>();
 
 		// Act.
-		wrapper.UnregisterCommands("Toernooi", "Weekly", "DoesNotExist");
+		wrapper.UnregisterCommands("TOURNAMENT", "Weekly", "DoesNotExist");
 
 		// Assert.
 		CollectionAssert.AreEquivalent(new[] { "help", "h" }, wrapper.RegisteredCommands.Keys.ToArray());
@@ -29,8 +29,8 @@ public class CommandsNextExtensionWrapperTests
 
 	public class TestCommands : BaseCommandModule
 	{
-		[Command("Toernooi")]
-		[Aliases("to", "t")]
+		[Command("Tournament")]
+		[Aliases("toernooi", "t")]
 		public Task Tournament(CommandContext ctx)
 		{
 			return Task.CompletedTask;

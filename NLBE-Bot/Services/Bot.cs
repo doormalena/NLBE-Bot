@@ -21,8 +21,8 @@ internal class Bot(IDiscordClient discordClient,
 				   IOptions<BotOptions> options) : BackgroundService
 {
 	internal static readonly string[] PollCommands = ["Poll", "Deputypoll"];
-	internal static readonly string[] ReactionToolCommands = ["Reageer", "Verwijderreactie"];
-	internal static readonly string[] TournamentCommands = ["Toernooi", "Toernooien", "Tagteams", "Teams"];
+	internal static readonly string[] ReactionToolCommands = ["React", "RemoveReaction"];
+	internal static readonly string[] TournamentCommands = ["Tournament", "Tournaments", "Tagteams", "Teams"];
 	internal static readonly string[] WeeklyEventCommands = ["Weekly"];
 
 	private readonly IDiscordClient _discordClient = discordClient ?? throw new ArgumentNullException(nameof(discordClient));
