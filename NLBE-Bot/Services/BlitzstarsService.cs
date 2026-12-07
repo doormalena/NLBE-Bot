@@ -1,5 +1,6 @@
 namespace NLBE_Bot.Services;
 
+using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using NLBE_Bot.Blitzstars;
 using NLBE_Bot.Interfaces;
@@ -11,136 +12,16 @@ using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
 internal class BlitzstarsService(IAccountsRepository accountsRepository,
-								 IApiRequester apiRequester) : IBlitzstarsService
+								 IApiRequester apiRequester,
+								 TimeProvider timeProvider,
+								 ILogger<BlitzstarsService> logger) : IBlitzstarsService
 {
 	internal const string TankHistoriesRequest = "Blitzstars tank histories";
 
 	private readonly IAccountsRepository _accountsRepository = accountsRepository ?? throw new ArgumentNullException(nameof(accountsRepository));
 	private readonly IApiRequester _apiRequester = apiRequester ?? throw new ArgumentNullException(nameof(apiRequester));
-
-	public List<Tank> Filter90DaysStats(List<Tank> tankHistories)
-	{
-		List<Tank> list = [];
-		foreach (Tank tankHistory in tankHistories)
-		{
-			DateTime dateTime = ConvertToDateTime(tankHistory.last_battle_time);
-			TimeSpan diff = DateTime.Now - dateTime;
-			if (diff.TotalDays < 91)
-			{
-				list.Add(tankHistory);
-			}
-		}
-		return list.Distinct().ToList();
-	}
-
-	public List<Tank> Filter60DaysStats(List<Tank> tankHistories)
-	{
-		var list = new List<Tank>();
-		foreach (var tankHistory in tankHistories)
-		{
-			var dateTime = ConvertToDateTime(tankHistory.last_battle_time);
-			var diff = DateTime.Now - dateTime;
-			if (diff.TotalDays < 61)
-			{
-				list.Add(tankHistory);
-			}
-		}
-		return list.Distinct().ToList();
-	}
-	public List<Tank> Filter30DaysStats(List<Tank> tankHistories)
-	{
-		var list = new List<Tank>();
-		foreach (var tankHistory in tankHistories)
-		{
-			var dateTime = ConvertToDateTime(tankHistory.last_battle_time);
-			var diff = DateTime.Now - dateTime;
-			if (diff.TotalDays < 31)
-			{
-				list.Add(tankHistory);
-			}
-		}
-		return list.Distinct().ToList();
-	}
-	public List<TankHistory> Filter90DaysStats(List<TankHistory> tankHistories)
-	{
-		var list = new List<TankHistory>();
-		foreach (var tankHistory in tankHistories)
-		{
-			var dateTime = ConvertToDateTime(tankHistory.last_battle_time);
-			var diff = DateTime.Now - dateTime;
-			if (diff.TotalDays < 91)
-			{
-				list.Add(tankHistory);
-			}
-		}
-		return list.Distinct().ToList();
-	}
-	public List<TankHistory> Filter60DaysStats(List<TankHistory> tankHistories)
-	{
-		var list = new List<TankHistory>();
-		foreach (var tankHistory in tankHistories)
-		{
-			var dateTime = ConvertToDateTime(tankHistory.last_battle_time);
-			var diff = DateTime.Now - dateTime;
-			if (diff.TotalDays < 61)
-			{
-				list.Add(tankHistory);
-			}
-		}
-		return list.Distinct().ToList();
-	}
-	public List<TankHistory> Filter30DaysStats(List<TankHistory> tankHistories)
-	{
-		var list = new List<TankHistory>();
-		foreach (var tankHistory in tankHistories)
-		{
-			var dateTime = ConvertToDateTime(tankHistory.last_battle_time);
-			var diff = DateTime.Now - dateTime;
-			if (diff.TotalDays < 31)
-			{
-				list.Add(tankHistory);
-			}
-		}
-		return list.Distinct().ToList();
-	}
-	public DateTime ConvertToDateTime(long tankHistoryLastBattleTime)
-	{
-		DateTime aDatetime = new DateTime(1970, 1, 1).AddSeconds(tankHistoryLastBattleTime).ToUniversalTime();
-		if (IsWinter(aDatetime))
-		{
-			aDatetime = aDatetime.AddHours(1.0);
-		}
-
-		return aDatetime;
-	}
-	private bool IsWinter(DateTime aDatetime)
-	{
-		DateTime dateTime1 = new(aDatetime.Year, 10, 1);
-		List<DateTime> dateTimeList1 = [];
-		for (int index = 0; index < 31; ++index)
-		{
-			if (dateTime1.DayOfWeek == DayOfWeek.Sunday)
-			{
-				dateTimeList1.Add(dateTime1);
-			}
-
-			dateTime1 = dateTime1.AddDays(1.0);
-		}
-		dateTime1 = dateTimeList1[dateTimeList1.Count - 1];
-		DateTime dateTime2 = new(aDatetime.Year, 3, 1);
-		List<DateTime> dateTimeList2 = [];
-		for (int index = 0; index < 31; ++index)
-		{
-			if (dateTime2.DayOfWeek == DayOfWeek.Sunday)
-			{
-				dateTimeList2.Add(dateTime2);
-			}
-
-			dateTime2 = dateTime2.AddDays(1.0);
-		}
-		dateTime2 = dateTimeList2[dateTimeList2.Count - 1];
-		return aDatetime >= dateTime1 || dateTime2 < aDatetime;
-	}
+	private readonly TimeProvider _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+	private readonly ILogger<BlitzstarsService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
 	public Dictionary<int, PlayerTankAndTankHistory> Combine(List<Vehicle> vehicleOfPlayers, List<TankHistory> tankHistoryList)
 	{
@@ -162,7 +43,7 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 		return H(ptathList);
 	}
 
-	private static Dictionary<int, PlayerTankAndTankHistory> H(Dictionary<int, PlayerTankAndTankHistory> dict)
+	private Dictionary<int, PlayerTankAndTankHistory> H(Dictionary<int, PlayerTankAndTankHistory> dict)
 	{
 		const long a = 1525392024000;
 		var t = DateTimeNow() / 1E3 - 864E4;
@@ -188,7 +69,7 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 		return dict;
 	}
 
-	private static TankHistory N(int e, TankHistory[] a)
+	private TankHistory N(int e, TankHistory[] a)
 	{
 		var t = DateTimeNow() / 1E3;
 		var i = t - 24 * e * 60 * 60;
@@ -232,6 +113,14 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 	{
 		var response = await _apiRequester.GetRequest(TankHistoriesRequest, "https://www.blitzstars.com/api/tankhistories/for/" + accountId);
 		var tankHistories = JsonConvert.DeserializeObject<List<TankHistory>>(response);
+
+		if (tankHistories == null)
+		{
+			// Blitzstars answers "null" for an account it doesn't track (yet).
+			_logger.LogInformation("Blitzstars has no tank history for the account, so it has 0 battles in the last 90 days.");
+			return 0;
+		}
+
 		IReadOnlyList<WotbTankStatistics> tankStatistics = await _accountsRepository.GetTankStatisticsAsync(accountId);
 		var combined = Combine([.. tankStatistics.Select(ToVehicle)], tankHistories);
 		var dict = new Dictionary<int, TankHistory[]>();
@@ -292,7 +181,7 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 		}
 		return battles90d;
 	}
-	private static Dictionary<int, TankInfo> V(Dictionary<int, TankHistory[]> e)
+	private Dictionary<int, TankInfo> V(Dictionary<int, TankHistory[]> e)
 	{
 		var t = new Dictionary<int, TankInfo>();
 		foreach (var s in e)
@@ -301,7 +190,7 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 		}
 		return t;
 	}
-	private static TankInfo R(TankHistory[] e)
+	private TankInfo R(TankHistory[] e)
 	{
 		return new TankInfo()
 		{
@@ -348,11 +237,12 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 		l.all.dropped_capture_points = e.all.dropped_capture_points - a.all.dropped_capture_points;
 		return l;
 	}
-	private static long DateTimeNow()
+	/// <summary>
+	/// The current time in Unix milliseconds. Blitzstars and WotB timestamps are UTC, so this must be too.
+	/// </summary>
+	private long DateTimeNow()
 	{
-		// return DateTimeOffset.Now.ToUnixTimeMilliseconds();
-		var datum = new DateTime(1970, 1, 1);
-		return (long) DateTime.Now.Subtract(datum).TotalMilliseconds;
+		return _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
 	}
 
 	/// <summary>

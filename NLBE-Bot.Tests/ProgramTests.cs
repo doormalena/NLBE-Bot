@@ -67,6 +67,7 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<IHallOfFameService>());
 		Assert.IsNotNull(services.GetService<ITournamentService>());
 		Assert.IsNotNull(services.GetService<IBlitzstarsService>());
+		Assert.AreSame(TimeProvider.System, services.GetService<TimeProvider>());
 		Assert.IsNotNull(services.GetService<IClanService>());
 		Assert.IsNotNull(services.GetService<IJob<AnnounceWeeklyWinnerJob>>());
 		Assert.IsNotNull(services.GetService<IJob<VerifyServerNicknamesJob>>());

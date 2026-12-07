@@ -1,5 +1,6 @@
 namespace NLBE_Bot.Tests.Services;
 
+using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using NLBE_Bot.Blitzstars;
 using NLBE_Bot.Interfaces;
@@ -17,8 +18,15 @@ public class BlitzstarsServiceTests
 	private const string BlitzstarsUrl = "https://www.blitzstars.com/api/tankhistories/for/123";
 	private const long SecondsPerDay = 86400;
 
+	/// <summary>
+	/// The fixed "now" of the tests, in summer so that a local clock in the Netherlands would be two hours ahead of UTC.
+	/// </summary>
+	private static readonly DateTimeOffset Now = new(2024, 7, 15, 12, 0, 0, TimeSpan.Zero);
+
 	private IAccountsRepository? _accountsRepositoryMock;
 	private IApiRequester? _apiRequesterMock;
+	private TimeProvider? _timeProvider;
+	private ILogger<BlitzstarsService>? _loggerMock;
 	private BlitzstarsService? _service;
 
 	[TestInitialize]
@@ -26,179 +34,20 @@ public class BlitzstarsServiceTests
 	{
 		_accountsRepositoryMock = Substitute.For<IAccountsRepository>();
 		_apiRequesterMock = Substitute.For<IApiRequester>();
-		_service = new BlitzstarsService(_accountsRepositoryMock, _apiRequesterMock);
+		_timeProvider = new FixedTimeProvider(Now);
+		_loggerMock = Substitute.For<ILogger<BlitzstarsService>>();
+		_service = new BlitzstarsService(_accountsRepositoryMock, _apiRequesterMock, _timeProvider, _loggerMock);
 	}
 
 	[TestMethod]
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsService(null!, _apiRequesterMock!));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsService(_accountsRepositoryMock!, null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsService(null!, _apiRequesterMock!, _timeProvider!, _loggerMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsService(_accountsRepositoryMock!, null!, _timeProvider!, _loggerMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsService(_accountsRepositoryMock!, _apiRequesterMock!, null!, _loggerMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsService(_accountsRepositoryMock!, _apiRequesterMock!, _timeProvider!, null!));
 	}
-
-	#region Filter*DaysStats (Tank)
-
-	[TestMethod]
-	public void Filter90DaysStats_Tank_KeepsTanksPlayedWithin90DaysAndRemovesDuplicateReferences()
-	{
-		// Arrange.
-		Tank day5 = TankPlayed(5), day45 = TankPlayed(45), day75 = TankPlayed(75), day120 = TankPlayed(120);
-
-		// Act.
-		List<Tank> result = _service!.Filter90DaysStats([day5, day45, day75, day120, day5]);
-
-		// Assert.
-		CollectionAssert.AreEqual(new[] { day5, day45, day75 }, result);
-	}
-
-	[TestMethod]
-	public void Filter60DaysStats_Tank_KeepsTanksPlayedWithin60DaysAndRemovesDuplicateReferences()
-	{
-		// Arrange.
-		Tank day5 = TankPlayed(5), day45 = TankPlayed(45), day75 = TankPlayed(75), day120 = TankPlayed(120);
-
-		// Act.
-		List<Tank> result = _service!.Filter60DaysStats([day5, day45, day75, day120, day45]);
-
-		// Assert.
-		CollectionAssert.AreEqual(new[] { day5, day45 }, result);
-	}
-
-	[TestMethod]
-	public void Filter30DaysStats_Tank_KeepsTanksPlayedWithin30DaysAndRemovesDuplicateReferences()
-	{
-		// Arrange.
-		Tank day5 = TankPlayed(5), day45 = TankPlayed(45), day75 = TankPlayed(75), day120 = TankPlayed(120);
-
-		// Act.
-		List<Tank> result = _service!.Filter30DaysStats([day5, day45, day75, day120, day5]);
-
-		// Assert.
-		CollectionAssert.AreEqual(new[] { day5 }, result);
-	}
-
-	[TestMethod]
-	public void Filter30DaysStats_Tank_KeepsEqualButDistinctInstances_WhenValuesAreIdentical()
-	{
-		// Arrange.
-		// Distinct() uses reference equality because Tank does not override Equals.
-		int lastBattleTime = (int) DaysAgo(1);
-		Tank first = new() { tank_id = 1, last_battle_time = lastBattleTime };
-		Tank second = new() { tank_id = 1, last_battle_time = lastBattleTime };
-
-		// Act.
-		List<Tank> result = _service!.Filter30DaysStats([first, second]);
-
-		// Assert.
-		Assert.AreEqual(2, result.Count);
-	}
-
-	[TestMethod]
-	public void Filter90DaysStats_Tank_ReturnsEmptyList_WhenInputIsEmpty()
-	{
-		// Act.
-		List<Tank> result = _service!.Filter90DaysStats(new List<Tank>());
-
-		// Assert.
-		Assert.AreEqual(0, result.Count);
-	}
-
-	#endregion
-
-	#region Filter*DaysStats (TankHistory)
-
-	[TestMethod]
-	public void Filter90DaysStats_TankHistory_KeepsHistoriesWithin90DaysAndRemovesDuplicateReferences()
-	{
-		// Arrange.
-		TankHistory day5 = HistoryPlayed(5), day45 = HistoryPlayed(45), day75 = HistoryPlayed(75), day120 = HistoryPlayed(120);
-
-		// Act.
-		List<TankHistory> result = _service!.Filter90DaysStats([day5, day45, day75, day120, day75]);
-
-		// Assert.
-		CollectionAssert.AreEqual(new[] { day5, day45, day75 }, result);
-	}
-
-	[TestMethod]
-	public void Filter60DaysStats_TankHistory_KeepsHistoriesWithin60DaysAndRemovesDuplicateReferences()
-	{
-		// Arrange.
-		TankHistory day5 = HistoryPlayed(5), day45 = HistoryPlayed(45), day75 = HistoryPlayed(75), day120 = HistoryPlayed(120);
-
-		// Act.
-		List<TankHistory> result = _service!.Filter60DaysStats([day5, day45, day75, day120, day5]);
-
-		// Assert.
-		CollectionAssert.AreEqual(new[] { day5, day45 }, result);
-	}
-
-	[TestMethod]
-	public void Filter30DaysStats_TankHistory_KeepsHistoriesWithin30DaysAndRemovesDuplicateReferences()
-	{
-		// Arrange.
-		TankHistory day5 = HistoryPlayed(5), day45 = HistoryPlayed(45), day75 = HistoryPlayed(75), day120 = HistoryPlayed(120);
-
-		// Act.
-		List<TankHistory> result = _service!.Filter30DaysStats([day120, day5, day45, day75, day5]);
-
-		// Assert.
-		CollectionAssert.AreEqual(new[] { day5 }, result);
-	}
-
-	[TestMethod]
-	public void Filter90DaysStats_TankHistory_ThrowsNullReferenceException_WhenInputIsNull()
-	{
-		// Act & Assert.
-		Assert.ThrowsExactly<NullReferenceException>(() => _service!.Filter90DaysStats((List<TankHistory>) null!));
-	}
-
-	#endregion
-
-	#region ConvertToDateTime
-
-	[TestMethod]
-	[DataRow(2024, 1, 15, 0, DisplayName = "January")]
-	[DataRow(2024, 3, 30, 0, DisplayName = "Day before last Sunday of March")]
-	[DataRow(2024, 4, 1, 1, DisplayName = "Day after last Sunday of March")]
-	[DataRow(2024, 7, 15, 1, DisplayName = "July")]
-	[DataRow(2024, 10, 26, 1, DisplayName = "Day before last Sunday of October")]
-	[DataRow(2024, 11, 15, 1, DisplayName = "November")]
-	[DataRow(2024, 12, 15, 1, DisplayName = "December")]
-	public void ConvertToDateTime_AddsOneHourOnlyAfterLastSundayOfMarch(int year, int month, int day, int expectedExtraHours)
-	{
-		// Arrange.
-		long seconds = new DateTimeOffset(year, month, day, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
-
-		// Act.
-		DateTime result = _service!.ConvertToDateTime(seconds);
-
-		// Assert.
-		// BUG (current behaviour): IsWinter returns "date >= last Sunday of October || date > last Sunday of March",
-		// which is true from April through December (summer included) and false in January-March (real winter).
-		// The intended second condition was most likely "date < last Sunday of March".
-		Assert.AreEqual(LocalEpochToUtc(seconds).AddHours(expectedExtraHours), result);
-	}
-
-	[TestMethod]
-	public void ConvertToDateTime_TreatsEpochAsLocalTimeAndReturnsUtcKind()
-	{
-		// Arrange.
-		long seconds = new DateTimeOffset(2024, 1, 15, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
-		DateTime unspecified = new DateTime(1970, 1, 1).AddSeconds(seconds);
-
-		// Act.
-		DateTime result = _service!.ConvertToDateTime(seconds);
-
-		// Assert.
-		// BUG (current behaviour): the Unix epoch is created with DateTimeKind.Unspecified, so ToUniversalTime()
-		// treats it as machine-local time. The result is shifted by the local UTC offset and depends on the host time zone.
-		Assert.AreEqual(DateTimeKind.Utc, result.Kind);
-		Assert.AreEqual(DateTime.UnixEpoch.AddSeconds(seconds) - TimeZoneInfo.Local.GetUtcOffset(unspecified), result);
-	}
-
-	#endregion
 
 	#region Combine
 
@@ -467,15 +316,42 @@ public class BlitzstarsServiceTests
 	}
 
 	[TestMethod]
-	public async Task Get90DayBattles_ThrowsNullReferenceException_WhenBlitzstarsReturnsNull()
+	public async Task Get90DayBattles_ReturnsZeroAndLogsInformation_WhenBlitzstarsDoesNotKnowTheAccount()
 	{
 		// Arrange.
 		_apiRequesterMock!.GetRequest(BlitzstarsService.TankHistoriesRequest, BlitzstarsUrl, Arg.Any<Dictionary<string, string>>()).Returns("null");
-		_accountsRepositoryMock!.GetTankStatisticsAsync(AccountId).Returns([]);
 
-		// Act & Assert.
-		// BUG (current behaviour): an unknown Blitzstars account ("null" body) crashes instead of returning 0.
-		await Assert.ThrowsExactlyAsync<NullReferenceException>(() => _service!.Get90DayBattles(AccountId));
+		// Act.
+		int result = await _service!.Get90DayBattles(AccountId);
+
+		// Assert.
+		Assert.AreEqual(0, result);
+		await _accountsRepositoryMock!.DidNotReceive().GetTankStatisticsAsync(Arg.Any<long>());
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Blitzstars has no tank history")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	[DataRow(90 - (0.5 / 24), 50, DisplayName = "Half an hour inside the window")]
+	[DataRow(90 + (0.5 / 24), 30, DisplayName = "Half an hour outside the window")]
+	public async Task Get90DayBattles_MeasuresWindowFromUtcNow_WhenHistoryIsNearWindowStart(double daysAgo, int expected)
+	{
+		// Arrange.
+		// Timestamps are UTC. A clock that runs on local time (two hours ahead in summer) would move the window
+		// and leave out the history from half an hour inside the window.
+		SetupApi(
+			[History(1, 200, 100, "a"), History(1, daysAgo, 150, "b"), History(1, 85, 170, "c")],
+			[CreateVehicle(1, 1, 200)]);
+
+		// Act.
+		int result = await _service!.Get90DayBattles(AccountId);
+
+		// Assert.
+		Assert.AreEqual(expected, result);
 	}
 
 	[TestMethod]
@@ -531,22 +407,7 @@ public class BlitzstarsServiceTests
 
 	private static long DaysAgo(double days)
 	{
-		return DateTimeOffset.UtcNow.AddDays(-days).ToUnixTimeSeconds();
-	}
-
-	private static DateTime LocalEpochToUtc(long seconds)
-	{
-		return new DateTime(1970, 1, 1).AddSeconds(seconds).ToUniversalTime();
-	}
-
-	private static Tank TankPlayed(double daysAgo)
-	{
-		return new Tank() { tank_id = 1, last_battle_time = (int) DaysAgo(daysAgo) };
-	}
-
-	private static TankHistory HistoryPlayed(double daysAgo)
-	{
-		return new TankHistory() { tank_id = 1, last_battle_time = DaysAgo(daysAgo) };
+		return Now.AddDays(-days).ToUnixTimeSeconds();
 	}
 
 	private static TankHistory History(int tankId, double daysAgo, int battles, string id)
@@ -571,5 +432,21 @@ public class BlitzstarsServiceTests
 			last_battle_time = (int) DaysAgo(daysAgo),
 			all = new All() { battles = battles }
 		};
+	}
+
+	/// <summary>
+	/// A clock fixed at <paramref name="utcNow"/>, in a time zone two hours ahead of UTC.
+	/// </summary>
+	private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+	{
+		public override TimeZoneInfo LocalTimeZone
+		{
+			get;
+		} = TimeZoneInfo.CreateCustomTimeZone("UTC+2", TimeSpan.FromHours(2), "UTC+2", "UTC+2");
+
+		public override DateTimeOffset GetUtcNow()
+		{
+			return utcNow;
+		}
 	}
 }
