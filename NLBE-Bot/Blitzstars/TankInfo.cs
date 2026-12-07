@@ -6,15 +6,15 @@ public class TankInfo
 	{
 		get; set;
 	}
-	public TankHistory Period30d
+	public TankHistory? Period30d
 	{
 		get; set;
 	}
-	public TankHistory Period60d
+	public TankHistory? Period60d
 	{
 		get; set;
 	}
-	public TankHistory Period90d
+	public TankHistory? Period90d
 	{
 		get; set;
 	}

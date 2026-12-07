@@ -25,14 +25,14 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 
 	public Dictionary<int, PlayerTankAndTankHistory> Combine(List<Vehicle> vehicleOfPlayers, List<TankHistory> tankHistoryList)
 	{
-		var ptathList = new Dictionary<int, PlayerTankAndTankHistory>();
-		foreach (var tankHistory in tankHistoryList)
+		Dictionary<int, PlayerTankAndTankHistory> ptathList = [];
+		foreach (TankHistory tankHistory in tankHistoryList)
 		{
 			if (!ptathList.Keys.Contains(tankHistory.tank_id))
 			{
-				var single = vehicleOfPlayers.Where(vop => vop.tank_id == tankHistory.tank_id);
-				var x = tankHistoryList.Where(thl => thl.tank_id == tankHistory.tank_id);
-				var ptath = new PlayerTankAndTankHistory()
+				IEnumerable<Vehicle> single = vehicleOfPlayers.Where(vop => vop.tank_id == tankHistory.tank_id);
+				IEnumerable<TankHistory> x = tankHistoryList.Where(thl => thl.tank_id == tankHistory.tank_id);
+				PlayerTankAndTankHistory ptath = new()
 				{
 					PlayerTank = single.Count() > 0 ? single.ElementAt(0) : new Vehicle() { tank_id = x.ElementAt(0).tank_id, all = new All() },
 					TnkHistoryList = x.ToList()
@@ -46,12 +46,12 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 	private Dictionary<int, PlayerTankAndTankHistory> H(Dictionary<int, PlayerTankAndTankHistory> dict)
 	{
 		const long a = 1525392024000;
-		var t = DateTimeNow() / 1E3 - 864E4;
+		double t = (DateTimeNow() / 1E3) - 864E4;
 		if (a / 1E3 > t - 864E3)
 		{
 			return dict;
 		}
-		foreach (var i in dict.Values)
+		foreach (PlayerTankAndTankHistory i in dict.Values)
 		{
 			if (i.TnkHistoryList[0].last_battle_time > t + 864E3)
 			{
@@ -69,22 +69,22 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 		return dict;
 	}
 
-	private TankHistory N(int e, TankHistory[] a)
+	private TankHistory? N(int e, TankHistory[] a)
 	{
-		var t = DateTimeNow() / 1E3;
-		var i = t - 24 * e * 60 * 60;
-		var accumulated = t;
-		TankHistory returnTankHistory = null;
-		for (var index = 0; index < a.Length; index++)
+		double t = DateTimeNow() / 1E3;
+		double i = t - (24 * e * 60 * 60);
+		double accumulated = t;
+		TankHistory? returnTankHistory = null;
+		for (int index = 0; index < a.Length; index++)
 		{
 			if (a[index].last_battle_time > i && a[index].last_battle_time < accumulated)
 			{
 				if (index > 0 && a[index - 1] != null)
 				{
-					var e2 = a[index].last_battle_time - 86400;
-					var l = a[index].last_battle_time - 604800;
-					var n = 30 == a[index].update_type || 30 == a[index - 1].update_type;
-					if (e2 > i && n || l > i)
+					long e2 = a[index].last_battle_time - 86400;
+					long l = a[index].last_battle_time - 604800;
+					bool n = 30 == a[index].update_type || 30 == a[index - 1].update_type;
+					if ((e2 > i && n) || l > i)
 					{
 						if (returnTankHistory == null || returnTankHistory.tank_id == 0)
 						{
@@ -99,20 +99,17 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 				}
 				continue;
 			}
-			if (returnTankHistory == null)
+			returnTankHistory ??= new TankHistory()
 			{
-				returnTankHistory = new TankHistory()
-				{
-					last_battle_time = (long) t
-				};
-			}
+				last_battle_time = (long) t
+			};
 		}
 		return returnTankHistory;
 	}
 	public async Task<int> Get90DayBattles(long accountId)
 	{
-		var response = await _apiRequester.GetRequest(TankHistoriesRequest, "https://www.blitzstars.com/api/tankhistories/for/" + accountId);
-		var tankHistories = JsonConvert.DeserializeObject<List<TankHistory>>(response);
+		string response = await _apiRequester.GetRequest(TankHistoriesRequest, "https://www.blitzstars.com/api/tankhistories/for/" + accountId);
+		List<TankHistory>? tankHistories = JsonConvert.DeserializeObject<List<TankHistory>>(response);
 
 		if (tankHistories == null)
 		{
@@ -122,15 +119,15 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 		}
 
 		IReadOnlyList<WotbTankStatistics> tankStatistics = await _accountsRepository.GetTankStatisticsAsync(accountId);
-		var combined = Combine([.. tankStatistics.Select(ToVehicle)], tankHistories);
-		var dict = new Dictionary<int, TankHistory[]>();
+		Dictionary<int, PlayerTankAndTankHistory> combined = Combine([.. tankStatistics.Select(ToVehicle)], tankHistories);
+		Dictionary<int, TankHistory[]> dict = [];
 
 		while (combined.Count > 0)
 		{
-			var firstValue = combined.First().Value;
+			PlayerTankAndTankHistory firstValue = combined.First().Value;
 			List<TankHistory> fullArray = [];
 			fullArray.Add(new TankHistory(firstValue.PlayerTank));
-			for (var i = 0; i < firstValue.TnkHistoryList.Count; i++)
+			for (int i = 0; i < firstValue.TnkHistoryList.Count; i++)
 			{
 				fullArray.Add(firstValue.TnkHistoryList[i]);
 			}
@@ -140,16 +137,16 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 			combined.Remove(firstValue.PlayerTank.tank_id);
 		}
 
-		var v = V(dict);
+		Dictionary<int, TankInfo> v = V(dict);
 		v = v.OrderBy(x => x.Key).ToDictionary((keyItem) => keyItem.Key, (valueItem) => valueItem.Value);
-		var battles30d = 0;
-		var battles60d = 0;
-		var battles90d = 0;
-		var tankInfoList = new List<TankInfo>();
-		var tankInfoList30 = new Dictionary<int, TankInfo>();
-		var tankInfoList60 = new Dictionary<int, TankInfo>();
-		var tankInfoList90 = new Dictionary<int, TankInfo>();
-		foreach (var tankInfo in v.Values)
+		int battles30d = 0;
+		int battles60d = 0;
+		int battles90d = 0;
+		List<TankInfo> tankInfoList = [];
+		Dictionary<int, TankInfo> tankInfoList30 = [];
+		Dictionary<int, TankInfo> tankInfoList60 = [];
+		Dictionary<int, TankInfo> tankInfoList90 = [];
+		foreach (TankInfo tankInfo in v.Values)
 		{
 			bool added = false;
 			if (tankInfo.Period30d != null)
@@ -183,8 +180,8 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 	}
 	private Dictionary<int, TankInfo> V(Dictionary<int, TankHistory[]> e)
 	{
-		var t = new Dictionary<int, TankInfo>();
-		foreach (var s in e)
+		Dictionary<int, TankInfo> t = [];
+		foreach (KeyValuePair<int, TankHistory[]> s in e)
 		{
 			t.Add(s.Key, R(s.Value));
 		}
@@ -201,14 +198,14 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 			History = e
 		};
 	}
-	private static TankHistory D(TankHistory e, TankHistory a)
+	private static TankHistory? D(TankHistory e, TankHistory? a)
 	{
 		if (e == null || e.tank_id == 0 || a == null || a.tank_id == 0)
 		{
 			return null;
 		}
 
-		var l = new TankHistory()
+		TankHistory l = new()
 		{
 			last_battle_time = e.last_battle_time,
 			battle_life_time = e.battle_life_time - a.battle_life_time,
