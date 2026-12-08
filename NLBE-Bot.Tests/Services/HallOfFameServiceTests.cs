@@ -22,6 +22,7 @@ using WorldOfTanksBlitzApi.Models;
 public class HallOfFameServiceTests
 {
 	private const ulong HallOfFameChannelId = 100;
+	private const ulong OtherBotUserId = 999;
 	private const ulong MasteryReplaysChannelId = 200;
 	private const ulong BotTestChannelId = 300;
 	private const int VehicleId = 4242;
@@ -464,6 +465,82 @@ public class HallOfFameServiceTests
 			Arg.Is<string>(s => s!.Contains("kon niet gevonden worden")));
 	}
 
+	[TestMethod]
+	public async Task Handle_ReportsErrorAndKeepsHallOfFame_WhenAnotherBotPostedATierMessage()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 3000)]));
+		SetAuthor(tierMessage, OtherBotUserId);
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await tierMessage.DidNotReceiveWithAnyArgs().ModifyAsync(default(IDiscordEmbed)!);
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", "**Het bericht van de tier van de replay kon niet gevonden worden!**");
+		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(v => v.ToString()!.Contains("nlbe migratehof")), null, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	#endregion
+
+	#region MigrateHOFMessages
+
+	[TestMethod]
+	public async Task MigrateHOFMessages_RepostsAllTierMessagesOldestFirst_AndDeletesTheOldOnes()
+	{
+		// Arrange.
+		IDiscordMessage tier10 = CreateTierMessage(10, 1);
+		IDiscordMessage tier9 = CreateTierMessage(9, 2);
+		IDiscordMessage other = Substitute.For<IDiscordMessage>();
+		other.Embeds.Returns([]);
+		SetAuthor(tier10, OtherBotUserId);
+		ArrangeHallOfFame(other, tier9, tier10);
+		List<string> repostedTitles = [];
+		await _hallOfFameChannelMock.SendMessageAsync(null!, Arg.Do<IDiscordEmbed>(embed => repostedTitles.Add(embed.Title)));
+
+		// Act.
+		int? result = await _service.MigrateHOFMessages(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(2, result);
+		string[] expectedTitles = [TierTitle(10), TierTitle(9)];
+		CollectionAssert.AreEqual(expectedTitles, repostedTitles);
+		await tier10.Received(1).DeleteAsync();
+		await tier9.Received(1).DeleteAsync();
+		await other.DidNotReceive().DeleteAsync();
+	}
+
+	[TestMethod]
+	public async Task MigrateHOFMessages_DoesNothing_WhenAllTierMessagesAreOwn()
+	{
+		// Arrange.
+		IDiscordMessage tier10 = CreateTierMessage(10, 1);
+		ArrangeHallOfFame(tier10);
+
+		// Act.
+		int? result = await _service.MigrateHOFMessages(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(0, result);
+		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await tier10.DidNotReceive().DeleteAsync();
+	}
+
+	[TestMethod]
+	public async Task MigrateHOFMessages_ReturnsNull_WhenTheChannelIsMissing()
+	{
+		// Arrange.
+		_guildMock.GetChannel(HallOfFameChannelId).Returns((IDiscordChannel?) null);
+
+		// Act.
+		int? result = await _service.MigrateHOFMessages(_guildMock);
+
+		// Assert.
+		Assert.IsNull(result);
+	}
+
 	#endregion
 
 	#region ConvertHOFMessageToTupleListAsync / EditHOFMessage
@@ -558,6 +635,23 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await message.Received(1).CreateReactionAsync(Arg.Any<IDiscordEmoji>());
+	}
+
+	[TestMethod]
+	public async Task EditHOFMessage_LogsMigrationHint_WhenTheMessageIsNotOwn()
+	{
+		// Arrange.
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		UnauthorizedAccessException exception = new();
+		message.ModifyAsync(Arg.Any<IDiscordEmbed>()).ThrowsAsync(exception);
+		List<Tuple<string, List<TankHof>>> hof = [new("Tiger II", [new TankHof(ReplayBaseUrl + "a", "Alice", "Tiger II", 1000, 8)])];
+
+		// Act.
+		await _service.EditHOFMessage(message, hof);
+
+		// Assert.
+		await message.Received(1).CreateReactionAsync(Arg.Any<IDiscordEmoji>());
+		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(v => v.ToString()!.Contains("nlbe migratehof")), exception, Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	#endregion
@@ -783,6 +877,13 @@ public class HallOfFameServiceTests
 		message.Id.Returns(id);
 		message.Embeds.Returns([new DiscordEmbedWrapper(builder.Build())]);
 		return message;
+	}
+
+	private static void SetAuthor(IDiscordMessage message, ulong userId)
+	{
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.Id.Returns(userId);
+		message.Author.Returns(author);
 	}
 
 	private static DiscordEmbedWrapper CreateEmbed(string title, string description)

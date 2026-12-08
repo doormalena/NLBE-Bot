@@ -132,7 +132,7 @@ If channel permission overrides are used, make sure the bot keeps these permissi
 | `Rules` | View, Read Message History, Manage Messages |
 | `General`, `OldMembers` | View, Send, Embed Links |
 | `ReplayResults`, `MasteryReplays` | View, Send, Embed Links, Add Reactions, Manage Messages |
-| `HallOfFame` | View, Send, Embed Links, Read Message History |
+| `HallOfFame` | View, Send, Embed Links, Read Message History, Manage Messages (to delete the messages of a previous bot in `nlbe migratehof`) |
 | `Maps` | View, Read Message History |
 | `BotTest` | View, Send, Embed Links |
 | Any channel where members use commands | View, Send, Embed Links, Add Reactions, Manage Messages |
@@ -140,6 +140,17 @@ If channel permission overrides are used, make sure the bot keeps these permissi
 | `Log` (Tournaments, ReactionTools) | View, Send, Read Message History |
 | `TournamentSignUp` (Tournaments) | View, Send, Embed Links, Add Reactions, Read Message History, Manage Messages, Mention Everyone |
 | `WeeklyEvent` (WeeklyEvent) | View, Send, Embed Links, Read Message History |
+
+### Startup check
+
+After connecting, the bot checks the configured channels and roles against the tables above and logs a warning for every channel or role that doesn't exist, every missing permission and every managed role that is not below the bot's role. When everything is in place, it logs `Permission check passed`.
+
+### Replacing the bot application
+
+Discord only lets a bot edit messages it posted itself. When a new bot application replaces the old one:
+
+1. Set `NLBEBot:BotUserId` to the user ID of the new bot (the bot logs an error on startup when it differs).
+2. Run `nlbe migratehof` once. It reposts the Hall of Fame tier messages as the new bot, in the same order, and deletes the old ones. Until then, replays are not added to the Hall of Fame.
 
 ### Direct messages
 

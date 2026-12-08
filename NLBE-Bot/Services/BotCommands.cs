@@ -1919,6 +1919,40 @@ internal class BotCommands(IDiscordClient discordClient,
 		});
 	}
 
+	[Command("MigrateHOF")]
+	[Aliases("migreerhof")]
+	[Description("Plaatst de Hall Of Fame berichten opnieuw als deze bot, zodat ze weer aangepast kunnen worden. Nodig nadat de bot vervangen is.")]
+	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
+	public Task MigrateHof(CommandContext ctx)
+	{
+		return HandleMigrateHof(new CommandContextWrapper(ctx));
+	}
+
+	internal async Task HandleMigrateHof(IDiscordCommandContext ctx)
+	{
+		await ExecuteIfAllowedAsync(ctx, async caller =>
+		{
+			await _messageService.ConfirmCommandExecuting(ctx.Message);
+
+			int? reposted = await _hallOfFameService.MigrateHOFMessages(ctx.Guild);
+
+			if (reposted == null)
+			{
+				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, "**Hall Of Fame kanaal kon niet gevonden worden!**");
+			}
+			else if (reposted == 0)
+			{
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Alle Hall Of Fame berichten zijn al van deze bot.**");
+			}
+			else
+			{
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, $"**{reposted} Hall Of Fame bericht(en) opnieuw geplaatst!**");
+			}
+
+			await _messageService.ConfirmCommandExecuted(ctx.Message);
+		});
+	}
+
 	[Command("RemovePlayerHOF")]
 	[Aliases("verwijderspelerhof")]
 	[Description("Verwijdert een bepaalde persoon van de HOF. (Hoofdlettergevoelig)")]
@@ -2362,7 +2396,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			"teams" => HasAnyRole(member, roles.Nlbe, roles.Nlbe2, roles.DiscordAdmin, roles.Deputy, roles.Administrator, roles.TournamentDirectors),
 			"tagteams" => HasAnyRole(member, roles.DiscordAdmin, roles.Administrator, roles.TournamentDirectors),
 			"hof" or "hofplayer" => HasAnyRole(member, roles.Nlbe, roles.Nlbe2),
-			"resethof" or "weekly" or "updategebruikers" => HasAnyRole(member, roles.Administrator, roles.DiscordAdmin),
+			"resethof" or "migratehof" or "weekly" or "updategebruikers" => HasAnyRole(member, roles.Administrator, roles.DiscordAdmin),
 			"removeplayerhof" or "renameplayerhof" => HasAnyRole(member, roles.DiscordAdmin, roles.Deputy),
 			"poll" => _options.PollCreatorUserIds.Contains(member.Id) || HasAnyRole(member, roles.DiscordAdmin, roles.Deputy, roles.Administrator, roles.TournamentDirectors),
 			"deputypoll" => HasAnyRole(member, roles.Deputy, roles.DeputyNlbe, roles.DeputyNlbe2, roles.DiscordAdmin),

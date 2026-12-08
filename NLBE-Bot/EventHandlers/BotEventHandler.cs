@@ -21,6 +21,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 								IMessageEventHandler messageHandler,
 								IJob<VerifyServerNicknamesJob> verifyServerNicknamesJob,
 								IJob<AnnounceWeeklyWinnerJob> announceWeeklyWinnerJob,
+								IPermissionCheckService permissionCheckService,
 								ILogger<BotEventHandler> logger,
 								IOptions<BotOptions> options) : EventHandlerBase(options, logger), IBotEventHandlers
 {
@@ -29,6 +30,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	private readonly IMessageEventHandler _messageHandler = messageHandler ?? throw new ArgumentNullException(nameof(messageHandler));
 	private readonly IJob<VerifyServerNicknamesJob> _verifyServerNicknamesJob = verifyServerNicknamesJob ?? throw new ArgumentNullException(nameof(verifyServerNicknamesJob));
 	private readonly IJob<AnnounceWeeklyWinnerJob> _announceWeeklyWinnerJob = announceWeeklyWinnerJob ?? throw new ArgumentNullException(nameof(announceWeeklyWinnerJob));
+	private readonly IPermissionCheckService _permissionCheckService = permissionCheckService ?? throw new ArgumentNullException(nameof(permissionCheckService));
 	private readonly ILogger<BotEventHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
 	private int _heartBeatCounter;
@@ -110,7 +112,25 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	private Task OnGuildDownloadCompleted(DiscordClient sender, GuildDownloadCompletedEventArgs e)
 	{
 		_logger.LogInformation("Guild download completed: {GuildCount} guild(s).", e.Guilds.Count);
+		HandleGuildDownloadCompleted(new DiscordClientWrapper(sender));
 		return Task.CompletedTask;
+	}
+
+	internal void HandleGuildDownloadCompleted(IDiscordClient discordClient)
+	{
+		using IDisposable? scope = _logger.BeginInteractionScope("Startup:PermissionCheck", new InteractionContext(GuildId: _options.ServerId));
+
+		try
+		{
+			if (discordClient.Guilds.TryGetValue(_options.ServerId, out IDiscordGuild? guild))
+			{
+				_permissionCheckService.Check(guild);
+			}
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "The permission check failed.");
+		}
 	}
 
 	internal void HandleSocketErrored(Exception exception)
@@ -195,14 +215,22 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 
 	internal async Task HandleReady(IDiscordClient discordClient)
 	{
+		VerifyBotUserId(discordClient);
+
 		try
 		{
-			foreach (KeyValuePair<ulong, IDiscordGuild> guild in from KeyValuePair<ulong, IDiscordGuild> guild in discordClient.Guilds
-																 where !guild.Key.Equals(_options.ServerId)
-																 select guild)
+			if (!discordClient.Guilds.ContainsKey(_options.ServerId))
 			{
-				_logger.LogWarning("Bot is not configured to handle guild {GuildId}. Leaving the guild.", guild.Key);
-				await guild.Value.LeaveAsync();
+				// Leaving every other guild would remove the bot from the real server when ServerId is misconfigured.
+				_logger.LogError("The configured server {ServerId} is not one of the {GuildCount} guild(s) the bot is in; no guild is left. Check NLBEBot:ServerId.", _options.ServerId, discordClient.Guilds.Count);
+			}
+			else
+			{
+				foreach (KeyValuePair<ulong, IDiscordGuild> guild in discordClient.Guilds.Where(guild => guild.Key != _options.ServerId))
+				{
+					_logger.LogWarning("Bot is not configured to handle guild {GuildId}. Leaving the guild.", guild.Key);
+					await guild.Value.LeaveAsync();
+				}
 			}
 		}
 		catch (Exception ex)
@@ -211,6 +239,17 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 		}
 
 		_logger.LogInformation("Client (v{Version}) is ready to process events.", Constants.Version);
+	}
+
+	private void VerifyBotUserId(IDiscordClient discordClient)
+	{
+		ulong currentUserId = discordClient.CurrentUser?.Id ?? 0;
+
+		if (currentUserId != _options.BotUserId)
+		{
+			// BotUserId decides which messages are the bot's own, e.g. the Hall of Fame, welcome and log messages.
+			_logger.LogError("NLBEBot:BotUserId is {ConfiguredBotUserId}, but the bot is logged in as user {CurrentUserId}; the bot will not recognise its own messages.", _options.BotUserId, currentUserId);
+		}
 	}
 
 	internal Task HandleSocketClosed(int closeCode, string closeMessage)

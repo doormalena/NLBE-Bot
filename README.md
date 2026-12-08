@@ -78,6 +78,11 @@ For development, use [user secrets](#development).
 
 `appsettings.Production.json` holds the IDs of the NLBE server: `ServerId`, `BotUserId`, `PollCreatorUserIds`, the channels in `ChannelIds` and the roles in `RoleIds`. IDs that only an optional feature uses are required only when that feature is enabled.
 
+- `ServerId` is the server, not a channel. On startup the bot leaves every other server; if `ServerId` matches none of its servers, it logs an error and leaves none.
+- `BotUserId` must be the user ID of the bot application whose token is used. The bot uses it to recognise its own messages, and logs an error on startup when it differs.
+- After the downloads of the servers, the bot checks that the configured channels and roles exist, that it has the permissions it needs and that its role is above the roles it manages. Every problem is logged as a warning (see the [Discord application setup guide](docs/discord-application-setup-guide.md#6-required-discord-permissions)).
+- Discord only lets a bot edit its own messages. After the bot application is replaced, run `nlbe migratehof` once (DiscordAdmin or Administrator) to repost the Hall of Fame messages as the new bot; until then, replays are not added to the Hall of Fame.
+
 ### Feature switches
 
 | Setting | Default | Description |

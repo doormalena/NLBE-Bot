@@ -24,6 +24,7 @@ internal class DiscordClientWrapper(DiscordClient discordClient) : IDiscordClien
 		kvp => kvp.Key,
 		kvp => (IDiscordGuild) new DiscordGuildWrapper(kvp.Value)
 	);
+	public IDiscordUser CurrentUser => new DiscordUserWrapper(_discordClient.CurrentUser);
 
 	public Task ConnectAsync(DiscordActivity activity, UserStatus status)
 	{
@@ -402,6 +403,11 @@ internal class DiscordChannelWrapper(DiscordChannel channel) : IDiscordChannel
 	public DiscordChannel Inner => _channel;
 
 	public bool IsPrivate => _channel.IsPrivate;
+
+	public Permissions PermissionsFor(IDiscordMember member)
+	{
+		return _channel.PermissionsFor(member.Inner);
+	}
 }
 
 internal class DiscordCommandWrapper(Command command) : IDiscordCommand
@@ -488,6 +494,8 @@ internal class DiscordGuildWrapper(DiscordGuild guild) : IDiscordGuild
 		return member != null ? new DiscordMemberWrapper(member) : null;
 	}
 
+	public IDiscordMember? CurrentMember => _guild.CurrentMember != null ? new DiscordMemberWrapper(_guild.CurrentMember) : null;
+
 	public Task LeaveAsync()
 	{
 		return _guild.LeaveAsync();
@@ -522,6 +530,7 @@ internal class DiscordRoleWrapper(DiscordRole role) : IDiscordRole
 	public ulong Id => _role.Id;
 	public string Name => _role.Name;
 	public string Mention => _role.Mention;
+	public int Position => _role.Position;
 	public DiscordRole Inner => _role;
 }
 
@@ -548,6 +557,10 @@ internal class DiscordMemberWrapper(DiscordMember member) : IDiscordMember
 	public DateTimeOffset JoinedAt => _member.JoinedAt;
 
 	public bool? Verified => _member.Verified;
+
+	public int Hierarchy => _member.Hierarchy;
+
+	public Permissions Permissions => _member.Permissions;
 
 	public Task GrantRoleAsync(IDiscordRole role)
 	{

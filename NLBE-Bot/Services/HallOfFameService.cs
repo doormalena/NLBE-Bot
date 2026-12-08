@@ -1,6 +1,7 @@
 namespace NLBE_Bot.Services;
 
 using DSharpPlus.Entities;
+using DSharpPlus.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
@@ -279,6 +280,13 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return null;
 		}
 
+		if (messages.Any(message => IsHOFMessage(message) && !IsOwnMessage(message)))
+		{
+			// Discord only lets a bot edit its own messages, e.g. after the bot application was replaced.
+			_logger.LogError("The Hall of Fame channel contains tier messages posted by another bot, which this bot can't edit. Run `nlbe migratehof` to repost them.");
+			return null;
+		}
+
 		List<IDiscordMessage> tierMessages = GetTierMessages(tier, messages);
 
 		return tierMessages.Find(message => message.Embeds[0].Fields?.Any(field => string.Equals(field.Name, vehicle, StringComparison.OrdinalIgnoreCase)) == true)
@@ -415,6 +423,11 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			IDiscordEmbed embed = new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
 			await message.ModifyAsync(embed);
 		}
+		catch (Exception ex) when (ex is UnauthorizedException or UnauthorizedAccessException)
+		{
+			_logger.LogError(ex, "Hall of Fame message {MessageId} can't be edited because another bot posted it; run `nlbe migratehof`. Marked it with the maintenance reaction.", message.Id);
+			await message.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.MAINTENANCE_REACTION)!);
+		}
 		catch (Exception ex)
 		{
 			_logger.LogError(ex, "Error while editing Hall of Fame message {MessageId}; marked it with the maintenance reaction.", message.Id);
@@ -499,6 +512,51 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			}
 		}
 		return true;
+	}
+
+	public async Task<int?> MigrateHOFMessages(IDiscordGuild guild)
+	{
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
+		{
+			return null;
+		}
+
+		IReadOnlyList<IDiscordMessage> messages = await hallOfFameChannel.GetMessagesAsync(HofMessageHistoryLimit) ?? [];
+
+		// Oldest first, so the reposted messages keep the tier order.
+		List<IDiscordMessage> hofMessages = [.. messages.Where(IsHOFMessage).Reverse()];
+		int foreignCount = hofMessages.Count(message => !IsOwnMessage(message));
+
+		if (foreignCount == 0)
+		{
+			_logger.LogInformation("Hall of Fame migration skipped: all {MessageCount} tier message(s) were posted by this bot.", hofMessages.Count);
+			return 0;
+		}
+
+		// Every tier message is reposted, also the bot's own, because a message can only be added at the end of the channel.
+		// The old messages are only deleted after all of them were reposted, so a failure never loses entries.
+		foreach (IDiscordMessage message in hofMessages)
+		{
+			await hallOfFameChannel.SendMessageAsync(null!, message.Embeds[0]);
+		}
+
+		foreach (IDiscordMessage message in hofMessages)
+		{
+			await message.DeleteAsync();
+		}
+
+		_logger.LogInformation("Hall of Fame migrated: reposted {MessageCount} tier message(s), {ForeignCount} of them posted by another bot.", hofMessages.Count, foreignCount);
+		return hofMessages.Count;
+	}
+
+	private static bool IsHOFMessage(IDiscordMessage message)
+	{
+		return message.Embeds != null && message.Embeds.Count > 0 && message.Embeds[0].Title?.StartsWith("Tier ", StringComparison.Ordinal) == true;
+	}
+
+	private bool IsOwnMessage(IDiscordMessage message)
+	{
+		return message.Author?.Id == _options.BotUserId;
 	}
 
 	private IDiscordEmbed CreateHOFResetEmbed(int tier)

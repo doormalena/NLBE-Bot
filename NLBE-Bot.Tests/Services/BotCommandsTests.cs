@@ -838,6 +838,51 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
+	[DataRow(3, "**3 Hall Of Fame bericht(en) opnieuw geplaatst!**")]
+	[DataRow(0, "**Alle Hall Of Fame berichten zijn al van deze bot.**")]
+	public async Task HandleMigrateHof_ReportsTheResult_WhenTheChannelExists(int reposted, string expectedMessage)
+	{
+		// Arrange.
+		SetCommand("MigrateHOF", DiscordAdminRoleId);
+		_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!).Returns(reposted);
+
+		// Act.
+		await _commands!.HandleMigrateHof(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", expectedMessage);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+	}
+
+	[TestMethod]
+	public async Task HandleMigrateHof_SaysSomethingWentWrong_WhenTheChannelIsMissing()
+	{
+		// Arrange.
+		SetCommand("MigrateHOF", AdministratorRoleId);
+		_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!).Returns((int?) null);
+
+		// Act.
+		await _commands!.HandleMigrateHof(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", "**Hall Of Fame kanaal kon niet gevonden worden!**");
+	}
+
+	[TestMethod]
+	public async Task HandleMigrateHof_SaysNotAllowed_WhenMemberIsOnlyDeputy()
+	{
+		// Arrange.
+		SetCommand("MigrateHOF", DeputyRoleId);
+
+		// Act.
+		await _commands!.HandleMigrateHof(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SayTheUserIsNotAllowed(_channelMock!);
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().MigrateHOFMessages(default!);
+	}
+
+	[TestMethod]
 	public async Task HandleResetHof_ShouldCleanTierMessagesAndConfirm()
 	{
 		// Arrange.

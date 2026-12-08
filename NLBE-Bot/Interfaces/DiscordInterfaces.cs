@@ -20,6 +20,10 @@ internal interface IDiscordClient
 	{
 		get;
 	}
+	public IDiscordUser CurrentUser
+	{
+		get;
+	}
 	public Task ConnectAsync(DiscordActivity activity, UserStatus status);
 	public ICommandsNextExtension UseCommandsNext(CommandsNextConfiguration config);
 	public ICommandsNextExtension GetCommandsNext();
@@ -207,6 +211,7 @@ internal interface IDiscordChannel
 	public Task<IDiscordMessage> SendMessageAsync(string content);
 	public Task<IDiscordMessage> SendMessageAsync(IDiscordEmbed embed);
 	public Task<IDiscordMessage> SendMessageAsync(string content, IDiscordEmbed embed);
+	public Permissions PermissionsFor(IDiscordMember member);
 
 	public ulong Id
 	{
@@ -324,6 +329,10 @@ internal interface IDiscordGuild
 	}
 	public Task<IReadOnlyCollection<IDiscordMember>> GetAllMembersAsync();
 	public Task<IDiscordMember?> GetMemberAsync(ulong userId);
+	public IDiscordMember? CurrentMember
+	{
+		get;
+	}
 	public Task LeaveAsync();
 	public IDiscordRole? GetRole(ulong roleId);
 	public IDiscordChannel? GetChannel(ulong id);
@@ -341,6 +350,10 @@ internal interface IDiscordRole
 		get;
 	}
 	public string Mention
+	{
+		get;
+	}
+	public int Position
 	{
 		get;
 	}
@@ -406,6 +419,14 @@ internal interface IDiscordMember
 		get;
 	}
 	public bool? Verified
+	{
+		get;
+	}
+	public int Hierarchy
+	{
+		get;
+	}
+	public Permissions Permissions
 	{
 		get;
 	}

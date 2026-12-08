@@ -18,6 +18,7 @@ public class BotEventHandlerTests
 	private IMessageEventHandler? _messageHandlerMock;
 	private IJob<VerifyServerNicknamesJob>? _verifyServerNicknamesJobMock;
 	private IJob<AnnounceWeeklyWinnerJob>? _announceWeeklyWinnerJobMock;
+	private IPermissionCheckService? _permissionCheckServiceMock;
 	private ILogger<BotEventHandler>? _loggerMock;
 	private IBotState? _botStateMock;
 	private IDiscordClient? _discordClientMock;
@@ -43,6 +44,7 @@ public class BotEventHandlerTests
 		_messageHandlerMock = Substitute.For<IMessageEventHandler>();
 		_verifyServerNicknamesJobMock = Substitute.For<IJob<VerifyServerNicknamesJob>>();
 		_announceWeeklyWinnerJobMock = Substitute.For<IJob<AnnounceWeeklyWinnerJob>>();
+		_permissionCheckServiceMock = Substitute.For<IPermissionCheckService>();
 		_loggerMock = Substitute.For<ILogger<BotEventHandler>>();
 		_botStateMock = Substitute.For<IBotState>();
 		_discordClientMock = Substitute.For<IDiscordClient>();
@@ -52,7 +54,7 @@ public class BotEventHandlerTests
 		_discordClientMock.GetGuildAsync(_optionsMock.Value.ServerId).Returns(_guildMock);
 		_discordClientMock.GetCommandsNext().Returns(_commandsNextMock);
 
-		_handler = new(_commandHandlerMock, _guildMemberHandlerMock, _messageHandlerMock, _verifyServerNicknamesJobMock, _announceWeeklyWinnerJobMock, _loggerMock, _optionsMock);
+		_handler = new(_commandHandlerMock, _guildMemberHandlerMock, _messageHandlerMock, _verifyServerNicknamesJobMock, _announceWeeklyWinnerJobMock, _permissionCheckServiceMock, _loggerMock, _optionsMock);
 	}
 
 	[TestMethod]
@@ -136,6 +138,109 @@ public class BotEventHandlerTests
 				Arg.Is<object>(v => v!.ToString()!.Contains("Could not leave non-whitelisted guilds.")),
 				ex,
 				Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleReady_LeavesNoGuild_WhenTheConfiguredServerIsMissing()
+	{
+		// Arrange.
+		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
+		_discordClientMock!.Guilds.Returns(new Dictionary<ulong, IDiscordGuild>() { { 1234UL, guild } });
+
+		// Act.
+		await _handler!.HandleReady(_discordClientMock);
+
+		// Assert.
+		await guild.DidNotReceive().LeaveAsync();
+		_loggerMock!.Received(1).Log(
+				LogLevel.Error,
+				Arg.Any<EventId>(),
+				Arg.Is<object>(v => v!.ToString()!.Contains("is not one of the 1 guild(s)")),
+				null,
+				Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleReady_LogsError_WhenBotUserIdDiffersFromTheCurrentUser()
+	{
+		// Arrange.
+		IDiscordUser currentUser = Substitute.For<IDiscordUser>();
+		currentUser.Id.Returns(42UL);
+		_discordClientMock!.CurrentUser.Returns(currentUser);
+		_discordClientMock.Guilds.Returns(new Dictionary<ulong, IDiscordGuild>());
+
+		// Act.
+		await _handler!.HandleReady(_discordClientMock);
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+				LogLevel.Error,
+				Arg.Any<EventId>(),
+				Arg.Is<object>(v => v!.ToString()!.Contains("logged in as user 42")),
+				null,
+				Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleReady_DoesNotLogBotUserIdError_WhenBotUserIdMatches()
+	{
+		// Arrange.
+		IDiscordUser currentUser = Substitute.For<IDiscordUser>();
+		currentUser.Id.Returns(0UL); // BotUserId is not set in the options.
+		_discordClientMock!.CurrentUser.Returns(currentUser);
+		_discordClientMock.Guilds.Returns(new Dictionary<ulong, IDiscordGuild>() { { 1000000UL, _guildMock! } });
+
+		// Act.
+		await _handler!.HandleReady(_discordClientMock);
+
+		// Assert.
+		_loggerMock!.DidNotReceive().Log(
+				LogLevel.Error,
+				Arg.Any<EventId>(),
+				Arg.Any<object>(),
+				Arg.Any<Exception?>(),
+				Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public void HandleGuildDownloadCompleted_ChecksPermissions_OfTheConfiguredServer()
+	{
+		// Arrange.
+		_discordClientMock!.Guilds.Returns(new Dictionary<ulong, IDiscordGuild>() { { 1000000UL, _guildMock! } });
+
+		// Act.
+		_handler!.HandleGuildDownloadCompleted(_discordClientMock);
+
+		// Assert.
+		_permissionCheckServiceMock!.Received(1).Check(_guildMock!);
+	}
+
+	[TestMethod]
+	public void HandleGuildDownloadCompleted_SkipsTheCheck_WhenTheConfiguredServerIsMissing()
+	{
+		// Arrange.
+		_discordClientMock!.Guilds.Returns(new Dictionary<ulong, IDiscordGuild>());
+
+		// Act.
+		_handler!.HandleGuildDownloadCompleted(_discordClientMock);
+
+		// Assert.
+		_permissionCheckServiceMock!.DidNotReceiveWithAnyArgs().Check(default!);
+	}
+
+	[TestMethod]
+	public void HandleGuildDownloadCompleted_LogsError_WhenTheCheckFails()
+	{
+		// Arrange.
+		_discordClientMock!.Guilds.Returns(new Dictionary<ulong, IDiscordGuild>() { { 1000000UL, _guildMock! } });
+		InvalidOperationException exception = new("Test exception");
+		_permissionCheckServiceMock!.Check(_guildMock!).Returns(_ => throw exception);
+
+		// Act.
+		_handler!.HandleGuildDownloadCompleted(_discordClientMock);
+
+		// Assert.
+		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), exception, Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -293,18 +398,18 @@ public class BotEventHandlerTests
 	{
 		// Act & Assert.
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			  new BotEventHandler(null!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _loggerMock!, _optionsMock!));
+			  new BotEventHandler(null!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, null!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, null!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, null!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, null!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, null!, _announceWeeklyWinnerJobMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, null!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, null!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, null!, _permissionCheckServiceMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, null!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, null!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _loggerMock!, null!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _loggerMock!, null!));
 	}
 }

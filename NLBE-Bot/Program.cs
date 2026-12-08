@@ -114,6 +114,7 @@ public static class Program
 				services.AddSingleton<IBlitzstarsService, BlitzstarsService>();
 				services.AddSingleton(TimeProvider.System);
 				services.AddSingleton<IClanService, ClanService>();
+				services.AddSingleton<IPermissionCheckService, PermissionCheckService>();
 				services.AddSingleton<IJob<AnnounceWeeklyWinnerJob>, AnnounceWeeklyWinnerJob>();
 				services.AddSingleton<IJob<VerifyServerNicknamesJob>, VerifyServerNicknamesJob>();
 				services.AddSingleton<IDiscordMessageUtils, DiscordMessageUtils>();
