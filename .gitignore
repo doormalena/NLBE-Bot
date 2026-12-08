@@ -485,3 +485,6 @@ $RECYCLE.BIN/
 
 # NLBE-Bot runtime state
 botstate.json
+
+# Claude Code agent worktrees
+.claude/worktrees/
