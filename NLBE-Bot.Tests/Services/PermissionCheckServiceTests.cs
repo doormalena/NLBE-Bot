@@ -16,6 +16,7 @@ public class PermissionCheckServiceTests
 		| Permissions.ReadMessageHistory | Permissions.ManageMessages | Permissions.MentionEveryone;
 
 	private BotOptions _options = null!;
+	private AlertsOptions _alertsOptions = null!;
 	private ILogger<PermissionCheckService> _loggerMock = null!;
 	private IDiscordGuild _guildMock = null!;
 	private IDiscordMember _botMock = null!;
@@ -72,7 +73,55 @@ public class PermissionCheckServiceTests
 
 		IOptions<BotOptions> options = Substitute.For<IOptions<BotOptions>>();
 		options.Value.Returns(_options);
-		_service = new PermissionCheckService(options, _loggerMock);
+		_alertsOptions = new AlertsOptions();
+		_service = new PermissionCheckService(options, Options.Create(_alertsOptions), _loggerMock);
+	}
+
+	[TestMethod]
+	public void Check_ReportsMissingPermissionsInTheAlertsChannel_WhenAlertsHaveTheirOwnChannel()
+	{
+		// Arrange.
+		_alertsOptions.ChannelId = 20;
+		SetupChannel(20, Permissions.AccessChannels | Permissions.SendMessages);
+
+		// Act.
+		int problems = _service.Check(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, problems);
+		VerifyLogged(LogLevel.Warning, "EmbedLinks in channel channel-20 (Alerts:ChannelId)");
+	}
+
+	[TestMethod]
+	public void Check_ReportsAMissingAlertsChannel_WhenAlertsHaveTheirOwnChannel()
+	{
+		// Arrange.
+		_alertsOptions.ChannelId = 20;
+		_guildMock.GetChannel(20).Returns((IDiscordChannel?) null);
+
+		// Act.
+		int problems = _service.Check(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, problems);
+		VerifyLogged(LogLevel.Warning, "Channel 20 of setting Alerts:ChannelId does not exist");
+	}
+
+	[TestMethod]
+	[DataRow(true, 0ul, DisplayName = "No channel of their own: the Bot Test channel is used")]
+	[DataRow(false, 20ul, DisplayName = "Alerts are switched off")]
+	public void Check_SkipsTheAlertsChannel_WhenAlertsUseBotTestOrAreDisabled(bool enabled, ulong channelId)
+	{
+		// Arrange.
+		_alertsOptions.Enabled = enabled;
+		_alertsOptions.ChannelId = channelId;
+
+		// Act.
+		int problems = _service.Check(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(0, problems);
+		_guildMock.DidNotReceive().GetChannel(20);
 	}
 
 	[TestMethod]
@@ -212,8 +261,9 @@ public class PermissionCheckServiceTests
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsExactly<ArgumentNullException>(() => new PermissionCheckService(null!, _loggerMock));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new PermissionCheckService(Options.Create(_options), null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new PermissionCheckService(null!, Options.Create(_alertsOptions), _loggerMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new PermissionCheckService(Options.Create(_options), null!, _loggerMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new PermissionCheckService(Options.Create(_options), Options.Create(_alertsOptions), null!));
 	}
 
 	private void SetupChannel(ulong id, Permissions permissions)

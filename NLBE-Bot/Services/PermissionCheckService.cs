@@ -14,12 +14,13 @@ using System.Linq;
 /// permissions show up in the log instead of as failures when a member triggers them. The required permissions
 /// follow the "Required Discord Permissions" section of docs/discord-application-setup-guide.md.
 /// </summary>
-internal class PermissionCheckService(IOptions<BotOptions> options, ILogger<PermissionCheckService> logger) : IPermissionCheckService
+internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<AlertsOptions> alertsOptions, ILogger<PermissionCheckService> logger) : IPermissionCheckService
 {
 	private const Permissions ShowEmbeds = Permissions.AccessChannels | Permissions.SendMessages | Permissions.EmbedLinks;
 	private const Permissions GuildPermissions = Permissions.ManageRoles | Permissions.ManageNicknames | Permissions.KickMembers | Permissions.BanMembers;
 
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
+	private readonly AlertsOptions _alertsOptions = alertsOptions?.Value ?? throw new ArgumentNullException(nameof(alertsOptions));
 	private readonly ILogger<PermissionCheckService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
 	public int Check(IDiscordGuild guild)
@@ -135,7 +136,12 @@ internal class PermissionCheckService(IOptions<BotOptions> options, ILogger<Perm
 			(nameof(channels.WeeklyEvent), channels.WeeklyEvent, ShowEmbeds | Permissions.ReadMessageHistory, features.WeeklyEvent),
 		];
 
-		return all.Where(channel => channel.Item4).Select(channel => ($"ChannelIds:{channel.Item1}", channel.Item2, channel.Item3));
+		IEnumerable<(string, ulong, Permissions)> required = all.Where(channel => channel.Item4).Select(channel => ($"ChannelIds:{channel.Item1}", channel.Item2, channel.Item3));
+
+		// Alerts are posted as embeds. Without a channel of their own they go to the Bot Test channel, which is checked above.
+		return _alertsOptions.Enabled && _alertsOptions.ChannelId != 0
+			? required.Append(("Alerts:ChannelId", _alertsOptions.ChannelId, ShowEmbeds))
+			: required;
 	}
 
 	private IEnumerable<(string Setting, ulong Id, bool MustBeBelowBot)> GetConfiguredRoles()
