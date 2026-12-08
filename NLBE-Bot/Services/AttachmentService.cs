@@ -3,7 +3,6 @@ namespace NLBE_Bot.Services;
 using Microsoft.Extensions.Logging;
 using NLBE_Bot.Interfaces;
 using System;
-using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
 
@@ -14,10 +13,12 @@ public class AttachmentService(HttpClient httpClient, ILogger<AttachmentService>
 
 	public async Task<(string FileName, byte[] Content)> DownloadAttachmentAsync(IDiscordAttachment attachment)
 	{
-		string fileName = Path.GetFileName(attachment.Url);
-		_logger.LogDebug("Downloading attachment from {Url}", attachment.Url);
+		ArgumentNullException.ThrowIfNull(attachment);
+
+		// The URL is signed (?ex=…&is=…&hm=…), so it is neither logged nor used as the file name.
+		_logger.LogDebug("Downloading attachment {FileName}.", attachment.FileName);
 
 		byte[] content = await _httpClient.GetByteArrayAsync(attachment.Url);
-		return (fileName, content);
+		return (attachment.FileName, content);
 	}
 }
