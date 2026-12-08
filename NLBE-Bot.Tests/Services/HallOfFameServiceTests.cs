@@ -96,7 +96,7 @@ public class HallOfFameServiceTests
 		_replyMessageMock = Substitute.For<IDiscordMessage>();
 		_replyMessageMock.Content.Returns("reply");
 
-		_mapServiceMock.GetAllMaps(Arg.Any<IDiscordGuild>()).Returns([]);
+		_mapServiceMock.GetAllMaps().Returns([]);
 		_replayServiceMock.GetDescriptionForReplay(Arg.Any<IDiscordGuild>(), Arg.Any<WotInspectorBattle>(), Arg.Any<int>(), Arg.Any<string>()).Returns("description");
 		_messageServiceMock.SayReplayIsWorthy(default!, default!, default!, default, default!).ReturnsForAnyArgs(_replyMessageMock);
 		_messageServiceMock.SayReplayNotWorthy(default!, default!, default!, default!).ReturnsForAnyArgs(_replyMessageMock);

@@ -808,7 +808,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		await ExecuteIfAllowedAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
-			Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps(ctx.Guild);
+			Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
 
 			StringBuilder sbMap = new();
 			for (int i = 0; i < map.Length; i++)

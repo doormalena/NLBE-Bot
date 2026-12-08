@@ -226,7 +226,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}
 
 		string eventDescription = await GetWeeklyEventDescription(guild, battle);
-		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps(channel.Guild);
+		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
 		maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map);
 
 		EmbedOptions embedOptions = new()

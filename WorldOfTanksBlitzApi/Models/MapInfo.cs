@@ -35,6 +35,16 @@ public class MapInfo
 		get; internal set;
 	} = [];
 
+	/// <summary>
+	/// The file name of the map image in <c>Resources/MapImages</c>, e.g. <c>himmelsdorf.png</c>; empty when there is no image.
+	/// Sections of a map (e.g. "Mines - Hill") use the image of the whole map.
+	/// </summary>
+	[JsonInclude, JsonPropertyName("image")]
+	public string Image
+	{
+		get; internal set;
+	} = string.Empty;
+
 	public string? ImageUrl
 	{
 		get; set;

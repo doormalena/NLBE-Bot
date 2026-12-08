@@ -37,7 +37,6 @@ public class PermissionCheckServiceTests
 				ReplayResults = 6,
 				MasteryReplays = 7,
 				HallOfFame = 8,
-				Maps = 9,
 				Polls = 10,
 				Log = 11
 			},

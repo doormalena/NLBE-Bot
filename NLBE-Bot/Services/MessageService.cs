@@ -478,7 +478,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			Description = description
 		};
 
-		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps(channel.Guild);
+		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
 		maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map);
 
 		if (!string.IsNullOrEmpty(map?.ImageUrl))

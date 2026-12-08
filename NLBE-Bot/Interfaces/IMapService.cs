@@ -6,5 +6,5 @@ using WorldOfTanksBlitzApi.Models;
 
 internal interface IMapService
 {
-	public Task<Dictionary<string, MapInfo>> GetAllMaps(IDiscordGuild guild);
+	public Task<Dictionary<string, MapInfo>> GetAllMaps();
 }

@@ -216,7 +216,7 @@ public class BotCommandsTests
 			{ "Yamato", new MapInfo { Name = "Yamato" } },
 			{ "Canyon", new MapInfo { Name = "Canyon" } }
 		};
-		_mapServiceMock!.GetAllMaps(_ctxMock!.Guild).Returns(maps);
+		_mapServiceMock!.GetAllMaps().Returns(maps);
 
 		// Act.
 		await _commands!.HandleMapLoader(_ctxMock, "list");
@@ -240,7 +240,7 @@ public class BotCommandsTests
 		{
 			{ "Canyon", new MapInfo { Name = "Canyon" } }
 		};
-		_mapServiceMock!.GetAllMaps(_ctxMock!.Guild).Returns(maps);
+		_mapServiceMock!.GetAllMaps().Returns(maps);
 
 		// Act.
 		await _commands!.HandleMapLoader(_ctxMock);
@@ -263,7 +263,7 @@ public class BotCommandsTests
 		{
 			{ "Canyon", new MapInfo { Name = "Canyon", ImageUrl = "https://example.com/canyon.png" } }
 		};
-		_mapServiceMock!.GetAllMaps(_ctxMock!.Guild).Returns(maps);
+		_mapServiceMock!.GetAllMaps().Returns(maps);
 
 		// Act.
 		await _commands!.HandleMapLoader(_ctxMock, "Canyon");
@@ -286,7 +286,7 @@ public class BotCommandsTests
 		{
 			{ "Yamato", new MapInfo { Name = "Yamato" } }
 		};
-		_mapServiceMock!.GetAllMaps(_ctxMock!.Guild).Returns(maps);
+		_mapServiceMock!.GetAllMaps().Returns(maps);
 
 		// Act.
 		await _commands!.HandleMapLoader(_ctxMock!, "UnknownMap");
@@ -304,7 +304,7 @@ public class BotCommandsTests
 		commandMock.Name.Returns("Map");
 		_ctxMock!.Command.Returns(commandMock);
 
-		_mapServiceMock!.GetAllMaps(_ctxMock!.Guild).Returns([]);
+		_mapServiceMock!.GetAllMaps().Returns([]);
 
 		// Act.
 		await _commands!.HandleMapLoader(_ctxMock!, "list");

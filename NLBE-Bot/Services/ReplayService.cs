@@ -54,7 +54,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 			_logger.LogError(ex, "Error while getting weekly event description for replay.");
 		}
 
-		string replayInfo = await GetSomeReplayInfoAsText(guild, battle, position);
+		string replayInfo = await GetSomeReplayInfoAsText(battle, position);
 		sb.Append(replayInfo.Replace(Constants.REPLACEABLE_UNDERSCORE_CHAR, '_'));
 		return sb.ToString();
 	}
@@ -65,7 +65,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		return await _battleRepository.GetBattleAsync(fileName, fileContent, title);
 	}
 
-	private async Task<string> GetSomeReplayInfoAsText(IDiscordGuild guild, WotInspectorBattle battle, int position)
+	private async Task<string> GetSomeReplayInfoAsText(WotInspectorBattle battle, int position)
 	{
 		StringBuilder sb = new();
 
@@ -77,7 +77,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 			return string.Empty;
 		}
 
-		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps(guild);
+		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
 		maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map);
 
 		string linkText = GetLinkText(battle, vehicle, map).AdaptToChat().Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);

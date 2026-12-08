@@ -874,7 +874,7 @@ public class MessageServiceTests
 		Dictionary<string, MapInfo> maps = [];
 		maps.Add(mapId.ToString(), new MapInfo() { Id = mapId, Name = mapNameForList, ImageUrl = mapUrl });
 
-		_mapServiceMock!.GetAllMaps(_channelMock!.Guild)
+		_mapServiceMock!.GetAllMaps()
 			.Returns(Task.FromResult(maps));
 
 		IDiscordMessage expectedMessage = Substitute.For<IDiscordMessage>();

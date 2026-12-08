@@ -41,12 +41,6 @@ public class ChannelIdsOptions
 	}
 
 	[RequiredId]
-	public ulong Maps
-	{
-		get; set;
-	}
-
-	[RequiredId]
 	public ulong MasteryReplays
 	{
 		get; set;

@@ -72,7 +72,7 @@ public class ReplayServiceTests
 		};
 		_vehiclesRepositoryMock!.GetByIdAsync(vehicleId).Returns(new WotbVehicle { TankId = vehicleId, Name = "TankName", Tier = 7 });
 		_clansRepositoryMock!.GetAccountClanInfoAsync(_battle.Protagonist).Returns(new WotbAccountClanInfo { Clan = new WotbClanInfo { Tag = "CLAN" } });
-		_mapServiceMock!.GetAllMaps(_guildMock!).Returns(new Dictionary<string, MapInfo> { { _battle.MapId.ToString(), new MapInfo { Name = "MapName" } } });
+		_mapServiceMock!.GetAllMaps().Returns(new Dictionary<string, MapInfo> { { _battle.MapId.ToString(), new MapInfo { Name = "MapName" } } });
 	}
 
 	[TestMethod]
@@ -116,7 +116,7 @@ public class ReplayServiceTests
 		_battle!.Title = title;
 		_vehiclesRepositoryMock!.GetByIdAsync(_battle.VehicleDescr).Returns(new WotbVehicle { TankId = _battle.VehicleDescr, Name = vehicleName, Tier = 7 });
 		Dictionary<string, MapInfo> maps = mapName == null ? [] : new() { { _battle.MapId.ToString(), new MapInfo { Name = mapName } } };
-		_mapServiceMock!.GetAllMaps(_guildMock!).Returns(maps);
+		_mapServiceMock!.GetAllMaps().Returns(maps);
 
 		// Act.
 		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle, 1);

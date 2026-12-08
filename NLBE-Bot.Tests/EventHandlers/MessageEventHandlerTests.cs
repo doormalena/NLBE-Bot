@@ -248,7 +248,7 @@ public class MessageEventHandlerTests
 		WotInspectorBattle battle = new();
 		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), replayAttachment).Returns(battle);
 		_weeklyEventServiceMock.GetStringForWeeklyEvent(_guildMock, battle).Returns("event");
-		_mapServiceMock.GetAllMaps(channel.Guild).Returns([]);
+		_mapServiceMock.GetAllMaps().Returns([]);
 		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1, "event").Returns("desc");
 
 		// Act
@@ -294,7 +294,7 @@ public class MessageEventHandlerTests
 			.Returns(new WotbVehicle { TankId = 777, Name = "IS-7" });
 
 		_weeklyEventServiceMock.GetStringForWeeklyEvent(_guildMock, battle).Returns("event");
-		_mapServiceMock.GetAllMaps(_replayChannelMock.Guild).Returns([]);
+		_mapServiceMock.GetAllMaps().Returns([]);
 		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1, "event")
 			.Returns("Replay description with IS-7");
 
@@ -827,7 +827,7 @@ public class MessageEventHandlerTests
 
 		WotInspectorBattle battle = new();
 		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment).Returns(battle);
-		_mapServiceMock.GetAllMaps(Arg.Any<IDiscordGuild>()).Returns([]);
+		_mapServiceMock.GetAllMaps().Returns([]);
 		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1, string.Empty).Returns("description");
 
 		// Act
@@ -869,7 +869,7 @@ public class MessageEventHandlerTests
 		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment).Returns(battle);
 		InvalidOperationException exception = new("Weekly event channel is gone");
 		_weeklyEventServiceMock.GetStringForWeeklyEvent(_guildMock, battle).Returns(Task.FromException<string>(exception));
-		_mapServiceMock.GetAllMaps(Arg.Any<IDiscordGuild>()).Returns([]);
+		_mapServiceMock.GetAllMaps().Returns([]);
 		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1, string.Empty).Returns("description");
 
 		// Act

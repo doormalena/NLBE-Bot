@@ -13,7 +13,7 @@ public class MapsRepository() : IMapsRepository
 	public async Task<Dictionary<string, MapInfo>?> GetAllAsync()
 	{
 		Assembly assembly = Assembly.GetExecutingAssembly();
-		const string resourceName = "WorldOfTanksBlitzApi.Resources.Maps.json"; // Source: https://github.com/Jylpah/blitz-replays/blob/main/src/blitzreplays/maps.json
+		const string resourceName = "WorldOfTanksBlitzApi.Resources.Maps.json"; // Source: https://github.com/Jylpah/blitz-replays/blob/main/src/blitzreplays/maps.json, plus "image".
 
 		using Stream? stream = assembly.GetManifestResourceStream(resourceName) ?? throw new FileNotFoundException($"Embedded resource '{resourceName}' not found.");
 

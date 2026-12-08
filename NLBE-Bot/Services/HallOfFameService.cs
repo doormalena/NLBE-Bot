@@ -666,7 +666,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	private async Task<string?> GetMapImageUrl(IDiscordChannel channel, WotInspectorBattle battle)
 	{
-		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps(channel.Guild);
+		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
 		return maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map) ? map.ImageUrl : null;
 	}
 

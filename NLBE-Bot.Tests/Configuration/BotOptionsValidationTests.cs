@@ -64,17 +64,22 @@ public class BotOptionsValidationTests
 	[TestMethod]
 	[DataRow(nameof(BotOptions.BlitzstarsApi))]
 	[DataRow(nameof(BotOptions.BlitzKitApi))]
+	[DataRow(nameof(BotOptions.MapImages))]
 	public void Validate_Fails_WhenTheBaseUriOfAThirdPartySiteIsMissing(string site)
 	{
 		// Arrange.
 		BotOptions options = CreateValidOptions();
-		if (site == nameof(BotOptions.BlitzstarsApi))
+		switch (site)
 		{
-			options.BlitzstarsApi.BaseUri = string.Empty;
-		}
-		else
-		{
-			options.BlitzKitApi.BaseUri = string.Empty;
+			case nameof(BotOptions.BlitzstarsApi):
+				options.BlitzstarsApi.BaseUri = string.Empty;
+				break;
+			case nameof(BotOptions.BlitzKitApi):
+				options.BlitzKitApi.BaseUri = string.Empty;
+				break;
+			default:
+				options.MapImages.BaseUri = string.Empty;
+				break;
 		}
 
 		// Act.
@@ -225,7 +230,6 @@ public class BotOptionsValidationTests
 				BotTest = 1,
 				General = 2,
 				HallOfFame = 3,
-				Maps = 4,
 				MasteryReplays = 5,
 				OldMembers = 6,
 				ReplayResults = 7,
@@ -259,6 +263,10 @@ public class BotOptionsValidationTests
 			BlitzKitApi = new()
 			{
 				BaseUri = "https://api.blitzkit.app"
+			},
+			MapImages = new()
+			{
+				BaseUri = "https://raw.githubusercontent.com/maps"
 			}
 		};
 	}
