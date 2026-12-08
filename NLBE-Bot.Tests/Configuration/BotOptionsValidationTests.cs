@@ -62,6 +62,21 @@ public class BotOptionsValidationTests
 	}
 
 	[TestMethod]
+	public void Validate_Fails_WhenBlitzstarsBaseUriIsMissing()
+	{
+		// Arrange.
+		BotOptions options = CreateValidOptions();
+		options.BlitzstarsApi.BaseUri = string.Empty;
+
+		// Act.
+		ValidateOptionsResult result = Validate(options);
+
+		// Assert.
+		Assert.IsTrue(result.Failed);
+		Assert.Contains(nameof(BlitzstarsApiOptions.BaseUri), result.FailureMessage);
+	}
+
+	[TestMethod]
 	public void Validate_Fails_WhenNestedChannelIdIsMissing()
 	{
 		// Arrange.
@@ -226,6 +241,10 @@ public class BotOptionsValidationTests
 			WotInspectorApi = new()
 			{
 				BaseUri = "https://api.wotinspector.com"
+			},
+			BlitzstarsApi = new()
+			{
+				BaseUri = "https://www.blitzstars.com/api"
 			}
 		};
 	}

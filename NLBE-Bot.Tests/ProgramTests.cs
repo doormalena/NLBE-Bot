@@ -34,7 +34,8 @@ public class ProgramTests
 									DiscordToken = "dummy-token",
 									RoleIds = new() { Members = 1234567890 },
 									WotbApi = new() { ApplicationId = "dummy-appid", BaseUri = "https://apitest.something.test" },
-									WotInspectorApi = new() { BaseUri = "https://api.wotinspector.test" }
+									WotInspectorApi = new() { BaseUri = "https://api.wotinspector.test" },
+									BlitzstarsApi = new() { BaseUri = "https://www.blitzstars.test/api" }
 								}));
 							})
 							.Build();
@@ -49,6 +50,7 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<IBotState>());
 		Assert.IsNotNull(services.GetService<IWotbConnection>());
 		Assert.IsNotNull(services.GetService<IWotInspectorConnection>());
+		Assert.IsNotNull(services.GetService<IBlitzstarsConnection>());
 		Assert.IsNotNull(botHostedService);
 		Assert.IsNotNull(hostedServices.OfType<DiscordAlertService>().FirstOrDefault());
 		Assert.IsTrue(services.GetServices<ILoggerProvider>().OfType<DiscordAlertLoggerProvider>().Any());
@@ -73,11 +75,11 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<IJob<VerifyServerNicknamesJob>>());
 		Assert.IsNotNull(services.GetService<IDiscordMessageUtils>());
 		Assert.IsNotNull(services.GetService<IPublicIpAddress>());
-		Assert.IsNotNull(services.GetService<IApiRequester>());
 		Assert.IsNotNull(services.GetService<IAttachmentService>());
 		Assert.IsNotNull(services.GetService<IAccountsRepository>());
 		Assert.IsNotNull(services.GetService<IClansRepository>());
 		Assert.IsNotNull(services.GetService<IBattleRepository>());
+		Assert.IsNotNull(services.GetService<IBlitzstarsRepository>());
 		Assert.IsNotNull(services.GetService<IAchievementsRepository>());
 		Assert.IsNotNull(services.GetService<IMapsRepository>());
 		Assert.IsNotNull(services.GetService<IVehiclesRepository>());

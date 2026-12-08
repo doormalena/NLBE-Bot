@@ -95,6 +95,13 @@ internal class BotOptions : IValidatableObject
 		get; set;
 	} = new();
 
+	[Required]
+	[ValidateObjectMembers]
+	public BlitzstarsApiOptions BlitzstarsApi
+	{
+		get; set;
+	} = new();
+
 	/// <summary>
 	/// Requires the IDs of enabled optional features. Runs after the attribute validation succeeded.
 	/// </summary>

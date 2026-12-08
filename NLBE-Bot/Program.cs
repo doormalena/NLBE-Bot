@@ -88,6 +88,10 @@ public static class Program
 				{
 					return CreateWotInspectorConnection(provider, client);
 				});
+				services.AddHttpClient<IBlitzstarsConnection, BlitzstarsConnection>((client, provider) =>
+				{
+					return CreateBlitzstarsConnection(provider, client);
+				});
 				services.AddSingleton<IBotState>(provider =>
 				{
 					// Store the state next to the application: a Windows service runs with C:\Windows\System32 as working directory.
@@ -119,11 +123,11 @@ public static class Program
 				services.AddSingleton<IJob<VerifyServerNicknamesJob>, VerifyServerNicknamesJob>();
 				services.AddSingleton<IDiscordMessageUtils, DiscordMessageUtils>();
 				services.AddHttpClient<IPublicIpAddress, PublicIpAddress>();
-				services.AddHttpClient<IApiRequester, ApiRequester>();
 				services.AddHttpClient<IAttachmentService, AttachmentService>();
 				services.AddSingleton<IAccountsRepository, AccountsRepository>();
 				services.AddSingleton<IClansRepository, ClansRepository>();
 				services.AddSingleton<IBattleRepository, BattleRepository>();
+				services.AddSingleton<IBlitzstarsRepository, BlitzstarsRepository>();
 				services.AddSingleton<IAchievementsRepository, AchievementsRepository>();
 				services.AddSingleton<IMapsRepository, MapsRepository>();
 				services.AddSingleton<IVehiclesRepository, VehiclesRepository>();
@@ -166,6 +170,14 @@ public static class Program
 		ILogger<WotInspectorConnection> logger = provider.GetRequiredService<ILogger<WotInspectorConnection>>();
 
 		return new WotInspectorConnection(client, logger, options.WotInspectorApi.BaseUri);
+	}
+
+	private static BlitzstarsConnection CreateBlitzstarsConnection(IServiceProvider provider, HttpClient client)
+	{
+		BotOptions options = provider.GetRequiredService<IOptions<BotOptions>>().Value;
+		ILogger<BlitzstarsConnection> logger = provider.GetRequiredService<ILogger<BlitzstarsConnection>>();
+
+		return new BlitzstarsConnection(client, logger, options.BlitzstarsApi.BaseUri);
 	}
 
 	private static DiscordClientWrapper CreateDiscordClient(IServiceProvider provider)
