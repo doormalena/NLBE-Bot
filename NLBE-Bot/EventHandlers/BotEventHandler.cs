@@ -181,7 +181,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	/// </summary>
 	private async Task RunJobAsync(string jobName, Func<Task> job)
 	{
-		using IDisposable? scope = _logger.BeginInteractionScope(jobName, _options.ServerId);
+		using IDisposable? scope = _logger.BeginInteractionScope(jobName, new InteractionContext(GuildId: _options.ServerId));
 
 		try
 		{

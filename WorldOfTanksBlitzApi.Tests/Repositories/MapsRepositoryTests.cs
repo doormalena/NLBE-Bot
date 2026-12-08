@@ -17,13 +17,13 @@ public class MapsRepositoryTests
 
 		// Assert.
 		Assert.IsNotNull(result);
-		Assert.IsTrue(result.Count > 0, "Should return at least one map.");
+		Assert.IsNotEmpty(result, "Should return at least one map.");
 		foreach (KeyValuePair<string, MapInfo> kvp in result)
 		{
 			Assert.IsFalse(string.IsNullOrWhiteSpace(kvp.Key));
-			Assert.IsTrue(kvp.Value.Id > 0);
+			Assert.IsGreaterThan(0, kvp.Value.Id);
 			Assert.IsFalse(string.IsNullOrWhiteSpace(kvp.Value.Name));
-			Assert.IsTrue(kvp.Value.Modes.Count > 0);
+			Assert.IsNotEmpty(kvp.Value.Modes);
 		}
 	}
 }

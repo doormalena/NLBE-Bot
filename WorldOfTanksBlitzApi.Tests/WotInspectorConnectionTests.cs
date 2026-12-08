@@ -8,6 +8,7 @@ using System;
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi;
 using WorldOfTanksBlitzApi.Exceptions;
@@ -15,6 +16,8 @@ using WorldOfTanksBlitzApi.Exceptions;
 [TestClass]
 public class WotInspectorConnectionTests
 {
+	public TestContext TestContext { get; set; } = null!;
+
 	private const string BaseUri = "https://api.test.com";
 	private const string RelativeUrl = "replay/upload";
 	private readonly byte[] ExpectedFileContent = [1, 2, 3, 4];
@@ -63,7 +66,7 @@ public class WotInspectorConnectionTests
 		{
 			Assert.IsNotNull(part.Headers.ContentDisposition);
 			string? name = part.Headers.ContentDisposition.Name?.Trim('"');
-			string? value = await part.ReadAsStringAsync();
+			string? value = await part.ReadAsStringAsync(TestContext.CancellationToken);
 
 			Assert.IsNotNull(name);
 			Assert.IsFalse(string.IsNullOrWhiteSpace(value));
@@ -136,9 +139,9 @@ public class WotInspectorConnectionTests
 			await _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, null!);
 		});
 
-		Assert.IsTrue(ex.Message.Contains("Upload failed: 400 Bad Request"));
-		Assert.IsTrue(ex.Message.Contains("\ntitle: This field may not be null."));
-		Assert.IsTrue(ex.Message.Contains("\nupload_file: The submitted data was not a file. Check the encoding type on the form."));
+		Assert.Contains("Upload failed: 400 Bad Request", ex.Message);
+		Assert.Contains("\ntitle: This field may not be null.", ex.Message);
+		Assert.Contains("\nupload_file: The submitted data was not a file. Check the encoding type on the form.", ex.Message);
 	}
 
 	[TestMethod]
@@ -183,7 +186,7 @@ public class WotInspectorConnectionTests
 		InternalServerErrorException ex = await Assert.ThrowsExactlyAsync<InternalServerErrorException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
 
 		// Assert.
-		Assert.IsTrue(ex.Message.Contains("503"));
+		Assert.Contains("503", ex.Message);
 		_loggerMock!.Received(1).Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
@@ -230,7 +233,7 @@ public class WotInspectorConnectionTests
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("not JSON for replay file.wotbreplay: 400")),
-			null,
+			Arg.Any<JsonException>(),
 			Arg.Any<Func<object, Exception?, string>>());
 	}
 }

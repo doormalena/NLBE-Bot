@@ -9,17 +9,17 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Models;
 
-internal class MessageService(IDiscordClient discordClient, ILogger<MessageService> logger, IOptions<BotOptions> options, IBotState botState,
+internal class MessageService(IDiscordClient discordClient, ILogger<MessageService> logger, IOptions<BotOptions> options,
 								IChannelService channelService, IDiscordMessageUtils discordMessageUtils,
 								IMapService mapService) : IMessageService
 {
 	private readonly IDiscordClient _discordClient = discordClient ?? throw new ArgumentNullException(nameof(discordClient));
 	private readonly ILogger<MessageService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
-	private readonly IBotState _botState = botState ?? throw new ArgumentNullException(nameof(botState));
 	private readonly IChannelService _channelService = channelService ?? throw new ArgumentNullException(nameof(channelService));
 	private readonly IDiscordMessageUtils _discordMessageUtils = discordMessageUtils ?? throw new ArgumentNullException(nameof(discordMessageUtils));
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
@@ -254,7 +254,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			List<IDiscordEmoji> reacted = [];
 			for (int i = 1; i <= 10; i++)
 			{
-				IDiscordEmoji? emoji = _discordMessageUtils!.GetDiscordEmoji(Emoj.GetName(i));
+				IDiscordEmoji? emoji = _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(i));
 				if (emoji != null)
 				{
 					IReadOnlyList<IDiscordUser> users = await discMessage.GetReactionsAsync(emoji);
@@ -408,6 +408,30 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 
 	public virtual async Task<IDiscordMessage> CreateEmbed(IDiscordChannel channel, EmbedOptions options, IDiscordMessage? lastCreatedDiscordMessage = null)
 	{
+		IDiscordEmbed embed = BuildEmbed(options);
+
+		IDiscordMessage theMessage = options.IsForReplay && lastCreatedDiscordMessage != null
+			? await lastCreatedDiscordMessage.RespondAsync(options.Content, embed)
+			: await _discordClient.SendMessageAsync(channel, options.Content, embed);
+
+		if (options.Emojis != null)
+		{
+			foreach (IDiscordEmoji anEmoji in options.Emojis)
+			{
+				await theMessage.CreateReactionAsync(anEmoji);
+			}
+		}
+
+		if (!string.IsNullOrEmpty(options.NextMessage))
+		{
+			await channel.SendMessageAsync(options.NextMessage);
+		}
+
+		return theMessage;
+	}
+
+	private static DiscordEmbedWrapper BuildEmbed(EmbedOptions options)
+	{
 		DiscordEmbedBuilder newDiscEmbedBuilder = new()
 		{
 			Color = options.Color,
@@ -429,17 +453,11 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			newDiscEmbedBuilder.ImageUrl = options.ImageUrl;
 		}
 
-		if (options.Fields != null && options.Fields.Count > 0)
+		foreach (DEF field in options.Fields?.Where(field => field.Value.Length > 0) ?? [])
 		{
-			foreach (DEF field in options.Fields)
-			{
-				if (field.Value.Length > 0)
-				{
-					newDiscEmbedBuilder.AddField(field.Name, field.Value, field.Inline);
-				}
-			}
+			newDiscEmbedBuilder.AddField(field.Name, field.Value, field.Inline);
 		}
-		if (options.Footer != null && options.Footer.Length > 0)
+		if (!string.IsNullOrEmpty(options.Footer))
 		{
 			DiscordEmbedBuilder.EmbedFooter embedFooter = new()
 			{
@@ -448,26 +466,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			newDiscEmbedBuilder.Footer = embedFooter;
 		}
 
-		IDiscordEmbed embed = new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
-
-		IDiscordMessage theMessage = options.IsForReplay && lastCreatedDiscordMessage != null
-			? await lastCreatedDiscordMessage.RespondAsync(options.Content, embed)
-			: await _discordClient.SendMessageAsync(channel, options.Content, embed);
-
-		if (options.Emojis != null)
-		{
-			foreach (IDiscordEmoji anEmoji in options.Emojis)
-			{
-				await theMessage.CreateReactionAsync(anEmoji);
-			}
-		}
-
-		if (!string.IsNullOrEmpty(options.NextMessage))
-		{
-			await channel.SendMessageAsync(options.NextMessage);
-		}
-
-		return theMessage;
+		return new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
 	}
 
 	private async Task<IDiscordMessage> SendReplayMessage(IDiscordChannel channel, WotInspectorBattle battle, string title, string description, IDiscordMessage? lastCreatedDiscordMessage)

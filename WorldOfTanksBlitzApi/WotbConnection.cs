@@ -73,7 +73,7 @@ public class WotbConnection(HttpClient client,
 			}
 			catch (JsonException ex)
 			{
-				_logger.LogWarning("WotB API {RelativeUrl} returned a response that is not JSON: {Content}", relativeUrl, Truncate(content));
+				_logger.LogWarning(ex, "WotB API {RelativeUrl} returned a response that is not JSON: {Content}", relativeUrl, Truncate(content));
 				throw new InvalidOperationException("Failed to parse API response.", ex);
 			}
 		}

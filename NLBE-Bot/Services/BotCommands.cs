@@ -1794,42 +1794,13 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 			// -i --> zoek op ID
-			string searchTerm = "";
-			string conditie;
 			List<string> temp = GetSearchTermAndCondition(optioneel_zoeken_op_ID__ign_naam);
-			if (temp[0] != string.Empty)
-			{
-				searchTerm = temp[0];
-			}
-			conditie = temp[1];
+			string searchTerm = temp[0];
+			string conditie = temp[1];
 
 			if (searchTerm.Contains('i'))
 			{
-				if (long.TryParse(conditie, out long id))
-				{
-					try
-					{
-						WotbAccountInfo? account = await _accountRepository.GetByIdAsync(id); // todo: missing clan and statistics.
-						if (account == null)
-						{
-							_logger.LogInformation("Player info not shown: no player with ID {Id}.", id);
-							await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**GebruikersID (`" + id + "`) kon niet gevonden worden!**");
-						}
-						else
-						{
-							await _userService.ShowMemberInfo(ctx.Channel, account);
-						}
-					}
-					catch (Exception ex)
-					{
-						await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**GebruikersID (`" + id + "`) kon niet gevonden worden!**");
-						_logger.LogError(ex, "User with ID {Id} could not be found or loaded.", id);
-					}
-				}
-				else
-				{
-					await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Geef een ID!**");
-				}
+				await ShowPlayerById(ctx, caller, conditie);
 			}
 			else
 			{
@@ -1837,6 +1808,34 @@ internal class BotCommands(IDiscordClient discordClient,
 			}
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
 		});
+	}
+
+	private async Task ShowPlayerById(IDiscordCommandContext ctx, IDiscordMember caller, string conditie)
+	{
+		if (!long.TryParse(conditie, out long id))
+		{
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Geef een ID!**");
+			return;
+		}
+
+		try
+		{
+			WotbAccountInfo? account = await _accountRepository.GetByIdAsync(id);
+			if (account == null)
+			{
+				_logger.LogInformation("Player info not shown: no player with ID {Id}.", id);
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**GebruikersID (`" + id + "`) kon niet gevonden worden!**");
+			}
+			else
+			{
+				await _userService.ShowMemberInfo(ctx.Channel, account);
+			}
+		}
+		catch (Exception ex)
+		{
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**GebruikersID (`" + id + "`) kon niet gevonden worden!**");
+			_logger.LogError(ex, "User with ID {Id} could not be found or loaded.", id);
+		}
 	}
 
 	[Command("ResetHOF")]
@@ -2034,24 +2033,18 @@ internal class BotCommands(IDiscordClient discordClient,
 				{
 					bool nameChanged = false;
 					List<Tuple<string, List<TankHof>>> tupleList = _hallOfFameService.ConvertHOFMessageToTupleListAsync(message, i);
-					if (tupleList != null)
+					foreach (TankHof tankHofItem in from Tuple<string, List<TankHof>> tupleItem in tupleList
+													where tupleItem.Item2 != null
+													from TankHof tankHofItem in tupleItem.Item2
+													where tankHofItem.Speler.Equals(oldName)
+													select tankHofItem)
 					{
-						foreach (TankHof tankHofItem in from Tuple<string, List<TankHof>> tupleItem in tupleList
-														where tupleItem.Item2 != null
-														from TankHof tankHofItem in tupleItem.Item2
-														where tankHofItem.Speler.Equals(oldName)
-														select tankHofItem)
-						{
-							nameChanged = true;
-							tankHofItem.Speler = niewe_naam;
-						}
+						nameChanged = true;
+						tankHofItem.Speler = niewe_naam;
 					}
-					if (nameChanged && tupleList != null)
+					if (nameChanged)
 					{
-						if (!foundAtLeastOnce)
-						{
-							foundAtLeastOnce = true;
-						}
+						foundAtLeastOnce = true;
 						await _hallOfFameService.EditHOFMessage(message, tupleList);
 						_logger.LogInformation("Renamed {OldName} to {NewName} in the tier {Tier} Hall of Fame.", oldName, niewe_naam, i);
 						await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + oldName + " werd verandert naar " + niewe_naam + " in tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(i)) + "**");
@@ -2321,7 +2314,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	{
 		string? commandName = ctx.Command?.Name;
 		IDiscordMember? member = ctx.Member;
-		using IDisposable? scope = _logger.BeginInteractionScope("Command", ctx.Guild.Id, ctx.Channel.Id, ctx.Member?.Id, ctx.Member?.Username, ctx.Message.Id, commandName);
+		using IDisposable? scope = _logger.BeginInteractionScope("Command", new InteractionContext(ctx.Guild.Id, ctx.Channel.Id, ctx.Member?.Id, ctx.Member?.Username, ctx.Message.Id), commandName);
 
 		if (_botState.IgnoreCommands)
 		{

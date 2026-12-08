@@ -148,49 +148,13 @@ internal class WeeklyEventService(IUserService userService,
 				_logger.LogWarning("Replay {BattleId} has no player data; only damage, experience and credits are checked for the weekly event.", battle.Id);
 			}
 
-			//TODO: refactor into a switch statement
-
-			if (WeeklyEvent.WeeklyEventItems[0].Value < battle.DamageMade)
-			{
-				weeklyEventTypes.Add(WeeklyEventType.Most_damage);
-				WeeklyEvent.WeeklyEventItems[0] = new WeeklyEventItem(battle.DamageMade, battle.PlayerName, battle.DetailsUrl, weeklyEventTypes[weeklyEventTypes.Count - 1]);
-			}
-
-			if (WeeklyEvent.WeeklyEventItems[1].Value < battle.ExpBase)
-			{
-				weeklyEventTypes.Add(WeeklyEventType.Most_exp);
-				WeeklyEvent.WeeklyEventItems[1] = new WeeklyEventItem(battle.ExpBase, battle.PlayerName, battle.DetailsUrl, weeklyEventTypes[weeklyEventTypes.Count - 1]);
-			}
-
-			if (WeeklyEvent.WeeklyEventItems[2].Value < battle.CreditsBase)
-			{
-				weeklyEventTypes.Add(WeeklyEventType.Most_credits);
-				WeeklyEvent.WeeklyEventItems[2] = new WeeklyEventItem(battle.CreditsBase, battle.PlayerName, battle.DetailsUrl, weeklyEventTypes[weeklyEventTypes.Count - 1]);
-			}
-
-			if (WeeklyEvent.WeeklyEventItems[4].Value < protagonistPlayerData?.DamageAssistedCombined)
-			{
-				weeklyEventTypes.Add(WeeklyEventType.Most_assist_damage);
-				WeeklyEvent.WeeklyEventItems[4] = new WeeklyEventItem(protagonistPlayerData.DamageAssistedCombined, battle.PlayerName, battle.DetailsUrl, weeklyEventTypes[weeklyEventTypes.Count - 1]);
-			}
-
-			if (WeeklyEvent.WeeklyEventItems[3].Value < protagonistPlayerData?.DamageBlocked)
-			{
-				weeklyEventTypes.Add(WeeklyEventType.Most_damage_bounced);
-				WeeklyEvent.WeeklyEventItems[3] = new WeeklyEventItem(protagonistPlayerData.DamageBlocked, battle.PlayerName, battle.DetailsUrl, weeklyEventTypes[weeklyEventTypes.Count - 1]);
-			}
-
-			if (WeeklyEvent.WeeklyEventItems[5].Value < protagonistPlayerData?.EnemiesDestroyed)
-			{
-				weeklyEventTypes.Add(WeeklyEventType.Most_destroyed);
-				WeeklyEvent.WeeklyEventItems[5] = new WeeklyEventItem(protagonistPlayerData.EnemiesDestroyed, battle.PlayerName, battle.DetailsUrl, weeklyEventTypes[weeklyEventTypes.Count - 1]);
-			}
-
-			if (WeeklyEvent.WeeklyEventItems[6].Value < protagonistPlayerData?.ShotsPen)
-			{
-				weeklyEventTypes.Add(WeeklyEventType.Most_hits);
-				WeeklyEvent.WeeklyEventItems[6] = new WeeklyEventItem(protagonistPlayerData.ShotsPen, battle.PlayerName, battle.DetailsUrl, weeklyEventTypes[weeklyEventTypes.Count - 1]);
-			}
+			UpdateBestScore(weeklyEventTypes, 0, WeeklyEventType.Most_damage, battle.DamageMade, battle);
+			UpdateBestScore(weeklyEventTypes, 1, WeeklyEventType.Most_exp, battle.ExpBase, battle);
+			UpdateBestScore(weeklyEventTypes, 2, WeeklyEventType.Most_credits, battle.CreditsBase, battle);
+			UpdateBestScore(weeklyEventTypes, 4, WeeklyEventType.Most_assist_damage, protagonistPlayerData?.DamageAssistedCombined, battle);
+			UpdateBestScore(weeklyEventTypes, 3, WeeklyEventType.Most_damage_bounced, protagonistPlayerData?.DamageBlocked, battle);
+			UpdateBestScore(weeklyEventTypes, 5, WeeklyEventType.Most_destroyed, protagonistPlayerData?.EnemiesDestroyed, battle);
+			UpdateBestScore(weeklyEventTypes, 6, WeeklyEventType.Most_hits, protagonistPlayerData?.ShotsPen, battle);
 
 			if (weeklyEventTypes.Count > 0)
 			{
@@ -207,55 +171,74 @@ internal class WeeklyEventService(IUserService userService,
 		return weeklyEventTypes;
 	}
 
+	/// <summary>
+	/// Replaces the best score at <paramref name="index"/> when <paramref name="value"/> beats it.
+	/// </summary>
+	private void UpdateBestScore(List<WeeklyEventType> weeklyEventTypes, int index, WeeklyEventType type, int? value, WotInspectorBattle battle)
+	{
+		if (value.HasValue && WeeklyEvent!.WeeklyEventItems[index].Value < value.Value)
+		{
+			weeklyEventTypes.Add(type);
+			WeeklyEvent.WeeklyEventItems[index] = new WeeklyEventItem(value.Value, battle.PlayerName, battle.DetailsUrl, type);
+		}
+	}
+
 	public async Task<string> GetStringForWeeklyEvent(IDiscordGuild guild, WotInspectorBattle battle)
 	{
-		string content = string.Empty;
 		await ReadWeeklyEvent(guild);
 		WotbVehicle? vehicle = await _vehiclesRepository.GetByIdAsync(battle.VehicleDescr);
 
 		if (vehicle == null)
 		{
 			_logger.LogWarning("Vehicle {VehicleId} of replay {BattleId} not found in the vehicles repository; weekly event score not checked.", battle.VehicleDescr, battle.Id);
-			return content;
+			return string.Empty;
 		}
 
-		if (WeeklyEvent != null &&
-			DiscordMessage != null &&
-			string.Equals(WeeklyEvent.Tank, vehicle.Name, StringComparison.OrdinalIgnoreCase) &&
-			battle.RoomType is 1 or 5 or 7 or 4 &&
-			WeeklyEvent.StartDate < battle.BattleStartTime &&
-			WeeklyEvent.StartDate.AddDays(7) > battle.BattleStartTime)
-		{
-			List<WeeklyEventType> weeklyEventTypes = await CheckAndHandleWeeklyEvent(battle);
-
-			if (weeklyEventTypes.Count > 0)
-			{
-				if (weeklyEventTypes.Count > 1)
-				{
-					StringBuilder sb = new();
-					sb.Append("Proficiat, je hebt de beste score voor meerdere onderdelen van het wekelijkse event:\n");
-					foreach (WeeklyEventType weeklyEventType in weeklyEventTypes)
-					{
-						sb.Append("• ");
-						sb.Append(weeklyEventType.ToString().Replace('_', ' '));
-						sb.Append('\n');
-					}
-					content = sb.ToString();
-				}
-				else
-				{
-					content = "Proficiat, je hebt de beste score voor `" + weeklyEventTypes[0].ToString().Replace('_', ' ').ToLower() + "` van het wekelijkse event.";
-				}
-			}
-		}
-
-		else
+		if (!CountsForWeeklyEvent(battle, vehicle))
 		{
 			_logger.LogDebug("Replay {BattleId} does not count for the weekly event (event loaded: {EventLoaded}, tank {VehicleName}, room type {RoomType}, started {BattleStartTime}).",
 				battle.Id, WeeklyEvent != null && DiscordMessage != null, vehicle.Name, battle.RoomType, battle.BattleStartTime);
+			return string.Empty;
 		}
 
+		string content = FormatBestScores(await CheckAndHandleWeeklyEvent(battle));
 		return content + (content.Length > 0 ? Environment.NewLine : string.Empty);
+	}
+
+	/// <summary>
+	/// A replay counts when it was played in the tank of the weekly event, in a counted room type, during the week of the event.
+	/// </summary>
+	private bool CountsForWeeklyEvent(WotInspectorBattle battle, WotbVehicle vehicle)
+	{
+		return WeeklyEvent != null &&
+			   DiscordMessage != null &&
+			   string.Equals(WeeklyEvent.Tank, vehicle.Name, StringComparison.OrdinalIgnoreCase) &&
+			   battle.RoomType is 1 or 5 or 7 or 4 &&
+			   WeeklyEvent.StartDate < battle.BattleStartTime &&
+			   WeeklyEvent.StartDate.AddDays(7) > battle.BattleStartTime;
+	}
+
+	private static string FormatBestScores(List<WeeklyEventType> weeklyEventTypes)
+	{
+		if (weeklyEventTypes.Count == 0)
+		{
+			return string.Empty;
+		}
+
+		if (weeklyEventTypes.Count == 1)
+		{
+			return "Proficiat, je hebt de beste score voor `" + weeklyEventTypes[0].ToString().Replace('_', ' ').ToLower() + "` van het wekelijkse event.";
+		}
+
+		StringBuilder sb = new();
+		sb.Append("Proficiat, je hebt de beste score voor meerdere onderdelen van het wekelijkse event:\n");
+		foreach (WeeklyEventType weeklyEventType in weeklyEventTypes)
+		{
+			sb.Append("• ");
+			sb.Append(weeklyEventType.ToString().Replace('_', ' '));
+			sb.Append('\n');
+		}
+		return sb.ToString();
 	}
 
 	public async Task ReadWeeklyEvent(IDiscordGuild guild)

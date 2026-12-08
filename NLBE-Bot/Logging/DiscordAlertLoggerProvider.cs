@@ -39,11 +39,11 @@ internal sealed class DiscordAlertLoggerProvider(AlertQueue queue, IOptionsMonit
 
 	internal bool IsEnabled(string category, LogLevel level)
 	{
-		AlertsOptions options = _options.CurrentValue;
+		AlertsOptions alertsOptions = _options.CurrentValue;
 
-		return options.Enabled &&
+		return alertsOptions.Enabled &&
 			   level != LogLevel.None &&
-			   level >= options.MinimumLevel &&
+			   level >= alertsOptions.MinimumLevel &&
 			   !AlertQueue.IsSending &&
 			   !category.StartsWith(OwnNamespace, StringComparison.Ordinal);
 	}

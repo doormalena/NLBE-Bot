@@ -11,6 +11,7 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -305,428 +306,237 @@ internal class UserService(ILogger<UserService> logger,
 
 	public async Task ShowMemberInfo(IDiscordChannel channel, object? gebruiker)
 	{
-		if (gebruiker is IDiscordMember discordMember)
+		EmbedOptions? embedOptions = gebruiker switch
 		{
-			DiscordEmbedBuilder.EmbedAuthor newAuthor = new()
-			{
-				Name = discordMember.Username.Replace('_', '▁'),
-				IconUrl = discordMember.AvatarUrl
-			};
+			IDiscordMember discordMember => CreateMemberInfo(discordMember),
+			WotbAccountInfo account => await CreateAccountInfo(account),
+			DiscordUser discordUser => CreateUserInfo(discordUser),
+			_ => null
+		};
 
-			List<DEF> deflist = [];
-			DEF newDef1 = new()
-			{
-				Name = "Gebruiker",
-				Value = (discordMember.Username + "#" + discordMember.Discriminator).AdaptToChat(),
-				Inline = true
-			};
-			deflist.Add(newDef1);
-			DEF newDef2 = new()
-			{
-				Name = "Bijnaam",
-				Value = discordMember.DisplayName.AdaptToChat(),
-				Inline = true
-			};
-			deflist.Add(newDef2);
-			DEF newDef3 = new()
-			{
-				Name = "GebruikersID",
-				Value = discordMember.Id.ToString(),
-				Inline = true
-			};
-			deflist.Add(newDef3);
-			DEF newDef4 = new()
-			{
-				Name = "Rol" + (discordMember.Roles.Count() > 1 ? "len" : string.Empty)
-			};
-			StringBuilder sbRoles = new();
-			bool firstTime = true;
-			foreach (IDiscordRole role in discordMember.Roles)
-			{
-				if (firstTime)
-				{
-					firstTime = false;
-				}
-				else
-				{
-					sbRoles.Append(", ");
-				}
-				sbRoles.Append(role.Name.Replace('_', '▁'));
-			}
-			if (sbRoles.Length == 0)
-			{
-				sbRoles.Append("`Had geen rol`");
-			}
-			newDef4.Value = sbRoles.ToString().AdaptToChat();
-			newDef4.Inline = true;
-			deflist.Add(newDef4);
-			DEF newDef5 = new()
-			{
-				Name = "Gejoined op"
-			};
-			string[] splitted = discordMember.JoinedAt.ConvertToDate().Split(' ');
-			newDef5.Value = splitted[0] + " " + splitted[1];
-			newDef5.Inline = true;
-			deflist.Add(newDef5);
-			if (discordMember.Presence != null)
-			{
-				StringBuilder sb = new();
-				sb.AppendLine(discordMember.Presence.Status.ToString());
-				if (discordMember.Presence.Activity != null && discordMember.Presence.Activity.CustomStatus != null && discordMember.Presence.Activity.CustomStatus.Name != null)
-				{
-					sb.AppendLine(discordMember.Presence.Activity.CustomStatus.Name);
-				}
-				DEF newDef6 = new()
-				{
-					Name = "Status",
-					Value = sb.ToString(),
-					Inline = true
-				};
-				deflist.Add(newDef6);
-			}
-			if (discordMember.Verified.HasValue && !discordMember.Verified.Value)
-			{
-				DEF newDef6 = new()
-				{
-					Name = "Niet bevestigd!",
-					Value = "Dit account is niet bevestigd!",
-					Inline = true
-				};
-				deflist.Add(newDef6);
-			}
-
-			EmbedOptions embedOptions = new()
-			{
-				Title = "Info over " + discordMember.DisplayName.AdaptToChat() + (discordMember.IsBot ? " [BOT]" : ""),
-				Fields = deflist,
-				Author = newAuthor,
-			};
-			await _messageService.CreateEmbed(channel, embedOptions);
-		}
-		else if (gebruiker is WotbAccountInfo account)
+		if (embedOptions != null)
 		{
-			WotbAccountClanInfo? accountClanInfo = await _clanRepository.GetAccountClanInfoAsync(account.AccountId);
-
-			List<DEF> deflist = [];
-			try
-			{
-				DEF newDef1 = new()
-				{
-					Name = "Gebruikersnaam",
-					Value = account.Nickname.AdaptToChat(),
-					Inline = true
-				};
-				deflist.Add(newDef1);
-				if (accountClanInfo != null && accountClanInfo.Clan.Tag != null)
-				{
-					DEF newDef2 = new()
-					{
-						Name = "Clan",
-						Value = accountClanInfo.Clan.Tag.AdaptToChat(),
-						Inline = true
-					};
-					deflist.Add(newDef2);
-					DEF newDef4 = new()
-					{
-						Name = "Rol",
-						Value = accountClanInfo.Role.ToString().AdaptToChat(),
-						Inline = true
-					};
-					deflist.Add(newDef4);
-					if (accountClanInfo.JoinedAt.HasValue)
-					{
-						DEF newDef5 = new()
-						{
-							Name = "Clan gejoined op"
-						};
-						string[] splitted = accountClanInfo.JoinedAt.Value.ConvertToDate().Split(' ');
-						newDef5.Value = splitted[0] + " " + splitted[1];
-						newDef5.Inline = true;
-						deflist.Add(newDef5);
-					}
-				}
-			}
-			catch (Exception ex)
-			{
-				_logger.LogWarning(ex, "Could not add all account details of {PlayerName} ({AccountId}) to the info message.", account.Nickname, account.AccountId);
-			}
-			finally
-			{
-				DEF newDef3 = new()
-				{
-					Name = "SpelerID",
-					Value = account.AccountId.ToString(),
-					Inline = true
-				};
-				deflist.Add(newDef3);
-				if (account.CreatedAt.HasValue)
-				{
-					DEF newDef6 = new()
-					{
-						Name = "Gestart op",
-						Value = account.CreatedAt.Value.ConvertToDate(),
-						Inline = true
-					};
-					deflist.Add(newDef6);
-				}
-				if (account.LastBattleTime.HasValue)
-				{
-					DEF newDef6 = new()
-					{
-						Name = "Laatst actief",
-						Value = account.LastBattleTime.Value.ConvertToDate(),
-						Inline = true
-					};
-					deflist.Add(newDef6);
-				}
-				if (account.Statistics != null)
-				{
-					if (account.Statistics.Rating != null)
-					{
-						DEF newDef4 = new()
-						{
-							Name = "Rating (WR)",
-							Value = account.Statistics.Rating.Battles > 0 ? string.Format("{0:.##}", CalculateWinRate(account.Statistics.Rating.Wins, account.Statistics.Rating.Battles)) : "Nog geen rating gespeeld",
-							Inline = true
-						};
-						deflist.Add(newDef4);
-					}
-					if (account.Statistics.All != null)
-					{
-						DEF newDef5 = new()
-						{
-							Name = "Winrate",
-							Value = string.Format("{0:.##}", CalculateWinRate(account.Statistics.All.Wins, account.Statistics.All.Battles)),
-							Inline = true
-						};
-						deflist.Add(newDef5);
-						DEF newDef6 = new()
-						{
-							Name = "Gem. damage",
-							Value = (account.Statistics.All.DamageDealt / account.Statistics.All.Battles).ToString(),
-							Inline = true
-						};
-						deflist.Add(newDef6);
-						DEF newDef7 = new()
-						{
-							Name = "Battles",
-							Value = account.Statistics.All.Battles.ToString(),
-							Inline = true
-						};
-						deflist.Add(newDef7);
-					}
-				}
-
-				EmbedOptions embedOptions = new()
-				{
-					Title = "Info over " + account.Nickname.AdaptToChat(),
-					Fields = deflist,
-					Color = Constants.BOT_COLOR,
-					NextMessage = account.BlitzStars
-				};
-
-				await _messageService.CreateEmbed(channel, embedOptions);
-			}
-		}
-		else if (gebruiker is DiscordUser discordUser)
-		{
-			DiscordEmbedBuilder.EmbedAuthor newAuthor = new()
-			{
-				Name = discordUser.Username.AdaptToChat(),
-				IconUrl = discordUser.AvatarUrl
-			};
-
-			List<DEF> deflist = [];
-			DEF newDef1 = new()
-			{
-				Name = "Gebruikersnaam",
-				Value = discordUser.Username.AdaptToChat(),
-				Inline = true
-			};
-			deflist.Add(newDef1);
-			DEF newDef3 = new()
-			{
-				Name = "GebruikersID",
-				Value = discordUser.Id.ToString(),
-				Inline = true
-			};
-			deflist.Add(newDef3);
-			DEF newDef4 = new()
-			{
-				Name = "Gecreëerd op"
-			};
-			string[] splitted = discordUser.CreationTimestamp.ConvertToDate().Split(' ');
-			newDef4.Value = splitted[0] + " " + splitted[1];
-			newDef4.Inline = true;
-			deflist.Add(newDef4);
-			if (discordUser.Flags.HasValue && !discordUser.Flags.Value.ToString().Equals("None"))
-			{
-				DEF newDef2 = new()
-				{
-					Name = "Discord Medailles",
-					Value = discordUser.Flags.Value.ToString(),
-					Inline = true
-				};
-				deflist.Add(newDef2);
-			}
-			if (discordUser.Email != null && discordUser.Email.Length > 0)
-			{
-				DEF newDef5 = new()
-				{
-					Name = "E-mail",
-					Value = discordUser.Email,
-					Inline = true
-				};
-				deflist.Add(newDef5);
-			}
-			if (discordUser.Locale != null && discordUser.Locale.Length > 0)
-			{
-				DEF newDef5 = new()
-				{
-					Name = "Taal",
-					Value = discordUser.Locale,
-					Inline = true
-				};
-				deflist.Add(newDef5);
-			}
-			if (discordUser.Presence != null)
-			{
-				if (discordUser.Presence.Activity != null && discordUser.Presence.Activity.CustomStatus != null && discordUser.Presence.Activity.CustomStatus.Name != null)
-				{
-					DEF newDef7 = new()
-					{
-						Name = "Custom status",
-						Value = (discordUser.Presence.Activity.CustomStatus.Emoji != null ? discordUser.Presence.Activity.CustomStatus.Emoji.Name : string.Empty) + discordUser.Presence.Activity.CustomStatus.Name.AdaptToChat(),
-						Inline = true
-					};
-					deflist.Add(newDef7);
-				}
-				if (discordUser.Presence.Activities != null && discordUser.Presence.Activities.Count > 0)
-				{
-					StringBuilder sb = new();
-					foreach (DiscordActivity item in discordUser.Presence.Activities)
-					{
-						string temp = string.Empty;
-						bool customStatus = false;
-						if (item.CustomStatus != null && item.CustomStatus.Name.Length > 0)
-						{
-							customStatus = true;
-							temp = (item.CustomStatus.Emoji != null ? item.CustomStatus.Emoji.Name : string.Empty) + item.CustomStatus.Name;
-						}
-						if (!customStatus)
-						{
-							temp = item.Name;
-						}
-						bool streaming = false;
-						if (item.StreamUrl != null && item.StreamUrl.Length > 0)
-						{
-							streaming = true;
-							sb.AppendLine("[" + temp + "](" + item.StreamUrl + ")");
-						}
-						if (!streaming)
-						{
-							sb.AppendLine(temp);
-						}
-					}
-					DEF newDef7 = new()
-					{
-						Name = "Recente activiteiten",
-						Value = sb.ToString().AdaptToChat(),
-						Inline = true
-					};
-					deflist.Add(newDef7);
-				}
-				if (discordUser.Presence.Activity != null && discordUser.Presence.Activity.Name != null)
-				{
-					string temp = string.Empty;
-					bool customStatus = false;
-					if (discordUser.Presence.Activity.CustomStatus != null && !string.IsNullOrEmpty(discordUser.Presence.Activity.CustomStatus.Name))
-					{
-						customStatus = true;
-						temp = (discordUser.Presence.Activity.CustomStatus.Emoji != null ? discordUser.Presence.Activity.CustomStatus.Emoji.Name : string.Empty) + discordUser.Presence.Activity.CustomStatus.Name;
-					}
-					if (!customStatus)
-					{
-						bool streaming = false;
-						if (discordUser.Presence.Activity.StreamUrl != null && discordUser.Presence.Activity.StreamUrl.Length > 0)
-						{
-							streaming = true;
-							temp = "[" + discordUser.Presence.Activity.Name + "](" + discordUser.Presence.Activity.StreamUrl + ")";
-						}
-						if (!streaming)
-						{
-							temp = discordUser.Presence.Activity.Name;
-						}
-					}
-					DEF newDefx = new()
-					{
-						Name = "Activiteit",
-						Value = temp,
-						Inline = true
-					};
-					deflist.Add(newDefx);
-				}
-				if (discordUser.Presence.ClientStatus != null)
-				{
-					StringBuilder sb = new();
-
-					if (discordUser.Presence.ClientStatus.Desktop.HasValue)
-					{
-						sb.AppendLine("Desktop");
-					}
-
-					if (discordUser.Presence.ClientStatus.Mobile.HasValue)
-					{
-						sb.AppendLine("Mobiel");
-					}
-
-					if (discordUser.Presence.ClientStatus.Web.HasValue)
-					{
-						sb.AppendLine("Web");
-					}
-
-					if (sb.Length > 0)
-					{
-						DEF newDef7 = new()
-						{
-							Name = "Op discord via",
-							Value = sb.ToString(),
-							Inline = true
-						};
-						deflist.Add(newDef7);
-					}
-				}
-			}
-			if (discordUser.PremiumType.HasValue)
-			{
-				DEF newDef7 = new()
-				{
-					Name = "Premiumtype",
-					Value = discordUser.PremiumType.Value.ToString(),
-					Inline = true
-				};
-				deflist.Add(newDef7);
-			}
-			if (discordUser.Verified.HasValue && !discordUser.Verified.Value)
-			{
-				DEF newDef6 = new()
-				{
-					Name = "Niet bevestigd!",
-					Value = "Dit account is niet bevestigd!",
-					Inline = true
-				};
-				deflist.Add(newDef6);
-			}
-
-			EmbedOptions embedOptions = new()
-			{
-				Title = "Info over " + discordUser.Username.AdaptToChat() + "#" + discordUser.Discriminator + (discordUser.IsBot ? " [BOT]" : ""),
-				Fields = deflist,
-				Author = newAuthor,
-			};
 			await _messageService.CreateEmbed(channel, embedOptions);
 		}
 	}
+
+	private static DEF InlineField(string name, string value)
+	{
+		return new DEF { Name = name, Value = value, Inline = true };
+	}
+
+	private static EmbedOptions CreateMemberInfo(IDiscordMember discordMember)
+	{
+		string roles = string.Join(", ", discordMember.Roles.Select(role => role.Name.Replace('_', '▁')));
+		List<DEF> deflist =
+		[
+			InlineField("Gebruiker", (discordMember.Username + "#" + discordMember.Discriminator).AdaptToChat()),
+			InlineField("Bijnaam", discordMember.DisplayName.AdaptToChat()),
+			InlineField("GebruikersID", discordMember.Id.ToString()),
+			InlineField("Rol" + (discordMember.Roles.Count() > 1 ? "len" : string.Empty), (roles.Length > 0 ? roles : "`Had geen rol`").AdaptToChat()),
+			InlineField("Gejoined op", discordMember.JoinedAt.ConvertToDate())
+		];
+
+		if (discordMember.Presence != null)
+		{
+			deflist.Add(InlineField("Status", FormatStatus(discordMember.Presence)));
+		}
+
+		if (discordMember.Verified == false)
+		{
+			deflist.Add(InlineField("Niet bevestigd!", "Dit account is niet bevestigd!"));
+		}
+
+		return new EmbedOptions
+		{
+			Title = "Info over " + discordMember.DisplayName.AdaptToChat() + (discordMember.IsBot ? " [BOT]" : ""),
+			Fields = deflist,
+			Author = new DiscordEmbedBuilder.EmbedAuthor
+			{
+				Name = discordMember.Username.Replace('_', '▁'),
+				IconUrl = discordMember.AvatarUrl
+			},
+		};
+	}
+
+	[ExcludeFromCodeCoverage(Justification = "DiscordPresence cannot be created in tests.")]
+	private static string FormatStatus(DiscordPresence presence)
+	{
+		StringBuilder sb = new();
+		sb.AppendLine(presence.Status.ToString());
+		if (presence.Activity?.CustomStatus?.Name != null)
+		{
+			sb.AppendLine(presence.Activity.CustomStatus.Name);
+		}
+		return sb.ToString();
+	}
+
+	private async Task<EmbedOptions> CreateAccountInfo(WotbAccountInfo account)
+	{
+		WotbAccountClanInfo? accountClanInfo = await _clanRepository.GetAccountClanInfoAsync(account.AccountId);
+
+		List<DEF> deflist = [];
+		try
+		{
+			deflist.Add(InlineField("Gebruikersnaam", account.Nickname.AdaptToChat()));
+			AddClanFields(deflist, accountClanInfo);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not add all account details of {PlayerName} ({AccountId}) to the info message.", account.Nickname, account.AccountId);
+		}
+
+		deflist.Add(InlineField("SpelerID", account.AccountId.ToString()));
+		if (account.CreatedAt.HasValue)
+		{
+			deflist.Add(InlineField("Gestart op", account.CreatedAt.Value.ConvertToDate()));
+		}
+		if (account.LastBattleTime.HasValue)
+		{
+			deflist.Add(InlineField("Laatst actief", account.LastBattleTime.Value.ConvertToDate()));
+		}
+		AddStatisticsFields(deflist, account.Statistics);
+
+		return new EmbedOptions
+		{
+			Title = "Info over " + account.Nickname.AdaptToChat(),
+			Fields = deflist,
+			Color = Constants.BOT_COLOR,
+			NextMessage = account.BlitzStars
+		};
+	}
+
+	private static void AddClanFields(List<DEF> deflist, WotbAccountClanInfo? accountClanInfo)
+	{
+		if (accountClanInfo == null || accountClanInfo.Clan.Tag == null)
+		{
+			return;
+		}
+
+		deflist.Add(InlineField("Clan", accountClanInfo.Clan.Tag.AdaptToChat()));
+		deflist.Add(InlineField("Rol", accountClanInfo.Role.ToString().AdaptToChat()));
+		if (accountClanInfo.JoinedAt.HasValue)
+		{
+			deflist.Add(InlineField("Clan gejoined op", accountClanInfo.JoinedAt.Value.ConvertToDate()));
+		}
+	}
+
+	private static void AddStatisticsFields(List<DEF> deflist, WotbAccountStatistics? statistics)
+	{
+		if (statistics?.Rating != null)
+		{
+			deflist.Add(InlineField("Rating (WR)", statistics.Rating.Battles > 0 ? string.Format("{0:.##}", CalculateWinRate(statistics.Rating.Wins, statistics.Rating.Battles)) : "Nog geen rating gespeeld"));
+		}
+		if (statistics?.All != null)
+		{
+			deflist.Add(InlineField("Winrate", string.Format("{0:.##}", CalculateWinRate(statistics.All.Wins, statistics.All.Battles))));
+			deflist.Add(InlineField("Gem. damage", (statistics.All.DamageDealt / statistics.All.Battles).ToString()));
+			deflist.Add(InlineField("Battles", statistics.All.Battles.ToString()));
+		}
+	}
+
+	[ExcludeFromCodeCoverage(Justification = "DiscordUser cannot be created in tests.")]
+	private static EmbedOptions CreateUserInfo(DiscordUser discordUser)
+	{
+		List<DEF> deflist =
+		[
+			InlineField("Gebruikersnaam", discordUser.Username.AdaptToChat()),
+			InlineField("GebruikersID", discordUser.Id.ToString()),
+			InlineField("Gecreëerd op", discordUser.CreationTimestamp.ConvertToDate())
+		];
+		if (discordUser.Flags.HasValue && !discordUser.Flags.Value.ToString().Equals("None"))
+		{
+			deflist.Add(InlineField("Discord Medailles", discordUser.Flags.Value.ToString()));
+		}
+		if (!string.IsNullOrEmpty(discordUser.Email))
+		{
+			deflist.Add(InlineField("E-mail", discordUser.Email));
+		}
+		if (!string.IsNullOrEmpty(discordUser.Locale))
+		{
+			deflist.Add(InlineField("Taal", discordUser.Locale));
+		}
+		if (discordUser.Presence != null)
+		{
+			AddPresenceFields(deflist, discordUser.Presence);
+		}
+		if (discordUser.PremiumType.HasValue)
+		{
+			deflist.Add(InlineField("Premiumtype", discordUser.PremiumType.Value.ToString()));
+		}
+		if (discordUser.Verified == false)
+		{
+			deflist.Add(InlineField("Niet bevestigd!", "Dit account is niet bevestigd!"));
+		}
+
+		return new EmbedOptions
+		{
+			Title = "Info over " + discordUser.Username.AdaptToChat() + "#" + discordUser.Discriminator + (discordUser.IsBot ? " [BOT]" : ""),
+			Fields = deflist,
+			Author = new DiscordEmbedBuilder.EmbedAuthor
+			{
+				Name = discordUser.Username.AdaptToChat(),
+				IconUrl = discordUser.AvatarUrl
+			},
+		};
+	}
+
+	[ExcludeFromCodeCoverage(Justification = "DiscordPresence cannot be created in tests.")]
+	private static void AddPresenceFields(List<DEF> deflist, DiscordPresence presence)
+	{
+		DiscordActivity? activity = presence.Activity;
+		if (activity?.CustomStatus?.Name != null)
+		{
+			deflist.Add(InlineField("Custom status", activity.CustomStatus.Emoji?.Name + activity.CustomStatus.Name.AdaptToChat()));
+		}
+		if (presence.Activities != null && presence.Activities.Count > 0)
+		{
+			deflist.Add(InlineField("Recente activiteiten", string.Concat(presence.Activities.Select(item => LinkStream(item, ActivityName(item, item.CustomStatus?.Name.Length > 0)) + Environment.NewLine)).AdaptToChat()));
+		}
+		if (activity?.Name != null)
+		{
+			bool useCustomStatus = !string.IsNullOrEmpty(activity.CustomStatus?.Name);
+			deflist.Add(InlineField("Activiteit", useCustomStatus ? ActivityName(activity, true) : LinkStream(activity, activity.Name)));
+		}
+
+		string clients = FormatClients(presence.ClientStatus);
+		if (clients.Length > 0)
+		{
+			deflist.Add(InlineField("Op discord via", clients));
+		}
+	}
+
+	[ExcludeFromCodeCoverage(Justification = "DiscordActivity cannot be created in tests.")]
+	private static string ActivityName(DiscordActivity activity, bool useCustomStatus)
+	{
+		return useCustomStatus ? activity.CustomStatus.Emoji?.Name + activity.CustomStatus.Name : activity.Name;
+	}
+
+	[ExcludeFromCodeCoverage(Justification = "DiscordActivity cannot be created in tests.")]
+	private static string LinkStream(DiscordActivity activity, string text)
+	{
+		return string.IsNullOrEmpty(activity.StreamUrl) ? text : "[" + text + "](" + activity.StreamUrl + ")";
+	}
+
+	[ExcludeFromCodeCoverage(Justification = "DiscordClientStatus cannot be created in tests.")]
+	private static string FormatClients(DiscordClientStatus? clientStatus)
+	{
+		StringBuilder sb = new();
+		if (clientStatus?.Desktop.HasValue == true)
+		{
+			sb.AppendLine("Desktop");
+		}
+		if (clientStatus?.Mobile.HasValue == true)
+		{
+			sb.AppendLine("Mobiel");
+		}
+		if (clientStatus?.Web.HasValue == true)
+		{
+			sb.AppendLine("Web");
+		}
+		return sb.ToString();
+	}
+
 	public List<DEF> ListInMemberEmbed(int columns, List<IDiscordMember> memberList, string searchTerm)
 	{
 		List<IDiscordMember> backupMemberList = [];
@@ -961,7 +771,7 @@ internal class UserService(ILogger<UserService> logger,
 
 	public async Task<WotbAccountInfo?> SearchPlayer(IDiscordChannel channel, IDiscordMember member, IDiscordUser user, string guildName, string naam)
 	{
-		IReadOnlyList<WotbAccountListItem> searchResults = await _accountRepository.SearchByNameAsync(SearchType.StartsWith, naam); // TODO: missing clan members and statistics
+		IReadOnlyList<WotbAccountListItem> searchResults = await _accountRepository.SearchByNameAsync(SearchType.StartsWith, naam);
 		StringBuilder sb = new();
 		int index = 0;
 
@@ -980,7 +790,7 @@ internal class UserService(ILogger<UserService> logger,
 
 			if (index >= 0 && searchResults.Count >= 1)
 			{
-				WotbAccountInfo? account = await _accountRepository.GetByIdAsync(searchResults[index].AccountId); // TODO: missing clan and statistics
+				WotbAccountInfo? account = await _accountRepository.GetByIdAsync(searchResults[index].AccountId);
 				await ShowMemberInfo(channel, account);
 				return account;
 			}

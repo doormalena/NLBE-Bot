@@ -8,6 +8,7 @@ using System;
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi;
 using WorldOfTanksBlitzApi.Exceptions;
@@ -15,6 +16,8 @@ using WorldOfTanksBlitzApi.Exceptions;
 [TestClass]
 public class WotbConnectionTests
 {
+	public TestContext TestContext { get; set; } = null!;
+
 	private const string ApplicationId = "test_app_id";
 	private const string BaseUri = "https://api.test.com";
 	private const string RelativeUrl = "endpoint";
@@ -101,7 +104,7 @@ public class WotbConnectionTests
 		{
 			if (part is StringContent stringContent)
 			{
-				string value = await stringContent.ReadAsStringAsync();
+				string value = await stringContent.ReadAsStringAsync(TestContext.CancellationToken);
 				if (value == ApplicationId)
 				{
 					foundAppId = value;
@@ -285,15 +288,15 @@ public class WotbConnectionTests
 			await _connection!.PostAsync(RelativeUrl, form);
 		});
 
-		Assert.IsTrue(delays.Count > 0, "No delays were recorded. Retry logic may not have been triggered.");
-		Assert.AreEqual(maxRetries, delays.Count, "Unexpected number of backoff attempts.");
+		Assert.IsNotEmpty(delays, "No delays were recorded. Retry logic may not have been triggered.");
+		Assert.HasCount(maxRetries, delays, "Unexpected number of backoff attempts.");
 
 		// Verify exponential growth pattern
 		for (int i = 0; i < delays.Count; i++)
 		{
 			double maxExpectedSeconds = 0.5 * Math.Pow(2, i);
-			Assert.IsTrue(delays[i].TotalSeconds >= 0, $"Delay at attempt {i} was negative.");
-			Assert.IsTrue(delays[i].TotalSeconds <= maxExpectedSeconds,
+			Assert.IsGreaterThanOrEqualTo(0d, delays[i].TotalSeconds, $"Delay at attempt {i} was negative.");
+			Assert.IsLessThanOrEqualTo(maxExpectedSeconds, delays[i].TotalSeconds,
 				$"Delay at attempt {i} ({delays[i].TotalSeconds:F2}s) exceeded max expected ({maxExpectedSeconds:F2}s).");
 		}
 
@@ -361,7 +364,7 @@ public class WotbConnectionTests
 
 		// Assert.
 		Assert.AreEqual(successJson, result, "Did not return expected successful response.");
-		Assert.AreEqual(failAttempts, delays.Count, "Unexpected number of retries before success.");
+		Assert.HasCount(failAttempts, delays, "Unexpected number of retries before success.");
 		Assert.AreEqual(failAttempts + 1, totalCalls, "Unexpected number of total HTTP calls.");
 	}
 
@@ -443,7 +446,7 @@ public class WotbConnectionTests
 		InternalServerErrorException ex = await Assert.ThrowsExactlyAsync<InternalServerErrorException>(() => _connection!.PostAsync(RelativeUrl, form));
 
 		// Assert.
-		Assert.IsTrue(ex.Message.Contains("502"));
+		Assert.Contains("502", ex.Message);
 		_loggerMock!.Received(1).Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
@@ -510,7 +513,7 @@ public class WotbConnectionTests
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("not JSON") && o.ToString()!.Length < 400),
-			null,
+			Arg.Any<JsonException>(),
 			Arg.Any<Func<object, Exception?, string>>());
 	}
 

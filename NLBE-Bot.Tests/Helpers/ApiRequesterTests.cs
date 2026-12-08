@@ -100,20 +100,34 @@ public class ApiRequesterTests
 	}
 
 	[TestMethod]
-	public async Task GetRequest_LogsErrorAndRethrows_WhenRequestFails()
+	public async Task GetRequest_ThrowsWithRequestDescription_WhenRequestFails()
 	{
 		// Arrange.
 		string url = "https://example.test/api";
 		HttpRequestException exception = new("Network error");
 		_mockHttp!.When(HttpMethod.Get, url).Throw(exception);
 
-		// Act & Assert.
-		await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _requester!.GetRequest(Description, url));
-		_loggerMock!.Received(1).Log(
-			LogLevel.Error,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Test request failed")),
-			exception,
-			Arg.Any<Func<object, Exception?, string>>());
+		// Act.
+		HttpRequestException thrown = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _requester!.GetRequest(Description, url));
+
+		// Assert.
+		Assert.StartsWith("Test request failed after", thrown.Message);
+		Assert.AreSame(exception, thrown.InnerException);
+		Assert.DoesNotContain("example.test", thrown.Message);
+	}
+
+	[TestMethod]
+	public async Task GetRequest_ThrowsWithRequestDescription_WhenRequestTimesOut()
+	{
+		// Arrange.
+		string url = "https://example.test/api";
+		TaskCanceledException exception = new("Timeout");
+		_mockHttp!.When(HttpMethod.Get, url).Throw(exception);
+
+		// Act.
+		HttpRequestException thrown = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _requester!.GetRequest(Description, url));
+
+		// Assert.
+		Assert.AreSame(exception, thrown.InnerException);
 	}
 }

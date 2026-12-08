@@ -116,7 +116,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	private async Task<Tuple<string, IDiscordMessage?>> ReplayHOF(IDiscordGuild guild, WotInspectorBattle battle, IDiscordChannel channel, IDiscordMember member, IDiscordMessage lastCreatedDiscordMessage)
 	{
-		if (battle.ProtagonistClan is not (Constants.NLBE_CLAN_ID or Constants.NLBE2_CLAN_ID))
+		if (!_options.ClanIds.Contains(battle.ProtagonistClan))
 		{
 			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: clan {ClanId} is not an NLBE clan.", battle.Id, battle.PlayerName, battle.ProtagonistClan);
 			return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Enkel replays van NLBE-clanleden mogen gebruikt worden!**"));
@@ -158,7 +158,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return ToResult(await AddReplayToMessage(guild, battle, vehicle, message, channel, tierHOF, lastCreatedDiscordMessage));
 		}
 
-		return await ReplaceLowestEntryIfBetter(guild, battle, vehicle, message, channel, tierHOF, tank.Item2, lastCreatedDiscordMessage);
+		return await ReplaceLowestEntryIfBetter(guild, battle, vehicle, message, channel, tierHOF, lastCreatedDiscordMessage);
 	}
 
 	private static Tuple<string, List<TankHof>>? FindTank(List<Tuple<string, List<TankHof>>> tierHOF, string vehicleName)
@@ -184,11 +184,16 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return new Tuple<string, IDiscordMessage?>(string.Empty, message); // Empty, so HofAfterUpload processes the result.
 	}
 
+	/// <summary>
+	/// Replaces the lowest of the full list of entries of the vehicle when the battle has more damage.
+	/// </summary>
 	private async Task<Tuple<string, IDiscordMessage?>> ReplaceLowestEntryIfBetter(IDiscordGuild guild, WotInspectorBattle battle, WotbVehicle vehicle,
 																				  IDiscordMessage message, IDiscordChannel channel,
-																				  List<Tuple<string, List<TankHof>>> tierHOF, List<TankHof> tankEntries,
+																				  List<Tuple<string, List<TankHof>>> tierHOF,
 																				  IDiscordMessage lastCreatedDiscordMessage)
 	{
+		List<TankHof> tankEntries = FindTank(tierHOF, vehicle.Name)!.Item2;
+
 		if (tankEntries[^1].Damage >= battle.DamageMade)
 		{
 			_logger.LogInformation("Replay {BattleId} of {PlayerName} not added to the Hall of Fame: {Damage} damage in the {VehicleName} does not beat the lowest entry ({LowestDamage}).",
@@ -324,7 +329,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	public List<IDiscordMessage> GetTierMessages(int tier, IReadOnlyList<IDiscordMessage> messages)
 	{
-		string tierEmoji = _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier))!.ToString()!;
+		string tierEmoji = _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier))!.ToString();
 
 		return [.. messages
 			.Reverse()

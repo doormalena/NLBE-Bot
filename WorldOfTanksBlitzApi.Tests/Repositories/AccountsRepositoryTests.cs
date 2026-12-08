@@ -35,7 +35,7 @@ public class AccountsRepositoryTests
 		IReadOnlyList<WotbAccountListItem> result = await _repository!.SearchByNameAsync(SearchType.Exact, "Test");
 
 		// Assert.
-		Assert.AreEqual(1, result.Count);
+		Assert.HasCount(1, result);
 		Assert.AreEqual("Test", result[0].Nickname);
 		Assert.AreEqual(123, result[0].AccountId);
 	}
@@ -51,7 +51,7 @@ public class AccountsRepositoryTests
 		IReadOnlyList<WotbAccountListItem> result = await _repository!.SearchByNameAsync(SearchType.Exact, "Test");
 
 		// Assert.
-		Assert.AreEqual(0, result.Count);
+		Assert.IsEmpty(result);
 	}
 
 	[TestMethod]
@@ -156,7 +156,7 @@ public class AccountsRepositoryTests
 		IReadOnlyList<WotbTankStatistics> result = await _repository!.GetTankStatisticsAsync(123);
 
 		// Assert.
-		Assert.AreEqual(1, result.Count);
+		Assert.HasCount(1, result);
 		Assert.AreEqual(1, result[0].TankId);
 		Assert.AreEqual(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), result[0].LastBattleTime);
 		Assert.AreEqual(3600, result[0].BattleLifeTime);
@@ -179,6 +179,6 @@ public class AccountsRepositoryTests
 		IReadOnlyList<WotbTankStatistics> result = await _repository!.GetTankStatisticsAsync(123);
 
 		// Assert.
-		Assert.AreEqual(0, result.Count);
+		Assert.IsEmpty(result);
 	}
 }

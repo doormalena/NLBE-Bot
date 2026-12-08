@@ -28,7 +28,22 @@ public class BotOptionsValidationTests
 
 		// Assert.
 		Assert.IsTrue(result.Failed);
-		StringAssert.Contains(result.FailureMessage, nameof(BotOptions.ServerId));
+		Assert.Contains(nameof(BotOptions.ServerId), result.FailureMessage);
+	}
+
+	[TestMethod]
+	public void Validate_Fails_WhenThereAreNoClanIds()
+	{
+		// Arrange.
+		BotOptions options = CreateValidOptions();
+		options.ClanIds = [];
+
+		// Act.
+		ValidateOptionsResult result = Validate(options);
+
+		// Assert.
+		Assert.IsTrue(result.Failed);
+		Assert.Contains(nameof(BotOptions.ClanIds), result.FailureMessage);
 	}
 
 	[TestMethod]
@@ -43,7 +58,7 @@ public class BotOptionsValidationTests
 
 		// Assert.
 		Assert.IsTrue(result.Failed);
-		StringAssert.Contains(result.FailureMessage, nameof(BotOptions.BotUserId));
+		Assert.Contains(nameof(BotOptions.BotUserId), result.FailureMessage);
 	}
 
 	[TestMethod]
@@ -58,7 +73,7 @@ public class BotOptionsValidationTests
 
 		// Assert.
 		Assert.IsTrue(result.Failed);
-		StringAssert.Contains(result.FailureMessage, nameof(ChannelIdsOptions.Rules));
+		Assert.Contains(nameof(ChannelIdsOptions.Rules), result.FailureMessage);
 	}
 
 	[TestMethod]
@@ -76,7 +91,7 @@ public class BotOptionsValidationTests
 
 		// Assert.
 		Assert.IsTrue(result.Failed);
-		StringAssert.Contains(result.FailureMessage, role);
+		Assert.Contains(role, result.FailureMessage);
 	}
 
 	[TestMethod]
@@ -118,8 +133,8 @@ public class BotOptionsValidationTests
 
 		// Assert.
 		Assert.IsTrue(result.Failed);
-		StringAssert.Contains(result.FailureMessage, id);
-		StringAssert.Contains(result.FailureMessage, feature);
+		Assert.Contains(id, result.FailureMessage);
+		Assert.Contains(feature, result.FailureMessage);
 	}
 
 	[TestMethod]
@@ -127,7 +142,13 @@ public class BotOptionsValidationTests
 	{
 		// Arrange.
 		BotOptions options = CreateValidOptions();
-		options.Features = new() { Polls = true, ReactionTools = true, Tournaments = true, WeeklyEvent = true };
+		options.Features = new()
+		{
+			Polls = true,
+			ReactionTools = true,
+			Tournaments = true,
+			WeeklyEvent = true
+		};
 		options.ChannelIds.Polls = 20;
 		options.ChannelIds.DeputiesPolls = 21;
 		options.ChannelIds.Deputies = 22;
@@ -171,6 +192,7 @@ public class BotOptionsValidationTests
 		return new()
 		{
 			BotUserId = 1,
+			ClanIds = [865],
 			DiscordToken = "token",
 			ServerId = 1,
 			ChannelIds = new()

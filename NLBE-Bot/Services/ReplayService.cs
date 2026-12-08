@@ -101,39 +101,38 @@ internal class ReplayService(ILogger<ReplayService> logger,
 			sb.AppendLine(GetInfoInFormat("Hall of Fame position", position.ToString()));
 		}
 
-		if (protagonistPlayerData.Achievements != null && protagonistPlayerData.Achievements.Count > 0)
+		await AppendAchievements(sb, protagonistPlayerData.Achievements);
+		return sb.ToString();
+	}
+
+	private async Task AppendAchievements(StringBuilder sb, Dictionary<string, int>? achievements)
+	{
+		if (achievements == null || achievements.Count == 0)
 		{
-			List<WotbAchievement> achievementList = [];
+			return;
+		}
 
-			for (int i = 0; i < protagonistPlayerData.Achievements.Count; i++)
+		List<WotbAchievement> achievementList = [];
+		foreach (string key in achievements.Keys)
+		{
+			if (int.TryParse(key, out int achievementId) && await GetAchievement(achievementId) is WotbAchievement achievement)
 			{
-				KeyValuePair<string, int> a = protagonistPlayerData.Achievements.ElementAt(i);
-
-				if (!int.TryParse(a.Key, out int achievementId))
-				{
-					continue;
-				}
-
-				WotbAchievement? tempAchievement = await GetAchievement(achievementId);
-
-				if (tempAchievement != null)
-				{
-					achievementList.Add(tempAchievement);
-				}
-			}
-			if (achievementList.Count > 0)
-			{
-				achievementList = [.. achievementList.OrderBy(x => x.Order)];
-				sb.AppendLine("Achievements:");
-				sb.Append("```");
-				foreach (WotbAchievement tempAchievement in achievementList)
-				{
-					sb.AppendLine(tempAchievement.Name.Replace("\n", string.Empty).Replace("(" + tempAchievement.AchievementId + ")", string.Empty));
-				}
-				sb.Append("```");
+				achievementList.Add(achievement);
 			}
 		}
-		return sb.ToString();
+
+		if (achievementList.Count == 0)
+		{
+			return;
+		}
+
+		sb.AppendLine("Achievements:");
+		sb.Append("```");
+		foreach (WotbAchievement achievement in achievementList.OrderBy(x => x.Order))
+		{
+			sb.AppendLine(achievement.Name.Replace("\n", string.Empty).Replace("(" + achievement.AchievementId + ")", string.Empty));
+		}
+		sb.Append("```");
 	}
 
 	private async Task<WotbAchievement?> GetAchievement(int id)

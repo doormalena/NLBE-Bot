@@ -61,7 +61,7 @@ public class DiscordStringExtensionsTests
 		string result = input.AdaptLink();
 
 		// Assert.
-		Assert.IsTrue(result.Contains("[https://example.com/page](https://example.com/page)"));
+		Assert.Contains("[https://example.com/page](https://example.com/page)", result);
 	}
 
 	[TestMethod]
@@ -87,9 +87,9 @@ public class DiscordStringExtensionsTests
 		string result = input.AdaptMutlipleLines();
 
 		// Assert.
-		Assert.IsFalse(result.Contains("\n\n\n"));
-		Assert.IsFalse(result.Contains("\r\r\r"));
-		Assert.IsTrue(result.Contains("\n\n")); // Collapsed form
+		Assert.DoesNotContain("\n\n\n", result);
+		Assert.DoesNotContain("\r\r\r", result);
+		Assert.Contains("\n\n", result); // Collapsed form
 	}
 
 	[TestMethod]

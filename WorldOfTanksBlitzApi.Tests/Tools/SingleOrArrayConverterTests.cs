@@ -16,7 +16,8 @@ public class SingleOrArrayConverterTests
 		ItemsWrapper result = JsonSerializer.Deserialize<ItemsWrapper>("""{"Items":[{"Name":"a"},{"Name":"b"}]}""")!;
 
 		// Assert.
-		CollectionAssert.AreEqual(new[] { "a", "b" }, result.Items.ConvertAll(item => item.Name));
+		string[] expectedNames = ["a", "b"];
+		CollectionAssert.AreEqual(expectedNames, result.Items.ConvertAll(item => item.Name));
 	}
 
 	[TestMethod]

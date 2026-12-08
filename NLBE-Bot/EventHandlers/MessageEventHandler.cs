@@ -165,83 +165,97 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		if (channel.Id == _options.ChannelIds.MasteryReplays &&
 			(member.Roles.Contains(guild.GetRole(_options.RoleIds.Nlbe)) || member.Roles.Contains(guild.GetRole(_options.RoleIds.Nlbe2))))
 		{
-			//MasteryChannel (komt wel in HOF)
-			if (message.Attachments.Count > 0)
-			{
-				IDiscordAttachment? replayAttachment = message.Attachments
-					.FirstOrDefault(a => a.FileName.EndsWith(".wotbreplay", StringComparison.OrdinalIgnoreCase));
-
-				if (replayAttachment != null)
-				{
-					_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; checking it for the Hall of Fame.", replayAttachment.FileName, member.Username, channel.Name);
-					Tuple<string, IDiscordMessage?> returnedTuple = await _hallOfFameService.Handle(string.Empty, replayAttachment, channel, guild, member, message);
-					_logger.LogInformation("Hall of Fame check of replay {FileName} finished: {Result}", replayAttachment.FileName, string.IsNullOrEmpty(returnedTuple.Item1) ? "no message" : returnedTuple.Item1);
-					await _hallOfFameService.HofAfterUpload(returnedTuple, message);
-				}
-			}
+			await ProcessMasteryReplay(guild, channel, message, member);
 		}
 		else
 		{
-			//ReplayResults die niet in HOF komen
-			WotInspectorBattle? battle = null;
-			bool wasReplay = false;
+			await ProcessReplayResult(guild, channel, message, member);
+		}
+	}
 
-			if (message.Attachments.Count > 0)
-			{
-				foreach (IDiscordAttachment attachment in from IDiscordAttachment attachment in message.Attachments
-														  where attachment.FileName.EndsWith(".wotbreplay")
-														  select attachment)
-				{
-					_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; reading the result.", attachment.FileName, member.Username, channel.Name);
-					await _messageService.ConfirmCommandExecuting(message);
-					wasReplay = true;
-					battle = await _replayService.GetReplayInfo(string.Empty, attachment);
-				}
-			}
+	/// <summary>
+	/// Checks a replay posted by a clan member in the mastery channel for the Hall of Fame.
+	/// </summary>
+	private async Task ProcessMasteryReplay(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member)
+	{
+		IDiscordAttachment? replayAttachment = message.Attachments
+			.FirstOrDefault(a => a.FileName.EndsWith(".wotbreplay", StringComparison.OrdinalIgnoreCase));
 
-			if (wasReplay && battle != null)
-			{
-				string eventDescription = string.Empty;
+		if (replayAttachment == null)
+		{
+			return;
+		}
 
-				if (_options.Features.WeeklyEvent)
-				{
-					try
-					{
-						eventDescription = await _weeklyEventService.GetStringForWeeklyEvent(guild, battle);
-					}
-					catch (Exception ex)
-					{
-						_logger.LogError(ex, "Error while getting the weekly event description for the replay.");
-					}
-				}
-				else
-				{
-					LogFeatureDisabled(nameof(FeaturesOptions.WeeklyEvent), "Weekly event score of replay");
-				}
+		_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; checking it for the Hall of Fame.", replayAttachment.FileName, member.Username, channel.Name);
+		Tuple<string, IDiscordMessage?> returnedTuple = await _hallOfFameService.Handle(string.Empty, replayAttachment, channel, guild, member, message);
+		_logger.LogInformation("Hall of Fame check of replay {FileName} finished: {Result}", replayAttachment.FileName, string.IsNullOrEmpty(returnedTuple.Item1) ? "no message" : returnedTuple.Item1);
+		await _hallOfFameService.HofAfterUpload(returnedTuple, message);
+	}
 
-				Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps(channel.Guild);
-				maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map);
+	/// <summary>
+	/// Posts the result of a replay that does not go into the Hall of Fame.
+	/// </summary>
+	private async Task ProcessReplayResult(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member)
+	{
+		WotInspectorBattle? battle = null;
+		bool wasReplay = false;
 
-				EmbedOptions embedOptions = new()
-				{
-					Thumbnail = map?.ImageUrl,
-					Title = "Resultaat",
-					Description = await _replayService.GetDescriptionForReplay(guild, battle, -1, eventDescription),
-					IsForReplay = true,
-				};
-				await _messageService.CreateEmbed(channel, embedOptions, message);
-				await _messageService.ConfirmCommandExecuted(message);
-				_logger.LogInformation("Replay result posted: {Title}, player {PlayerName}, vehicle {VehicleId}, map {MapId}, {Damage} damage.", battle.Title, battle.PlayerName, battle.VehicleDescr, battle.MapId, battle.DamageMade);
-			}
-			else if (wasReplay)
-			{
-				_logger.LogWarning("Replay from {Username} could not be read (WotInspector returned no battle).", member.Username);
-				IDiscordEmoji inProgressEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!;
-				IDiscordEmoji errorEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.ERROR_REACTION)!;
+		foreach (IDiscordAttachment attachment in message.Attachments.Where(attachment => attachment.FileName.EndsWith(".wotbreplay")))
+		{
+			_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; reading the result.", attachment.FileName, member.Username, channel.Name);
+			await _messageService.ConfirmCommandExecuting(message);
+			wasReplay = true;
+			battle = await _replayService.GetReplayInfo(string.Empty, attachment);
+		}
 
-				await message.DeleteReactionsEmojiAsync(inProgressEmoji);
-				await message.CreateReactionAsync(errorEmoji);
-			}
+		if (!wasReplay)
+		{
+			return;
+		}
+
+		if (battle == null)
+		{
+			_logger.LogWarning("Replay from {Username} could not be read (WotInspector returned no battle).", member.Username);
+			IDiscordEmoji inProgressEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!;
+			IDiscordEmoji errorEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.ERROR_REACTION)!;
+
+			await message.DeleteReactionsEmojiAsync(inProgressEmoji);
+			await message.CreateReactionAsync(errorEmoji);
+			return;
+		}
+
+		string eventDescription = await GetWeeklyEventDescription(guild, battle);
+		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps(channel.Guild);
+		maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map);
+
+		EmbedOptions embedOptions = new()
+		{
+			Thumbnail = map?.ImageUrl,
+			Title = "Resultaat",
+			Description = await _replayService.GetDescriptionForReplay(guild, battle, -1, eventDescription),
+			IsForReplay = true,
+		};
+		await _messageService.CreateEmbed(channel, embedOptions, message);
+		await _messageService.ConfirmCommandExecuted(message);
+		_logger.LogInformation("Replay result posted: {Title}, player {PlayerName}, vehicle {VehicleId}, map {MapId}, {Damage} damage.", battle.Title, battle.PlayerName, battle.VehicleDescr, battle.MapId, battle.DamageMade);
+	}
+
+	private async Task<string> GetWeeklyEventDescription(IDiscordGuild guild, WotInspectorBattle battle)
+	{
+		if (!_options.Features.WeeklyEvent)
+		{
+			LogFeatureDisabled(nameof(FeaturesOptions.WeeklyEvent), "Weekly event score of replay");
+			return string.Empty;
+		}
+
+		try
+		{
+			return await _weeklyEventService.GetStringForWeeklyEvent(guild, battle);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Error while getting the weekly event description for the replay.");
+			return string.Empty;
 		}
 	}
 
@@ -267,7 +281,8 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 			// A tournament sign-up message was deleted: remove the log entries of its sign-ups (matched on the timestamp).
 			DateTime timeStamp = message.Timestamp.LocalDateTime;
-			IReadOnlyList<IDiscordMessage> messages = await logChannel.GetMessagesAsync(100); // TODO: why this specific number?
+			// Discord returns at most 100 messages per request; log entries older than that are left alone.
+			IReadOnlyList<IDiscordMessage> messages = await logChannel.GetMessagesAsync(100);
 			int deleted = 0;
 
 			foreach (IDiscordMessage messageTmp in messages)
@@ -278,7 +293,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				{
 					await messageTmp.DeleteAsync();
 					deleted++;
-					await Task.Delay(875); // TODO: why this arbitrary delay?
+					await Task.Delay(875); // Stays below Discord's rate limit for deleting messages one by one.
 				}
 			}
 
@@ -305,8 +320,9 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				else if (!Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel))
 				{
 					_logger.LogInformation("{Username} signed up for a tournament with {Emoji}.", user.Username, emoji.Name);
-					IDiscordMessage messageTmp = await tournamentSignUpChannel.GetMessageAsync(message.Id); // TODO: why not use message directly?
-					await _tournamentService.GenerateLogMessage(messageTmp, tournamentSignUpChannel, user.Id, _discordMessageUtils.GetDiscordEmoji(emoji!.Name)?.ToString() ?? string.Empty);
+					// The message of a reaction event lacks its author and embeds when it is not in the cache (posted before the bot started).
+					IDiscordMessage messageTmp = await tournamentSignUpChannel.GetMessageAsync(message.Id);
+					await _tournamentService.GenerateLogMessage(messageTmp, tournamentSignUpChannel, user.Id, _discordMessageUtils.GetDiscordEmoji(emoji.Name)?.ToString() ?? string.Empty);
 				}
 
 				return;
@@ -431,7 +447,8 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 			_logger.LogInformation("{Username} withdrew a tournament sign-up ({Emoji}).", user.Username, emoji.Name);
 			bool removeInLog = true;
-			IDiscordMessage messageTmp = await tournamentSignUpChannel.GetMessageAsync(message.Id); // TODO: why not use message directly?
+			// The message of a reaction event lacks its author and embeds when it is not in the cache (posted before the bot started).
+			IDiscordMessage messageTmp = await tournamentSignUpChannel.GetMessageAsync(message.Id);
 
 			if (messageTmp.Author != null && !messageTmp.Author.Id.Equals(_options.BotUserId))
 			{

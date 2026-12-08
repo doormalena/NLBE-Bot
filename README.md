@@ -93,6 +93,7 @@ A disabled feature ignores its Discord events, and its commands disappear from `
 
 | Setting | Default | Description |
 | --- | --- | --- |
+| `NLBEBot:ClanIds` | `[ 865, 48814 ]` | The Wargaming IDs of the NLBE clans. Only replays of their members get into the Hall of Fame. |
 | `NLBEBot:DiscordTimeOutInSeconds` | `30` | How long the bot waits for a reply, such as a choice from a list. |
 | `NLBEBot:HofWaitTimeInSeconds` | `120` | How long a replay result stays in full before the bot reacts to the replay and shortens the result. |
 | `NLBEBot:NewPlayerWaitTimeInDays` | `1` | How long a new member has to answer the registration questions before being removed from the server. |

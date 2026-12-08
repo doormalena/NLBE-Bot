@@ -13,8 +13,6 @@ public static class Constants
 	public const string MAINTENANCE_REACTION = ":tool_logo:";
 	public const int HOF_AMOUNT_PER_TANK = 3;
 
-	public const long NLBE_CLAN_ID = 865;
-	public const long NLBE2_CLAN_ID = 48814;
 	public const char UNDERSCORE_REPLACEMENT_CHAR = 'ˍ';
 	public const char REPLACEABLE_UNDERSCORE_CHAR = '＿';
 

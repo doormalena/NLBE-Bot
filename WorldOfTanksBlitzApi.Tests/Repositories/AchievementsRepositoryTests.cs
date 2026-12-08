@@ -66,7 +66,7 @@ public class AchievementsRepositoryTests
 
 		// Assert.
 		Assert.IsNotNull(achievements);
-		Assert.AreEqual(2, achievements.Count);
+		Assert.HasCount(2, achievements);
 		Assert.IsTrue(achievements.ContainsKey("achievement1"));
 		Assert.IsTrue(achievements.ContainsKey("achievement2"));
 		Assert.AreEqual(601, achievements["achievement1"].WotInspectorId);
@@ -149,7 +149,7 @@ public class AchievementsRepositoryTests
 
 		// Assert.
 		Assert.IsNotNull(achievements);
-		Assert.AreEqual(1, achievements.Count);
+		Assert.HasCount(1, achievements);
 		Assert.AreEqual(0, achievements["achievement1"].WotInspectorId); // Default value if not mapped
 	}
 }

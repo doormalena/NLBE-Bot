@@ -24,6 +24,8 @@ internal class TournamentService(ILogger<TournamentService> logger,
 								 IDiscordClient discordClient,
 								 ITournamentsRepository tournamentsRepository) : ITournamentService
 {
+	private const int MaxFieldLength = 1024;
+
 	private readonly ITournamentsRepository _tournamentsRepository = tournamentsRepository ?? throw new ArgumentNullException(nameof(tournamentsRepository));
 	private readonly ILogger<TournamentService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IUserService _userService = userService ?? throw new ArgumentNullException(nameof(userService));
@@ -39,57 +41,49 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			return;
 		}
 
-		bool addInLog = true;
-		if (message.Author != null)
+		bool addInLog = message.Author == null || message.Author.Id.Equals(_options.BotUserId);
+		if (!addInLog || Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(emojiAsEmoji)) <= 0)
 		{
-			if (!message.Author.Id.Equals(_options.BotUserId))
+			return;
+		}
+
+		try
+		{
+			// A tier emoji (index > 0) always exists.
+			IDiscordEmoji tierEmoji = _discordMessageUtils.GetDiscordEmoji(emojiAsEmoji) ?? throw new InvalidOperationException($"Emoji {emojiAsEmoji} does not exist.");
+			bool botReactedWithThisEmoji = false;
+			IReadOnlyList<IDiscordUser> userListOfThisEmoji = await message.GetReactionsAsync(tierEmoji);
+			foreach (IDiscordUser user in userListOfThisEmoji)
 			{
-				addInLog = false;
+				if (user.Id.Equals(_options.BotUserId))
+				{
+					botReactedWithThisEmoji = true;
+				}
+			}
+			if (botReactedWithThisEmoji)
+			{
+				IDiscordMember? member = await toernooiAanmeldenChannel.Guild.GetMemberAsync(userID);
+				if (member != null)
+				{
+					string organisator = await GetOrganisator(await toernooiAanmeldenChannel.GetMessageAsync(message.Id));
+					string logMessage = "Teams|" + member.DisplayName.AdaptToChat() + "|" + emojiAsEmoji + "|" + organisator + "|" + userID;
+					await logChannel.SendMessageAsync(message.Timestamp.LocalDateTime.ConvertToDate() + "|" + logMessage);
+					_logger.LogInformation("Logged the tournament sign-up of {Username} for tier {Emoji}.", member.Username, emojiAsEmoji);
+				}
+				else
+				{
+					_logger.LogWarning("Tournament sign-up of user {UserId} not logged: they are not a server member.", userID);
+				}
+			}
+			else
+			{
+				_logger.LogInformation("Removed reaction {Emoji} from the tournament sign-up: it is not one of the offered tiers.", emojiAsEmoji);
+				await message.DeleteReactionsEmojiAsync(tierEmoji);
 			}
 		}
-		if (addInLog)
+		catch (Exception ex)
 		{
-			if (Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(emojiAsEmoji)) > 0)
-			{
-				try
-				{
-					// A tier emoji (index > 0) always exists.
-					IDiscordEmoji tierEmoji = _discordMessageUtils.GetDiscordEmoji(emojiAsEmoji) ?? throw new InvalidOperationException($"Emoji {emojiAsEmoji} does not exist.");
-					bool botReactedWithThisEmoji = false;
-					IReadOnlyList<IDiscordUser> userListOfThisEmoji = await message.GetReactionsAsync(tierEmoji);
-					foreach (IDiscordUser user in userListOfThisEmoji)
-					{
-						if (user.Id.Equals(_options.BotUserId))
-						{
-							botReactedWithThisEmoji = true;
-						}
-					}
-					if (botReactedWithThisEmoji)
-					{
-						IDiscordMember? member = await toernooiAanmeldenChannel.Guild.GetMemberAsync(userID);
-						if (member != null)
-						{
-							string organisator = await GetOrganisator(await toernooiAanmeldenChannel.GetMessageAsync(message.Id));
-							string logMessage = "Teams|" + member.DisplayName.AdaptToChat() + "|" + emojiAsEmoji + "|" + organisator + "|" + userID;
-							await logChannel.SendMessageAsync(message.Timestamp.LocalDateTime.ConvertToDate() + "|" + logMessage);
-							_logger.LogInformation("Logged the tournament sign-up of {Username} for tier {Emoji}.", member.Username, emojiAsEmoji);
-						}
-						else
-						{
-							_logger.LogWarning("Tournament sign-up of user {UserId} not logged: they are not a server member.", userID);
-						}
-					}
-					else
-					{
-						_logger.LogInformation("Removed reaction {Emoji} from the tournament sign-up: it is not one of the offered tiers.", emojiAsEmoji);
-						await message.DeleteReactionsEmojiAsync(tierEmoji);
-					}
-				}
-				catch (Exception ex)
-				{
-					_logger.LogError(ex, "Error while logging the tournament sign-up of user {UserId} for tier {Emoji}.", userID, emojiAsEmoji);
-				}
-			}
+			_logger.LogError(ex, "Error while logging the tournament sign-up of user {UserId} for tier {Emoji}.", userID, emojiAsEmoji);
 		}
 	}
 
@@ -126,346 +120,34 @@ internal class TournamentService(ILogger<TournamentService> logger,
 
 	public async Task ShowTournamentInfo(IDiscordChannel channel, WotbTournamentInfo tournament, string titel)
 	{
-		List<DEF> deflist = [];
-		DEF newDef1 = new()
-		{
-			Name = "Titel",
-			Value = tournament.Title,
-			Inline = true
-		};
-		deflist.Add(newDef1);
-		DEF newDef2 = new()
-		{
-			Name = "Status",
-			Value = tournament.Status.Replace('_', ' '),
-			Inline = true
-		};
-		deflist.Add(newDef2);
-		if (tournament.OtherRules != null)
-		{
-			if (tournament.OtherRules.Length > 0)
-			{
-				DEF newDef7 = new()
-				{
-					Name = "Prijsbeschrijving",
-					Value = tournament.OtherRules,
-					Inline = true
-				};
-				deflist.Add(newDef7);
-			}
-		}
-		if (tournament.StartAt.HasValue)
-		{
-			DEF newDef5 = new()
-			{
-				Name = "Start op"
-			};
-			string[] splittedx = tournament.StartAt.Value.ToLocalTime().ConvertToDate().Split(' ');
-			newDef5.Value = splittedx[0] + " " + splittedx[1];
-			newDef5.Inline = true;
-			deflist.Add(newDef5);
-		}
-		if (tournament.RegistrationStartAt.HasValue)
-		{
-			DEF newDef5 = new()
-			{
-				Name = "Registreren"
-			};
-			string[] splittedx = tournament.RegistrationStartAt.Value.ToLocalTime().ConvertToDate().Split(' ');
-			StringBuilder sb = new("Vanaf\n" + splittedx[0] + " " + splittedx[1]);
-			if (tournament.RegistrationEndAt.HasValue)
-			{
-				string[] splittedb = tournament.RegistrationEndAt.Value.ToLocalTime().ConvertToDate().Split(' ');
-				sb.Append("\ntot\n" + splittedb[0] + " " + splittedb[1]);
-			}
-			newDef5.Value = sb.ToString();
-			newDef5.Inline = true;
-			deflist.Add(newDef5);
-		}
-		if (tournament.MatchesStartAt.HasValue)
-		{
-			DEF newDef7 = new()
-			{
-				Name = "Matchen beginnen op"
-			};
-			string[] splittedb = tournament.MatchesStartAt.Value.ToLocalTime().ConvertToDate().Split(' ');
-			newDef7.Value = splittedb[0] + " " + splittedb[1];
-			newDef7.Inline = true;
-			deflist.Add(newDef7);
-		}
-		if (tournament.EndAt.HasValue)
-		{
-			DEF newDef7 = new()
-			{
-				Name = "Matchen eindigen op"
-			};
-			string[] splittedb = tournament.EndAt.Value.ToLocalTime().ConvertToDate().Split(' ');
-			newDef7.Value = splittedb[0] + " " + splittedb[1];
-			newDef7.Inline = true;
-			deflist.Add(newDef7);
-		}
-		if (tournament.MinPlayersCount > 0)
-		{
-			DEF newDef7 = new()
-			{
-				Name = "Minimum spelers vereist",
-				Value = tournament.MinPlayersCount.GetValueOrDefault().ToString(),
-				Inline = true
-			};
-			deflist.Add(newDef7);
-		}
-		if (tournament.PrizeDescription != null)
-		{
-			if (tournament.PrizeDescription.Length > 0)
-			{
-				DEF newDef7 = new()
-				{
-					Name = "Prijsbeschrijving",
-					Value = tournament.PrizeDescription,
-					Inline = true
-				};
-				deflist.Add(newDef7);
-			}
-		}
-		if (tournament.Fee != null)
-		{
-			if (tournament.Fee.Amount > 0)
-			{
-				DEF newDef7 = new()
-				{
-					Name = "Inschrijvingsgeld",
-					Value = tournament.Fee.Amount.ToString() + (!string.IsNullOrEmpty(tournament.Fee.Currency) ? " (" + tournament.Fee.Currency + ")" : string.Empty),
-					Inline = true
-				};
-				deflist.Add(newDef7);
-			}
-		}
-		if (tournament.WinnerAward != null)
-		{
-			if (tournament.WinnerAward.Amount > 0)
-			{
-				DEF newDef7 = new()
-				{
-					Name = "Winnaarsgeld",
-					Value = tournament.WinnerAward.Amount.ToString() + (!string.IsNullOrEmpty(tournament.WinnerAward.Currency) ? " (" + tournament.WinnerAward.Currency + ")" : string.Empty),
-					Inline = true
-				};
-				deflist.Add(newDef7);
-			}
-		}
+		List<DEF> deflist =
+		[
+			new DEF { Name = "Titel", Value = tournament.Title, Inline = true },
+			new DEF { Name = "Status", Value = tournament.Status.Replace('_', ' '), Inline = true }
+		];
+		AddField(deflist, "Prijsbeschrijving", tournament.OtherRules);
+		AddField(deflist, "Start op", FormatDate(tournament.StartAt));
+		AddField(deflist, "Registreren", FormatRegistrationPeriod(tournament.RegistrationStartAt, tournament.RegistrationEndAt));
+		AddField(deflist, "Matchen beginnen op", FormatDate(tournament.MatchesStartAt));
+		AddField(deflist, "Matchen eindigen op", FormatDate(tournament.EndAt));
+		AddField(deflist, "Minimum spelers vereist", tournament.MinPlayersCount > 0 ? tournament.MinPlayersCount.Value.ToString() : null);
+		AddField(deflist, "Prijsbeschrijving", tournament.PrizeDescription);
+		AddField(deflist, "Inschrijvingsgeld", FormatAmount(tournament.Fee));
+		AddField(deflist, "Winnaarsgeld", FormatAmount(tournament.WinnerAward));
 		string? mediaUrl = tournament.MediaLinks.Select(link => link.Url).FirstOrDefault(url => !string.IsNullOrEmpty(url));
-		if (mediaUrl != null)
+		AddField(deflist, "Extra media link", mediaUrl == null ? null : "[" + mediaUrl.Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR) + "](" + mediaUrl + ")");
+		AddStageFields(deflist, tournament.Stages);
+
+		if (!string.IsNullOrEmpty(tournament.Rules) && !tournament.Rules.Equals(tournament.Description))
 		{
-			if (mediaUrl.Length > 0)
-			{
-				DEF newDef7 = new()
-				{
-					Name = "Extra media link",
-					Value = "[" + mediaUrl.Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR) + "](" + mediaUrl + ")",
-					Inline = true
-				};
-				deflist.Add(newDef7);
-			}
+			string rules = FitInField(tournament.Rules, deflist);
+			deflist.Add(new DEF { Name = "Regels", Value = rules, Inline = true });
 		}
 
-		if (tournament.Stages.Count > 0)
+		string description = FitInField(tournament.Description ?? string.Empty, deflist);
+		if (description.Length <= MaxFieldLength)
 		{
-			int hoogsteTier = tournament.Stages.Max(stage => stage.MaxTier);
-			int laagsteTier = tournament.Stages.Min(stage => stage.MinTier);
-			int bestOff = tournament.Stages.Select(stage => stage.BattleLimit).FirstOrDefault(limit => limit > 0);
-			string type = tournament.Stages.Select(stage => stage.Type?.ToLowerInvariant() switch
-			{
-				"rr" => "Round robin",
-				"se" => "Single elimination",
-				"de" => "Double elimination",
-				_ => string.Empty
-			}).FirstOrDefault(name => name.Length > 0) ?? string.Empty;
-			string state = tournament.Stages.Select(stage => stage.State).FirstOrDefault(value => !string.IsNullOrEmpty(value))?.Replace('_', ' ') ?? string.Empty;
-			if (hoogsteTier > 0)
-			{
-				string tiers = Emoj.GetName(laagsteTier) + (laagsteTier != hoogsteTier ? " tot " + Emoj.GetName(hoogsteTier) : string.Empty);
-				DEF newDef3 = new()
-				{
-					Name = "Tiers",
-					Value = tiers,
-					Inline = true
-				};
-				deflist.Add(newDef3);
-			}
-			if (type.Length > 0)
-			{
-				DEF newDef3 = new()
-				{
-					Name = "Type",
-					Value = type,
-					Inline = true
-				};
-				deflist.Add(newDef3);
-			}
-			if (state.Length > 0)
-			{
-				DEF newDef3 = new()
-				{
-					Name = "Staat",
-					Value = state,
-					Inline = true
-				};
-				deflist.Add(newDef3);
-			}
-			if (bestOff > 0)
-			{
-				DEF newDef3 = new()
-				{
-					Name = "Best of",
-					Value = bestOff.ToString(),
-					Inline = true
-				};
-				deflist.Add(newDef3);
-			}
-		}
-
-		if (tournament.Rules != null)
-		{
-			if (tournament.Rules.Length > 0)
-			{
-				bool voegToe = true;
-				if (tournament.Description != null)
-				{
-					if (tournament.Rules.Equals(tournament.Description))
-					{
-						voegToe = false;
-					}
-				}
-				if (voegToe)
-				{
-					string tempRules = tournament.Rules.AdaptLink().AdaptToChat().AdaptMutlipleLines();
-					if (tempRules.Length > 1024)
-					{
-						StringBuilder sbRules = new();
-						string[] splitted = tournament.Rules.Split('\n');
-						for (int i = 0; i < splitted.Length; i++)
-						{
-							if (splitted[i].EndsWith(':'))
-							{
-								bool firstLine = true;
-								StringBuilder sbTemp = new();
-								for (int j = i + 1; j < splitted.Length; j++)
-								{
-									if (splitted[j].Length == 0 && !firstLine)
-									{
-										DEF newDefx = new()
-										{
-											Name = splitted[i].AdaptToChat(),
-											Value = sbTemp.ToString().AdaptLink().AdaptToChat(),
-											Inline = true
-										};
-										deflist.Add(newDefx);
-										i = j - 1;
-										break;
-									}
-									else
-									{
-										sbTemp.AppendLine(splitted[j]);
-									}
-									if (firstLine)
-									{
-										firstLine = false;
-									}
-									if (j + 1 == splitted.Length)
-									{
-										DEF newDefx = new()
-										{
-											Name = splitted[i].AdaptToChat(),
-											Value = sbTemp.ToString().AdaptLink().AdaptToChat(),
-											Inline = true
-										};
-										deflist.Add(newDefx);
-										i = j;
-									}
-								}
-							}
-							else
-							{
-								sbRules.AppendLine(splitted[i]);
-							}
-						}
-						tempRules = sbRules.ToString().AdaptLink().AdaptToChat().AdaptMutlipleLines();
-
-					}
-					DEF newDef4 = new()
-					{
-						Name = "Regels",
-						Value = tempRules,
-						Inline = true
-					};
-					deflist.Add(newDef4);
-				}
-			}
-		}
-		string description = tournament.Description ?? string.Empty;
-		string tempDescription = description.AdaptLink().AdaptToChat().AdaptMutlipleLines();
-		if (tempDescription.Length > 1024)
-		{
-			StringBuilder sbDescription = new();
-			string[] splitted = description.Split('\n');
-			for (int i = 0; i < splitted.Length; i++)
-			{
-				if (splitted[i].EndsWith(':'))
-				{
-					bool firstLine = true;
-					StringBuilder sbTemp = new();
-					for (int j = i + 1; j < splitted.Length; j++)
-					{
-						if (splitted[j].Length == 0 && !firstLine)
-						{
-							DEF newDefx = new()
-							{
-								Name = splitted[i].AdaptToChat(),
-								Value = sbTemp.ToString().AdaptLink().AdaptToChat(),
-								Inline = true
-							};
-							deflist.Add(newDefx);
-							i = j - 1;
-							break;
-						}
-						else
-						{
-							sbTemp.AppendLine(splitted[j]);
-						}
-						if (firstLine)
-						{
-							firstLine = false;
-						}
-						if (j + 1 == splitted.Length)
-						{
-							DEF newDefx = new()
-							{
-								Name = splitted[i].AdaptToChat(),
-								Value = sbTemp.ToString().AdaptLink().AdaptToChat(),
-								Inline = true
-							};
-							deflist.Add(newDefx);
-							i = j;
-						}
-					}
-				}
-				else
-				{
-					sbDescription.AppendLine(splitted[i]);
-				}
-			}
-			tempDescription = sbDescription.ToString().AdaptLink().AdaptToChat().AdaptMutlipleLines();
-
-		}
-		if (tempDescription.Length <= 1024)
-		{
-			DEF newDef3 = new()
-			{
-				Name = "Toernooi beschrijving",
-				Value = tempDescription,
-				Inline = false
-			};
-			deflist.Add(newDef3);
+			deflist.Add(new DEF { Name = "Toernooi beschrijving", Value = description, Inline = false });
 		}
 
 		EmbedOptions options = new()
@@ -475,6 +157,117 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			ImageUrl = tournament.Logo?.Original ?? string.Empty,
 		};
 		await _messageService.CreateEmbed(channel, options);
+	}
+
+	private static void AddField(List<DEF> fields, string name, string? value)
+	{
+		if (!string.IsNullOrEmpty(value))
+		{
+			fields.Add(new DEF { Name = name, Value = value, Inline = true });
+		}
+	}
+
+	private static string? FormatDate(DateTime? date)
+	{
+		return date.HasValue ? string.Join(' ', date.Value.ToLocalTime().ConvertToDate().Split(' ').Take(2)) : null;
+	}
+
+	private static string? FormatRegistrationPeriod(DateTime? start, DateTime? end)
+	{
+		if (!start.HasValue)
+		{
+			return null;
+		}
+
+		string period = "Vanaf\n" + FormatDate(start);
+		return end.HasValue ? period + "\ntot\n" + FormatDate(end) : period;
+	}
+
+	private static string? FormatAmount(WotbTournamentAmount? amount)
+	{
+		if (amount == null || !(amount.Amount > 0))
+		{
+			return null;
+		}
+
+		return amount.Amount.ToString() + (!string.IsNullOrEmpty(amount.Currency) ? " (" + amount.Currency + ")" : string.Empty);
+	}
+
+	private static void AddStageFields(List<DEF> fields, IReadOnlyList<WotbTournamentStage> stages)
+	{
+		if (stages.Count == 0)
+		{
+			return;
+		}
+
+		int hoogsteTier = stages.Max(stage => stage.MaxTier);
+		int laagsteTier = stages.Min(stage => stage.MinTier);
+		int bestOff = stages.Select(stage => stage.BattleLimit).FirstOrDefault(limit => limit > 0);
+		string type = stages.Select(stage => stage.Type?.ToLowerInvariant() switch
+		{
+			"rr" => "Round robin",
+			"se" => "Single elimination",
+			"de" => "Double elimination",
+			_ => string.Empty
+		}).FirstOrDefault(name => name.Length > 0) ?? string.Empty;
+		string state = stages.Select(stage => stage.State).FirstOrDefault(value => !string.IsNullOrEmpty(value))?.Replace('_', ' ') ?? string.Empty;
+
+		AddField(fields, "Tiers", hoogsteTier > 0 ? Emoj.GetName(laagsteTier) + (laagsteTier != hoogsteTier ? " tot " + Emoj.GetName(hoogsteTier) : string.Empty) : null);
+		AddField(fields, "Type", type);
+		AddField(fields, "Staat", state);
+		AddField(fields, "Best of", bestOff > 0 ? bestOff.ToString() : null);
+	}
+
+	/// <summary>
+	/// Formats the text for an embed field. When it is too long, every section (a line ending with a colon and the lines up to the
+	/// next empty line) is moved to a field of its own, and the rest of the text is returned.
+	/// </summary>
+	private static string FitInField(string text, List<DEF> fields)
+	{
+		string formatted = text.AdaptLink().AdaptToChat().AdaptMutlipleLines();
+		if (formatted.Length <= MaxFieldLength)
+		{
+			return formatted;
+		}
+
+		StringBuilder remainder = new();
+		string[] lines = text.Split('\n');
+		for (int i = 0; i < lines.Length; i++)
+		{
+			if (!lines[i].EndsWith(':'))
+			{
+				remainder.AppendLine(lines[i]);
+				continue;
+			}
+
+			int sectionEnd = FindSectionEnd(lines, i + 1);
+			if (sectionEnd > i + 1)
+			{
+				StringBuilder section = new();
+				foreach (string line in lines[(i + 1)..sectionEnd])
+				{
+					section.AppendLine(line);
+				}
+				fields.Add(new DEF { Name = lines[i].AdaptToChat(), Value = section.ToString().AdaptLink().AdaptToChat(), Inline = true });
+			}
+			i = sectionEnd - 1;
+		}
+
+		return remainder.ToString().AdaptLink().AdaptToChat().AdaptMutlipleLines();
+	}
+
+	/// <summary>
+	/// Returns the index after the last line of the section that starts at <paramref name="start"/>: the section always contains its first
+	/// line and ends before the next empty line or at the end of the text.
+	/// </summary>
+	private static int FindSectionEnd(string[] lines, int start)
+	{
+		int end = start + 1;
+		while (end < lines.Length && lines[end].Length != 0)
+		{
+			end++;
+		}
+		return Math.Min(end, lines.Length);
 	}
 
 	private async Task<string> GetOrganisator(IDiscordMessage message)
@@ -514,228 +307,205 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			return [];
 		}
 
-		if (parameters_as_in_hoeveelste_team.Length <= 1)
+		int? hoeveelste = await ParseSignUpMessageNumber(channel, member, guildName, parameters_as_in_hoeveelste_team);
+		if (hoeveelste == null)
 		{
-			int hoeveelste = 1;
-			bool isInt = true;
-			if (parameters_as_in_hoeveelste_team.Length > 0)
-			{
-				try
-				{
-					hoeveelste = Convert.ToInt32(parameters_as_in_hoeveelste_team[0]);
-				}
-				catch
-				{
-					isInt = false;
-				}
-			}
-			if (isInt)
-			{
-				bool goodNumber = true;
-				if (hoeveelste >= 1)
-				{
-					if (hoeveelste > 100)
-					{
-						await _messageService.SendMessage(channel, member, guildName, "**Het getal mag maximum 100 zijn!**");
-						goodNumber = false;
-					}
-					else
-					{
-						hoeveelste--;
-					}
-				}
-				else if (hoeveelste < 1)
-				{
-					await _messageService.SendMessage(channel, member, guildName, "**Het getal moet groter zijn dan 0!**");
-					goodNumber = false;
-				}
-
-				if (goodNumber)
-				{
-					List<IDiscordMessage> messages = [];
-					try
-					{
-						IReadOnlyList<IDiscordMessage> xMessages = await tournamentSignUpChannel.GetMessagesAsync(hoeveelste + 1);
-						foreach (IDiscordMessage message in xMessages)
-						{
-							messages.Add(message);
-						}
-					}
-					catch (Exception ex)
-					{
-						_logger.LogError(ex, "Could not load messages from {ChannelName}.", tournamentSignUpChannel.Name);
-					}
-					if (messages.Count == hoeveelste + 1)
-					{
-						IDiscordMessage theMessage = messages[hoeveelste];
-						if (theMessage != null)
-						{
-							if (theMessage.Author.Id.Equals(_options.BotUserId))
-							{
-								IReadOnlyList<IDiscordMessage> logMessages = await logChannel.GetMessagesAsync(100);
-								Dictionary<DateTime, List<IDiscordMessage>> sortedMessages = _discordMessageUtils.SortMessages(logMessages);
-								List<Tier> tiers = [];
-
-								foreach (KeyValuePair<DateTime, List<IDiscordMessage>> sMessage in sortedMessages)
-								{
-									string xdate = theMessage.Timestamp.ConvertToDate();
-									string ydate = sMessage.Key.ConvertToDate();
-
-									if (xdate.Equals(ydate))
-									{
-										sMessage.Value.Sort((x, y) => x.Inner.Timestamp.CompareTo(y.Inner.Timestamp));
-										foreach (IDiscordMessage discMessage in sMessage.Value)
-										{
-											string[] splitted = discMessage.Content.Split(Constants.LOG_SPLIT_CHAR);
-											if (splitted[1].ToLower().Equals("teams"))
-											{
-												Tier newTeam = new();
-												bool found = false;
-												foreach (Tier aTeam in tiers)
-												{
-													if (aTeam.TierNummer.Equals(_discordMessageUtils.GetEmojiAsString(splitted[3])))
-													{
-														found = true;
-														newTeam = aTeam;
-														break;
-													}
-												}
-												ulong id = 0;
-												if (splitted.Length > 4)
-												{
-													_ = ulong.TryParse(splitted[4], out id);
-												}
-												newTeam.AddDeelnemer(splitted[2], id);
-												if (!found)
-												{
-													if (newTeam.TierNummer.Equals(string.Empty))
-													{
-														newTeam.TierNummer = _discordMessageUtils.GetEmojiAsString(splitted[3]);
-														string emojiAsString = _discordMessageUtils.GetEmojiAsString(splitted[3]);
-														int index = Emoj.GetIndex(emojiAsString);
-														newTeam.Index = index;
-													}
-													if (newTeam.Organisator.Equals(string.Empty))
-													{
-														newTeam.Organisator = splitted[4].Replace("\\", string.Empty);
-													}
-													tiers.Add(newTeam);
-												}
-											}
-										}
-										break;
-									}
-								}
-
-								tiers = EditWhenRedundance(tiers);
-								tiers.Sort((x, y) => x.Index.CompareTo(y.Index));
-
-								return tiers;
-							}
-							else
-							{
-								Dictionary<IDiscordEmoji, List<IDiscordUser>> reactions = await _discordMessageUtils.SortReactions(theMessage);
-
-								List<Tier> teams = [];
-								foreach (KeyValuePair<IDiscordEmoji, List<IDiscordUser>> reaction in reactions)
-								{
-									Tier aTeam = new();
-									foreach (IDiscordUser user in reaction.Value)
-									{
-										string displayName = user.Inner.Username;
-										IDiscordMember? memberx = await tournamentSignUpChannel.Guild.GetMemberAsync(user.Id);
-										if (memberx != null)
-										{
-											displayName = memberx.DisplayName;
-										}
-										aTeam.AddDeelnemer(displayName, user.Inner.Id);
-									}
-									if (aTeam.Organisator.Equals(string.Empty))
-									{
-										foreach (KeyValuePair<ulong, IDiscordGuild> aGuild in _discordClient.Guilds)
-										{
-											if (aGuild.Key == _options.ServerId)
-											{
-												IDiscordMember? theMemberAuthor = await _userService.GetDiscordMember(aGuild.Value, theMessage.Author.Id);
-												if (theMemberAuthor != null)
-												{
-													aTeam.Organisator = theMemberAuthor.DisplayName;
-												}
-											}
-										}
-										if (aTeam.Organisator.Equals(string.Empty))
-										{
-											aTeam.Organisator = "Niet gevonden";
-										}
-									}
-									if (aTeam.TierNummer.Equals(string.Empty))
-									{
-										aTeam.TierNummer = reaction.Key.Inner;
-										string emojiAsString = _discordMessageUtils.GetEmojiAsString(reaction.Key.Inner);
-										int index = Emoj.GetIndex(emojiAsString);
-										if (index != 0)
-										{
-											aTeam.Index = index;
-											teams.Add(aTeam);
-										}
-									}
-								}
-								teams = EditWhenRedundance(teams);
-								teams.Sort((x, y) => x.Index.CompareTo(y.Index));
-								List<DEF> deflist = [];
-								foreach (Tier aTeam in teams)
-								{
-									DEF def = new()
-									{
-										Inline = true,
-										Name = "Tier " + aTeam.TierNummer
-									};
-									int counter = 1;
-									StringBuilder sb = new();
-									foreach (Tuple<ulong, string> user in aTeam.Deelnemers)
-									{
-										string tempName = string.Empty;
-										IDiscordMember? tempUser = await channel.Guild.GetMemberAsync(user.Item1);
-										tempName = tempUser != null ? tempUser.DisplayName : user.Item2;
-										sb.AppendLine(counter + ". " + tempName);
-										counter++;
-									}
-									def.Value = sb.ToString();
-									deflist.Add(def);
-								}
-
-								EmbedOptions options = new()
-								{
-									Title = "Teams",
-									Description = teams.Count > 0 ? string.Empty : "Geen teams",
-									Fields = deflist,
-								};
-								await _messageService.CreateEmbed(channel, options);
-								return [];
-							}
-						}
-						else
-						{
-							await _messageService.SendMessage(channel, member, guildName, "**Het bericht kon niet gevonden worden!**");
-						}
-					}
-					else
-					{
-						await _messageService.SendMessage(channel, member, guildName, "**Dit bericht kon niet gevonden worden!**");
-					}
-				}
-			}
-			else
-			{
-				await _messageService.SendMessage(channel, member, guildName, "**Je moet cijfer meegeven!**");
-			}
+			return null;
 		}
-		else
+
+		IDiscordMessage? theMessage = await GetSignUpMessage(tournamentSignUpChannel, hoeveelste.Value);
+		if (theMessage == null)
 		{
-			await _messageService.SendMessage(channel, member, guildName, "**Je mag maar één cijfer meegeven!**");
+			await _messageService.SendMessage(channel, member, guildName, "**Dit bericht kon niet gevonden worden!**");
+			return null;
 		}
-		return null;
+
+		if (theMessage.Author.Id.Equals(_options.BotUserId))
+		{
+			return await ReadTeamsFromLog(theMessage, logChannel);
+		}
+
+		await ShowTeamsFromReactions(channel, tournamentSignUpChannel, theMessage);
+		return [];
 	}
+
+	/// <summary>
+	/// Returns the zero-based position of the requested sign-up message (the first one by default), or tells why the parameters are invalid and returns null.
+	/// </summary>
+	private async Task<int?> ParseSignUpMessageNumber(IDiscordChannel channel, IDiscordMember member, string guildName, string[] parameters)
+	{
+		int hoeveelste = 1;
+		string? error = null;
+
+		if (parameters.Length > 1)
+		{
+			error = "**Je mag maar één cijfer meegeven!**";
+		}
+		else if (parameters.Length == 1 && !int.TryParse(parameters[0], out hoeveelste))
+		{
+			error = "**Je moet cijfer meegeven!**";
+		}
+		else if (hoeveelste > 100)
+		{
+			error = "**Het getal mag maximum 100 zijn!**";
+		}
+		else if (hoeveelste < 1)
+		{
+			error = "**Het getal moet groter zijn dan 0!**";
+		}
+
+		if (error != null)
+		{
+			await _messageService.SendMessage(channel, member, guildName, error);
+			return null;
+		}
+
+		return hoeveelste - 1;
+	}
+
+	private async Task<IDiscordMessage?> GetSignUpMessage(IDiscordChannel tournamentSignUpChannel, int index)
+	{
+		try
+		{
+			IReadOnlyList<IDiscordMessage> messages = await tournamentSignUpChannel.GetMessagesAsync(index + 1);
+			return messages.Count == index + 1 ? messages[index] : null;
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Could not load messages from {ChannelName}.", tournamentSignUpChannel.Name);
+			return null;
+		}
+	}
+
+	/// <summary>
+	/// Reads the teams from the sign-up log entries of the day the sign-up message was posted.
+	/// </summary>
+	private async Task<List<Tier>> ReadTeamsFromLog(IDiscordMessage signUpMessage, IDiscordChannel logChannel)
+	{
+		IReadOnlyList<IDiscordMessage> logMessages = await logChannel.GetMessagesAsync(100);
+		Dictionary<DateTime, List<IDiscordMessage>> sortedMessages = _discordMessageUtils.SortMessages(logMessages);
+		string signUpDate = signUpMessage.Timestamp.ConvertToDate();
+		List<IDiscordMessage>? messagesOfTheDay = sortedMessages.FirstOrDefault(sMessage => sMessage.Key.ConvertToDate().Equals(signUpDate)).Value;
+		List<Tier> tiers = [];
+
+		if (messagesOfTheDay != null)
+		{
+			messagesOfTheDay.Sort((x, y) => x.Timestamp.CompareTo(y.Timestamp));
+			foreach (IDiscordMessage logMessage in messagesOfTheDay)
+			{
+				AddLogEntry(tiers, logMessage.Content.Split(Constants.LOG_SPLIT_CHAR));
+			}
+		}
+
+		tiers = EditWhenRedundance(tiers);
+		tiers.Sort((x, y) => x.Index.CompareTo(y.Index));
+		return tiers;
+	}
+
+	/// <summary>
+	/// Adds the participant of a "date|Teams|name|tier emoji|organiser|user ID" log entry to the team of its tier.
+	/// </summary>
+	private void AddLogEntry(List<Tier> tiers, string[] splitted)
+	{
+		if (!splitted[1].ToLower().Equals("teams"))
+		{
+			return;
+		}
+
+		string tierEmoji = _discordMessageUtils.GetEmojiAsString(splitted[3]);
+		Tier? team = tiers.Find(aTeam => aTeam.TierNummer.Equals(tierEmoji));
+		ulong id = 0;
+		if (splitted.Length > 5)
+		{
+			_ = ulong.TryParse(splitted[5], out id);
+		}
+
+		if (team == null)
+		{
+			team = new Tier
+			{
+				TierNummer = tierEmoji,
+				Index = Emoj.GetIndex(tierEmoji),
+				Organisator = splitted[4].Replace("\\", string.Empty)
+			};
+			tiers.Add(team);
+		}
+
+		team.AddDeelnemer(splitted[2], id);
+	}
+
+	/// <summary>
+	/// Shows the teams of a sign-up message that was not posted by the bot, based on its reactions.
+	/// </summary>
+	private async Task ShowTeamsFromReactions(IDiscordChannel channel, IDiscordChannel tournamentSignUpChannel, IDiscordMessage signUpMessage)
+	{
+		Dictionary<IDiscordEmoji, List<IDiscordUser>> reactions = await _discordMessageUtils.SortReactions(signUpMessage);
+		List<Tier> teams = [];
+
+		foreach (KeyValuePair<IDiscordEmoji, List<IDiscordUser>> reaction in reactions)
+		{
+			int index = Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(reaction.Key.ToString()));
+			if (index != 0)
+			{
+				Tier aTeam = new()
+				{
+					TierNummer = reaction.Key.ToString(),
+					Index = index,
+					Organisator = await GetSignUpAuthorName(signUpMessage)
+				};
+				foreach (IDiscordUser user in reaction.Value)
+				{
+					IDiscordMember? participant = await tournamentSignUpChannel.Guild.GetMemberAsync(user.Id);
+					aTeam.AddDeelnemer(participant?.DisplayName ?? user.Username, user.Id);
+				}
+				teams.Add(aTeam);
+			}
+		}
+
+		teams = EditWhenRedundance(teams);
+		teams.Sort((x, y) => x.Index.CompareTo(y.Index));
+
+		EmbedOptions options = new()
+		{
+			Title = "Teams",
+			Description = teams.Count > 0 ? string.Empty : "Geen teams",
+			Fields = await CreateTeamFields(teams, channel.Guild),
+		};
+		await _messageService.CreateEmbed(channel, options);
+	}
+
+	private async Task<string> GetSignUpAuthorName(IDiscordMessage signUpMessage)
+	{
+		if (_discordClient.Guilds.TryGetValue(_options.ServerId, out IDiscordGuild? guild))
+		{
+			IDiscordMember? author = await _userService.GetDiscordMember(guild, signUpMessage.Author.Id);
+			if (author != null)
+			{
+				return author.DisplayName;
+			}
+		}
+
+		return "Niet gevonden";
+	}
+
+	private static async Task<List<DEF>> CreateTeamFields(List<Tier> teams, IDiscordGuild guild)
+	{
+		List<DEF> deflist = [];
+		foreach (Tier aTeam in teams)
+		{
+			StringBuilder sb = new();
+			int counter = 1;
+			foreach (Tuple<ulong, string> user in aTeam.Deelnemers)
+			{
+				IDiscordMember? tempUser = await guild.GetMemberAsync(user.Item1);
+				sb.AppendLine(counter + ". " + (tempUser != null ? tempUser.DisplayName : user.Item2));
+				counter++;
+			}
+			deflist.Add(new DEF { Inline = true, Name = "Tier " + aTeam.TierNummer, Value = sb.ToString() });
+		}
+		return deflist;
+	}
+
 	private static List<Tier> EditWhenRedundance(List<Tier> teams)
 	{
 		if (teams.Count > 1)
@@ -866,60 +636,35 @@ internal class TournamentService(ILogger<TournamentService> logger,
 	public async Task<List<string>?> GetMentions(List<Tuple<ulong, string>> memberList, ulong guildID)
 	{
 		IDiscordGuild guild = await _discordClient.GetGuildAsync(guildID);
-		if (guild != null)
+		if (guild == null)
 		{
-			List<string> mentionList = [];
-			foreach (Tuple<ulong, string> member in memberList)
-			{
-				bool addByString = true;
-				if (member.Item1 > 1)
-				{
-					IDiscordMember? tempMember = await guild.GetMemberAsync(member.Item1);
-					if (tempMember != null)
-					{
-						if (tempMember.Mention != null)
-						{
-							if (tempMember.Mention.Length > 0)
-							{
-								addByString = false;
-								mentionList.Add(tempMember.Mention);
-							}
-						}
-					}
-				}
-				if (addByString)
-				{
-					bool added = false;
-					IReadOnlyCollection<IDiscordMember> usersList = await guild.GetAllMembersAsync();
-					if (usersList != null)
-					{
-						foreach (IDiscordMember memberItem in usersList)
-						{
-							if (memberItem.DisplayName != null)
-							{
-								if (memberItem.DisplayName.ToLower().Equals(member.Item2.ToLower()))
-								{
-									if (memberItem.Mention != null)
-									{
-										if (memberItem.Mention.Length > 0)
-										{
-											mentionList.Add(memberItem.Mention);
-											added = true;
-										}
-									}
-									break;
-								}
-							}
-						}
-					}
-					if (!added)
-					{
-						mentionList.Add("@" + member.Item2);
-					}
-				}
-			}
-			return mentionList;
+			return null;
 		}
-		return null;
+
+		List<string> mentionList = [];
+		foreach (Tuple<ulong, string> member in memberList)
+		{
+			mentionList.Add(await GetMention(guild, member.Item1, member.Item2));
+		}
+		return mentionList;
+	}
+
+	/// <summary>
+	/// Mentions the member by ID, or else by display name; when neither is found, the name is shown with an @ in front of it.
+	/// </summary>
+	private static async Task<string> GetMention(IDiscordGuild guild, ulong id, string name)
+	{
+		if (id > 1)
+		{
+			IDiscordMember? member = await guild.GetMemberAsync(id);
+			if (!string.IsNullOrEmpty(member?.Mention))
+			{
+				return member.Mention;
+			}
+		}
+
+		IReadOnlyCollection<IDiscordMember> usersList = await guild.GetAllMembersAsync();
+		IDiscordMember? memberWithName = usersList.FirstOrDefault(memberItem => memberItem.DisplayName != null && memberItem.DisplayName.ToLower().Equals(name.ToLower()));
+		return !string.IsNullOrEmpty(memberWithName?.Mention) ? memberWithName.Mention : "@" + name;
 	}
 }

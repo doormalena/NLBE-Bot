@@ -4,7 +4,6 @@ using DSharpPlus;
 using DSharpPlus.EventArgs;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using NLBE_Bot;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
@@ -98,7 +97,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 				return; // The reason was logged; the member keeps the Noob role (or was removed for not answering).
 			}
 
-			_logger.LogInformation("Member {Username} identified as WoTB player {PlayerName} ({AccountId}).", member.Username, selectedAccount.Nickname, selectedAccount.AccountId);
+			_logger.LogDebug("Member {Username} identified as WoTB player {PlayerName} ({AccountId}).", member.Username, selectedAccount.Nickname, selectedAccount.AccountId);
 			await ProcessAccountInfoAsync(selectedAccount, member);
 
 			await member.SendMessageAsync("We zijn er bijna!\nNeem nog even een moment om de regels in **#regels** door te nemen, dan ben je helemaal klaar ✅.");
@@ -292,10 +291,12 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 		if (clanInfo != null)
 		{
-			if (clanInfo.ClanId.Equals(Constants.NLBE_CLAN_ID) || clanInfo.ClanId.Equals(Constants.NLBE2_CLAN_ID)) // TODO: move to configuration
+			if (clanInfo.ClanId.HasValue && _options.ClanIds.Contains(clanInfo.ClanId.Value))
 			{
+				// The bot cannot verify that the member owns this WoTB account (anyone can give any player name), so a deputy
+				// checks it before giving the clan role.
 				_logger.LogInformation("{Username} is in clan {ClanTag}; asked to request the clan role from a deputy.", member.Username, clanInfo.Clan.Tag);
-				await member.SendMessageAsync("Indien je echt van **" + clanInfo.Clan.Tag + "** bent dan moet je even vragen of iemand jouw de **" + clanInfo.Clan.Tag + "** rol wilt geven."); // TODO: why is this manual, and not automated.
+				await member.SendMessageAsync("Indien je echt van **" + clanInfo.Clan.Tag + "** bent dan moet je even vragen of iemand jouw de **" + clanInfo.Clan.Tag + "** rol wilt geven.");
 			}
 			else if (clanInfo.Clan != null && clanInfo.Clan.Tag != null)
 			{

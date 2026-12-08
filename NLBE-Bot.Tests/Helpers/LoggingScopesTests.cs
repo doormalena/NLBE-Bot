@@ -24,7 +24,7 @@ public class LoggingScopesTests
 	public void BeginInteractionScope_AddsAllValues_WhenPresent()
 	{
 		// Act.
-		_loggerMock!.BeginInteractionScope("MessageCreated", 1, 2, 3, "user", 4, "help");
+		_loggerMock!.BeginInteractionScope("MessageCreated", new InteractionContext(1, 2, 3, "user", 4), "help");
 
 		// Assert.
 		Assert.IsNotNull(_state);
@@ -42,7 +42,7 @@ public class LoggingScopesTests
 	public void BeginInteractionScope_LeavesOutMissingValues()
 	{
 		// Act.
-		_loggerMock!.BeginInteractionScope("Job", 0, null, null, string.Empty);
+		_loggerMock!.BeginInteractionScope("Job", new InteractionContext(GuildId: 0, Username: string.Empty));
 
 		// Assert.
 		Assert.IsNotNull(_state);

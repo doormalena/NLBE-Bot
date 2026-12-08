@@ -130,7 +130,7 @@ public class UserServiceTests
 			() => _userService!.ChangeMemberNickname(_memberMock, newNickname));
 
 		Assert.IsNotNull(thrownException);
-		Assert.IsTrue(thrownException.Message.Contains("insufficient permissions"));
+		Assert.Contains("insufficient permissions", thrownException.Message);
 	}
 
 	[TestMethod]
@@ -185,7 +185,7 @@ public class UserServiceTests
 		string result = _userService!.UpdateName(_memberMock, displayName);
 
 		// Assert.
-		Assert.IsFalse(result.EndsWith(" "));
+		Assert.DoesNotEndWith(" ", result);
 	}
 
 	#endregion
@@ -250,6 +250,125 @@ public class UserServiceTests
 	}
 
 	[TestMethod]
+	public async Task ShowMemberInfo_ShowsRolesAndUnverifiedWarning_WhenMemberHasRolesAndIsNotVerified()
+	{
+		// Arrange.
+		IDiscordRole members = Substitute.For<IDiscordRole>();
+		members.Name.Returns("Leden");
+		IDiscordRole clan = Substitute.For<IDiscordRole>();
+		clan.Name.Returns("Clan_X");
+		_memberMock!.Username.Returns("TestUser");
+		_memberMock.DisplayName.Returns("Tester");
+		_memberMock.Roles.Returns([members, clan]);
+		_memberMock.JoinedAt.Returns(new DateTimeOffset(2025, 1, 2, 3, 4, 5, TimeSpan.Zero));
+		_memberMock.Presence.Returns(null as DSharpPlus.Entities.DiscordPresence);
+		_memberMock.Verified.Returns(false);
+		_memberMock.IsBot.Returns(true);
+
+		// Act.
+		await _userService!.ShowMemberInfo(_channelMock!, _memberMock);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(options =>
+			options.Title == "Info over Tester [BOT]" &&
+			options.Fields.Any(field => field.Name == "Rollen" && field.Value == "Leden, Clan▁X") &&
+			options.Fields.Any(field => field.Name == "Gejoined op" && field.Value == "2-01-2025 3:04:05") &&
+			options.Fields.Any(field => field.Name == "Niet bevestigd!")));
+	}
+
+	[TestMethod]
+	public async Task ShowMemberInfo_SaysMemberHasNoRole_WhenMemberHasNoRoles()
+	{
+		// Arrange.
+		_memberMock!.Roles.Returns([]);
+		_memberMock.Presence.Returns(null as DSharpPlus.Entities.DiscordPresence);
+		_memberMock.Verified.Returns((bool?) null);
+
+		// Act.
+		await _userService!.ShowMemberInfo(_channelMock!, _memberMock);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(options =>
+			options.Fields.Any(field => field.Name == "Rol" && field.Value == "`Had geen rol`") &&
+			!options.Fields.Any(field => field.Name == "Niet bevestigd!")));
+	}
+
+	[TestMethod]
+	public async Task ShowMemberInfo_ShowsClanAndStatistics_WhenAccountIsInAClan()
+	{
+		// Arrange.
+		WotbAccountInfo accountInfo = new()
+		{
+			AccountId = 12345,
+			Nickname = "Test_Player",
+			Statistics = new()
+			{
+				Rating = new()
+				{
+					Wins = 0,
+					Battles = 0
+				},
+				All = new()
+				{
+					Wins = 50,
+					Battles = 100,
+					DamageDealt = 150000
+				}
+			}
+		};
+		WotbAccountClanInfo clanInfo = new()
+		{
+			Clan = new WotbClanInfo { Tag = "NLBE" },
+			Role = "commander",
+			JoinedAt = new DateTime(2024, 6, 7, 8, 9, 10, DateTimeKind.Utc)
+		};
+		_clansRepositoryMock!.GetAccountClanInfoAsync(12345).Returns(clanInfo);
+
+		// Act.
+		await _userService!.ShowMemberInfo(_channelMock!, accountInfo);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(options =>
+			options.Title == "Info over Test\\_Player" &&
+			options.Fields.Select(field => field.Name).SequenceEqual(new[] { "Gebruikersnaam", "Clan", "Rol", "Clan gejoined op", "SpelerID", "Rating (WR)", "Winrate", "Gem. damage", "Battles" }) &&
+			options.Fields.Any(field => field.Name == "Clan" && field.Value == "NLBE") &&
+			options.Fields.Any(field => field.Name == "Rol" && field.Value == "commander") &&
+			options.Fields.Any(field => field.Name == "Rating (WR)" && field.Value == "Nog geen rating gespeeld") &&
+			options.Fields.Any(field => field.Name == "Gem. damage" && field.Value == "1500") &&
+			options.Fields.Any(field => field.Name == "Battles" && field.Value == "100")));
+	}
+
+	[TestMethod]
+	public async Task ShowMemberInfo_LogsWarningAndStillShowsAccount_WhenClanDetailsAreIncomplete()
+	{
+		// Arrange.
+		WotbAccountInfo accountInfo = new()
+		{
+			AccountId = 12345,
+			Nickname = "TestPlayer",
+			Statistics = null!
+		};
+		WotbAccountClanInfo clanInfo = new()
+		{
+			Clan = null!
+		};
+		_clansRepositoryMock!.GetAccountClanInfoAsync(12345).Returns(clanInfo);
+
+		// Act.
+		await _userService!.ShowMemberInfo(_channelMock!, accountInfo);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(options =>
+			options.Fields.Select(field => field.Name).SequenceEqual(new[] { "Gebruikersnaam", "SpelerID" })));
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Could not add all account details of TestPlayer")),
+			Arg.Any<NullReferenceException>(),
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
 	public async Task ShowMemberInfo_DoesNotCreateEmbed_WhenNeitherDiscordMemberNorWotbAccount()
 	{
 		// Act.
@@ -273,7 +392,7 @@ public class UserServiceTests
 		List<DEF> result = _userService!.ListInPlayerEmbed(2, memberList, "search", _guildMock!).Result;
 
 		// Assert.
-		Assert.AreEqual(0, result.Count);
+		Assert.IsEmpty(result);
 	}
 
 	[TestMethod]
@@ -326,7 +445,7 @@ public class UserServiceTests
 		List<DEF> result = _userService!.ListInMemberEmbed(2, memberList, "search");
 
 		// Assert.
-		Assert.AreEqual(0, result.Count);
+		Assert.IsEmpty(result);
 	}
 
 	[TestMethod]

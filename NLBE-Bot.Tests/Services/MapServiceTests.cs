@@ -65,7 +65,7 @@ public class MapServiceTests
 		Dictionary<string, MapInfo> result = await _mapService!.GetAllMaps(guildMock);
 
 		// Assert.
-		Assert.AreEqual(2, result.Count);
+		Assert.HasCount(2, result);
 		Assert.AreEqual("Map Alpha", result["1"].Name);
 		Assert.AreEqual("https://cdn.discordapp.com/maps/map_alpha.jpg", result["1"].ImageUrl);
 		Assert.AreEqual("Map Beta", result["2"].Name);
@@ -92,7 +92,7 @@ public class MapServiceTests
 		Dictionary<string, MapInfo> result = await _mapService!.GetAllMaps(guildMock);
 
 		// Assert.
-		Assert.AreEqual(2, result.Count);
+		Assert.HasCount(2, result);
 		Assert.AreEqual("Map Alpha", result["1"].Name);
 		Assert.AreEqual("", result["1"].ImageUrl);
 		Assert.AreEqual("Map Beta", result["2"].Name);
@@ -110,7 +110,7 @@ public class MapServiceTests
 		Dictionary<string, MapInfo> result = await _mapService!.GetAllMaps(guildMock);
 
 		// Assert.
-		Assert.AreEqual(0, result.Count);
+		Assert.IsEmpty(result);
 	}
 
 	[TestMethod]
@@ -124,6 +124,6 @@ public class MapServiceTests
 		Dictionary<string, MapInfo> result = await _mapService!.GetAllMaps(guildMock);
 
 		// Assert.
-		Assert.AreEqual(0, result.Count);
+		Assert.IsEmpty(result);
 	}
 }

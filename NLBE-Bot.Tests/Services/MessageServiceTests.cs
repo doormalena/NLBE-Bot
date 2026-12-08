@@ -19,7 +19,6 @@ public class MessageServiceTests
 	private IDiscordClient? _discordClientMock;
 	private ILogger<MessageService>? _loggerMock;
 	private IOptions<BotOptions>? _optionsMock;
-	private IBotState? _botStateMock;
 	private IChannelService? _channelServiceMock;
 	private IDiscordMessageUtils? _discordMessageUtilsMock;
 	private IMapService? _mapServiceMock;
@@ -35,7 +34,6 @@ public class MessageServiceTests
 		_discordClientMock = Substitute.For<IDiscordClient>();
 		_loggerMock = Substitute.For<ILogger<MessageService>>();
 		_optionsMock = Options.Create(new BotOptions());
-		_botStateMock = Substitute.For<IBotState>();
 		_channelServiceMock = Substitute.For<IChannelService>();
 		_discordMessageUtilsMock = Substitute.For<IDiscordMessageUtils>();
 		_mapServiceMock = Substitute.For<IMapService>();
@@ -44,7 +42,6 @@ public class MessageServiceTests
 			_discordClientMock,
 			_loggerMock,
 			_optionsMock,
-			_botStateMock,
 			_channelServiceMock,
 			_discordMessageUtilsMock,
 			_mapServiceMock
@@ -234,7 +231,6 @@ public class MessageServiceTests
 			_discordClientMock!,
 			_loggerMock!,
 			_optionsMock!,
-			_botStateMock!,
 			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
@@ -268,7 +264,6 @@ public class MessageServiceTests
 			_discordClientMock!,
 			_loggerMock!,
 			_optionsMock!,
-			_botStateMock!,
 			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
@@ -343,7 +338,6 @@ public class MessageServiceTests
 			_discordClientMock!,
 			_loggerMock!,
 			_optionsMock!,
-			_botStateMock!,
 			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
@@ -669,7 +663,6 @@ public class MessageServiceTests
 			_discordClientMock!,
 			_loggerMock!,
 			_optionsMock!,
-			_botStateMock!,
 			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
@@ -698,7 +691,6 @@ public class MessageServiceTests
 			_discordClientMock!,
 			_loggerMock!,
 			_optionsMock!,
-			_botStateMock!,
 			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
@@ -731,7 +723,6 @@ public class MessageServiceTests
 			_discordClientMock!,
 			_loggerMock!,
 			_optionsMock!,
-			_botStateMock!,
 			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
@@ -763,7 +754,6 @@ public class MessageServiceTests
 			_discordClientMock!,
 			_loggerMock!,
 			_optionsMock!,
-			_botStateMock!,
 			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
@@ -843,7 +833,6 @@ public class MessageServiceTests
 			_discordClientMock!,
 			_loggerMock!,
 			_optionsMock!,
-			_botStateMock!,
 			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
@@ -1058,7 +1047,7 @@ public class MessageServiceTests
 		_discordClientMock!.SendMessageAsync(_channelMock!, options.Content, Arg.Do<IDiscordEmbed>(embed =>
 		{
 			DiscordEmbedWrapper wrapper = (DiscordEmbedWrapper) embed;
-			Assert.AreEqual(1, wrapper.Fields.Count); // Only one field added
+			Assert.HasCount(1, wrapper.Fields); // Only one field added
 			Assert.AreEqual("Field1", wrapper.Fields[0].Name);
 		}))
 		.Returns(Task.FromResult(expectedMessage));
@@ -1092,7 +1081,6 @@ public class MessageServiceTests
 			_discordClientMock!,
 			_loggerMock!,
 			_optionsMock!,
-			_botStateMock!,
 			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
@@ -1181,7 +1169,6 @@ public class MessageServiceTests
 			_discordClientMock!,
 			_loggerMock!,
 			_optionsMock!,
-			_botStateMock!,
 			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!

@@ -6,6 +6,8 @@ using NLBE_Bot.Services;
 [TestClass]
 public class BotStateTests
 {
+	public TestContext TestContext { get; set; } = null!;
+
 	[TestMethod]
 	public async Task SaveAsync_CreatesFileWithCorrectContent()
 	{
@@ -27,10 +29,10 @@ public class BotStateTests
 
 			// Assert.
 			Assert.IsTrue(File.Exists(tempFile), "State file should exist after SaveAsync.");
-			string json = await File.ReadAllTextAsync(tempFile);
-			Assert.IsTrue(json.Contains("IgnoreCommands"));
-			Assert.IsTrue(json.Contains("IgnoreEvents"));
-			Assert.IsTrue(json.Contains("WeeklyEventWinner"));
+			string json = await File.ReadAllTextAsync(tempFile, TestContext.CancellationToken);
+			Assert.Contains("IgnoreCommands", json);
+			Assert.Contains("IgnoreEvents", json);
+			Assert.Contains("WeeklyEventWinner", json);
 		}
 		finally
 		{
@@ -52,7 +54,7 @@ public class BotStateTests
             "LastWeeklyWinnerAnnouncement": "2024-03-03T00:00:00"
         }
         """;
-		await File.WriteAllTextAsync(tempFile, json);
+		await File.WriteAllTextAsync(tempFile, json, TestContext.CancellationToken);
 		BotState state = new(tempFile);
 
 
@@ -106,7 +108,7 @@ public class BotStateTests
 	{
 		// Arrange.
 		string tempFile = Path.GetTempFileName();
-		await File.WriteAllTextAsync(tempFile, "");
+		await File.WriteAllTextAsync(tempFile, "", TestContext.CancellationToken);
 		BotState state = new(tempFile);
 
 		try

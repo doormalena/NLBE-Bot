@@ -16,7 +16,7 @@ public class WotInspectorAchievementMappingProviderTests
 
 		// Assert.
 		Assert.IsNotNull(mapping);
-		Assert.IsTrue(mapping.Count > 0, "Mapping should contain at least one entry.");
+		Assert.IsNotEmpty(mapping, "Mapping should contain at least one entry.");
 		foreach (KeyValuePair<string, string> kvp in mapping)
 		{
 			Assert.IsFalse(string.IsNullOrWhiteSpace(kvp.Key));

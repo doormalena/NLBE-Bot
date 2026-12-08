@@ -15,6 +15,8 @@ using System.Threading.Tasks;
 [TestClass]
 public class BotTests
 {
+	public TestContext TestContext { get; set; } = null!;
+
 	private IDiscordClient? _discordClientMock;
 	private IBotEventHandlers? _eventHandlersMock;
 	private ILogger<Bot>? _loggerMock;
@@ -84,8 +86,8 @@ public class BotTests
 
 		// Act.
 		await _bot!.StartAsync(CancellationToken.None);
-		await _bot.StartedSignal!.Task.WaitAsync(Timeout);
-		await _bot!.ExecuteTask!.WaitAsync(Timeout); // Completes when ExecuteAsync, including its finally block, has finished.
+		await _bot.StartedSignal!.Task.WaitAsync(Timeout, TestContext.CancellationToken);
+		await _bot!.ExecuteTask!.WaitAsync(Timeout, TestContext.CancellationToken); // Completes when ExecuteAsync, including its finally block, has finished.
 
 		// Assert.
 		_loggerMock!.Received().Log(
@@ -109,8 +111,8 @@ public class BotTests
 
 		// Act.
 		await _bot!.StartAsync(CancellationToken.None);
-		await _bot.StartedSignal!.Task.WaitAsync(Timeout);
-		await _bot!.ExecuteTask!.WaitAsync(Timeout); // Completes when ExecuteAsync, including its finally block, has finished.
+		await _bot.StartedSignal!.Task.WaitAsync(Timeout, TestContext.CancellationToken);
+		await _bot!.ExecuteTask!.WaitAsync(Timeout, TestContext.CancellationToken); // Completes when ExecuteAsync, including its finally block, has finished.
 
 		// Assert.
 		_loggerMock!.Received().Log(
@@ -179,8 +181,8 @@ public class BotTests
 	private async Task StartAndStopBotAsync()
 	{
 		await _bot!.StartAsync(CancellationToken.None);
-		await _bot.StartedSignal!.Task.WaitAsync(Timeout);
-		await _bot.StopAsync(CancellationToken.None).WaitAsync(Timeout); // Completes when ExecuteAsync, including its finally block, has finished.
+		await _bot.StartedSignal!.Task.WaitAsync(Timeout, TestContext.CancellationToken);
+		await _bot.StopAsync(CancellationToken.None).WaitAsync(Timeout, TestContext.CancellationToken); // Completes when ExecuteAsync, including its finally block, has finished.
 		Assert.IsTrue(_bot.ExecuteTask!.IsCompleted);
 	}
 }

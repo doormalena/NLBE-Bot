@@ -833,5 +833,103 @@ public class MessageEventHandlerTests
 		await _messageServiceMock.Received(1).CreateEmbed(_replayChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == "description"), msg);
 	}
 
+	[TestMethod]
+	public async Task HandleMessageCreated_ReplayResults_ReactsWithError_WhenTheReplayCannotBeRead()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		IDiscordMessage msg = SetupReplayMessage(_replayChannelMock, "battle.wotbreplay", out IDiscordAttachment attachment, out IDiscordUser author);
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment).Returns((WotInspectorBattle?) null);
+		IDiscordEmoji inProgressEmoji = Substitute.For<IDiscordEmoji>();
+		IDiscordEmoji errorEmoji = Substitute.For<IDiscordEmoji>();
+		_discordMessageUtilsMock.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION).Returns(inProgressEmoji);
+		_discordMessageUtilsMock.GetDiscordEmoji(Constants.ERROR_REACTION).Returns(errorEmoji);
+
+		// Act
+		await _handler.HandleMessageCreated(_guildMock, _replayChannelMock, msg, author);
+
+		// Assert
+		await msg.Received(1).DeleteReactionsEmojiAsync(inProgressEmoji);
+		await msg.Received(1).CreateReactionAsync(errorEmoji);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!, default);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageCreated_ReplayResults_PostsResultWithoutEventScore_WhenTheWeeklyEventFails()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		IDiscordMessage msg = SetupReplayMessage(_replayChannelMock, "battle.wotbreplay", out IDiscordAttachment attachment, out IDiscordUser author);
+		WotInspectorBattle battle = new();
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment).Returns(battle);
+		InvalidOperationException exception = new("Weekly event channel is gone");
+		_weeklyEventServiceMock.GetStringForWeeklyEvent(_guildMock, battle).Returns(Task.FromException<string>(exception));
+		_mapServiceMock.GetAllMaps(Arg.Any<IDiscordGuild>()).Returns([]);
+		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1, string.Empty).Returns("description");
+
+		// Act
+		await _handler.HandleMessageCreated(_guildMock, _replayChannelMock, msg, author);
+
+		// Assert
+		await _messageServiceMock.Received(1).CreateEmbed(_replayChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == "description"), msg);
+		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), exception, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleMessageCreated_ReplayResults_DoesNothing_WhenTheMessageHasNoReplay()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		IDiscordMessage msg = SetupReplayMessage(_replayChannelMock, "screenshot.png", out _, out IDiscordUser author);
+
+		// Act
+		await _handler.HandleMessageCreated(_guildMock, _replayChannelMock, msg, author);
+
+		// Assert
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().ConfirmCommandExecuting(default!);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageCreated_MasteryReplay_DoesNothing_WhenTheMessageHasNoReplay()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		IDiscordChannel masteryChannel = Substitute.For<IDiscordChannel>();
+		masteryChannel.Id.Returns(_options.Value.ChannelIds.MasteryReplays);
+		_guildMock.GetChannel(_options.Value.ChannelIds.MasteryReplays).Returns(masteryChannel);
+		IDiscordMessage msg = SetupReplayMessage(masteryChannel, "screenshot.png", out _, out IDiscordUser author);
+		IDiscordRole nlbeRole = Substitute.For<IDiscordRole>();
+		_guildMock.GetRole(_options.Value.RoleIds.Nlbe).Returns(nlbeRole);
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns([nlbeRole]);
+		_guildMock.GetMemberAsync(author.Id).Returns(member);
+
+		// Act
+		await _handler.HandleMessageCreated(_guildMock, masteryChannel, msg, author);
+
+		// Assert
+		await _hallOfFameServiceMock.DidNotReceiveWithAnyArgs().Handle(default!, default!, default!, default!, default!, default!);
+	}
+
+	private IDiscordMessage SetupReplayMessage(IDiscordChannel channel, string fileName, out IDiscordAttachment attachment, out IDiscordUser author)
+	{
+		author = Substitute.For<IDiscordUser>();
+		author.IsBot.Returns(false);
+		author.Id.Returns(123UL);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns([]);
+		_guildMock.GetMemberAsync(author.Id).Returns(member);
+
+		attachment = Substitute.For<IDiscordAttachment>();
+		attachment.FileName.Returns(fileName);
+
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Attachments.Returns([attachment]);
+		msg.Channel.Returns(channel);
+		return msg;
+	}
+
 	#endregion
 }

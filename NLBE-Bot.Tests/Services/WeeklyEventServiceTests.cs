@@ -333,6 +333,94 @@ public class WeeklyEventServiceTests
 		VerifyLogged(LogLevel.Warning, "Vehicle 7 of replay");
 	}
 
+	[TestMethod]
+	public async Task GetStringForWeeklyEvent_CongratulatesOnTheCategory_WhenOneBestScoreIsBeaten()
+	{
+		// Arrange.
+		WotInspectorBattle battle = await SetupCountingBattle(damage: 2500, exp: 0);
+
+		// Act.
+		string result = await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
+
+		// Assert.
+		Assert.AreEqual("Proficiat, je hebt de beste score voor `most damage` van het wekelijkse event." + Environment.NewLine, result);
+	}
+
+	[TestMethod]
+	public async Task GetStringForWeeklyEvent_ListsTheCategories_WhenSeveralBestScoresAreBeaten()
+	{
+		// Arrange.
+		WotInspectorBattle battle = await SetupCountingBattle(damage: 2500, exp: 900);
+
+		// Act.
+		string result = await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
+
+		// Assert.
+		Assert.AreEqual("Proficiat, je hebt de beste score voor meerdere onderdelen van het wekelijkse event:\n• Most damage\n• Most exp\n" + Environment.NewLine, result);
+	}
+
+	[TestMethod]
+	public async Task GetStringForWeeklyEvent_ReturnsEmptyString_WhenNoBestScoreIsBeaten()
+	{
+		// Arrange.
+		WotInspectorBattle battle = await SetupCountingBattle(damage: 0, exp: 0);
+
+		// Act.
+		string result = await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
+
+		// Assert.
+		Assert.AreEqual(string.Empty, result);
+	}
+
+	[TestMethod]
+	public async Task GetStringForWeeklyEvent_ReturnsEmptyStringWithoutChecking_WhenTheRoomTypeDoesNotCount()
+	{
+		// Arrange.
+		WotInspectorBattle battle = await SetupCountingBattle(damage: 2500, exp: 0, roomType: 2);
+
+		// Act.
+		string result = await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
+
+		// Assert.
+		Assert.AreEqual(string.Empty, result);
+		Assert.AreEqual(0, _service.WeeklyEvent!.WeeklyEventItems[0].Value);
+		VerifyLogged(LogLevel.Debug, "does not count for the weekly event");
+	}
+
+	[TestMethod]
+	public async Task GetStringForWeeklyEvent_ReturnsEmptyString_WhenTheVehicleIsUnknown()
+	{
+		// Arrange.
+		WotInspectorBattle battle = await SetupCountingBattle(damage: 2500, exp: 0);
+		_vehiclesRepositoryMock!.GetByIdAsync(5).Returns((WotbVehicle?) null);
+
+		// Act.
+		string result = await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
+
+		// Assert.
+		Assert.AreEqual(string.Empty, result);
+		VerifyLogged(LogLevel.Warning, "Vehicle 5 of replay battle not found");
+	}
+
+	private async Task<WotInspectorBattle> SetupCountingBattle(int damage, int exp, int roomType = 1)
+	{
+		IDiscordMessage message = WeeklyEventMessage("Tiger I");
+		_weeklyEventChannelMock!.GetMessagesAsync(1).Returns([message]);
+		await _service!.ReadWeeklyEvent(_guildMock!);
+		_vehiclesRepositoryMock!.GetByIdAsync(5).Returns(new WotbVehicle() { TankId = 5, Name = "Tiger I" });
+		return new WotInspectorBattle()
+		{
+			Id = "battle",
+			PlayerName = "Winner",
+			DetailsUrl = "https://replay",
+			VehicleDescr = 5,
+			DamageMade = damage,
+			ExpBase = exp,
+			RoomType = roomType,
+			BattleStartTime = _service.WeeklyEvent!.StartDate.AddHours(1)
+		};
+	}
+
 	private static IDiscordMember Member(ulong id, string displayName)
 	{
 		IDiscordMember member = Substitute.For<IDiscordMember>();

@@ -85,10 +85,10 @@ public class ReplayServiceTests
 		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 1, "Pre-description");
 
 		// Assert.
-		Assert.IsTrue(result.Contains("Pre-description"));
-		Assert.IsTrue(result.Contains("Weekly Event Info"));
-		Assert.IsTrue(result.Contains("Link:"));
-		Assert.IsTrue(result.Contains("2025"));
+		Assert.Contains("Pre-description", result);
+		Assert.Contains("Weekly Event Info", result);
+		Assert.Contains("Link:", result);
+		Assert.Contains("2025", result);
 	}
 
 	[TestMethod]
@@ -102,7 +102,7 @@ public class ReplayServiceTests
 		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
 
 		// Assert.
-		Assert.IsTrue(result.Contains("Link:"));
+		Assert.Contains("Link:", result);
 		_loggerMock!.Received().LogError(Arg.Any<Exception>(), "Error while getting weekly event description for replay.");
 	}
 
@@ -157,6 +157,6 @@ public class ReplayServiceTests
 		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
 
 		// Assert.
-		Assert.IsTrue(result.Contains("Sniper"));
+		Assert.Contains("Sniper", result);
 	}
 }

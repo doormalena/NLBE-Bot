@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 internal abstract class EventHandlerBase(IOptions<BotOptions> options, ILogger logger)
 {
 	protected readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
-	private readonly ILogger _eventLogger = logger ?? throw new ArgumentNullException(nameof(logger));
+	private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	protected IBotState? _botState;
 
 	public abstract void Register(IDiscordClient client, IBotState botState);
@@ -28,17 +28,17 @@ internal abstract class EventHandlerBase(IOptions<BotOptions> options, ILogger l
 											   string? username = null,
 											   ulong? messageId = null)
 	{
-		using IDisposable? scope = _eventLogger.BeginInteractionScope(eventName, guild.Id, channelId, userId, username, messageId);
+		using IDisposable? scope = _logger.BeginInteractionScope(eventName, new InteractionContext(guild.Id, channelId, userId, username, messageId));
 
 		if (_botState!.IgnoreEvents)
 		{
-			_eventLogger.LogDebug("{Event} ignored: events are disabled (nlbe ignore events).", eventName);
+			_logger.LogDebug("{Event} ignored: events are disabled (nlbe ignore events).", eventName);
 			return;
 		}
 
 		if (guild.Id != _options.ServerId)
 		{
-			_eventLogger.LogDebug("{Event} ignored: guild {GuildId} is not the configured server.", eventName, guild.Id);
+			_logger.LogDebug("{Event} ignored: guild {GuildId} is not the configured server.", eventName, guild.Id);
 			return;
 		}
 
@@ -48,7 +48,7 @@ internal abstract class EventHandlerBase(IOptions<BotOptions> options, ILogger l
 		}
 		catch (Exception ex)
 		{
-			_eventLogger.LogError(ex, "Unhandled error while handling {Event}.", eventName);
+			_logger.LogError(ex, "Unhandled error while handling {Event}.", eventName);
 		}
 	}
 
@@ -57,6 +57,6 @@ internal abstract class EventHandlerBase(IOptions<BotOptions> options, ILogger l
 	/// </summary>
 	protected void LogFeatureDisabled(string feature, string eventName)
 	{
-		_eventLogger.LogDebug("{Event} skipped: the {Feature} feature is disabled.", eventName, feature);
+		_logger.LogDebug("{Event} skipped: the {Feature} feature is disabled.", eventName, feature);
 	}
 }

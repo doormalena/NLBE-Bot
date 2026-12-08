@@ -50,9 +50,9 @@ public class DiscordMessageExtensionsTests
 		Dictionary<IDiscordEmoji, List<IDiscordUser>> result = await _utils!.SortReactions(messageMock);
 
 		// Assert.
-		Assert.AreEqual(2, result.Count);
-		Assert.IsTrue(result[emoji1Mock].Contains(user1Mock));
-		Assert.IsTrue(result[emoji2Mock].Contains(user2Mock));
+		Assert.HasCount(2, result);
+		Assert.Contains(user1Mock, result[emoji1Mock]);
+		Assert.Contains(user2Mock, result[emoji2Mock]);
 	}
 
 	[TestMethod]
@@ -76,7 +76,7 @@ public class DiscordMessageExtensionsTests
 		Dictionary<DateTime, List<IDiscordMessage>> result = _utils!.SortMessages(messages);
 
 		// Assert.
-		Assert.AreEqual(2, result.Count);
+		Assert.HasCount(2, result);
 		Assert.IsTrue(result.Values.Any(list => list.Contains(msg1) && list.Contains(msg2)));
 		Assert.IsTrue(result.Values.Any(list => list.Contains(msg3)));
 	}
@@ -154,7 +154,7 @@ public class DiscordMessageExtensionsTests
 
 		// Assert.
 		Assert.IsFalse(string.IsNullOrEmpty(result), "Expected a non-empty string for a valid emoji.");
-		StringAssert.Contains(result, ":hourglass_flowing_sand:", "Expected the emoji string to contain the emoji name.");
+		Assert.Contains(":hourglass_flowing_sand:", result, "Expected the emoji string to contain the emoji name.");
 	}
 
 	[TestMethod]

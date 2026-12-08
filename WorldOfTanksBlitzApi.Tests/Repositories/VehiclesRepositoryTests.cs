@@ -61,10 +61,10 @@ public class VehiclesRepositoryTests
 		Assert.AreEqual("medium", vehicle.Type);
 		Assert.AreEqual("usa", vehicle.Nation);
 		Assert.IsFalse(vehicle.IsPremium);
-		Assert.AreEqual(2, vehicle.Engines.Count);
-		Assert.AreEqual(2, vehicle.Guns.Count);
-		Assert.AreEqual(1, vehicle.Suspensions.Count);
-		Assert.AreEqual(1, vehicle.Turrets.Count);
+		Assert.HasCount(2, vehicle.Engines);
+		Assert.HasCount(2, vehicle.Guns);
+		Assert.HasCount(1, vehicle.Suspensions);
+		Assert.HasCount(1, vehicle.Turrets);
 	}
 
 	[TestMethod]
@@ -133,7 +133,7 @@ public class VehiclesRepositoryTests
 
 		// Assert.
 		Assert.IsNotNull(vehicles);
-		Assert.AreEqual(2, vehicles.Count);
+		Assert.HasCount(2, vehicles);
 
 		Assert.IsTrue(vehicles.ContainsKey("101"));
 		Assert.AreEqual(101, vehicles["101"].TankId);
@@ -142,10 +142,10 @@ public class VehiclesRepositoryTests
 		Assert.AreEqual("medium", vehicles["101"].Type);
 		Assert.AreEqual("usa", vehicles["101"].Nation);
 		Assert.IsFalse(vehicles["101"].IsPremium);
-		Assert.AreEqual(1, vehicles["101"].Engines.Count);
-		Assert.AreEqual(1, vehicles["101"].Guns.Count);
-		Assert.AreEqual(1, vehicles["101"].Suspensions.Count);
-		Assert.AreEqual(1, vehicles["101"].Turrets.Count);
+		Assert.HasCount(1, vehicles["101"].Engines);
+		Assert.HasCount(1, vehicles["101"].Guns);
+		Assert.HasCount(1, vehicles["101"].Suspensions);
+		Assert.HasCount(1, vehicles["101"].Turrets);
 
 		Assert.IsTrue(vehicles.ContainsKey("202"));
 		Assert.AreEqual(202, vehicles["202"].TankId);
@@ -154,10 +154,10 @@ public class VehiclesRepositoryTests
 		Assert.AreEqual("heavy", vehicles["202"].Type);
 		Assert.AreEqual("germany", vehicles["202"].Nation);
 		Assert.IsTrue(vehicles["202"].IsPremium);
-		Assert.AreEqual(2, vehicles["202"].Engines.Count);
-		Assert.AreEqual(1, vehicles["202"].Guns.Count);
-		Assert.AreEqual(1, vehicles["202"].Suspensions.Count);
-		Assert.AreEqual(2, vehicles["202"].Turrets.Count);
+		Assert.HasCount(2, vehicles["202"].Engines);
+		Assert.HasCount(1, vehicles["202"].Guns);
+		Assert.HasCount(1, vehicles["202"].Suspensions);
+		Assert.HasCount(2, vehicles["202"].Turrets);
 	}
 
 	[TestMethod]
@@ -211,7 +211,7 @@ public class VehiclesRepositoryTests
 
 		// Assert.
 		Assert.IsNotNull(vehicles);
-		Assert.AreEqual(0, vehicles.Count);
+		Assert.IsEmpty(vehicles);
 	}
 
 	#endregion

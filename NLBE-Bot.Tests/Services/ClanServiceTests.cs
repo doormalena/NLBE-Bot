@@ -66,7 +66,7 @@ public class ClanServiceTests
 		await _messageServiceMock.Received(1).CreateEmbed(_channelMock!, Arg.Any<EmbedOptions>());
 		Assert.IsNotNull(captured);
 		Assert.AreEqual("Info over Nederland\\_Belgie", captured.Title);
-		Assert.AreEqual(7, captured.Fields.Count);
+		Assert.HasCount(7, captured.Fields);
 		AssertField(captured.Fields[0], "Clannaam", "Nederland\\_Belgie", true);
 		AssertField(captured.Fields[1], "Aantal leden", "42", true);
 		AssertField(captured.Fields[2], "ClanID", "12345", true);
@@ -103,8 +103,9 @@ public class ClanServiceTests
 
 		// Assert.
 		Assert.IsNotNull(captured);
+		string[] expectedFieldNames = ["Clannaam", "Aantal leden", "ClanID", "ClanTag", "Clan motto", "Clan beschrijving"];
 		CollectionAssert.AreEqual(
-			new[] { "Clannaam", "Aantal leden", "ClanID", "ClanTag", "Clan motto", "Clan beschrijving" },
+			expectedFieldNames,
 			captured.Fields.Select(f => f.Name).ToArray());
 		Assert.AreEqual(string.Empty, captured.Fields[4].Value);
 		Assert.AreEqual(string.Empty, captured.Fields[5].Value);

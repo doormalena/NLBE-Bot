@@ -85,7 +85,7 @@ public class TournamentsRepositoryTests
 		IReadOnlyList<WotbTournament> result = await _repository!.GetAllAsync();
 
 		// Assert.
-		Assert.AreEqual(2, result.Count);
+		Assert.HasCount(2, result);
 		WotbTournament tournament = result[0];
 		Assert.AreEqual(123, tournament.TournamentId);
 		Assert.AreEqual("Blitz Cup", tournament.Title);
@@ -111,7 +111,7 @@ public class TournamentsRepositoryTests
 		IReadOnlyList<WotbTournament> result = await _repository!.GetAllAsync();
 
 		// Assert.
-		Assert.AreEqual(1, result.Count);
+		Assert.HasCount(1, result);
 		Assert.AreEqual(123, result[0].TournamentId);
 	}
 
@@ -128,7 +128,7 @@ public class TournamentsRepositoryTests
 		IReadOnlyList<WotbTournament> result = await _repository!.GetAllAsync();
 
 		// Assert.
-		Assert.AreEqual(0, result.Count);
+		Assert.IsEmpty(result);
 	}
 
 	[TestMethod]
@@ -146,10 +146,10 @@ public class TournamentsRepositoryTests
 		Assert.AreEqual(5, result.MinPlayersCount);
 		Assert.AreEqual(500, result.WinnerAward!.Amount);
 		Assert.AreEqual(64, result.Teams!.Max);
-		Assert.AreEqual(1, result.MediaLinks.Count);
+		Assert.HasCount(1, result.MediaLinks);
 		Assert.AreEqual("https://twitch.tv/wot_blitz", result.MediaLinks[0].Url);
 
-		Assert.AreEqual(1, result.Stages.Count);
+		Assert.HasCount(1, result.Stages);
 		WotbTournamentStage stage = result.Stages[0];
 		Assert.AreEqual("SE", stage.Type);
 		Assert.AreEqual(8, stage.MinTier);
@@ -172,7 +172,7 @@ public class TournamentsRepositoryTests
 		WotbTournamentInfo? result = await _repository!.GetByIdAsync(123);
 
 		// Assert.
-		Assert.AreEqual(1, result!.MediaLinks.Count);
+		Assert.HasCount(1, result!.MediaLinks);
 		Assert.AreEqual("https://example.com", result.MediaLinks[0].Url);
 	}
 
@@ -188,7 +188,7 @@ public class TournamentsRepositoryTests
 
 		// Assert.
 		Assert.IsNotNull(result!.MediaLinks);
-		Assert.AreEqual(0, result.MediaLinks.Count);
+		Assert.IsEmpty(result.MediaLinks);
 	}
 
 	[TestMethod]

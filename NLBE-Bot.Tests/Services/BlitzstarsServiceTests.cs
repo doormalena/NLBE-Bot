@@ -67,7 +67,8 @@ public class BlitzstarsServiceTests
 
 		// Assert.
 		// Vehicles without history are ignored.
-		CollectionAssert.AreEquivalent(new[] { 1, 2 }, result.Keys.ToArray());
+		int[] expectedAccountIds = [1, 2];
+		CollectionAssert.AreEquivalent(expectedAccountIds, result.Keys.ToArray());
 		Assert.AreSame(v1, result[1].PlayerTank);
 		CollectionAssert.AreEqual(new[] { a, b }, result[1].TnkHistoryList);
 		Assert.AreSame(v2, result[2].PlayerTank);
@@ -112,7 +113,7 @@ public class BlitzstarsServiceTests
 		Dictionary<int, PlayerTankAndTankHistory> result = _service!.Combine([CreateVehicle(1, 1, 10)], []);
 
 		// Assert.
-		Assert.AreEqual(0, result.Count);
+		Assert.IsEmpty(result);
 	}
 
 	[TestMethod]
@@ -127,7 +128,7 @@ public class BlitzstarsServiceTests
 
 		// Assert.
 		List<TankHistory> list = result[1].TnkHistoryList;
-		Assert.AreEqual(2, list.Count);
+		Assert.HasCount(2, list);
 		TankHistory synthetic = list[0];
 		Assert.AreEqual(recent.last_battle_time - (10 * SecondsPerDay), synthetic.last_battle_time);
 		Assert.AreEqual(recent.account_id, synthetic.account_id);
@@ -136,7 +137,7 @@ public class BlitzstarsServiceTests
 		Assert.AreEqual(0, synthetic.all.battles);
 		Assert.IsNull(synthetic._id);
 		Assert.AreSame(recent, list[1]);
-		Assert.AreEqual(1, input.Count, "The input list must not be modified.");
+		Assert.HasCount(1, input, "The input list must not be modified.");
 	}
 
 	[TestMethod]
@@ -167,7 +168,7 @@ public class BlitzstarsServiceTests
 		// Only TnkHistoryList[0] (input order) is checked, so unsorted input gets a synthetic entry even though
 		// an older history exists. Blitzstars normally returns histories oldest-first. The list is then re-sorted.
 		List<TankHistory> list = result[1].TnkHistoryList;
-		Assert.AreEqual(3, list.Count);
+		Assert.HasCount(3, list);
 		Assert.AreSame(old, list[0]);
 		Assert.AreEqual(recent.last_battle_time - (10 * SecondsPerDay), list[1].last_battle_time);
 		Assert.AreSame(recent, list[2]);

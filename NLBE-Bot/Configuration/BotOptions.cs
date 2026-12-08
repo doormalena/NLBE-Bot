@@ -22,6 +22,16 @@ internal class BotOptions : IValidatableObject
 		get; set;
 	} = new();
 
+	/// <summary>
+	/// The Wargaming IDs of the NLBE clans. Only replays of their members get into the Hall of Fame, and new members who are in one of
+	/// these clans are asked to request the clan role from a deputy.
+	/// </summary>
+	[MinLength(1)]
+	public long[] ClanIds
+	{
+		get; set;
+	} = [];
+
 	[Range(1, 300)]
 	public int DiscordTimeOutInSeconds
 	{

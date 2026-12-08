@@ -17,6 +17,9 @@ using WorldOfTanksBlitzApi.Models;
 [TestClass]
 public class GuildMemberEventHandlerTests
 {
+	private const long NlbeClanId = 865;
+	private const long Nlbe2ClanId = 48814;
+
 	private IDiscordClient? _discordClientMock;
 	private ILogger<GuildMemberEventHandler>? _loggerMock;
 	private IOptions<BotOptions>? _options;
@@ -43,7 +46,8 @@ public class GuildMemberEventHandlerTests
 				MustReadRules = 565656565,
 				Noob = 0987654321
 			},
-			ServerId = 12345
+			ServerId = 12345,
+			ClanIds = [NlbeClanId, Nlbe2ClanId]
 		};
 		_options = Options.Create(botOptions);
 		_discordClientMock = Substitute.For<IDiscordClient>();
@@ -200,10 +204,10 @@ public class GuildMemberEventHandlerTests
 		{
 			AccountId = accountInfo.AccountId,
 			AccountName = accountInfo.Nickname,
-			ClanId = Constants.NLBE2_CLAN_ID,
+			ClanId = Nlbe2ClanId,
 			Clan = new WotbClanInfo
 			{
-				ClanId = Constants.NLBE2_CLAN_ID,
+				ClanId = Nlbe2ClanId,
 				Tag = "NLBE2"
 			}
 		};

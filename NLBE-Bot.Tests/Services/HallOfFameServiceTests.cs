@@ -25,10 +25,12 @@ public class HallOfFameServiceTests
 	private const ulong MasteryReplaysChannelId = 200;
 	private const ulong BotTestChannelId = 300;
 	private const int VehicleId = 4242;
+	private const long NlbeClanId = 865;
+	private const long Nlbe2ClanId = 48814;
 	private const string ReplayBaseUrl = "https://replays.wotinspector.com/en/view/";
 
 	private DiscordClient _realDiscordClient = null!;
-	private IDiscordMessageUtils _discordMessageUtils = null!;
+	private DiscordMessageUtils _discordMessageUtils = null!;
 	private ILogger<HallOfFameService> _loggerMock = null!;
 	private IOptions<BotOptions> _options = null!;
 	private IMessageService _messageServiceMock = null!;
@@ -56,6 +58,7 @@ public class HallOfFameServiceTests
 
 		_options = Options.Create(new BotOptions
 		{
+			ClanIds = [NlbeClanId, Nlbe2ClanId],
 			ChannelIds = new()
 			{
 				HallOfFame = HallOfFameChannelId,
@@ -218,8 +221,8 @@ public class HallOfFameServiceTests
 	}
 
 	[TestMethod]
-	[DataRow(Constants.NLBE_CLAN_ID)]
-	[DataRow(Constants.NLBE2_CLAN_ID)]
+	[DataRow(NlbeClanId)]
+	[DataRow(Nlbe2ClanId)]
 	public async Task Handle_AcceptsReplay_FromBothNlbeClans(long clanId)
 	{
 		// Arrange.
@@ -253,7 +256,8 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
-		CollectionAssert.AreEqual(new[] { "Alice", "Bob", "Carol" }, hof.Single().Item2.Select(h => h.Speler).ToArray());
+		string[] expectedPlayers = ["Alice", "Bob", "Carol"];
+		CollectionAssert.AreEqual(expectedPlayers, hof.Single().Item2.Select(h => h.Speler).ToArray());
 		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 2, _uploadMessageMock);
 		await _replayServiceMock.Received(1).GetDescriptionForReplay(_guildMock, Arg.Any<WotInspectorBattle>(), 2);
 		Assert.AreSame(_replyMessageMock, result.Item2);
@@ -291,7 +295,8 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
-		CollectionAssert.AreEqual(new[] { "Alice", "Bob", "Carol" }, hof.Single().Item2.Select(h => h.Speler).ToArray());
+		string[] expectedPlayers = ["Alice", "Bob", "Carol"];
+		CollectionAssert.AreEqual(expectedPlayers, hof.Single().Item2.Select(h => h.Speler).ToArray());
 		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 2, _uploadMessageMock);
 	}
 
@@ -343,7 +348,8 @@ public class HallOfFameServiceTests
 		// Assert.
 		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
 		Assert.AreEqual("Tiger II", hof.Single().Item1);
-		CollectionAssert.AreEqual(new[] { "Alice", "Bob" }, hof.Single().Item2.Select(h => h.Speler).ToArray());
+		string[] expectedPlayers = ["Alice", "Bob"];
+		CollectionAssert.AreEqual(expectedPlayers, hof.Single().Item2.Select(h => h.Speler).ToArray());
 	}
 
 	[TestMethod]
@@ -359,7 +365,8 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
-		CollectionAssert.AreEqual(new[] { "Panther II", "Tiger II" }, hof.Select(t => t.Item1).ToArray());
+		string[] expectedTanks = ["Panther II", "Tiger II"];
+		CollectionAssert.AreEqual(expectedTanks, hof.Select(t => t.Item1).ToArray());
 		Assert.AreEqual("Bob", hof[1].Item2.Single().Speler);
 		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 1, _uploadMessageMock);
 		Assert.AreSame(_replyMessageMock, result.Item2);
@@ -473,7 +480,7 @@ public class HallOfFameServiceTests
 		List<Tuple<string, List<TankHof>>> hof = _service.ConvertHOFMessageToTupleListAsync(message, 8);
 
 		// Assert.
-		Assert.AreEqual(2, hof.Count);
+		Assert.HasCount(2, hof);
 		Assert.AreEqual("Tiger II", hof[0].Item1);
 		TankHof second = hof[0].Item2[1];
 		Assert.AreEqual("Player With Spaces", second.Speler);
@@ -511,11 +518,13 @@ public class HallOfFameServiceTests
 		IDiscordEmbed embed = GetModifiedEmbed(message);
 		Assert.AreEqual(TierTitle(8), embed.Title);
 		Assert.AreEqual("Tiger_II", embed.Fields[0].Name);
-		StringAssert.StartsWith(embed.Fields[0].Value, $"1. [HighˍPlayer]({ReplayBaseUrl}b) `3000 dmg`");
+		Assert.StartsWith($"1. [HighˍPlayer]({ReplayBaseUrl}b) `3000 dmg`", embed.Fields[0].Value);
 
 		List<Tuple<string, List<TankHof>>> parsed = _service.ConvertHOFMessageToTupleListAsync(AsReceivedFromDiscord(embed), 8);
-		CollectionAssert.AreEqual(new[] { "HighˍPlayer", "Low" }, parsed.Single().Item2.Select(h => h.Speler).ToArray());
-		CollectionAssert.AreEqual(new[] { 3000, 1000 }, parsed.Single().Item2.Select(h => h.Damage).ToArray());
+		string[] expectedPlayers = ["HighˍPlayer", "Low"];
+		CollectionAssert.AreEqual(expectedPlayers, parsed.Single().Item2.Select(h => h.Speler).ToArray());
+		int[] expectedDamage = [3000, 1000];
+		CollectionAssert.AreEqual(expectedDamage, parsed.Single().Item2.Select(h => h.Damage).ToArray());
 	}
 
 	[TestMethod]
@@ -584,8 +593,10 @@ public class HallOfFameServiceTests
 		List<Tuple<string, List<TankHof>>> players = await _service.GetTankHofsPerPlayer(_guildMock);
 
 		// Assert.
-		CollectionAssert.AreEquivalent(new[] { "Alice", "Bob" }, players.Select(p => p.Item1).ToArray());
-		CollectionAssert.AreEquivalent(new[] { "Tiger I", "Tiger II" }, players.Single(p => p.Item1 == "Alice").Item2.Select(h => h.Tank).ToArray());
+		string[] expectedPlayers = ["Alice", "Bob"];
+		CollectionAssert.AreEquivalent(expectedPlayers, players.Select(p => p.Item1).ToArray());
+		string[] expectedTanks = ["Tiger I", "Tiger II"];
+		CollectionAssert.AreEquivalent(expectedTanks, players.Single(p => p.Item1 == "Alice").Item2.Select(h => h.Tank).ToArray());
 		Assert.AreEqual(2000, players.Single(p => p.Item1 == "Bob").Item2.Single().Damage);
 	}
 
@@ -599,7 +610,7 @@ public class HallOfFameServiceTests
 		List<Tuple<string, List<TankHof>>> players = await _service.GetTankHofsPerPlayer(_guildMock);
 
 		// Assert.
-		Assert.AreEqual(0, players.Count);
+		Assert.IsEmpty(players);
 	}
 
 	#endregion
@@ -723,7 +734,7 @@ public class HallOfFameServiceTests
 			VehicleDescr = VehicleId,
 			BattleType = 0,
 			RoomType = 1,
-			ProtagonistClan = Constants.NLBE_CLAN_ID,
+			ProtagonistClan = NlbeClanId,
 			PlayersData = []
 		};
 	}
@@ -774,7 +785,7 @@ public class HallOfFameServiceTests
 		return message;
 	}
 
-	private static IDiscordEmbed CreateEmbed(string title, string description)
+	private static DiscordEmbedWrapper CreateEmbed(string title, string description)
 	{
 		return new DiscordEmbedWrapper(new DiscordEmbedBuilder { Title = title, Description = description }.Build());
 	}

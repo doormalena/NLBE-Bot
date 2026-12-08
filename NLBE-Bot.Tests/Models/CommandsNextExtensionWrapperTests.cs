@@ -4,6 +4,7 @@ using DSharpPlus;
 using DSharpPlus.CommandsNext;
 using DSharpPlus.CommandsNext.Attributes;
 using NLBE_Bot.Models;
+using System.Diagnostics.CodeAnalysis;
 
 [TestClass]
 public class CommandsNextExtensionWrapperTests
@@ -24,9 +25,11 @@ public class CommandsNextExtensionWrapperTests
 		wrapper.UnregisterCommands("TOURNAMENT", "Weekly", "DoesNotExist");
 
 		// Assert.
-		CollectionAssert.AreEquivalent(new[] { "help", "h" }, wrapper.RegisteredCommands.Keys.ToArray());
+		string[] expectedCommands = ["help", "h"];
+		CollectionAssert.AreEquivalent(expectedCommands, wrapper.RegisteredCommands.Keys.ToArray());
 	}
 
+	[SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "CommandsNext only registers instance methods as commands.")]
 	public class TestCommands : BaseCommandModule
 	{
 		[Command("Tournament")]

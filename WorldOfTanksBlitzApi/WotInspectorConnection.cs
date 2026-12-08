@@ -79,7 +79,7 @@ public class WotInspectorConnection(HttpClient client,
 		}
 		catch (JsonException ex)
 		{
-			_logger.LogWarning("WotInspector returned a response that is not JSON for replay {FileName}: {StatusCode}.", fileName, (int) response.StatusCode);
+			_logger.LogWarning(ex, "WotInspector returned a response that is not JSON for replay {FileName}: {StatusCode}.", fileName, (int) response.StatusCode);
 			throw new InvalidOperationException("Failed to parse API response.", ex);
 		}
 	}

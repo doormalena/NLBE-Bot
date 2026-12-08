@@ -43,7 +43,7 @@ internal class CommandEventHandler(ILogger<CommandEventHandler> logger,
 
 	internal async Task HandleCommandError(IDiscordCommandContext context, IDiscordCommand? command, Exception exception)
 	{
-		using IDisposable? scope = _logger.BeginInteractionScope("Command", context.GuildId, context.Channel?.Id, context.User?.Id, context.User?.Username, context.Message?.Id, command?.Name);
+		using IDisposable? scope = _logger.BeginInteractionScope("Command", new InteractionContext(context.GuildId, context.Channel?.Id, context.User?.Id, context.User?.Username, context.Message?.Id), command?.Name);
 
 		if (context.GuildId != _options.ServerId)
 		{

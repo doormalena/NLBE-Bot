@@ -42,10 +42,10 @@ internal class ApiRequester(HttpClient client, ILogger<ApiRequester> logger) : I
 
 			return content;
 		}
-		catch (Exception ex)
+		catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
 		{
-			_logger.LogError(ex, "{Request} failed after {ElapsedMs:F0} ms.", description, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-			throw;
+			// The caller logs the failure; add the request and its duration so that log says what failed.
+			throw new HttpRequestException($"{description} failed after {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms.", ex);
 		}
 	}
 }

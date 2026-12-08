@@ -5,6 +5,11 @@ using System;
 using System.Collections.Generic;
 
 /// <summary>
+/// The Discord context of an interaction; every ID that is known is added to the logging scope.
+/// </summary>
+internal readonly record struct InteractionContext(ulong? GuildId = null, ulong? ChannelId = null, ulong? UserId = null, string? Username = null, ulong? MessageId = null);
+
+/// <summary>
 /// Logging scopes that tag every log line written while handling one Discord event, command or job, so a single
 /// interaction can be followed through all services. The scope applies to every logger in the same async flow.
 /// </summary>
@@ -19,14 +24,7 @@ internal static class LoggingScopes
 	public const string MessageIdKey = "MessageId";
 	public const string CommandKey = "Command";
 
-	public static IDisposable? BeginInteractionScope(this ILogger logger,
-													 string eventName,
-													 ulong? guildId = null,
-													 ulong? channelId = null,
-													 ulong? userId = null,
-													 string? username = null,
-													 ulong? messageId = null,
-													 string? command = null)
+	public static IDisposable? BeginInteractionScope(this ILogger logger, string eventName, InteractionContext context = default, string? command = null)
 	{
 		ArgumentNullException.ThrowIfNull(logger);
 
@@ -36,14 +34,14 @@ internal static class LoggingScopes
 			[CorrelationIdKey] = NewCorrelationId()
 		};
 
-		AddIfPresent(state, GuildIdKey, guildId);
-		AddIfPresent(state, ChannelIdKey, channelId);
-		AddIfPresent(state, UserIdKey, userId);
-		AddIfPresent(state, MessageIdKey, messageId);
+		AddIfPresent(state, GuildIdKey, context.GuildId);
+		AddIfPresent(state, ChannelIdKey, context.ChannelId);
+		AddIfPresent(state, UserIdKey, context.UserId);
+		AddIfPresent(state, MessageIdKey, context.MessageId);
 
-		if (!string.IsNullOrEmpty(username))
+		if (!string.IsNullOrEmpty(context.Username))
 		{
-			state[UsernameKey] = username;
+			state[UsernameKey] = context.Username;
 		}
 
 		if (!string.IsNullOrEmpty(command))
