@@ -43,6 +43,8 @@ internal class MapService(IOptions<BotOptions> options, ILogger<MapService> logg
 			return [];
 		}
 
+		List<string> withoutImage = [];
+
 		foreach ((MapInfo map, Tuple<string, string> match) in from KeyValuePair<string, MapInfo> entry in maps
 															   let map = entry.Value
 															   let match = images.FirstOrDefault(x => x.Item1.Equals(map.Name, StringComparison.OrdinalIgnoreCase))
@@ -54,8 +56,14 @@ internal class MapService(IOptions<BotOptions> options, ILogger<MapService> logg
 			}
 			else
 			{
-				_logger.LogWarning("Map image not found for map {MapName} in guild {GuildName}", map.Name, guild.Name);
+				withoutImage.Add(map.Name);
 			}
+		}
+
+		// The maps are loaded for every replay, so a map without an image would otherwise be reported again and again.
+		if (withoutImage.Count > 0)
+		{
+			_logger.LogDebug("{Count} of {Total} maps have no image in the Maps channel: {MapNames}.", withoutImage.Count, maps.Count, string.Join(", ", withoutImage));
 		}
 
 		return maps;

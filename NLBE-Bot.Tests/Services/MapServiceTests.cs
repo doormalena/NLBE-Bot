@@ -70,7 +70,9 @@ public class MapServiceTests
 		Assert.AreEqual("https://cdn.discordapp.com/maps/map_alpha.jpg", result["1"].ImageUrl);
 		Assert.AreEqual("Map Beta", result["2"].Name);
 		Assert.AreEqual("https://cdn.discordapp.com/maps/map_beta.jpg", result["2"].ImageUrl);
+		_loggerMock!.DidNotReceiveWithAnyArgs().Log(default, default, default!, default, default!);
 	}
+
 	[TestMethod]
 	public async Task GetAllMaps_ShouldReturnMaps_WithoutImages_WhenAttachmentsDoNotExist()
 	{
@@ -97,6 +99,14 @@ public class MapServiceTests
 		Assert.AreEqual("", result["1"].ImageUrl);
 		Assert.AreEqual("Map Beta", result["2"].Name);
 		Assert.AreEqual("", result["2"].ImageUrl);
+		// One summary at Debug, not a warning per map.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Debug,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString() == "2 of 2 maps have no image in the Maps channel: Map Alpha, Map Beta."),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.DidNotReceive().Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
