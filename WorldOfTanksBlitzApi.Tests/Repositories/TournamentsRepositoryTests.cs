@@ -177,6 +177,21 @@ public class TournamentsRepositoryTests
 	}
 
 	[TestMethod]
+	public async Task GetByIdAsync_ReturnsEmptyMediaLinks_WhenMediaLinksIsNull()
+	{
+		// Arrange.
+		_connectionMock!.PostAsync("tournaments/info/", Arg.Any<MultipartFormDataContent>())
+			.Returns("""{ "data": { "123": { "tournament_id": 123, "media_links": null } } }""");
+
+		// Act.
+		WotbTournamentInfo? result = await _repository!.GetByIdAsync(123);
+
+		// Assert.
+		Assert.IsNotNull(result!.MediaLinks);
+		Assert.AreEqual(0, result.MediaLinks.Count);
+	}
+
+	[TestMethod]
 	public async Task GetByIdAsync_ReturnsNullWithoutLoadingStages_WhenTournamentDoesNotExist()
 	{
 		// Arrange.

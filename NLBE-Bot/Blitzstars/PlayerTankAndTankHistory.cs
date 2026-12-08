@@ -4,11 +4,11 @@ using System.Collections.Generic;
 
 public class PlayerTankAndTankHistory
 {
-	public Vehicle PlayerTank
+	public required Vehicle PlayerTank
 	{
 		get; set;
 	}
-	public List<TankHistory> TnkHistoryList
+	public required List<TankHistory> TnkHistoryList
 	{
 		get; set;
 	}

@@ -2,7 +2,7 @@ namespace NLBE_Bot.Blitzstars;
 
 public class TankHistory
 {
-	public string _id
+	public string? _id
 	{
 		get; set;
 	}
@@ -18,7 +18,7 @@ public class TankHistory
 	{
 		get; set;
 	}
-	public object frags
+	public object? frags
 	{
 		get; set;
 	}
@@ -30,7 +30,7 @@ public class TankHistory
 	{
 		get; set;
 	}
-	public object in_garage
+	public object? in_garage
 	{
 		get; set;
 	}
@@ -38,7 +38,7 @@ public class TankHistory
 	{
 		get; set;
 	}
-	public string region
+	public string? region
 	{
 		get; set;
 	}
@@ -57,7 +57,7 @@ public class TankHistory
 	public All all
 	{
 		get; set;
-	}
+	} = new();
 	public int? max_xp
 	{
 		get; set;
@@ -74,11 +74,11 @@ public class TankHistory
 	{
 		get; set;
 	}
-	public TankHistory start_record
+	public TankHistory? start_record
 	{
 		get; set;
 	}
-	public TankHistory end_record
+	public TankHistory? end_record
 	{
 		get; set;
 	}
@@ -97,8 +97,8 @@ public class TankHistory
 		last_battle_time = v.last_battle_time;
 		in_garage_updated = v.in_garage_updated;
 		frags = v.frags;
-		mark_of_mastery = (int) v.mark_of_mastery;
-		battle_life_time = (int) v.battle_life_time;
+		mark_of_mastery = v.mark_of_mastery;
+		battle_life_time = v.battle_life_time;
 		in_garage = v.in_garage;
 		tank_id = v.tank_id;
 		max_xp = v.max_xp;

@@ -53,6 +53,7 @@ public class TournamentsRepository(IWotbConnection connection) : ITournamentsRep
 	/// Reads the items of the "data" node, which is either an array or an object keyed by ID.
 	/// </summary>
 	private static List<T> ReadList<T>(string json)
+		where T : class
 	{
 		JsonNode? dataNode = JsonNode.Parse(json)?["data"];
 

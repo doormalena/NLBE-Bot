@@ -2,7 +2,7 @@ namespace NLBE_Bot.Blitzstars;
 
 public class TankInfo
 {
-	public TankHistory[] History
+	public required TankHistory[] History
 	{
 		get; set;
 	}
@@ -18,7 +18,7 @@ public class TankInfo
 	{
 		get; set;
 	}
-	public TankHistory Live
+	public required TankHistory Live
 	{
 		get; set;
 	}

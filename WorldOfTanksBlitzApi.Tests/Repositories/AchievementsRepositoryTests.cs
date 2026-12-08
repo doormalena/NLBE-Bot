@@ -74,6 +74,37 @@ public class AchievementsRepositoryTests
 	}
 
 	[TestMethod]
+	public async Task GetAllAsync_ReadsOptions_WhenAchievementHasOptions()
+	{
+		// Arrange.
+		string apiResponse = """
+		{
+			"data": {
+				"medalKay": {
+					"achievement_id": "medalKay",
+					"name": "Kay",
+					"options": [
+						{ "name": "Kay I", "description": "First class", "image": "kay1.png", "image_big": "kay1_big.png" }
+					]
+				}
+			}
+		}
+		""";
+		_connectionMock!.PostAsync(Arg.Any<string>(), Arg.Any<MultipartFormDataContent>()).Returns(Task.FromResult(apiResponse));
+		_mappingProviderMock!.GetMappingAsync().Returns(Task.FromResult<Dictionary<string, string>?>([]));
+
+		// Act.
+		Dictionary<string, WotbAchievement>? achievements = await _repository!.GetAllAsync();
+
+		// Assert.
+		WotbAchievementOption option = achievements!["medalKay"].Options!.Single();
+		Assert.AreEqual("Kay I", option.Name);
+		Assert.AreEqual("First class", option.Description);
+		Assert.AreEqual("kay1.png", option.Image);
+		Assert.AreEqual("kay1_big.png", option.ImageBig);
+	}
+
+	[TestMethod]
 	public async Task GetAllAsync_ReturnsNull_WhenApiReturnsNullData()
 	{
 		// Arrange.

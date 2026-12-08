@@ -5,7 +5,7 @@ public class Vehicle
 	public All all
 	{
 		get; set;
-	}
+	} = new();
 	public int last_battle_time
 	{
 		get; set;
@@ -26,7 +26,7 @@ public class Vehicle
 	{
 		get; set;
 	}
-	public string frags
+	public string? frags
 	{
 		get; set;
 	}
@@ -38,7 +38,7 @@ public class Vehicle
 	{
 		get; set;
 	}
-	public string in_garage
+	public string? in_garage
 	{
 		get; set;
 	}
