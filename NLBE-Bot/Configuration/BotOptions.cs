@@ -95,6 +95,16 @@ internal class BotOptions : IValidatableObject
 		get; set;
 	} = new();
 
+	/// <summary>
+	/// BlitzKit is the fallback for tanks the WotB API doesn't know.
+	/// </summary>
+	[Required]
+	[ValidateObjectMembers]
+	public BlitzKitApiOptions BlitzKitApi
+	{
+		get; set;
+	} = new();
+
 	[Required]
 	[ValidateObjectMembers]
 	public BlitzstarsApiOptions BlitzstarsApi

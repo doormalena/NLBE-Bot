@@ -1,6 +1,7 @@
 namespace WorldOfTanksBlitzApi.Tests.Repositories;
 
 using NSubstitute;
+using System;
 using System.Net.Http;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Interfaces;
@@ -11,13 +12,15 @@ using WorldOfTanksBlitzApi.Repositories;
 public class VehiclesRepositoryTests
 {
 	private IWotbConnection? _connectionMock;
+	private IBlitzKitRepository? _blitzKitRepositoryMock;
 	private VehiclesRepository? _repository;
 
 	[TestInitialize]
 	public void Setup()
 	{
 		_connectionMock = Substitute.For<IWotbConnection>();
-		_repository = new VehiclesRepository(_connectionMock);
+		_blitzKitRepositoryMock = Substitute.For<IBlitzKitRepository>();
+		_repository = new VehiclesRepository(_connectionMock, _blitzKitRepositoryMock);
 	}
 
 	#region GetByIdAsync Tests
@@ -65,12 +68,13 @@ public class VehiclesRepositoryTests
 		Assert.HasCount(2, vehicle.Guns);
 		Assert.HasCount(1, vehicle.Suspensions);
 		Assert.HasCount(1, vehicle.Turrets);
+		await _blitzKitRepositoryMock!.DidNotReceiveWithAnyArgs().GetVehicleAsync(default);
 	}
 
 	[TestMethod]
 	[DataRow("{\"data\": null}")]
 	[DataRow("{\"data\":{}}")]
-	public async Task GetByIdAsync_ReturnsNull_WhenDataIsMissing(string json)
+	public async Task GetByIdAsync_ReturnsNull_WhenNeitherTheApiNorBlitzKitKnowTheTank(string json)
 	{
 		// Arrange
 		long tankId = 123;
@@ -82,6 +86,37 @@ public class VehiclesRepositoryTests
 
 		// Assert
 		Assert.IsNull(vehicle);
+		await _blitzKitRepositoryMock!.Received(1).GetVehicleAsync(tankId);
+	}
+
+	[TestMethod]
+	public async Task GetByIdAsync_ReturnsTheBlitzKitTank_WhenTheApiDoesNotKnowIt()
+	{
+		// Arrange
+		const long lionId = 18049;
+		_connectionMock!.PostAsync(Arg.Any<string>(), Arg.Any<MultipartFormDataContent>())
+			.Returns(Task.FromResult("""{"status":"ok","meta":{"count":1},"data":{"18049":null}}"""));
+		WotbVehicle lion = new()
+		{
+			TankId = lionId,
+			Name = "Lion",
+			Tier = 10
+		};
+		_blitzKitRepositoryMock!.GetVehicleAsync(lionId).Returns(lion);
+
+		// Act
+		WotbVehicle? vehicle = await _repository!.GetByIdAsync(lionId);
+
+		// Assert
+		Assert.AreSame(lion, vehicle);
+	}
+
+	[TestMethod]
+	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
+	{
+		// Act & Assert
+		Assert.ThrowsExactly<ArgumentNullException>(() => new VehiclesRepository(null!, _blitzKitRepositoryMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new VehiclesRepository(_connectionMock!, null!));
 	}
 
 	#endregion

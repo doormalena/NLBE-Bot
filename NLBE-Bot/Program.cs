@@ -92,6 +92,10 @@ public static class Program
 				{
 					return CreateBlitzstarsConnection(provider, client);
 				});
+				services.AddHttpClient<IBlitzKitConnection, BlitzKitConnection>((client, provider) =>
+				{
+					return CreateBlitzKitConnection(provider, client);
+				});
 				services.AddSingleton<IBotState>(provider =>
 				{
 					// Store the state next to the application: a Windows service runs with C:\Windows\System32 as working directory.
@@ -128,6 +132,7 @@ public static class Program
 				services.AddSingleton<IClansRepository, ClansRepository>();
 				services.AddSingleton<IBattleRepository, BattleRepository>();
 				services.AddSingleton<IBlitzstarsRepository, BlitzstarsRepository>();
+				services.AddSingleton<IBlitzKitRepository, BlitzKitRepository>();
 				services.AddSingleton<IAchievementsRepository, AchievementsRepository>();
 				services.AddSingleton<IMapsRepository, MapsRepository>();
 				services.AddSingleton<IVehiclesRepository, VehiclesRepository>();
@@ -178,6 +183,13 @@ public static class Program
 		ILogger<BlitzstarsConnection> logger = provider.GetRequiredService<ILogger<BlitzstarsConnection>>();
 
 		return new BlitzstarsConnection(client, logger, options.BlitzstarsApi.BaseUri);
+	}
+
+	private static BlitzKitConnection CreateBlitzKitConnection(IServiceProvider provider, HttpClient client)
+	{
+		BotOptions options = provider.GetRequiredService<IOptions<BotOptions>>().Value;
+
+		return new BlitzKitConnection(client, provider.GetRequiredService<ILogger<BlitzKitConnection>>(), options.BlitzKitApi.BaseUri);
 	}
 
 	private static DiscordClientWrapper CreateDiscordClient(IServiceProvider provider)

@@ -35,7 +35,8 @@ public class ProgramTests
 									RoleIds = new() { Members = 1234567890 },
 									WotbApi = new() { ApplicationId = "dummy-appid", BaseUri = "https://apitest.something.test" },
 									WotInspectorApi = new() { BaseUri = "https://api.wotinspector.test" },
-									BlitzstarsApi = new() { BaseUri = "https://www.blitzstars.test/api" }
+									BlitzstarsApi = new() { BaseUri = "https://www.blitzstars.test/api" },
+									BlitzKitApi = new() { BaseUri = "https://api.blitzkit.test" }
 								}));
 							})
 							.Build();
@@ -80,6 +81,8 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<IClansRepository>());
 		Assert.IsNotNull(services.GetService<IBattleRepository>());
 		Assert.IsNotNull(services.GetService<IBlitzstarsRepository>());
+		Assert.IsNotNull(services.GetService<IBlitzKitRepository>());
+		Assert.IsNotNull(services.GetService<IBlitzKitConnection>());
 		Assert.IsNotNull(services.GetService<IAchievementsRepository>());
 		Assert.IsNotNull(services.GetService<IMapsRepository>());
 		Assert.IsNotNull(services.GetService<IVehiclesRepository>());

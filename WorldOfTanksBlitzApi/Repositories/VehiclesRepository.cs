@@ -9,9 +9,10 @@ using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
-public class VehiclesRepository(IWotbConnection connection) : IVehiclesRepository
+public class VehiclesRepository(IWotbConnection connection, IBlitzKitRepository blitzKitRepository) : IVehiclesRepository
 {
 	private readonly IWotbConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
+	private readonly IBlitzKitRepository _blitzKitRepository = blitzKitRepository ?? throw new ArgumentNullException(nameof(blitzKitRepository));
 
 	public async Task<Dictionary<string, WotbVehicle>?> GetAllAsync()
 	{
@@ -30,7 +31,15 @@ public class VehiclesRepository(IWotbConnection connection) : IVehiclesRepositor
 		return vehicles;
 	}
 
+	/// <summary>
+	/// Gets a tank from the Wargaming encyclopedia, or from BlitzKit when the encyclopedia doesn't know it.
+	/// </summary>
 	public async Task<WotbVehicle?> GetByIdAsync(long tankId)
+	{
+		return await GetFromEncyclopediaAsync(tankId) ?? await _blitzKitRepository.GetVehicleAsync(tankId);
+	}
+
+	private async Task<WotbVehicle?> GetFromEncyclopediaAsync(long tankId)
 	{
 		string relativeUrl = "encyclopedia/vehicles/";
 

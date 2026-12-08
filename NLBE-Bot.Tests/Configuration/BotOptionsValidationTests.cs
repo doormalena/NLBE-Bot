@@ -62,18 +62,28 @@ public class BotOptionsValidationTests
 	}
 
 	[TestMethod]
-	public void Validate_Fails_WhenBlitzstarsBaseUriIsMissing()
+	[DataRow(nameof(BotOptions.BlitzstarsApi))]
+	[DataRow(nameof(BotOptions.BlitzKitApi))]
+	public void Validate_Fails_WhenTheBaseUriOfAThirdPartySiteIsMissing(string site)
 	{
 		// Arrange.
 		BotOptions options = CreateValidOptions();
-		options.BlitzstarsApi.BaseUri = string.Empty;
+		if (site == nameof(BotOptions.BlitzstarsApi))
+		{
+			options.BlitzstarsApi.BaseUri = string.Empty;
+		}
+		else
+		{
+			options.BlitzKitApi.BaseUri = string.Empty;
+		}
 
 		// Act.
 		ValidateOptionsResult result = Validate(options);
 
 		// Assert.
 		Assert.IsTrue(result.Failed);
-		Assert.Contains(nameof(BlitzstarsApiOptions.BaseUri), result.FailureMessage);
+		Assert.Contains(site, result.FailureMessage);
+		Assert.Contains("BaseUri", result.FailureMessage);
 	}
 
 	[TestMethod]
@@ -245,6 +255,10 @@ public class BotOptionsValidationTests
 			BlitzstarsApi = new()
 			{
 				BaseUri = "https://www.blitzstars.com/api"
+			},
+			BlitzKitApi = new()
+			{
+				BaseUri = "https://api.blitzkit.app"
 			}
 		};
 	}
