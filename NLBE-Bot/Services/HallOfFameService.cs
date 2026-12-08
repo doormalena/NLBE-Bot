@@ -117,9 +117,12 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	private async Task<Tuple<string, IDiscordMessage?>> ReplayHOF(IDiscordGuild guild, WotInspectorBattle battle, IDiscordChannel channel, IDiscordMember member, IDiscordMessage lastCreatedDiscordMessage)
 	{
-		if (!_options.ClanIds.Contains(battle.ProtagonistClan))
+		// The clan ID of the player data matches the WotB API (e.g. 865); protagonist_clan carries a region offset (500000865).
+		long? clanId = battle.ProtagonistPlayerData?.ClanId;
+
+		if (clanId == null || !_options.ClanIds.Contains(clanId.Value))
 		{
-			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: clan {ClanId} is not an NLBE clan.", battle.Id, battle.PlayerName, battle.ProtagonistClan);
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: clan {ClanId} is not an NLBE clan.", battle.Id, battle.PlayerName, clanId);
 			return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Enkel replays van NLBE-clanleden mogen gebruikt worden!**"));
 		}
 

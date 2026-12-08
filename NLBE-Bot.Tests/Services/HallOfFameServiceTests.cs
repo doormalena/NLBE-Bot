@@ -27,6 +27,7 @@ public class HallOfFameServiceTests
 	private const ulong BotTestChannelId = 300;
 	private const int VehicleId = 4242;
 	private const long NlbeClanId = 865;
+	private const long ProtagonistAccountId = 581820416;
 	private const long Nlbe2ClanId = 48814;
 	private const string ReplayBaseUrl = "https://replays.wotinspector.com/en/view/";
 
@@ -209,7 +210,24 @@ public class HallOfFameServiceTests
 	{
 		// Arrange.
 		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
-		battle.ProtagonistClan = 1;
+		SetClan(battle, 1);
+		ArrangeReplay(battle);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
+			Arg.Is<string>(s => s!.Contains("NLBE-clanleden")));
+		AssertHallOfFameUnchanged();
+	}
+
+	[TestMethod]
+	public async Task Handle_RejectsReplay_WhenTheProtagonistIsMissingFromThePlayerData()
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		battle.PlayersData = [];
 		ArrangeReplay(battle);
 
 		// Act.
@@ -228,7 +246,7 @@ public class HallOfFameServiceTests
 	{
 		// Arrange.
 		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
-		battle.ProtagonistClan = clanId;
+		SetClan(battle, clanId);
 		ArrangeReplay(battle);
 		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "old", 2000)]));
 		ArrangeHallOfFame(tierMessage);
@@ -819,7 +837,7 @@ public class HallOfFameServiceTests
 
 	private static WotInspectorBattle CreateBattle(string id, int damage, string player = "Bob")
 	{
-		return new WotInspectorBattle
+		WotInspectorBattle battle = new()
 		{
 			Id = id,
 			DetailsUrl = ReplayBaseUrl + id,
@@ -828,9 +846,20 @@ public class HallOfFameServiceTests
 			VehicleDescr = VehicleId,
 			BattleType = 0,
 			RoomType = 1,
-			ProtagonistClan = NlbeClanId,
-			PlayersData = []
+			Protagonist = ProtagonistAccountId
 		};
+		SetClan(battle, NlbeClanId);
+		return battle;
+	}
+
+	/// <summary>
+	/// Sets the clan of the protagonist the way WotInspector returns it: the WotB clan ID in the player data, and
+	/// the clan ID with the EU region offset in <c>protagonist_clan</c>.
+	/// </summary>
+	private static void SetClan(WotInspectorBattle battle, long clanId)
+	{
+		battle.ProtagonistClan = 500000000 + clanId;
+		battle.PlayersData = [new WotInspectorPlayerData { DbId = ProtagonistAccountId, ClanId = clanId }];
 	}
 
 	private void ArrangeReplay(WotInspectorBattle battle)
