@@ -105,7 +105,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	{
 		EmbedOptions embedOptions = new()
 		{
-			Thumbnail = await GetMapImageUrl(channel, battle),
+			Thumbnail = await GetMapImageUrl(battle),
 			Title = "Resultaat",
 			Description = await _replayService.GetDescriptionForReplay(guild, battle, -1),
 		};
@@ -188,7 +188,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	{
 		EmbedOptions embedOptions = new()
 		{
-			Thumbnail = await GetMapImageUrl(channel, battle),
+			Thumbnail = await GetMapImageUrl(battle),
 			Title = "Helaas... Deze replay staat er al in.",
 			Description = await _replayService.GetDescriptionForReplay(guild, battle, 0),
 		};
@@ -583,23 +583,26 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	}
 
 	/// <summary>
-	/// After a while, reacts on the uploaded replay with a thumbs up or down and shortens the result message.
-	/// A result with text means the replay was not processed, so there is nothing to follow up on.
+	/// Replaces the in-progress reaction on the uploaded replay with a thumbs up or down, and after a while shortens
+	/// the result message. A result with text, or without a result message, means the replay was not processed.
 	/// </summary>
 	public async Task HofAfterUpload(Tuple<string, IDiscordMessage?> returnedTuple, IDiscordMessage uploadMessage)
 	{
-		if (!returnedTuple.Item1.Equals(string.Empty))
+		await uploadMessage.DeleteReactionsEmojiAsync(_discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!);
+		IDiscordMessage? resultMessage = returnedTuple.Item2;
+
+		if (!returnedTuple.Item1.Equals(string.Empty) || resultMessage == null)
 		{
+			await uploadMessage.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.ERROR_REACTION)!);
 			return;
 		}
 
-		await Task.Delay(TimeSpan.FromSeconds(_options.HofWaitTimeInSeconds));
-
-		IDiscordMessage? resultMessage = returnedTuple.Item2;
 		(string description, string thumbnail, bool addedToHof) = ReadResultMessage(resultMessage);
-
 		string reaction = addedToHof ? ":thumbsup:" : ":thumbsdown:";
 		await uploadMessage.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(reaction)!);
+
+		// Give the player time to read the whole result before it is shortened.
+		await Task.Delay(TimeSpan.FromSeconds(_options.HofWaitTimeInSeconds));
 
 		try
 		{
@@ -613,20 +616,20 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 					Url = thumbnail
 				}
 			}.Build());
-			await resultMessage!.ModifyAsync(embed);
+			await resultMessage.ModifyAsync(embed);
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Error while shortening the replay result message {MessageId}.", resultMessage?.Id);
+			_logger.LogError(ex, "Error while shortening the replay result message {MessageId}.", resultMessage.Id);
 		}
 	}
 
-	private static (string Description, string Thumbnail, bool AddedToHof) ReadResultMessage(IDiscordMessage? resultMessage)
+	private static (string Description, string Thumbnail, bool AddedToHof) ReadResultMessage(IDiscordMessage resultMessage)
 	{
 		string description = string.Empty;
 		string thumbnail = string.Empty;
 
-		foreach (IDiscordEmbed embed in resultMessage?.Embeds ?? [])
+		foreach (IDiscordEmbed embed in resultMessage.Embeds ?? [])
 		{
 			if (embed.Description != null)
 			{
@@ -664,7 +667,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return sb.ToString();
 	}
 
-	private async Task<string?> GetMapImageUrl(IDiscordChannel channel, WotInspectorBattle battle)
+	private async Task<string?> GetMapImageUrl(WotInspectorBattle battle)
 	{
 		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
 		return maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map) ? map.ImageUrl : null;

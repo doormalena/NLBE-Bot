@@ -803,13 +803,35 @@ public class HallOfFameServiceTests
 	#region HofAfterUpload
 
 	[TestMethod]
-	public async Task HofAfterUpload_DoesNothing_WhenResultHasText()
+	[DataRow("Kanaal is niet geschikt voor HOF.", DisplayName = "Result with text")]
+	[DataRow("", DisplayName = "No result message")]
+	public async Task HofAfterUpload_ReplacesTheInProgressReactionWithAnError_WhenTheReplayWasNotProcessed(string result)
 	{
 		// Act.
-		await _service.HofAfterUpload(new("Kanaal is niet geschikt voor HOF.", null), _uploadMessageMock);
+		await _service.HofAfterUpload(new(result, null), _uploadMessageMock);
 
 		// Assert.
-		await _uploadMessageMock.DidNotReceiveWithAnyArgs().CreateReactionAsync(default!);
+		await _uploadMessageMock.Received(1).DeleteReactionsEmojiAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.IN_PROGRESS_REACTION));
+		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.ERROR_REACTION));
+		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Any<IDiscordEmoji>());
+	}
+
+	[TestMethod]
+	public async Task HofAfterUpload_ReactsBeforeTheWaitTime()
+	{
+		// Arrange.
+		_options.Value.HofWaitTimeInSeconds = 3600;
+		IDiscordMessage resultMessage = Substitute.For<IDiscordMessage>();
+		resultMessage.Embeds.Returns([CreateEmbed("Hoera! Je replay staat in de HOF", "intro\n\nline 1")]);
+
+		// Act.
+		Task afterUpload = _service.HofAfterUpload(new(string.Empty, resultMessage), _uploadMessageMock);
+
+		// Assert.
+		await _uploadMessageMock.Received(1).DeleteReactionsEmojiAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.IN_PROGRESS_REACTION));
+		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == ":thumbsup:"));
+		Assert.IsFalse(afterUpload.IsCompleted, "The result message is shortened only after the wait time.");
+		await resultMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
 	}
 
 	[TestMethod]

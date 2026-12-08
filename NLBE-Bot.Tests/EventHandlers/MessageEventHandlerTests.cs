@@ -206,6 +206,7 @@ public class MessageEventHandlerTests
 			_guildMock,
 			member,
 			message);
+		await _messageServiceMock.Received(1).ConfirmCommandExecuting(message);
 		await _hallOfFameServiceMock.Received(1).HofAfterUpload(hofResult, message);
 	}
 
