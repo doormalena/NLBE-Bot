@@ -1,5 +1,6 @@
 namespace NLBE_Bot.Tests;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -89,5 +90,37 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<IVehiclesRepository>());
 		Assert.IsNotNull(services.GetService<ITournamentsRepository>());
 		Assert.IsNotNull(services.GetService<IWotInspectorAchievementMappingProvider>());
+	}
+
+	[TestMethod]
+	public void CreateHostBuilder_LetsTheCommandLineOverrideAppSettings()
+	{
+		// Act.
+		using IHost host = Program.CreateHostBuilder(["--NLBEBot:MapImages:BaseUri=https://command-line.test"]).Build();
+
+		// Assert.
+		Assert.AreEqual("https://command-line.test", host.Services.GetRequiredService<IConfiguration>()["NLBEBot:MapImages:BaseUri"]);
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	public void CreateHostBuilder_LetsEnvironmentVariablesOverrideAppSettings()
+	{
+		// Arrange.
+		const string variable = "NLBEBot__MapImages__BaseUri";
+		Environment.SetEnvironmentVariable(variable, "https://environment.test");
+
+		try
+		{
+			// Act.
+			using IHost host = Program.CreateHostBuilder([]).Build();
+
+			// Assert.
+			Assert.AreEqual("https://environment.test", host.Services.GetRequiredService<IConfiguration>()["NLBEBot:MapImages:BaseUri"]);
+		}
+		finally
+		{
+			Environment.SetEnvironmentVariable(variable, null);
+		}
 	}
 }

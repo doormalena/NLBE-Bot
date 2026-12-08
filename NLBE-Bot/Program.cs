@@ -47,6 +47,9 @@ public static class Program
 				config.AddJsonFile("appsettings.json", optional: false, reloadOnChange: true);
 				config.AddJsonFile($"appsettings.{hostContext.HostingEnvironment.EnvironmentName}.json", optional: true, reloadOnChange: true);
 				config.AddUserSecrets(Assembly.GetExecutingAssembly());
+				// Last, so they override the files, e.g. NLBEBot__MapImages__BaseUri or --NLBEBot:MapImages:BaseUri=...
+				config.AddEnvironmentVariables();
+				config.AddCommandLine(args);
 			})
 			.ConfigureLogging((hostContext, logging) =>
 			{
