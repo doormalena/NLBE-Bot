@@ -21,6 +21,18 @@ public class LoggingScopesTests
 	}
 
 	[TestMethod]
+	public void BeginInteractionScope_ShowsTheKeyValuePairs_WhenWrittenAsText()
+	{
+		// Act.
+		_loggerMock!.BeginInteractionScope("Command", new InteractionContext(GuildId: 1, UserId: 2), "Help");
+
+		// Assert.
+		string text = _state!.ToString()!;
+		Assert.StartsWith("Event=Command CorrelationId=", text);
+		Assert.EndsWith(" GuildId=1 UserId=2 Command=Help", text);
+	}
+
+	[TestMethod]
 	public void BeginInteractionScope_AddsAllValues_WhenPresent()
 	{
 		// Act.

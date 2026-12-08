@@ -3,6 +3,7 @@ namespace NLBE_Bot.Helpers;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 /// <summary>
 /// The Discord context of an interaction; every ID that is known is added to the logging scope.
@@ -28,7 +29,7 @@ internal static class LoggingScopes
 	{
 		ArgumentNullException.ThrowIfNull(logger);
 
-		Dictionary<string, object> state = new()
+		InteractionScope state = new()
 		{
 			[EventKey] = eventName,
 			[CorrelationIdKey] = NewCorrelationId()
@@ -49,7 +50,8 @@ internal static class LoggingScopes
 			state[CommandKey] = command;
 		}
 
-		return logger.BeginScope(state);
+		// Typed as a dictionary, so the logger and tests see a plain dictionary of values.
+		return logger.BeginScope<Dictionary<string, object>>(state);
 	}
 
 	/// <summary>
@@ -60,11 +62,23 @@ internal static class LoggingScopes
 		return Guid.NewGuid().ToString("N")[..8];
 	}
 
-	private static void AddIfPresent(Dictionary<string, object> state, string key, ulong? value)
+	private static void AddIfPresent(InteractionScope state, string key, ulong? value)
 	{
 		if (value is > 0)
 		{
 			state[key] = value.Value;
 		}
+	}
+}
+
+/// <summary>
+/// The state of an interaction scope. Structured loggers (Serilog, the Discord alerts) read the key/value pairs;
+/// the console shows <see cref="ToString"/>, which would otherwise be the type name.
+/// </summary>
+internal sealed class InteractionScope : Dictionary<string, object>
+{
+	public override string ToString()
+	{
+		return string.Join(' ', this.Select(pair => $"{pair.Key}={pair.Value}"));
 	}
 }

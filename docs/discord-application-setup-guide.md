@@ -57,13 +57,20 @@ NLBE‑Bot uses prefix text commands (`nlbe …`), not slash commands, so the `a
 
 See [6. Required Discord Permissions](#6-required-discord-permissions) for why each permission is needed.
 
+These settings only apply when the bot is added to a server. Changing them later doesn't change a bot that is already on a server. Update that bot in one of two ways:
+
+- In the server, under **Server Settings → Roles**, give the bot's role (the role with the bot's name) the missing permissions.
+- Or open the [invite link](#invite-link) again and authorize it for the same server. This updates the permissions of the bot's role.
+
+The startup check logs the permissions the bot still misses (see [Startup check](#startup-check)).
+
 ---
 
 ## 4. OAuth2 Settings
 
 **Client Information:**  
 - Client ID: auto-generated  
-- Client Secret: keep private  
+- Client Secret: keep private. The bot doesn't use it. It is **not** the bot token (see [5. Bot Settings](#5-bot-settings)); using it as `NLBEBot:DiscordToken` fails with `401 Unauthorized`.
 
 **Redirects:** Leave empty unless you implement OAuth2 login flows.
 
@@ -72,7 +79,7 @@ See [6. Required Discord Permissions](#6-required-discord-permissions) for why e
 ## 5. Bot Settings
 
 **Username:** NLBE-Bot (or NLBE-BOT (dev/test)
-**Token:** Generate a new token for production. Store it as `NLBEBot:DiscordToken` in user secrets (`dotnet user-secrets set "NLBEBot:DiscordToken" "<token>" --project NLBE-Bot`) or in `appsettings.{Environment}.json` on the server. Never commit it.  
+**Token:** Click **Reset Token** on this page and copy the token; Discord shows it only once. A bot token has three parts separated by dots and is about 70 characters long. Use a separate application and token for the dev/test server. Store it as `NLBEBot:DiscordToken` in user secrets (`dotnet user-secrets set "NLBEBot:DiscordToken" "<token>" --project NLBE-Bot`) or in `appsettings.{Environment}.json` on the server. Never commit it.  
 **Public Bot:** ON  
 **Requires OAuth2 Code Grant:** OFF  
 
