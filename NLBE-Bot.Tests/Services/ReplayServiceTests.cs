@@ -92,6 +92,40 @@ public class ReplayServiceTests
 	}
 
 	[TestMethod]
+	public async Task GetDescriptionForReplay_KeepsTheUnderscoresOfTheReplayLink()
+	{
+		// Arrange.
+		const string link = "https://replays.wotinspector.com/en/blitz/view/8805d257c4ffd620ce789068752ddb8c/?battle_type=0&game_mode=1&map_id=2";
+		_battle!.DetailsUrl = link;
+
+		// Act.
+		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle, 1);
+
+		// Assert.
+		Assert.Contains("](" + link + ")", result);
+	}
+
+	[TestMethod]
+	[DataRow("Lion op Mines", "TankName", "MapName", "Lion op Mines", DisplayName = "Title from WotInspector")]
+	[DataRow("", "TankName", "MapName", "TankName, MapName", DisplayName = "No title")]
+	[DataRow("", "TankName", null, "TankName", DisplayName = "No title, unknown map")]
+	[DataRow("", "", null, ReplayService.DefaultLinkText, DisplayName = "No title, tank name or map")]
+	public async Task GetDescriptionForReplay_UsesTheTitleOrTankAndMapAsLinkText(string title, string vehicleName, string? mapName, string expected)
+	{
+		// Arrange.
+		_battle!.Title = title;
+		_vehiclesRepositoryMock!.GetByIdAsync(_battle.VehicleDescr).Returns(new WotbVehicle { TankId = _battle.VehicleDescr, Name = vehicleName, Tier = 7 });
+		Dictionary<string, MapInfo> maps = mapName == null ? [] : new() { { _battle.MapId.ToString(), new MapInfo { Name = mapName } } };
+		_mapServiceMock!.GetAllMaps(_guildMock!).Returns(maps);
+
+		// Act.
+		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle, 1);
+
+		// Assert.
+		Assert.Contains("[" + expected + "](" + _battle.DetailsUrl + ")", result);
+	}
+
+	[TestMethod]
 	public async Task GetDescriptionForReplay_ShouldLogError_WhenWeeklyEventFails()
 	{
 		// Arrange.		

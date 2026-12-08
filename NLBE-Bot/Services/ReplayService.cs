@@ -24,6 +24,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 							 IMemoryCache cache) : IReplayService
 {
 	private const string AllAchievementsCacheKey = "AllAchievements";
+	internal const string DefaultLinkText = "Bekijk de replay op WotInspector";
 
 	private readonly ILogger<ReplayService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IWeeklyEventService _weeklyEventHandler = weeklyEventHandler ?? throw new ArgumentNullException(nameof(weeklyEventHandler));
@@ -79,7 +80,8 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps(guild);
 		maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map);
 
-		sb.AppendLine(GetInfoInFormat("Link", "[" + battle.Title.AdaptToChat().Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR) + "](" + battle.DetailsUrl.AdaptToChat() + ")", false));
+		string linkText = GetLinkText(battle, vehicle, map).AdaptToChat().Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
+		sb.AppendLine(GetInfoInFormat("Link", "[" + linkText + "](" + battle.DetailsUrl + ")", false));
 		sb.AppendLine(GetInfoInFormat("Player", battle.PlayerName.AdaptToChat()));
 		sb.AppendLine(GetInfoInFormat("Clan", accountClanInfo?.Clan.Tag ?? string.Empty));
 		sb.AppendLine(GetInfoInFormat("Vehicle", vehicle.Name));
@@ -140,6 +142,21 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		return Guard.ReturnIfNull(await _cache.GetOrCreateAsync(AllAchievementsCacheKey, entry => _achievementsRepository.GetAllAsync()), _logger, "achievements", out Dictionary<string, WotbAchievement> achievements)
 			? null
 			: achievements.FirstOrDefault(x => x.Value.WotInspectorId == id).Value;
+	}
+
+	/// <summary>
+	/// The title of the replay, or "tank, map" (e.g. "M47 Chevalier, Himmelsdorf") like WotInspector used to make
+	/// it: the bot uploads replays without a title, and WotInspector no longer makes one up.
+	/// </summary>
+	private static string GetLinkText(WotInspectorBattle battle, WotbVehicle vehicle, MapInfo? map)
+	{
+		if (!string.IsNullOrWhiteSpace(battle.Title))
+		{
+			return battle.Title;
+		}
+
+		string text = string.Join(", ", new[] { vehicle.Name, map?.Name }.Where(part => !string.IsNullOrWhiteSpace(part)));
+		return text.Length > 0 ? text : DefaultLinkText;
 	}
 
 	private static string GetInfoInFormat(string key, string value, bool bold = true)

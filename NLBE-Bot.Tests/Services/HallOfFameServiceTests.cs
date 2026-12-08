@@ -30,6 +30,9 @@ public class HallOfFameServiceTests
 	private const long ProtagonistAccountId = 581820416;
 	private const long Nlbe2ClanId = 48814;
 	private const string ReplayBaseUrl = "https://replays.wotinspector.com/en/view/";
+	private const string LionReplayId = "8805d257c4ffd620ce789068752ddb8c";
+	private const string LinkWithQuery = "https://replays.wotinspector.com/en/blitz/view/" + LionReplayId + "/?battle_type=0&game_mode=1&map_id=2";
+	private const string EscapedLinkWithQuery = "https://replays.wotinspector.com/en/blitz/view/" + LionReplayId + "/?battle\\_type=0&game\\_mode=1&map\\_id=2";
 
 	private DiscordClient _realDiscordClient = null!;
 	private DiscordMessageUtils _discordMessageUtils = null!;
@@ -350,6 +353,41 @@ public class HallOfFameServiceTests
 		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
 		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Title.Contains("staat er al in")));
 		Assert.AreEqual(string.Empty, result.Item1);
+	}
+
+	[TestMethod]
+	[DataRow(LinkWithQuery, DisplayName = "Link as WotInspector returns it")]
+	[DataRow(EscapedLinkWithQuery, DisplayName = "Link escaped by an older version")]
+	public async Task Handle_KeepsHallOfFame_WhenReplayWithAQueryStringWasAlreadyAdded(string existingLink)
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle(LionReplayId, damage: 3000, player: "Alice");
+		battle.DetailsUrl = LinkWithQuery;
+		ArrangeReplay(battle);
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [$"[Alice]({existingLink}) `3000 dmg`"]));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Title.Contains("staat er al in")));
+	}
+
+	[TestMethod]
+	public async Task EditHOFMessage_KeepsTheUnderscoresOfReplayLinks()
+	{
+		// Arrange.
+		IDiscordMessage message = CreateTierMessage(10, 1, ("Lion", [$"[Alice]({EscapedLinkWithQuery}) `3747 dmg`"]));
+		List<Tuple<string, List<TankHof>>> hof = _service.ConvertHOFMessageToTupleListAsync(message, 10);
+
+		// Act.
+		await _service.EditHOFMessage(message, hof);
+
+		// Assert.
+		Assert.AreEqual(LinkWithQuery, hof.Single().Item2.Single().Link);
+		Assert.AreEqual($"1. [Alice]({LinkWithQuery}) `3747 dmg`", GetModifiedEmbed(message).Fields.Single().Value.TrimEnd());
 	}
 
 	[TestMethod]
@@ -932,7 +970,10 @@ public class HallOfFameServiceTests
 	/// </summary>
 	private static IDiscordMessage AsReceivedFromDiscord(IDiscordEmbed embed)
 	{
-		DiscordEmbedBuilder builder = new() { Title = embed.Title };
+		DiscordEmbedBuilder builder = new()
+		{
+			Title = embed.Title
+		};
 		foreach (DiscordEmbedField field in embed.Fields)
 		{
 			builder.AddField(field.Name, field.Value.Trim());

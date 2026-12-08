@@ -10,7 +10,6 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -172,8 +171,17 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	private static bool ContainsReplay(List<Tuple<string, List<TankHof>>> tierHOF, WotInspectorBattle battle)
 	{
-		// E.g. https://replays.wotinspector.com/en/view/c92d0ff6e53142d952ff7beedca5c434 => c92d0ff6e53142d952ff7beedca5c434
-		return tierHOF.Any(tank => tank.Item2.Any(hof => Path.GetFileName(hof.Link) == battle.Id));
+		return tierHOF.Any(tank => tank.Item2.Any(hof => GetReplayId(hof.Link) == battle.Id));
+	}
+
+	/// <summary>
+	/// The replay ID is the last part of the path, e.g. c92d0ff6e53142d952ff7beedca5c434 in
+	/// https://replays.wotinspector.com/en/view/c92d0ff6e53142d952ff7beedca5c434 and in
+	/// https://replays.wotinspector.com/en/blitz/view/c92d0ff6e53142d952ff7beedca5c434/?battle_type=0&amp;map_id=2.
+	/// </summary>
+	private static string GetReplayId(string link)
+	{
+		return Uri.TryCreate(link, UriKind.Absolute, out Uri? uri) ? uri.Segments[^1].TrimEnd('/') : link;
 	}
 
 	private async Task<Tuple<string, IDiscordMessage?>> SayReplayAlreadyAdded(IDiscordGuild guild, WotInspectorBattle battle, IDiscordChannel channel)
@@ -384,7 +392,8 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		string[] playerAndLink = parts[0].Split(']');
 
 		string player = string.Join(' ', playerAndLink[0].Split(' ').Skip(1)).Trim('[').Trim(']');
-		string link = playerAndLink[1].Trim('(').Trim(')');
+		// Older messages escaped the underscores of the link for markdown, which broke it.
+		string link = playerAndLink[1].Trim('(').Trim(')').Replace("\\", string.Empty);
 		string damage = parts.Length > 1 ? parts[^1].Replace(" dmg`", string.Empty).Trim('`') : string.Empty;
 
 		return new TankHof(link, player.Replace("\\", string.Empty), tankName, Convert.ToInt32(damage), tier);
@@ -418,7 +427,8 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 					sb.AppendLine($"{i + 1}. [{player}]({sortedTankHofList[i].Link}) `{sortedTankHofList[i].Damage} dmg`");
 				}
 
-				newDiscEmbedBuilder.AddField(item.Item1, sb.ToString().AdaptToChat());
+				// Not escaped for markdown: the player names have no underscores left, and the links must stay intact.
+				newDiscEmbedBuilder.AddField(item.Item1, sb.ToString());
 			}
 
 			newDiscEmbedBuilder.Title = "Tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier));
