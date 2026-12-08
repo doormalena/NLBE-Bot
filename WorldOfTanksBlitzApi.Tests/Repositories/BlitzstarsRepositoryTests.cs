@@ -41,7 +41,7 @@ public class BlitzstarsRepositoryTests
 			[{"_id":"5aeb6c98","account_id":123,"tank_id":2817,"last_battle_time":1525392024,"region":"eu","update_type":30,"wn8":1234.5,"all":{"battles":150,"wins":80}},
 			 {"_id":"5aeb6c99","account_id":123,"tank_id":3329,"last_battle_time":1525392100,"all":{"battles":7}}]
 			""";
-		_connectionMock!.GetAsync(RelativeUrl).Returns(json);
+		_connectionMock!.GetAsync(BlitzstarsRepository.TankHistoriesRequest, RelativeUrl).Returns(json);
 
 		// Act.
 		IReadOnlyList<BlitzstarsTankHistory>? result = await _repository!.GetTankHistoriesAsync(AccountId);
@@ -64,7 +64,7 @@ public class BlitzstarsRepositoryTests
 	public async Task GetTankHistoriesAsync_ReturnsNull_WhenBlitzstarsDoesNotTrackTheAccount()
 	{
 		// Arrange.
-		_connectionMock!.GetAsync(RelativeUrl).Returns("null");
+		_connectionMock!.GetAsync(BlitzstarsRepository.TankHistoriesRequest, RelativeUrl).Returns("null");
 
 		// Act.
 		IReadOnlyList<BlitzstarsTankHistory>? result = await _repository!.GetTankHistoriesAsync(AccountId);
@@ -77,7 +77,7 @@ public class BlitzstarsRepositoryTests
 	public async Task GetTankHistoriesAsync_PropagatesException_WhenConnectionFails()
 	{
 		// Arrange.
-		_connectionMock!.GetAsync(RelativeUrl).Returns(Task.FromException<string>(new HttpRequestException("down")));
+		_connectionMock!.GetAsync(BlitzstarsRepository.TankHistoriesRequest, RelativeUrl).Returns(Task.FromException<string>(new HttpRequestException("down")));
 
 		// Act & Assert.
 		await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _repository!.GetTankHistoriesAsync(AccountId));

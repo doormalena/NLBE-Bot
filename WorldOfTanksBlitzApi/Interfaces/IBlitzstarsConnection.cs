@@ -10,6 +10,7 @@ public interface IBlitzstarsConnection
 	/// <summary>
 	/// Sends a GET request and returns the response body.
 	/// </summary>
-	/// <param name="relativeUrl">The URL relative to the base URI. It is logged, so it must not contain secrets.</param>
-	public Task<string> GetAsync(string relativeUrl);
+	/// <param name="description">A fixed description of the request (e.g. "tank histories"), logged instead of the URL, which contains account IDs.</param>
+	/// <param name="relativeUrl">The URL relative to the base URI. It is never logged.</param>
+	public Task<string> GetAsync(string description, string relativeUrl);
 }

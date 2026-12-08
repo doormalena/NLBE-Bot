@@ -15,6 +15,7 @@ using WorldOfTanksBlitzApi.Exceptions;
 public class BlitzstarsConnectionTests
 {
 	private const string BaseUri = "https://www.blitzstars.test/api/";
+	private const string Description = "tank histories";
 	private const string RelativeUrl = "/tankhistories/for/123";
 	private const string Url = "https://www.blitzstars.test/api/tankhistories/for/123";
 
@@ -55,7 +56,7 @@ public class BlitzstarsConnectionTests
 		_mockHttp!.When(HttpMethod.Get, Url).Respond("application/json", "[]");
 
 		// Act.
-		string result = await _connection!.GetAsync(RelativeUrl);
+		string result = await _connection!.GetAsync(Description, RelativeUrl);
 
 		// Assert.
 		Assert.AreEqual("[]", result);
@@ -69,7 +70,7 @@ public class BlitzstarsConnectionTests
 		_mockHttp!.When(HttpMethod.Get, Url).Respond(HttpStatusCode.BadGateway);
 
 		// Act & Assert.
-		await Assert.ThrowsExactlyAsync<InternalServerErrorException>(() => _connection!.GetAsync(RelativeUrl));
+		await Assert.ThrowsExactlyAsync<InternalServerErrorException>(() => _connection!.GetAsync(Description, RelativeUrl));
 		VerifyLogged(LogLevel.Warning, "502");
 	}
 
@@ -80,7 +81,7 @@ public class BlitzstarsConnectionTests
 		_mockHttp!.When(HttpMethod.Get, Url).Respond(HttpStatusCode.NotFound);
 
 		// Act.
-		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _connection!.GetAsync(RelativeUrl));
+		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _connection!.GetAsync(Description, RelativeUrl));
 
 		// Assert.
 		Assert.AreEqual(HttpStatusCode.NotFound, ex.StatusCode);
@@ -94,18 +95,49 @@ public class BlitzstarsConnectionTests
 		_mockHttp!.When(HttpMethod.Get, Url).Throw(new HttpRequestException("down"));
 
 		// Act.
-		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _connection!.GetAsync(RelativeUrl));
+		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _connection!.GetAsync(Description, RelativeUrl));
 
 		// Assert.
-		Assert.Contains(RelativeUrl, ex.Message);
+		Assert.Contains(Description, ex.Message);
+		Assert.DoesNotContain("123", ex.Message);
 		Assert.IsInstanceOfType<HttpRequestException>(ex.InnerException);
 	}
 
 	[TestMethod]
-	public async Task GetAsync_ThrowsArgumentNullException_WhenRelativeUrlIsNull()
+	public async Task GetAsync_ThrowsArgumentNullException_WhenAnArgumentIsNull()
 	{
 		// Act & Assert.
-		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => _connection!.GetAsync(null!));
+		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => _connection!.GetAsync(null!, RelativeUrl));
+		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => _connection!.GetAsync(Description, null!));
+	}
+
+	[TestMethod]
+	[DataRow(HttpStatusCode.OK)]
+	[DataRow(HttpStatusCode.NotFound)]
+	[DataRow(HttpStatusCode.BadGateway)]
+	public async Task GetAsync_LogsTheDescriptionAndNotTheUrl_WhenRequestIsSent(HttpStatusCode statusCode)
+	{
+		// Arrange.
+		_mockHttp!.When(HttpMethod.Get, Url).Respond(statusCode);
+
+		// Act.
+		try
+		{
+			await _connection!.GetAsync(Description, RelativeUrl);
+		}
+		catch (Exception ex) when (ex is HttpRequestException or InternalServerErrorException)
+		{
+			// Only the logging matters here.
+		}
+
+		// Assert.
+		// The URL contains the account ID, which must not end up in the logs.
+		_loggerMock!.Received(1).Log(
+			Arg.Any<LogLevel>(),
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains(Description) && !o.ToString()!.Contains("123")),
+			Arg.Any<Exception?>(),
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	private void VerifyLogged(LogLevel level, string text)
