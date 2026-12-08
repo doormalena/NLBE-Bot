@@ -62,5 +62,58 @@ public class BattleRepositoryTests
 			await _repository!.GetBattleAsync(fileName, fileContent, title);
 		});
 	}
+
+	[TestMethod]
+	public async Task GetBattle_ReadsPlayersData_WhenItIsNestedInTheBattle()
+	{
+		// Arrange.
+		// The current WotInspector format: players_data moved into "battle", protagonist_clan has a region offset.
+		const string json = """
+			{"id":"064e9e080e5bf819f390d5eca7aeb2dd","player_name":"Player1","protagonist":581820416,"protagonist_clan":500000865,
+			 "battle":{"id":1,"chat":[],"shots":[],"properties_json":{},
+			  "players_data":[{"name":"Other","dbid":617859408,"clanid":0,"clan_tag":""},{"name":"Player1","dbid":581820416,"clanid":865,"clan_tag":"NLBE"}]}}
+			""";
+		_mockConnection!.UploadReplayAsync(Arg.Any<string>(), "replay.wotbreplay", Arg.Any<byte[]>(), "title").Returns(json);
+
+		// Act.
+		WotInspectorBattle? result = await _repository!.GetBattleAsync("replay.wotbreplay", [1], "title");
+
+		// Assert.
+		Assert.IsNotNull(result);
+		Assert.HasCount(2, result.PlayersData);
+		Assert.IsNotNull(result.ProtagonistPlayerData);
+		Assert.AreEqual(865, result.ProtagonistPlayerData.ClanId);
+		Assert.AreEqual("NLBE", result.ProtagonistPlayerData.ClanTag);
+	}
+
+	[TestMethod]
+	[DataRow("""{"id":"abc","protagonist":1}""", DisplayName = "No battle")]
+	[DataRow("""{"id":"abc","protagonist":1,"battle":{"chat":[]}}""", DisplayName = "Battle without players")]
+	public async Task GetBattle_ReturnsBattleWithoutPlayers_WhenThereIsNoPlayersData(string json)
+	{
+		// Arrange.
+		_mockConnection!.UploadReplayAsync(Arg.Any<string>(), "replay.wotbreplay", Arg.Any<byte[]>(), "title").Returns(json);
+
+		// Act.
+		WotInspectorBattle? result = await _repository!.GetBattleAsync("replay.wotbreplay", [1], "title");
+
+		// Assert.
+		Assert.IsNotNull(result);
+		Assert.IsEmpty(result.PlayersData);
+		Assert.IsNull(result.ProtagonistPlayerData);
+	}
+
+	[TestMethod]
+	public async Task GetBattle_ReturnsNull_WhenTheResponseIsNotAnObject()
+	{
+		// Arrange.
+		_mockConnection!.UploadReplayAsync(Arg.Any<string>(), "replay.wotbreplay", Arg.Any<byte[]>(), "title").Returns("null");
+
+		// Act.
+		WotInspectorBattle? result = await _repository!.GetBattleAsync("replay.wotbreplay", [1], "title");
+
+		// Assert.
+		Assert.IsNull(result);
+	}
 }
 
