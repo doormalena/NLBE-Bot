@@ -53,8 +53,10 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			{
 				try
 				{
+					// A tier emoji (index > 0) always exists.
+					IDiscordEmoji tierEmoji = _discordMessageUtils.GetDiscordEmoji(emojiAsEmoji) ?? throw new InvalidOperationException($"Emoji {emojiAsEmoji} does not exist.");
 					bool botReactedWithThisEmoji = false;
-					IReadOnlyList<IDiscordUser> userListOfThisEmoji = await message.GetReactionsAsync(_discordMessageUtils.GetDiscordEmoji(emojiAsEmoji));
+					IReadOnlyList<IDiscordUser> userListOfThisEmoji = await message.GetReactionsAsync(tierEmoji);
 					foreach (IDiscordUser user in userListOfThisEmoji)
 					{
 						if (user.Id.Equals(_options.BotUserId))
@@ -64,7 +66,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 					}
 					if (botReactedWithThisEmoji)
 					{
-						IDiscordMember member = await toernooiAanmeldenChannel.Guild.GetMemberAsync(userID);
+						IDiscordMember? member = await toernooiAanmeldenChannel.Guild.GetMemberAsync(userID);
 						if (member != null)
 						{
 							string organisator = await GetOrganisator(await toernooiAanmeldenChannel.GetMessageAsync(message.Id));
@@ -80,7 +82,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 					else
 					{
 						_logger.LogInformation("Removed reaction {Emoji} from the tournament sign-up: it is not one of the offered tiers.", emojiAsEmoji);
-						await message.DeleteReactionsEmojiAsync(_discordMessageUtils.GetDiscordEmoji(emojiAsEmoji));
+						await message.DeleteReactionsEmojiAsync(tierEmoji);
 					}
 				}
 				catch (Exception ex)
@@ -495,7 +497,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		{
 			if (message.Author != null)
 			{
-				IDiscordMember member = await _userService.GetDiscordMember(message.Channel.Guild, message.Author.Id);
+				IDiscordMember? member = await _userService.GetDiscordMember(message.Channel.Guild, message.Author.Id);
 				if (member != null)
 				{
 					return member.DisplayName;
@@ -504,7 +506,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		}
 		return string.Empty;
 	}
-	public async Task<List<Tier>> ReadTeams(IDiscordChannel channel, IDiscordMember member, string guildName, string[] parameters_as_in_hoeveelste_team)
+	public async Task<List<Tier>?> ReadTeams(IDiscordChannel channel, IDiscordMember member, string guildName, string[] parameters_as_in_hoeveelste_team)
 	{
 		if (Guard.ReturnIfNull(channel.Guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel) ||
 			Guard.ReturnIfNull(channel.Guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
@@ -654,7 +656,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 										{
 											if (aGuild.Key == _options.ServerId)
 											{
-												IDiscordMember theMemberAuthor = await _userService.GetDiscordMember(aGuild.Value, theMessage.Author.Id);
+												IDiscordMember? theMemberAuthor = await _userService.GetDiscordMember(aGuild.Value, theMessage.Author.Id);
 												if (theMemberAuthor != null)
 												{
 													aTeam.Organisator = theMemberAuthor.DisplayName;
@@ -693,7 +695,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 									foreach (Tuple<ulong, string> user in aTeam.Deelnemers)
 									{
 										string tempName = string.Empty;
-										IDiscordMember tempUser = await channel.Guild.GetMemberAsync(user.Item1);
+										IDiscordMember? tempUser = await channel.Guild.GetMemberAsync(user.Item1);
 										tempName = tempUser != null ? tempUser.DisplayName : user.Item2;
 										sb.AppendLine(counter + ". " + tempName);
 										counter++;
@@ -806,7 +808,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 						string temp = string.Empty;
 						try
 						{
-							IDiscordMember tempMember = await guild.GetMemberAsync(participant.Item1);
+							IDiscordMember? tempMember = await guild.GetMemberAsync(participant.Item1);
 							if (tempMember != null && tempMember.DisplayName != null && tempMember.DisplayName.Length > 0)
 							{
 								temp = tempMember.DisplayName;
@@ -861,7 +863,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		}
 		return allWithinRange;
 	}
-	public async Task<List<string>> GetMentions(List<Tuple<ulong, string>> memberList, ulong guildID)
+	public async Task<List<string>?> GetMentions(List<Tuple<ulong, string>> memberList, ulong guildID)
 	{
 		IDiscordGuild guild = await _discordClient.GetGuildAsync(guildID);
 		if (guild != null)
@@ -872,7 +874,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 				bool addByString = true;
 				if (member.Item1 > 1)
 				{
-					IDiscordMember tempMember = await guild.GetMemberAsync(member.Item1);
+					IDiscordMember? tempMember = await guild.GetMemberAsync(member.Item1);
 					if (tempMember != null)
 					{
 						if (tempMember.Mention != null)

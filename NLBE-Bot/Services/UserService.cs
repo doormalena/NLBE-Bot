@@ -433,14 +433,17 @@ internal class UserService(ILogger<UserService> logger,
 						Inline = true
 					};
 					deflist.Add(newDef4);
-					DEF newDef5 = new()
+					if (accountClanInfo.JoinedAt.HasValue)
 					{
-						Name = "Clan gejoined op"
-					};
-					string[] splitted = accountClanInfo.JoinedAt.Value.ConvertToDate().Split(' ');
-					newDef5.Value = splitted[0] + " " + splitted[1];
-					newDef5.Inline = true;
-					deflist.Add(newDef5);
+						DEF newDef5 = new()
+						{
+							Name = "Clan gejoined op"
+						};
+						string[] splitted = accountClanInfo.JoinedAt.Value.ConvertToDate().Split(' ');
+						newDef5.Value = splitted[0] + " " + splitted[1];
+						newDef5.Inline = true;
+						deflist.Add(newDef5);
+					}
 				}
 			}
 			catch (Exception ex)
@@ -637,7 +640,7 @@ internal class UserService(ILogger<UserService> logger,
 				{
 					string temp = string.Empty;
 					bool customStatus = false;
-					if (discordUser.Presence.Activity.CustomStatus != null && discordUser.Presence.Activity.CustomStatus.Name.Length > 0)
+					if (discordUser.Presence.Activity.CustomStatus != null && !string.IsNullOrEmpty(discordUser.Presence.Activity.CustomStatus.Name))
 					{
 						customStatus = true;
 						temp = (discordUser.Presence.Activity.CustomStatus.Emoji != null ? discordUser.Presence.Activity.CustomStatus.Emoji.Name : string.Empty) + discordUser.Presence.Activity.CustomStatus.Name;
@@ -832,8 +835,8 @@ internal class UserService(ILogger<UserService> logger,
 
 		if (searchTerm.Contains('d'))
 		{
-			IEnumerable<Task<WotbAccountInfo>> tasks = memberList.Select(member => _accountRepository.GetByIdAsync(member.AccountId));
-			List<WotbAccountInfo> wgAccountList = [.. (await Task.WhenAll(tasks)).OrderByDescending(p => p.LastBattleTime)];
+			IEnumerable<Task<WotbAccountInfo?>> tasks = memberList.Select(member => _accountRepository.GetByIdAsync(member.AccountId));
+			List<WotbAccountInfo> wgAccountList = [.. (await Task.WhenAll(tasks)).OfType<WotbAccountInfo>().OrderByDescending(p => p.LastBattleTime)];
 
 			nameList = [.. wgAccountList.Select(member => member.Nickname)];
 		}

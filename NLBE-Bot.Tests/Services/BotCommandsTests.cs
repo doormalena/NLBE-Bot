@@ -146,6 +146,64 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
+	public async Task HandleClan_ShowsClanInfo_WhenClanIsFound()
+	{
+		// Arrange.
+		SetCommand("Clan");
+		WotbClanListItem clan = new()
+		{
+			ClanId = 42,
+			Tag = "NLBE"
+		};
+		WotbClanInfo clanInfo = new()
+		{
+			ClanId = 42,
+			Tag = "NLBE"
+		};
+		_clanServiceMock!.SearchForClan(_channelMock!, _memberMock!, "TestGuild", "NLBE", false, Arg.Any<IDiscordUser>()).Returns(clan);
+		_clansRepositoryMock!.GetByIdAsync(42).Returns(clanInfo);
+
+		// Act.
+		await _commands!.HandleClan(_ctxMock!, "NLBE");
+
+		// Assert.
+		await _clanServiceMock.Received(1).ShowClanInfo(_channelMock!, clanInfo);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayNoResults(default!, default!);
+	}
+
+	[TestMethod]
+	public async Task HandleClan_SaysNoResults_WhenClanInfoCannotBeLoaded()
+	{
+		// Arrange.
+		SetCommand("Clan");
+		_clanServiceMock!.SearchForClan(_channelMock!, _memberMock!, "TestGuild", "NLBE", false, Arg.Any<IDiscordUser>()).Returns(new WotbClanListItem() { ClanId = 42 });
+		_clansRepositoryMock!.GetByIdAsync(42).Returns((WotbClanInfo?) null);
+
+		// Act.
+		await _commands!.HandleClan(_ctxMock!, "NLBE");
+
+		// Assert.
+		await _clanServiceMock.DidNotReceiveWithAnyArgs().ShowClanInfo(default!, default!);
+		await _messageServiceMock!.Received(1).SayNoResults(_channelMock!, "Geen clan gevonden met deze naam");
+	}
+
+	[TestMethod]
+	public async Task HandlePlayerInfo_SaysIdNotFound_WhenNoPlayerHasTheId()
+	{
+		// Arrange.
+		SetCommand("PlayerInfo");
+		_accountsRepositoryMock!.GetByIdAsync(123).Returns((WotbAccountInfo?) null);
+
+		// Act.
+		await _commands!.HandlePlayerInfo(_ctxMock!, "-i", "123");
+
+		// Assert.
+		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**GebruikersID (`123`) kon niet gevonden worden!**");
+		VerifyLogged(LogLevel.Information, "Player info not shown: no player with ID 123.");
+	}
+
+	[TestMethod]
 	public async Task HandleMapLoader_ShouldListMaps_WhenInputIsList()
 	{
 		// Arrange.

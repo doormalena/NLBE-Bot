@@ -198,6 +198,30 @@ public class AnnounceWeeklyWinnerJobTests
 	}
 
 	[TestMethod]
+	public async Task Execute_LogsWarningWithoutAnnouncing_WhenThereIsNoWeeklyEvent()
+	{
+		// Arrange.
+		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		_weeklyEventServiceMock!.WeeklyEvent.Returns((WeeklyEvent?) null);
+		DateTime monday15 = new(2025, 6, 23, 15, 0, 0, DateTimeKind.Local);
+		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
+
+		// Act.
+		await _job!.Execute(_guildMock, monday15);
+
+		// Assert.
+		await channelMock.DidNotReceive().SendMessageAsync(Arg.Any<string>());
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().WeHaveAWinner(default!, default!, default!);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("there is no weekly event")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
 	public async Task Execute_DoesNothing_WhenWeeklyEventDisabled()
 	{
 		// Arrange.

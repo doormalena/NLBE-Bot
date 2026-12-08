@@ -14,11 +14,11 @@ internal interface ITournamentService
 
 	public Task ShowTournamentInfo(IDiscordChannel channel, WotbTournamentInfo tournament, string titel);
 
-	public Task<List<Tier>> ReadTeams(IDiscordChannel channel, IDiscordMember member, string guildName, string[] parameters_as_in_hoeveelste_team);
+	public Task<List<Tier>?> ReadTeams(IDiscordChannel channel, IDiscordMember member, string guildName, string[] parameters_as_in_hoeveelste_team);
 
 	public Task<List<Tuple<ulong, string>>> GetIndividualParticipants(List<Tier> teams, IDiscordGuild guild);
 
 	public bool CheckIfAllWithinRange(string[] tiers, int min, int max);
 
-	public Task<List<string>> GetMentions(List<Tuple<ulong, string>> memberList, ulong guildID);
+	public Task<List<string>?> GetMentions(List<Tuple<ulong, string>> memberList, ulong guildID);
 }

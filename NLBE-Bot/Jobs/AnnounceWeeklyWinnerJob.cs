@@ -70,17 +70,24 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 			}
 
 			await _weeklyEventService!.ReadWeeklyEvent(guild);
+			WeeklyEvent? weeklyEvent = _weeklyEventService.WeeklyEvent;
+
+			if (weeklyEvent == null)
+			{
+				_logger.LogWarning("Weekly winner not announced: there is no weekly event in the weekly event channel.");
+				return;
+			}
 
 			StringBuilder winnerMessage = new("Het wekelijkse event is afgelopen.");
 			winnerMessage.AppendLine("Na 1 week...");
 
-			List<WeeklyEventItem> weeklyEventItems = _weeklyEventService!.WeeklyEvent.WeeklyEventItems;
+			List<WeeklyEventItem> weeklyEventItems = weeklyEvent.WeeklyEventItems;
 			WeeklyEventItem? weeklyEventItemMostDMG = weeklyEventItems.Find(weeklyEventItem => weeklyEventItem.WeeklyEventType == WeeklyEventType.Most_damage);
 
 			if (weeklyEventItemMostDMG != null && !string.IsNullOrEmpty(weeklyEventItemMostDMG.Player))
 			{
-				_logger.LogInformation("Weekly event winner: {PlayerName} with the {TankName}.", weeklyEventItemMostDMG.Player, _weeklyEventService.WeeklyEvent.Tank);
-				await _weeklyEventService.WeHaveAWinner(bottestChannel.Guild, weeklyEventItemMostDMG, _weeklyEventService.WeeklyEvent.Tank);
+				_logger.LogInformation("Weekly event winner: {PlayerName} with the {TankName}.", weeklyEventItemMostDMG.Player, weeklyEvent.Tank);
+				await _weeklyEventService.WeHaveAWinner(bottestChannel.Guild, weeklyEventItemMostDMG, weeklyEvent.Tank);
 			}
 			else
 			{

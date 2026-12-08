@@ -19,7 +19,6 @@ public class ClanServiceTests
 	private IDiscordChannel? _channelMock;
 	private IDiscordMember? _memberMock;
 	private IDiscordUser? _userMock;
-	private IDiscordCommand? _commandMock;
 	private ClanService? _clanService;
 
 	[TestInitialize]
@@ -30,7 +29,6 @@ public class ClanServiceTests
 		_channelMock = Substitute.For<IDiscordChannel>();
 		_memberMock = Substitute.For<IDiscordMember>();
 		_userMock = Substitute.For<IDiscordUser>();
-		_commandMock = Substitute.For<IDiscordCommand>();
 		_clanService = new ClanService(_messageServiceMock, _clansRepositoryMock);
 	}
 
@@ -148,7 +146,7 @@ public class ClanServiceTests
 		SetupSearchResult("NLBE", loadMembers, Clan("NLBE", 1));
 
 		// Act.
-		await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", loadMembers, _userMock!, _commandMock!);
+		await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", loadMembers, _userMock!);
 
 		// Assert.
 		await _clansRepositoryMock!.Received(1).SearchByNameAsync(SearchType.StartsWith, "NLBE", loadMembers, 20);
@@ -162,7 +160,7 @@ public class ClanServiceTests
 		SetupSearchResult("nlbe", false, Clan("NLBE2", 1), expected, Clan("NLBEX", 3));
 
 		// Act.
-		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "nlbe", false, _userMock!, _commandMock!);
+		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "nlbe", false, _userMock!);
 
 		// Assert.
 		Assert.AreSame(expected, result);
@@ -178,7 +176,7 @@ public class ClanServiceTests
 		SetupSearchResult("NLB", false, Clan("NLBE", 1), Clan("NLBE2", 2));
 
 		// Act.
-		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLB", false, _userMock!, _commandMock!);
+		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLB", false, _userMock!);
 
 		// Assert.
 		Assert.IsNull(result);
@@ -192,7 +190,7 @@ public class ClanServiceTests
 		SetupSearchResult("XYZ", false);
 
 		// Act.
-		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "XYZ", false, _userMock!, _commandMock!);
+		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "XYZ", false, _userMock!);
 
 		// Assert.
 		Assert.IsNull(result);
@@ -213,7 +211,7 @@ public class ClanServiceTests
 						+ "2. **nlbe** - Other clan (7 leden)" + Environment.NewLine;
 
 		// Act.
-		await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!);
+		await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!);
 
 		// Assert.
 		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, _userMock!, expected, 2);
@@ -230,7 +228,7 @@ public class ClanServiceTests
 		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(index);
 
 		// Act.
-		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!);
+		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!);
 
 		// Assert.
 		Assert.AreSame(clans[index], result);
@@ -245,7 +243,7 @@ public class ClanServiceTests
 		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(-1);
 
 		// Act.
-		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!);
+		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!);
 
 		// Assert.
 		Assert.IsNull(result);
@@ -263,7 +261,7 @@ public class ClanServiceTests
 		// Act & Assert.
 		// The index is not range-checked; MessageService.WaitForReply guarantees -1 or 0..count-1.
 		await Assert.ThrowsExactlyAsync<ArgumentOutOfRangeException>(() =>
-			_clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!));
+			_clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!));
 	}
 
 	[TestMethod]
@@ -277,7 +275,7 @@ public class ClanServiceTests
 		SetupSearchResult("NLBE", false, clans);
 
 		// Act.
-		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!);
+		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!);
 
 		// Assert.
 		Assert.IsNull(result);
@@ -297,7 +295,7 @@ public class ClanServiceTests
 		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(-1);
 
 		// Act.
-		await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!);
+		await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!);
 
 		// Assert.
 		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), 8);
@@ -313,7 +311,7 @@ public class ClanServiceTests
 
 		// Act & Assert.
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-			_clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!, _commandMock!));
+			_clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!));
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
 	}
 
