@@ -143,7 +143,9 @@ public class MessageEventHandlerTests
 	#region HandleMessageCreated
 
 	[TestMethod]
-	public async Task HandleMessageCreated_ProcessesMasteryReplay_CallsHallOfFame()
+	[DataRow(false, DisplayName = "NLBE")]
+	[DataRow(true, DisplayName = "NLBE2")]
+	public async Task HandleMessageCreated_ProcessesMasteryReplay_CallsHallOfFame(bool nlbe2)
 	{
 		// Arrange
 		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
@@ -174,12 +176,15 @@ public class MessageEventHandlerTests
 		IDiscordMessage message = Substitute.For<IDiscordMessage>();
 		message.Attachments.Returns([replayAttachment]);
 
-		IDiscordRole nlbeRole = Substitute.For<IDiscordRole>();
-		nlbeRole.Id.Returns(_options.Value.RoleIds.Nlbe);
+		IDiscordRole memberRole = CreateRole(nlbe2 ? _options.Value.RoleIds.Nlbe2 : _options.Value.RoleIds.Nlbe);
 		IDiscordMember member = Substitute.For<IDiscordMember>();
-		member.Roles.Returns([nlbeRole]);
+		member.Roles.Returns([memberRole]);
 		_guildMock.GetMemberAsync(author.Id).Returns(member);
-		_guildMock.GetRole(_options.Value.RoleIds.Nlbe).Returns(nlbeRole);
+		// Like the wrappers, the guild returns a different object for the same role.
+		IDiscordRole guildNlbeRole = CreateRole(_options.Value.RoleIds.Nlbe);
+		IDiscordRole guildNlbe2Role = CreateRole(_options.Value.RoleIds.Nlbe2);
+		_guildMock.GetRole(_options.Value.RoleIds.Nlbe).Returns(guildNlbeRole);
+		_guildMock.GetRole(_options.Value.RoleIds.Nlbe2).Returns(guildNlbe2Role);
 
 		Tuple<string, IDiscordMessage?> hofResult = new("ok", null);
 		_hallOfFameServiceMock.Handle(
@@ -899,8 +904,7 @@ public class MessageEventHandlerTests
 		masteryChannel.Id.Returns(_options.Value.ChannelIds.MasteryReplays);
 		_guildMock.GetChannel(_options.Value.ChannelIds.MasteryReplays).Returns(masteryChannel);
 		IDiscordMessage msg = SetupReplayMessage(masteryChannel, "screenshot.png", out _, out IDiscordUser author);
-		IDiscordRole nlbeRole = Substitute.For<IDiscordRole>();
-		_guildMock.GetRole(_options.Value.RoleIds.Nlbe).Returns(nlbeRole);
+		IDiscordRole nlbeRole = CreateRole(_options.Value.RoleIds.Nlbe);
 		IDiscordMember member = Substitute.For<IDiscordMember>();
 		member.Roles.Returns([nlbeRole]);
 		_guildMock.GetMemberAsync(author.Id).Returns(member);
@@ -910,6 +914,13 @@ public class MessageEventHandlerTests
 
 		// Assert
 		await _hallOfFameServiceMock.DidNotReceiveWithAnyArgs().Handle(default!, default!, default!, default!, default!, default!);
+	}
+
+	private static IDiscordRole CreateRole(ulong id)
+	{
+		IDiscordRole role = Substitute.For<IDiscordRole>();
+		role.Id.Returns(id);
+		return role;
 	}
 
 	private IDiscordMessage SetupReplayMessage(IDiscordChannel channel, string fileName, out IDiscordAttachment attachment, out IDiscordUser author)

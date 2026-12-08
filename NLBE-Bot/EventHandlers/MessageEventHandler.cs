@@ -163,7 +163,8 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}
 
 		if (channel.Id == _options.ChannelIds.MasteryReplays &&
-			(member.Roles.Contains(guild.GetRole(_options.RoleIds.Nlbe)) || member.Roles.Contains(guild.GetRole(_options.RoleIds.Nlbe2))))
+			// Compare IDs: the wrappers are created on every access, so two wrappers of the same role are different objects.
+			member.Roles.Any(role => role.Id == _options.RoleIds.Nlbe || role.Id == _options.RoleIds.Nlbe2))
 		{
 			await ProcessMasteryReplay(guild, channel, message, member);
 		}
