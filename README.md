@@ -3,6 +3,7 @@
 [![.NET](https://github.com/doormalena/NLBE-Bot/actions/workflows/dotnet.yml/badge.svg)](https://github.com/doormalena/NLBE-Bot/actions/workflows/dotnet.yml)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=NLBE-Bot&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=NLBE-Bot)
 [![Latest release](https://img.shields.io/github/v/release/doormalena/NLBE-Bot)](https://github.com/doormalena/NLBE-Bot/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A Discord bot for the NLBE World of Tanks Blitz community server. It runs as a Windows service and uses the Wargaming World of Tanks Blitz API, WotInspector and Blitzstars.
 
@@ -15,6 +16,7 @@ A Discord bot for the NLBE World of Tanks Blitz community server. It runs as a W
 - [Logs and monitoring](#logs-and-monitoring)
 - [Development](#development)
 - [Releasing](#releasing)
+- [License](#license)
 
 ## Features
 
@@ -135,3 +137,7 @@ Pull requests must pass the build, the tests and the [SonarCloud quality gate](h
 Every push to `main` runs the **Release** workflow (`.github/workflows/release.yml`). It calculates the version with GitVersion, runs the tests and builds the Windows package. The run then waits for approval in the `release` environment: open the run in the Actions tab and choose **Review deployments** → **Approve**. After approval, the commit is tagged `v<version>` and a GitHub release is created with the package and generated release notes. Reject the run to skip a release.
 
 The version follows the commit messages since the last tag: `feat!:` or `BREAKING CHANGE:` → major, `feat:` → minor, any other commit → patch.
+
+## License
+
+[MIT](LICENSE)
