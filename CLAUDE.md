@@ -34,6 +34,8 @@ Both library projects declare `InternalsVisibleTo` for their test projects (Worl
 
 ## Architecture
 
+Diagrams of this architecture are in [docs/architecture.md](docs/architecture.md); the member flows (join, rules, leave, daily nickname check) are in [docs/user-management.md](docs/user-management.md).
+
 **Startup** – `Program.CreateHostBuilder` wires everything via DI (all services are singletons; HTTP-using services are registered with `AddHttpClient`). `IBotState` is loaded synchronously from `botstate.json` in the content root (next to the app, not the working directory, which is System32 for a Windows Service). `Bot` is the `BackgroundService`: it registers `BotCommands` with CommandsNext, calls `IBotEventHandlers.Register(client, botState)`, then connects to Discord.
 
 **Discord abstraction layer** – DSharpPlus concrete types are hard to mock, so the code depends on interfaces in `Interfaces/DiscordInterfaces.cs` (`IDiscordClient`, `IDiscordGuild`, `IDiscordMember`, `IDiscordChannel`, `IDiscordMessage`, …) implemented by thin wrappers in `Models/DiscordWrappers.cs` (`DiscordClientWrapper`, `DiscordGuildWrapper`, …). New code should take/return these interfaces, not raw DSharpPlus entities; extend the interface + wrapper when a new Discord member is needed.

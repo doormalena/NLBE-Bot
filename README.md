@@ -136,7 +136,7 @@ Use a test Discord server and put its IDs in `appsettings.Development.json`.
 | `WorldOfTanksBlitzApi` | Client for the Wargaming World of Tanks Blitz API and WotInspector. |
 | `NLBE-Bot.Tests`, `WorldOfTanksBlitzApi.Tests` | MSTest unit tests. |
 
-Pull requests must pass the build, the tests and the [SonarCloud quality gate](https://sonarcloud.io/summary/new_code?id=NLBE-Bot). Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, …): they determine the version. [CLAUDE.md](CLAUDE.md) describes the architecture and conventions in more detail.
+Pull requests must pass the build, the tests and the [SonarCloud quality gate](https://sonarcloud.io/summary/new_code?id=NLBE-Bot). Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, …): they determine the version. [CLAUDE.md](CLAUDE.md) describes the architecture and conventions in more detail. The [architecture](docs/architecture.md) and [user management](docs/user-management.md) documents show the design in diagrams.
 
 ## Releasing
 
