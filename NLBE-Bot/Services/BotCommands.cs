@@ -36,6 +36,7 @@ internal class BotCommands(IDiscordClient discordClient,
 						   IHallOfFameService hallOfFameService,
 						   IWeeklyEventService weeklyEventHandler) : BaseCommandModule
 {
+	private const string HofChannelNotFound = "**Hall Of Fame kanaal kon niet gevonden worden!**";
 	private const int MAX_NAME_LENGTH_IN_WOTB = 25;
 	private const int MAX_TANK_NAME_LENGTH_IN_WOTB = 14;
 
@@ -1853,7 +1854,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
 			{
-				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, "**Hall Of Fame kanaal kon niet gevonden worden!**");
+				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofChannelNotFound);
 				return;
 			}
 
@@ -1938,7 +1939,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 			if (reposted == null)
 			{
-				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, "**Hall Of Fame kanaal kon niet gevonden worden!**");
+				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofChannelNotFound);
 			}
 			else if (reposted == 0)
 			{
@@ -1968,7 +1969,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
 			{
-				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, "**Hall Of Fame kanaal kon niet gevonden worden!**");
+				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofChannelNotFound);
 				return;
 			}
 
@@ -2049,7 +2050,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
 			{
-				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, "**Hall Of Fame kanaal kon niet gevonden worden!**");
+				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofChannelNotFound);
 				return;
 			}
 

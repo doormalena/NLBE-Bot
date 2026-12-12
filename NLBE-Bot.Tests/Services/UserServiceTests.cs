@@ -20,6 +20,9 @@ using WorldOfTanksBlitzApi.Models;
 [TestClass]
 public class UserServiceTests
 {
+	private static readonly string[] AllAccountFieldNames = ["Gebruikersnaam", "Clan", "Rol", "Clan gejoined op", "SpelerID", "Rating (WR)", "Winrate", "Gem. damage", "Battles"];
+	private static readonly string[] BasicAccountFieldNames = ["Gebruikersnaam", "SpelerID"];
+
 	private IMessageService? _messageServiceMock;
 	private ILogger<UserService>? _loggerMock;
 	private IAccountsRepository? _accountsRepositoryMock;
@@ -330,7 +333,7 @@ public class UserServiceTests
 		// Assert.
 		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(options =>
 			options.Title == "Info over Test\\_Player" &&
-			options.Fields.Select(field => field.Name).SequenceEqual(new[] { "Gebruikersnaam", "Clan", "Rol", "Clan gejoined op", "SpelerID", "Rating (WR)", "Winrate", "Gem. damage", "Battles" }) &&
+			options.Fields.Select(field => field.Name).SequenceEqual(AllAccountFieldNames) &&
 			options.Fields.Any(field => field.Name == "Clan" && field.Value == "NLBE") &&
 			options.Fields.Any(field => field.Name == "Rol" && field.Value == "commander") &&
 			options.Fields.Any(field => field.Name == "Rating (WR)" && field.Value == "Nog geen rating gespeeld") &&
@@ -359,7 +362,7 @@ public class UserServiceTests
 
 		// Assert.
 		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(options =>
-			options.Fields.Select(field => field.Name).SequenceEqual(new[] { "Gebruikersnaam", "SpelerID" })));
+			options.Fields.Select(field => field.Name).SequenceEqual(BasicAccountFieldNames)));
 		_loggerMock!.Received(1).Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),

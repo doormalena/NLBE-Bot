@@ -26,11 +26,12 @@ internal class MapService(IOptions<BotOptions> options, ILogger<MapService> logg
 			return [];
 		}
 
-		string baseUri = _options.MapImages.BaseUri.TrimEnd('/');
+		// Ends with a slash, so a relative URI is added to the folder instead of replacing its last segment.
+		Uri baseUri = new(_options.MapImages.BaseUri.TrimEnd('/') + '/');
 
 		foreach (MapInfo map in maps.Values)
 		{
-			map.ImageUrl = string.IsNullOrEmpty(map.Image) ? null : baseUri + "/" + Uri.EscapeDataString(map.Image);
+			map.ImageUrl = string.IsNullOrEmpty(map.Image) ? null : new Uri(baseUri, Uri.EscapeDataString(map.Image)).AbsoluteUri;
 		}
 
 		// The maps are loaded for every replay, so a map without an image would otherwise be reported again and again.

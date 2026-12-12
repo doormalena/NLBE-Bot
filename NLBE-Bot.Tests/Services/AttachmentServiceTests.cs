@@ -5,6 +5,8 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Services;
 using NSubstitute;
 using RichardSzalay.MockHttp;
+using WorldOfTanksBlitzApi.Interfaces;
+using WorldOfTanksBlitzApi.Models;
 
 [TestClass]
 public class AttachmentServiceTests
@@ -12,6 +14,7 @@ public class AttachmentServiceTests
 	private MockHttpMessageHandler? _mockHttp;
 	private HttpClient? _httpClient;
 	private ILogger<AttachmentService>? _loggerMock;
+	private IBattleRepository? _battleRepositoryMock;
 	private AttachmentService? _service;
 
 	[TestInitialize]
@@ -20,7 +23,8 @@ public class AttachmentServiceTests
 		_mockHttp = new();
 		_httpClient = _mockHttp.ToHttpClient();
 		_loggerMock = Substitute.For<ILogger<AttachmentService>>();
-		_service = new(_httpClient, _loggerMock);
+		_battleRepositoryMock = Substitute.For<IBattleRepository>();
+		_service = new(_httpClient, _loggerMock, _battleRepositoryMock);
 	}
 
 	[TestMethod]
@@ -56,5 +60,32 @@ public class AttachmentServiceTests
 	{
 		// Act & Assert.
 		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => _service!.DownloadAttachmentAsync(null!));
+	}
+
+	[TestMethod]
+	public async Task ReadReplayAsync_ReturnsTheBattleThatWotInspectorReadFromTheDownload()
+	{
+		// Arrange.
+		string attachmentUrl = "https://cdn.discordapp.com/attachments/123/test.wotbreplay";
+		byte[] replay = [1, 2, 3];
+		_mockHttp!.When(HttpMethod.Get, attachmentUrl)
+				 .Respond(req => new HttpResponseMessage { Content = new ByteArrayContent(replay) });
+
+		IDiscordAttachment attachment = Substitute.For<IDiscordAttachment>();
+		attachment.Url.Returns(attachmentUrl);
+		attachment.FileName.Returns("test.wotbreplay");
+
+		WotInspectorBattle battle = new()
+		{
+			Title = "title"
+		};
+		_battleRepositoryMock!.GetBattleAsync("test.wotbreplay", Arg.Is<byte[]>(content => content.SequenceEqual(replay)), "title")
+			.Returns(Task.FromResult<WotInspectorBattle?>(battle));
+
+		// Act.
+		WotInspectorBattle? result = await _service!.ReadReplayAsync(attachment, "title");
+
+		// Assert.
+		Assert.AreSame(battle, result);
 	}
 }

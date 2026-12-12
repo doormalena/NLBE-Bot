@@ -193,7 +193,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		return amount.Amount.ToString() + (!string.IsNullOrEmpty(amount.Currency) ? " (" + amount.Currency + ")" : string.Empty);
 	}
 
-	private static void AddStageFields(List<DEF> fields, IReadOnlyList<WotbTournamentStage> stages)
+	private static void AddStageFields(List<DEF> fields, List<WotbTournamentStage> stages)
 	{
 		if (stages.Count == 0)
 		{
@@ -212,10 +212,20 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		}).FirstOrDefault(name => name.Length > 0) ?? string.Empty;
 		string state = stages.Select(stage => stage.State).FirstOrDefault(value => !string.IsNullOrEmpty(value))?.Replace('_', ' ') ?? string.Empty;
 
-		AddField(fields, "Tiers", hoogsteTier > 0 ? Emoj.GetName(laagsteTier) + (laagsteTier != hoogsteTier ? " tot " + Emoj.GetName(hoogsteTier) : string.Empty) : null);
+		AddField(fields, "Tiers", FormatTiers(laagsteTier, hoogsteTier));
 		AddField(fields, "Type", type);
 		AddField(fields, "Staat", state);
 		AddField(fields, "Best of", bestOff > 0 ? bestOff.ToString() : null);
+	}
+
+	private static string? FormatTiers(int lowestTier, int highestTier)
+	{
+		if (highestTier <= 0)
+		{
+			return null;
+		}
+
+		return lowestTier == highestTier ? Emoj.GetName(lowestTier) : Emoj.GetName(lowestTier) + " tot " + Emoj.GetName(highestTier);
 	}
 
 	/// <summary>
@@ -232,11 +242,13 @@ internal class TournamentService(ILogger<TournamentService> logger,
 
 		StringBuilder remainder = new();
 		string[] lines = text.Split('\n');
-		for (int i = 0; i < lines.Length; i++)
+		int i = 0;
+		while (i < lines.Length)
 		{
 			if (!lines[i].EndsWith(':'))
 			{
 				remainder.AppendLine(lines[i]);
+				i++;
 				continue;
 			}
 
@@ -250,7 +262,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 				}
 				fields.Add(new DEF { Name = lines[i].AdaptToChat(), Value = section.ToString().AdaptLink().AdaptToChat(), Inline = true });
 			}
-			i = sectionEnd - 1;
+			i = sectionEnd; // Always after the heading, see FindSectionEnd.
 		}
 
 		return remainder.ToString().AdaptLink().AdaptToChat().AdaptMutlipleLines();

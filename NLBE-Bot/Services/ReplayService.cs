@@ -1,6 +1,5 @@
 namespace NLBE_Bot.Services;
 
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
@@ -15,26 +14,24 @@ using WorldOfTanksBlitzApi.Models;
 
 internal class ReplayService(ILogger<ReplayService> logger,
 						 	 IWeeklyEventService weeklyEventHandler,
-							 IBattleRepository battleRepository,
 							 IAchievementsRepository achievementsRepository,
 							 IVehiclesRepository vehiclesRepository,
 							 IClansRepository clanRepository,
 							 IMapService mapService,
-							 IAttachmentService attachmentService,
-							 IMemoryCache cache) : IReplayService
+							 IAttachmentService attachmentService) : IReplayService
 {
-	private const string AllAchievementsCacheKey = "AllAchievements";
 	internal const string DefaultLinkText = "Bekijk de replay op WotInspector";
 
 	private readonly ILogger<ReplayService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IWeeklyEventService _weeklyEventHandler = weeklyEventHandler ?? throw new ArgumentNullException(nameof(weeklyEventHandler));
-	private readonly IBattleRepository _battleRepository = battleRepository ?? throw new ArgumentNullException(nameof(battleRepository));
 	private readonly IAchievementsRepository _achievementsRepository = achievementsRepository ?? throw new ArgumentNullException(nameof(achievementsRepository));
 	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
 	private readonly IClansRepository _clanRepository = clanRepository ?? throw new ArgumentNullException(nameof(clanRepository));
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 	private readonly IAttachmentService _attachmentService = attachmentService ?? throw new ArgumentNullException(nameof(attachmentService));
-	private readonly IMemoryCache _cache = cache ?? throw new ArgumentNullException(nameof(cache));
+
+	// The achievements do not change while the bot runs, so they are loaded once (again when loading failed).
+	private Dictionary<string, WotbAchievement>? _achievements;
 
 	public async Task<string> GetDescriptionForReplay(IDiscordGuild guild, WotInspectorBattle battle, int position, string preDescription = "")
 	{
@@ -61,8 +58,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 
 	public async Task<WotInspectorBattle?> GetReplayInfo(string title, IDiscordAttachment attachment)
 	{
-		(string fileName, byte[] fileContent) = await _attachmentService.DownloadAttachmentAsync(attachment);
-		return await _battleRepository.GetBattleAsync(fileName, fileContent, title);
+		return await _attachmentService.ReadReplayAsync(attachment, title);
 	}
 
 	private async Task<string> GetSomeReplayInfoAsText(WotInspectorBattle battle, int position)
@@ -139,7 +135,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 
 	private async Task<WotbAchievement?> GetAchievement(int id)
 	{
-		return Guard.ReturnIfNull(await _cache.GetOrCreateAsync(AllAchievementsCacheKey, entry => _achievementsRepository.GetAllAsync()), _logger, "achievements", out Dictionary<string, WotbAchievement> achievements)
+		return Guard.ReturnIfNull(_achievements ??= await _achievementsRepository.GetAllAsync(), _logger, "achievements", out Dictionary<string, WotbAchievement> achievements)
 			? null
 			: achievements.FirstOrDefault(x => x.Value.WotInspectorId == id).Value;
 	}

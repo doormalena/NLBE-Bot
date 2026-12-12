@@ -202,7 +202,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 	/// <summary>
 	/// Asks for the WoTB player name until it matches at least one account. Returns <c>null</c> when the member did not
-	/// answer (they were removed by <see cref="IMessageService.AskQuestion"/>) or after <see cref="MaxRegistrationAttempts"/> attempts.
+	/// answer in time (they are removed from the server), gave an empty answer, or after <see cref="MaxRegistrationAttempts"/> attempts.
 	/// </summary>
 	private async Task<IReadOnlyList<WotbAccountListItem>?> FindMatchingAccountsAsync(IDiscordChannel channel, IDiscordUser user, IDiscordGuild guild)
 	{
@@ -212,7 +212,13 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 				? $"{user.Mention} Wat is je WoTB-spelersnaam?"
 				: $"**We konden je opgegeven WoTB-spelersnaam niet vinden. Kun je het nog eens proberen?** \n{user.Mention} Wat is je WoTB-spelersnaam?";
 
-			string playerName = await _messageService.AskQuestion(channel, user, guild, question);
+			string? playerName = await _messageService.AskQuestion(channel, user, question, TimeSpan.FromDays(_options.NewPlayerWaitTimeInDays));
+
+			if (playerName == null)
+			{
+				await RemoveUnresponsiveMemberAsync(channel, user, guild);
+				return null;
+			}
 
 			if (string.IsNullOrWhiteSpace(playerName))
 			{
@@ -233,6 +239,75 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 		await StopRegistrationAsync(channel, user, "no matching WoTB player name");
 		return null;
+	}
+
+	/// <summary>
+	/// Removes a new member who did not answer within <see cref="BotOptions.NewPlayerWaitTimeInDays"/> and cleans the channel.
+	/// </summary>
+	private async Task RemoveUnresponsiveMemberAsync(IDiscordChannel channel, IDiscordUser user, IDiscordGuild guild)
+	{
+		await _messageService.SayNoResponse(channel);
+		_logger.LogInformation("No answer from {Username} within {WaitDays} day(s); removing them from the server.", user.Username, _options.NewPlayerWaitTimeInDays);
+		IDiscordMember? member = await guild.GetMemberAsync(user.Id);
+
+		if (member != null)
+		{
+			await KickOrBanAndUnbanAsync(member, user, guild);
+		}
+		else
+		{
+			_logger.LogInformation("{Username} already left the server.", user.Username);
+		}
+
+		await _channelService.CleanChannelAsync(channel);
+	}
+
+	/// <summary>
+	/// Kicks the member; when kicking fails, bans and immediately unbans them instead.
+	/// </summary>
+	private async Task KickOrBanAndUnbanAsync(IDiscordMember member, IDiscordUser user, IDiscordGuild guild)
+	{
+		try
+		{
+			await member.RemoveAsync("[New member] No answer");
+			_logger.LogInformation("Kicked {Username} for not answering.", member.Username);
+			return;
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not kick {Username}; trying a ban followed by an unban instead.", member.Username);
+		}
+
+		try
+		{
+			await guild.BanMemberAsync(member);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Could not remove {Username} from the server: kicking and banning both failed. Check the Kick Members and Ban Members permissions and the bot's role position.", member.Username);
+			return;
+		}
+
+		try
+		{
+			await guild.UnbanMemberAsync(user);
+			_logger.LogInformation("Removed {Username} by a ban followed by an unban.", member.Username);
+			return;
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not unban {Username} through the guild; retrying through the user.", member.Username);
+		}
+
+		try
+		{
+			await user.UnbanAsync(guild);
+			_logger.LogInformation("Removed {Username} by a ban followed by an unban.", member.Username);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "{Username} was banned but could not be unbanned; unban them manually.", member.Username);
+		}
 	}
 
 	private async Task StopRegistrationAsync(IDiscordChannel channel, IDiscordUser user, string reason)

@@ -55,7 +55,7 @@ public class MapServiceTests
 		// Assert.
 		Assert.AreEqual("https://raw.githubusercontent.test/maps/himmelsdorf.png", result["9"].ImageUrl);
 		Assert.AreEqual("https://raw.githubusercontent.test/maps/rudniki.png", result["60"].ImageUrl);
-		_loggerMock.DidNotReceiveWithAnyArgs().Log(default, default, default!, default, default!);
+		Assert.IsFalse(_loggerMock.ReceivedCalls().Any(call => call.GetMethodInfo().Name == nameof(ILogger.Log)));
 	}
 
 	[TestMethod]

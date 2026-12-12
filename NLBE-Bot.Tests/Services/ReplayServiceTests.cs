@@ -1,6 +1,5 @@
 namespace NLBE_Bot.Tests.Services;
 
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Services;
@@ -14,7 +13,6 @@ public class ReplayServiceTests
 {
 	private ILogger<ReplayService>? _loggerMock;
 	private IWeeklyEventService? _weeklyEventServiceMock;
-	private IBattleRepository? _battleRepositoryMock;
 	private IAchievementsRepository? _achievementsRepositoryMock;
 	private IVehiclesRepository? _vehiclesRepositoryMock;
 	private IClansRepository? _clansRepositoryMock;
@@ -22,7 +20,6 @@ public class ReplayServiceTests
 	private IAttachmentService? _discordAttachmentServiceMock;
 	private WotInspectorBattle? _battle;
 	private IDiscordGuild? _guildMock;
-	private IMemoryCache? _cacheMock;
 
 	private ReplayService? _replayService;
 
@@ -31,25 +28,21 @@ public class ReplayServiceTests
 	{
 		_loggerMock = Substitute.For<ILogger<ReplayService>>();
 		_weeklyEventServiceMock = Substitute.For<IWeeklyEventService>();
-		_battleRepositoryMock = Substitute.For<IBattleRepository>();
 		_achievementsRepositoryMock = Substitute.For<IAchievementsRepository>();
 		_vehiclesRepositoryMock = Substitute.For<IVehiclesRepository>();
 		_clansRepositoryMock = Substitute.For<IClansRepository>();
 		_mapServiceMock = Substitute.For<IMapService>();
 		_discordAttachmentServiceMock = Substitute.For<IAttachmentService>();
 		_guildMock = Substitute.For<IDiscordGuild>();
-		_cacheMock = Substitute.For<IMemoryCache>();
 
 		_replayService = new ReplayService(
 			_loggerMock,
 			_weeklyEventServiceMock,
-			_battleRepositoryMock,
 			_achievementsRepositoryMock,
 			_vehiclesRepositoryMock,
 			_clansRepositoryMock,
 			_mapServiceMock,
-			_discordAttachmentServiceMock,
-			_cacheMock
+			_discordAttachmentServiceMock
 		);
 		int vehicleId = 12345;
 		_battle = new()
@@ -141,16 +134,11 @@ public class ReplayServiceTests
 	}
 
 	[TestMethod]
-	public async Task GetReplayInfo_PlayerIdFound_WithAttachment_ReturnsBattle()
+	public async Task GetReplayInfo_ReturnsTheBattleOfTheAttachment()
 	{
 		// Arrange.
 		IDiscordAttachment attachment = Substitute.For<IDiscordAttachment>();
-		attachment.Url.Returns("http://attachment.url");
-
-		_discordAttachmentServiceMock!.DownloadAttachmentAsync(attachment)
-			.Returns(Task.FromResult(("test.wotbreplay", new byte[] { 1, 2, 3 })));
-
-		_battleRepositoryMock!.GetBattleAsync(Arg.Any<string>(), Arg.Any<byte[]>(), "title")
+		_discordAttachmentServiceMock!.ReadReplayAsync(attachment, "title")
 			.Returns(Task.FromResult<WotInspectorBattle?>(new WotInspectorBattle { Title = "title" }));
 
 		// Act.
@@ -159,20 +147,6 @@ public class ReplayServiceTests
 		// Assert.
 		Assert.IsNotNull(result);
 		Assert.AreEqual("title", result.Title);
-	}
-
-	[TestMethod]
-	public async Task GetReplayInfo_NoAttachment_DoesNotReturnBattle()
-	{
-		// Arrange.
-		_battleRepositoryMock!.GetBattleAsync(Arg.Any<string>(), Arg.Any<byte[]>(), "title")
-			.Returns(Task.FromResult<WotInspectorBattle?>(null));
-
-		// Act.
-		WotInspectorBattle? result = await _replayService!.GetReplayInfo("title", null!);
-
-		// Assert.
-		Assert.IsNull(result);
 	}
 
 	[TestMethod]
@@ -192,5 +166,38 @@ public class ReplayServiceTests
 
 		// Assert.
 		Assert.Contains("Sniper", result);
+	}
+
+	[TestMethod]
+	public async Task GetDescriptionForReplay_LoadsTheAchievementsOnce_WhenTheyWereLoaded()
+	{
+		// Arrange.
+		_battle!.PlayersData[0].Achievements.Add("403", 1);
+		_achievementsRepositoryMock!.GetAllAsync().Returns(Task.FromResult<Dictionary<string, WotbAchievement>?>(new()
+		{
+			["sniperSeries"] = new WotbAchievement { AchievementId = "sniperSeries", Name = "Sniper", WotInspectorId = 403 }
+		}));
+
+		// Act.
+		await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
+		await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
+
+		// Assert.
+		await _achievementsRepositoryMock.Received(1).GetAllAsync();
+	}
+
+	[TestMethod]
+	public async Task GetDescriptionForReplay_LoadsTheAchievementsAgain_WhenLoadingFailed()
+	{
+		// Arrange.
+		_battle!.PlayersData[0].Achievements.Add("403", 1);
+		_achievementsRepositoryMock!.GetAllAsync().Returns(Task.FromResult<Dictionary<string, WotbAchievement>?>(null));
+
+		// Act.
+		await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
+		await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
+
+		// Assert.
+		await _achievementsRepositoryMock.Received(2).GetAllAsync();
 	}
 }

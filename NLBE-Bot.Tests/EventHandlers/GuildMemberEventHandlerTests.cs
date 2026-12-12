@@ -187,8 +187,8 @@ public class GuildMemberEventHandlerTests
 
 		_discordClientMock!.GetUserAsync(member.Id).Returns(Task.FromResult(user));
 
-		_messageServiceMock!.AskQuestion(welcomeChannel, user, guild, Arg.Any<string>())
-			.Returns(Task.FromResult("WargamingUser"));
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>())
+			.Returns(Task.FromResult<string?>("WargamingUser"));
 
 		_messageServiceMock.WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<int>())
 			.Returns(Task.FromResult(0));
@@ -231,7 +231,7 @@ public class GuildMemberEventHandlerTests
 		// Assert.
 		await member.Received().GrantRoleAsync(noobRole);
 		await welcomeChannel.Received().SendMessageAsync(Arg.Is<string>(msg => msg!.Contains("welkom")));
-		await _messageServiceMock.Received().AskQuestion(welcomeChannel, user, guild, Arg.Any<string>());
+		await _messageServiceMock.Received().AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>());
 		await member.Received().SendMessageAsync(Arg.Is<string>(msg => msg!.Contains("regels")));
 		await member.Received().GrantRoleAsync(rulesNotReadRole);
 		await member.Received().RevokeRoleAsync(noobRole);
@@ -279,10 +279,10 @@ public class GuildMemberEventHandlerTests
 		_discordClientMock!.GetUserAsync(member.Id).Returns(Task.FromResult(user));
 
 		// First attempt: no results
-		_messageServiceMock!.AskQuestion(welcomeChannel, user, guild, Arg.Any<string>())
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>())
 			.Returns(
-				Task.FromResult("FirstTry"), // first loop iteration
-				Task.FromResult("SecondTry") // second loop iteration
+				Task.FromResult<string?>("FirstTry"), // first loop iteration
+				Task.FromResult<string?>("SecondTry") // second loop iteration
 			);
 
 		_accountsRepository!.SearchByNameAsync(SearchType.StartsWith, "FirstTry")
@@ -323,7 +323,7 @@ public class GuildMemberEventHandlerTests
 		await _handler.HandleMemberAdded(_discordClientMock, guild, member);
 
 		// Assert.
-		await _messageServiceMock.Received(2).AskQuestion(welcomeChannel, user, guild, Arg.Any<string>()); // Verify AskQuestion was called twice (first fail, then retry)
+		await _messageServiceMock.Received(2).AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()); // Verify AskQuestion was called twice (first fail, then retry)
 		await _userServiceMock.Received().ChangeMemberNickname(member, Arg.Is<string>(s => s!.Contains(accountInfo.Nickname))); // Verify that the nickname was updated after successful second attempt
 	}
 
@@ -332,15 +332,133 @@ public class GuildMemberEventHandlerTests
 	{
 		// Arrange.
 		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, IDiscordRole mustReadRulesRole) = ArrangeRegistration();
-		_messageServiceMock!.AskQuestion(welcomeChannel, user, guild, Arg.Any<string>()).Returns(Task.FromResult(string.Empty)); // No answer: the member was removed.
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>(string.Empty));
 
 		// Act.
 		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
 
 		// Assert.
-		await _messageServiceMock.Received(1).AskQuestion(welcomeChannel, user, guild, Arg.Any<string>());
+		await _messageServiceMock.Received(1).AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>());
 		await _accountsRepository!.DidNotReceive().SearchByNameAsync(Arg.Any<SearchType>(), Arg.Any<string>(), Arg.Any<int>());
 		await member.DidNotReceive().GrantRoleAsync(mustReadRulesRole);
+		await _channelServiceMock!.DidNotReceive().CleanChannelAsync(welcomeChannel);
+	}
+
+	[TestMethod]
+	public async Task HandleMemberAdded_KicksTheMemberAndCleansTheChannel_WhenTheyDoNotAnswerInTime()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, IDiscordRole mustReadRulesRole) = ArrangeUnansweredRegistration();
+
+		// Act.
+		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).AskQuestion(welcomeChannel, user, Arg.Any<string>(), TimeSpan.FromDays(_options!.Value.NewPlayerWaitTimeInDays));
+		await _messageServiceMock!.Received(1).SayNoResponse(welcomeChannel);
+		await member.Received(1).RemoveAsync("[New member] No answer");
+		await guild.DidNotReceive().BanMemberAsync(member);
+		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel);
+		await member.DidNotReceive().GrantRoleAsync(mustReadRulesRole);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Kicked Tester for not answering.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleMemberAdded_CleansTheChannel_WhenTheUnresponsiveMemberAlreadyLeft()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, _) = ArrangeUnansweredRegistration();
+		guild.GetMemberAsync(user.Id).Returns((IDiscordMember?) null);
+
+		// Act.
+		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
+
+		// Assert.
+		await member.DidNotReceiveWithAnyArgs().RemoveAsync(default!);
+		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel);
+	}
+
+	[TestMethod]
+	public async Task HandleMemberAdded_BansAndUnbansTheUnresponsiveMember_WhenKickingFails()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, _) = ArrangeUnansweredRegistration();
+		member.RemoveAsync(Arg.Any<string>()).Returns(_ => throw new InvalidOperationException("kick failed"));
+
+		// Act.
+		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
+
+		// Assert.
+		await guild.Received(1).BanMemberAsync(member);
+		await guild.Received(1).UnbanMemberAsync(user);
+		await user.DidNotReceiveWithAnyArgs().UnbanAsync(default!);
+		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel);
+	}
+
+	[TestMethod]
+	public async Task HandleMemberAdded_UnbansThroughTheUser_WhenTheGuildCannotUnban()
+	{
+		// Arrange.
+		(IDiscordGuild guild, _, IDiscordMember member, IDiscordUser user, _) = ArrangeUnansweredRegistration();
+		member.RemoveAsync(Arg.Any<string>()).Returns(_ => throw new InvalidOperationException("kick failed"));
+		guild.UnbanMemberAsync(user).Returns(_ => throw new InvalidOperationException("unban failed"));
+		user.UnbanAsync(guild).Returns(_ => throw new InvalidOperationException("unban failed again"));
+
+		// Act.
+		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
+
+		// Assert.
+		await user.Received(1).UnbanAsync(guild);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("was banned but could not be unbanned")),
+			Arg.Is<Exception>(e => e!.Message == "unban failed again"),
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleMemberAdded_LogsAnError_WhenKickingAndBanningTheUnresponsiveMemberFail()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, _) = ArrangeUnansweredRegistration();
+		member.RemoveAsync(Arg.Any<string>()).Returns(_ => throw new InvalidOperationException("kick failed"));
+		guild.BanMemberAsync(member).Returns(_ => throw new InvalidOperationException("ban failed"));
+
+		// Act.
+		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Could not kick Tester")),
+			Arg.Is<Exception>(e => e!.Message == "kick failed"),
+			Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("kicking and banning both failed")),
+			Arg.Is<Exception>(e => e!.Message == "ban failed"),
+			Arg.Any<Func<object, Exception?, string>>());
+		await guild.DidNotReceive().UnbanMemberAsync(user);
+		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel);
+	}
+
+	/// <summary>
+	/// A registration in which the member does not answer the first question in time and is still on the server.
+	/// </summary>
+	private (IDiscordGuild Guild, IDiscordChannel WelcomeChannel, IDiscordMember Member, IDiscordUser User, IDiscordRole MustReadRulesRole) ArrangeUnansweredRegistration()
+	{
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, IDiscordRole mustReadRulesRole) = ArrangeRegistration();
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>(null));
+		guild.GetMemberAsync(user.Id).Returns(member);
+		return (guild, welcomeChannel, member, user, mustReadRulesRole);
 	}
 
 	[TestMethod]
@@ -348,14 +466,14 @@ public class GuildMemberEventHandlerTests
 	{
 		// Arrange.
 		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, IDiscordRole mustReadRulesRole) = ArrangeRegistration();
-		_messageServiceMock!.AskQuestion(welcomeChannel, user, guild, Arg.Any<string>()).Returns(Task.FromResult("Unknown"));
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>("Unknown"));
 		_accountsRepository!.SearchByNameAsync(SearchType.StartsWith, "Unknown").Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>([]));
 
 		// Act.
 		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
 
 		// Assert.
-		await _messageServiceMock.Received(GuildMemberEventHandler.MaxRegistrationAttempts).AskQuestion(welcomeChannel, user, guild, Arg.Any<string>());
+		await _messageServiceMock.Received(GuildMemberEventHandler.MaxRegistrationAttempts).AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>());
 		await welcomeChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("Een moderator helpt je")));
 		await member.DidNotReceive().GrantRoleAsync(mustReadRulesRole);
 		_loggerMock!.Received(1).Log(
@@ -371,7 +489,7 @@ public class GuildMemberEventHandlerTests
 	{
 		// Arrange.
 		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, IDiscordRole mustReadRulesRole) = ArrangeRegistration();
-		_messageServiceMock!.AskQuestion(welcomeChannel, user, guild, Arg.Any<string>()).Returns(Task.FromResult("Player"));
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>("Player"));
 		_accountsRepository!.SearchByNameAsync(SearchType.StartsWith, "Player").Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>(
 			[new WotbAccountListItem { Nickname = "Player1", AccountId = 1 }, new WotbAccountListItem { Nickname = "Player2", AccountId = 2 }]));
 		_messageServiceMock.WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<int>()).Returns(Task.FromResult(-1));
@@ -451,8 +569,8 @@ public class GuildMemberEventHandlerTests
 		_discordClientMock!.GetUserAsync(member.Id).Returns(Task.FromResult(user));
 
 		// First AskQuestion returns a name that yields multiple accounts
-		_messageServiceMock!.AskQuestion(welcomeChannel, user, guild, Arg.Any<string>())
-			.Returns(Task.FromResult("MultiName"));
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>())
+			.Returns(Task.FromResult<string?>("MultiName"));
 
 		WotbAccountListItem account1 = new()
 		{
@@ -551,8 +669,8 @@ public class GuildMemberEventHandlerTests
 		_discordClientMock!.GetUserAsync(member.Id).Returns(Task.FromResult(user));
 
 		// AskQuestion returns a name that yields one account
-		_messageServiceMock!.AskQuestion(welcomeChannel, user, guild, Arg.Any<string>())
-			.Returns(Task.FromResult("ClanPlayer"));
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>())
+			.Returns(Task.FromResult<string?>("ClanPlayer"));
 
 		WotbAccountListItem account = new()
 		{

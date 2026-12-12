@@ -206,6 +206,29 @@ public class HallOfFameServiceTests
 		// Assert.
 		await _messageServiceMock.Received(1).SayCannotBePlayedAt(_masteryReplaysChannelMock, _memberMock, "NLBE", battle.RoomTypeAsString);
 		AssertHallOfFameUnchanged();
+		_loggerMock.DidNotReceive().Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task Handle_WarnsAboutTheNumber_WhenTheRoomTypeIsUnknown()
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		battle.RoomType = 99;
+		ArrangeReplay(battle);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await _messageServiceMock.Received(1).SayCannotBePlayedAt(_masteryReplaysChannelMock, _memberMock, "NLBE", string.Empty);
+		_loggerMock.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("unknown room type 99")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+		AssertHallOfFameUnchanged();
 	}
 
 	[TestMethod]

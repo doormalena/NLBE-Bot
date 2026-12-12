@@ -78,7 +78,6 @@ public static class Program
 					Bind(hostContext.Configuration.GetSection("NLBEBot")).
 					ValidateDataAnnotations().
 					ValidateOnStart();
-				services.AddMemoryCache();
 				services.AddSingleton(provider =>
 				{
 					return CreateDiscordClient(provider) as IDiscordClient;

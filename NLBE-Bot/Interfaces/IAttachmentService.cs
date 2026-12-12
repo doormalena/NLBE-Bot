@@ -1,8 +1,12 @@
 namespace NLBE_Bot.Interfaces;
 
 using System.Threading.Tasks;
+using WorldOfTanksBlitzApi.Models;
 
 internal interface IAttachmentService
 {
-	public Task<(string FileName, byte[] Content)> DownloadAttachmentAsync(IDiscordAttachment attachment);
+	/// <summary>
+	/// Downloads the replay attachment and has WotInspector read it.
+	/// </summary>
+	public Task<WotInspectorBattle?> ReadReplayAsync(IDiscordAttachment attachment, string title);
 }

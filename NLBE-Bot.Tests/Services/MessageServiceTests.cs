@@ -2,9 +2,7 @@ namespace NLBE_Bot.Tests.Services;
 
 using DSharpPlus.Entities;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
@@ -18,14 +16,11 @@ public class MessageServiceTests
 {
 	private IDiscordClient? _discordClientMock;
 	private ILogger<MessageService>? _loggerMock;
-	private IOptions<BotOptions>? _optionsMock;
-	private IChannelService? _channelServiceMock;
 	private IDiscordMessageUtils? _discordMessageUtilsMock;
 	private IMapService? _mapServiceMock;
 	private MessageService? _service;
 	private IDiscordChannel? _channelMock;
 	private IDiscordMember? _memberMock;
-	private IDiscordGuild? _guildMock;
 	private IDiscordUser? _userMock;
 
 	[TestInitialize]
@@ -33,23 +28,18 @@ public class MessageServiceTests
 	{
 		_discordClientMock = Substitute.For<IDiscordClient>();
 		_loggerMock = Substitute.For<ILogger<MessageService>>();
-		_optionsMock = Options.Create(new BotOptions());
-		_channelServiceMock = Substitute.For<IChannelService>();
 		_discordMessageUtilsMock = Substitute.For<IDiscordMessageUtils>();
 		_mapServiceMock = Substitute.For<IMapService>();
 
 		_service = new MessageService(
 			_discordClientMock,
 			_loggerMock,
-			_optionsMock,
-			_channelServiceMock,
 			_discordMessageUtilsMock,
 			_mapServiceMock
 		);
 
 		_channelMock = Substitute.For<IDiscordChannel>();
 		_memberMock = Substitute.For<IDiscordMember>();
-		_guildMock = Substitute.For<IDiscordGuild>();
 		_userMock = Substitute.For<IDiscordUser>();
 	}
 
@@ -58,151 +48,44 @@ public class MessageServiceTests
 	{
 		// Act & Assert.
 		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() =>
-			_service!.AskQuestion(null!, _userMock!, _guildMock!, "Q"));
+			_service!.AskQuestion(null!, _userMock!, "Q", TimeSpan.FromMinutes(1)));
 	}
 
 	[TestMethod]
-	public async Task AskQuestion_ShouldReturnContent_WhenNotTimedOut()
+	public async Task AskQuestion_ReturnsTheAnswer_WhenAnsweredInTime()
 	{
 		// Arrange.
 		IDiscordMessage discordMessage = Substitute.For<IDiscordMessage>();
 		discordMessage.Content.Returns("Answer");
 
-		IDiscordInteractivityResult<IDiscordMessage> resultMock =
-			Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
+		IDiscordInteractivityResult<IDiscordMessage> resultMock = Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
 		resultMock.TimedOut.Returns(false);
 		resultMock.Result.Returns(discordMessage);
 
-		_channelMock!.GetNextMessageAsync(_userMock!, Arg.Any<TimeSpan>())
-					 .Returns(Task.FromResult(resultMock));
+		TimeSpan timeout = TimeSpan.FromDays(2);
+		_channelMock!.GetNextMessageAsync(_userMock!, timeout).Returns(Task.FromResult(resultMock));
 
 		// Act.
-		string answer = await _service!.AskQuestion(_channelMock!, _userMock!, _guildMock!, "Q");
+		string? answer = await _service!.AskQuestion(_channelMock!, _userMock!, "Q", timeout);
 
 		// Assert.
 		Assert.AreEqual("Answer", answer);
+		await _channelMock.Received(1).SendMessageAsync("Q");
 	}
 
 	[TestMethod]
-	public async Task AskQuestion_ShouldCleanChannel_WhenTimedOut_AndMemberIsNull()
+	public async Task AskQuestion_ReturnsNull_WhenNotAnsweredInTime()
 	{
 		// Arrange.
-		IDiscordInteractivityResult<IDiscordMessage> resultMock =
-			Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
+		IDiscordInteractivityResult<IDiscordMessage> resultMock = Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
 		resultMock.TimedOut.Returns(true);
-
-		_channelMock!.GetNextMessageAsync(_userMock!, Arg.Any<TimeSpan>())
-					 .Returns(Task.FromResult(resultMock));
-		_guildMock!.GetMemberAsync(_userMock!.Id).Returns((IDiscordMember?) null);
+		_channelMock!.GetNextMessageAsync(_userMock!, Arg.Any<TimeSpan>()).Returns(Task.FromResult(resultMock));
 
 		// Act.
-		string answer = await _service!.AskQuestion(_channelMock!, _userMock!, _guildMock!, "Q");
+		string? answer = await _service!.AskQuestion(_channelMock!, _userMock!, "Q", TimeSpan.FromDays(2));
 
 		// Assert.
-		Assert.AreEqual(string.Empty, answer);
-		await _channelServiceMock!.Received(1).CleanChannelAsync(_channelMock!);
-	}
-
-	[TestMethod]
-	public async Task AskQuestion_ShouldRemoveMember_WhenTimedOut_AndRemoveSucceeds()
-	{
-
-		// Arrange.
-		IDiscordInteractivityResult<IDiscordMessage> resultMock =
-			Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
-		resultMock.TimedOut.Returns(true);
-
-		_channelMock!.GetNextMessageAsync(_userMock!, Arg.Any<TimeSpan>())
-					 .Returns(Task.FromResult(resultMock));
-
-		IDiscordMember member = Substitute.For<IDiscordMember>();
-		member.Username.Returns("User");
-		_guildMock!.GetMemberAsync(_userMock!.Id).Returns(member);
-
-		// Act.
-		string answer = await _service!.AskQuestion(_channelMock!, _userMock!, _guildMock!, "Q");
-
-		// Assert.
-		Assert.AreEqual(string.Empty, answer);
-		await member.Received(1).RemoveAsync("[New member] No answer");
-		await _channelServiceMock!.Received(1).CleanChannelAsync(_channelMock!);
-		_loggerMock!.Received(1).Log(
-			LogLevel.Information,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Kicked User for not answering.")),
-			null,
-			Arg.Any<Func<object, Exception?, string>>());
-	}
-
-	[TestMethod]
-	public async Task AskQuestion_ShouldBanAndUnban_WhenRemoveThrows()
-	{
-		// Arrange.
-		IDiscordInteractivityResult<IDiscordMessage> resultMock =
-			Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
-		resultMock.TimedOut.Returns(true);
-
-		_channelMock!.GetNextMessageAsync(_userMock!, Arg.Any<TimeSpan>())
-					 .Returns(Task.FromResult(resultMock));
-
-		IDiscordMember member = Substitute.For<IDiscordMember>();
-		member.RemoveAsync(Arg.Any<string>()).Returns(_ => throw new Exception("remove fail"));
-		_guildMock!.GetMemberAsync(_userMock!.Id).Returns(member);
-
-		_guildMock.BanMemberAsync(member).Returns(Task.CompletedTask);
-		_guildMock.UnbanMemberAsync(_userMock!).Returns(Task.CompletedTask);
-
-		// Act.
-		string answer = await _service!.AskQuestion(_channelMock!, _userMock!, _guildMock!, "Q");
-
-		// Assert.
-		Assert.AreEqual(string.Empty, answer);
-		await _guildMock.Received(1).BanMemberAsync(member);
-		await _guildMock.Received(1).UnbanMemberAsync(_userMock!);
-		await _channelServiceMock!.Received(1).CleanChannelAsync(_channelMock!);
-	}
-
-	[TestMethod]
-	public async Task AskQuestion_ShouldLogError_WhenKickAndBanFail()
-	{
-		// Arrange.
-		IDiscordInteractivityResult<IDiscordMessage> resultMock =
-			Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
-		resultMock.TimedOut.Returns(true);
-
-		_channelMock!.GetNextMessageAsync(_userMock!, Arg.Any<TimeSpan>())
-					 .Returns(Task.FromResult(resultMock));
-
-		IDiscordMember member = Substitute.For<IDiscordMember>();
-		member.DisplayName.Returns("Name");
-		member.Username.Returns("User");
-		member.Discriminator.Returns("1234");
-		member.RemoveAsync(Arg.Any<string>()).Returns(_ => throw new Exception("remove fail"));
-		_guildMock!.GetMemberAsync(_userMock!.Id).Returns(member);
-
-		_guildMock.BanMemberAsync(member).Returns(_ => throw new Exception("ban fail"));
-
-		// Act.
-		string answer = await _service!.AskQuestion(_channelMock!, _userMock!, _guildMock!, "Q");
-
-		// Assert.
-		Assert.AreEqual(string.Empty, answer);
-		_loggerMock!.Received(1).Log(
-			LogLevel.Warning,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Could not kick User")),
-			Arg.Is<Exception>(e => e!.Message == "remove fail"),
-			Arg.Any<Func<object, Exception?, string>>()
-		);
-		_loggerMock!.Received(1).Log(
-			LogLevel.Error,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("kicking and banning both failed")),
-			Arg.Is<Exception>(e => e!.Message == "ban fail"),
-			Arg.Any<Func<object, Exception?, string>>()
-		);
-		await _guildMock.DidNotReceive().UnbanMemberAsync(Arg.Any<IDiscordUser>());
-		await _channelServiceMock!.Received(1).CleanChannelAsync(_channelMock!);
+		Assert.IsNull(answer);
 	}
 
 	[TestMethod]
@@ -230,8 +113,6 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_optionsMock!,
-			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
 		);
@@ -263,8 +144,6 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_optionsMock!,
-			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
 		);
@@ -337,8 +216,6 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_optionsMock!,
-			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
 		);
@@ -614,41 +491,19 @@ public class MessageServiceTests
 	}
 
 	[TestMethod]
-	public async Task SayCannotBePlayedAt_ShouldSendPrivateMessage_WhenRoomTypeIsEmpty()
+	[DataRow("", "**De battle mag niet in dit type room gespeeld zijn!**")]
+	[DataRow("Training", "**De battle mag niet in een Training room gespeeld zijn!**")]
+	public async Task SayCannotBePlayedAt_TellsTheChannelWhichRoomIsNotAllowed(string roomType, string expectedMessage)
 	{
 		// Arrange.
 		IDiscordMessage messageMock = Substitute.For<IDiscordMessage>();
-		_memberMock!.SendMessageAsync(Arg.Any<string>())
-					.Returns(Task.FromResult(messageMock));
+		_channelMock!.SendMessageAsync(expectedMessage).Returns(Task.FromResult(messageMock));
 
 		// Act.
-		IDiscordMessage? result = await _service!.SayCannotBePlayedAt(
-			_channelMock!,
-			_memberMock!,
-			"TestGuild",
-			string.Empty // triggers branch
-		);
+		IDiscordMessage? result = await _service!.SayCannotBePlayedAt(_channelMock!, _memberMock!, "TestGuild", roomType);
 
 		// Assert.
 		Assert.AreSame(messageMock, result);
-		await _memberMock!.Received(1).SendMessageAsync(
-			"Geef aub even door welk type room dit is want het werd niet herkent door de bot. Tag gebruiker thibeastmo#9998"
-		);
-	}
-
-	[TestMethod]
-	public async Task SayCannotBePlayedAt_ShouldNotSendPrivateMessage_WhenRoomTypeIsNotEmpty()
-	{
-		// Act.
-		IDiscordMessage? result = await _service!.SayCannotBePlayedAt(
-			_channelMock!,
-			_memberMock!,
-			"TestGuild",
-			"someRoomType" // does not trigger branch
-		);
-
-		// Assert.
-		Assert.IsNotNull(result);
 		await _memberMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default!);
 	}
 
@@ -662,8 +517,6 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_optionsMock!,
-			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
 		);
@@ -690,8 +543,6 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_optionsMock!,
-			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
 		);
@@ -722,8 +573,6 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_optionsMock!,
-			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
 		);
@@ -753,8 +602,6 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_optionsMock!,
-			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
 		);
@@ -832,8 +679,6 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_optionsMock!,
-			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
 		);
@@ -1080,8 +925,6 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_optionsMock!,
-			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
 		);
@@ -1168,8 +1011,6 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_optionsMock!,
-			_channelServiceMock!,
 			_discordMessageUtilsMock!,
 			_mapServiceMock!
 		);

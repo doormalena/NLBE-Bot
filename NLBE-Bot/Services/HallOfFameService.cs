@@ -30,6 +30,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 {
 	private const int MaxFieldsPerEmbed = 15;
 	private const int HofMessageHistoryLimit = 100;
+	private const string TierTitlePrefix = "Tier ";
 
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 	private readonly ILogger<HallOfFameService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -73,6 +74,11 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 		if (battle.RoomType is not (1 or 4 or 5 or 7)) // 1 = normal, 4 = tournament, 5 = tournament, 7 = rating
 		{
+			if (battle.RoomTypeAsString.Length == 0)
+			{
+				_logger.LogWarning("Replay {BattleId} of {PlayerName} has unknown room type {RoomType}; add it to WotInspectorBattle.RoomTypeAsString.", battle.Id, battle.PlayerName, battle.RoomType);
+			}
+
 			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: room type {RoomType} is not allowed.", battle.Id, battle.PlayerName, battle.RoomTypeAsString);
 			IDiscordMessage? rejection = await _messageService.SayCannotBePlayedAt(channel, member, guild.Name, battle.RoomTypeAsString);
 			return await ShowReplayResult(guild, battle, channel, rejection);
@@ -342,7 +348,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	private int GetTier(IDiscordMessage message)
 	{
-		string emoji = message.Embeds[0].Title.Replace("Tier ", string.Empty);
+		string emoji = message.Embeds[0].Title.Replace(TierTitlePrefix, string.Empty);
 		return Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(emoji));
 	}
 
@@ -431,7 +437,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 				newDiscEmbedBuilder.AddField(item.Item1, sb.ToString());
 			}
 
-			newDiscEmbedBuilder.Title = "Tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier));
+			newDiscEmbedBuilder.Title = TierTitlePrefix + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier));
 
 			IDiscordEmbed embed = new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
 			await message.ModifyAsync(embed);
@@ -564,7 +570,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	private static bool IsHOFMessage(IDiscordMessage message)
 	{
-		return message.Embeds != null && message.Embeds.Count > 0 && message.Embeds[0].Title?.StartsWith("Tier ", StringComparison.Ordinal) == true;
+		return message.Embeds != null && message.Embeds.Count > 0 && message.Embeds[0].Title?.StartsWith(TierTitlePrefix, StringComparison.Ordinal) == true;
 	}
 
 	private bool IsOwnMessage(IDiscordMessage message)
@@ -574,7 +580,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	private IDiscordEmbed CreateHOFResetEmbed(int tier)
 	{
-		return _messageService.CreateStandardEmbed("Tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)), "Nog geen replays aan deze tier toegevoegd.", Constants.HOF_COLOR);
+		return _messageService.CreateStandardEmbed(TierTitlePrefix + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)), "Nog geen replays aan deze tier toegevoegd.", Constants.HOF_COLOR);
 	}
 
 	public static TankHof InitializeTankHof(WotInspectorBattle battle, WotbVehicle vehicle)

@@ -2,6 +2,7 @@ namespace NLBE_Bot.Interfaces;
 
 using DSharpPlus.Entities;
 using NLBE_Bot.Models;
+using System;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Models;
 
@@ -39,7 +40,10 @@ internal interface IMessageService
 
 	public Task<int> WaitForReply(IDiscordChannel channel, IDiscordUser user, string description, int count);
 
-	public Task<string> AskQuestion(IDiscordChannel channel, IDiscordUser user, IDiscordGuild guild, string question);
+	/// <summary>
+	/// Asks the user a question in the channel and returns their answer, or <c>null</c> when they did not answer within <paramref name="timeout"/>.
+	/// </summary>
+	public Task<string?> AskQuestion(IDiscordChannel channel, IDiscordUser user, string question, TimeSpan timeout);
 
 	public Task ConfirmCommandExecuted(IDiscordMessage message);
 

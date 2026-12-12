@@ -2,8 +2,6 @@ namespace NLBE_Bot.Services;
 
 using DSharpPlus.Entities;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
@@ -13,14 +11,11 @@ using System.Linq;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Models;
 
-internal class MessageService(IDiscordClient discordClient, ILogger<MessageService> logger, IOptions<BotOptions> options,
-								IChannelService channelService, IDiscordMessageUtils discordMessageUtils,
+internal class MessageService(IDiscordClient discordClient, ILogger<MessageService> logger, IDiscordMessageUtils discordMessageUtils,
 								IMapService mapService) : IMessageService
 {
 	private readonly IDiscordClient _discordClient = discordClient ?? throw new ArgumentNullException(nameof(discordClient));
 	private readonly ILogger<MessageService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
-	private readonly IChannelService _channelService = channelService ?? throw new ArgumentNullException(nameof(channelService));
 	private readonly IDiscordMessageUtils _discordMessageUtils = discordMessageUtils ?? throw new ArgumentNullException(nameof(discordMessageUtils));
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 
@@ -68,13 +63,9 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 
 	public async Task<IDiscordMessage?> SayCannotBePlayedAt(IDiscordChannel channel, IDiscordMember member, string guildName, string roomType)
 	{
-		if (roomType.Length == 0)
-		{
-			// TODO: seen this happening once for a valid replay, possible issue with json parsing / exception handling.
-			return await member.SendMessageAsync("Geef aub even door welk type room dit is want het werd niet herkent door de bot. Tag gebruiker thibeastmo#9998");
-		}
-
-		return await SendMessage(channel, member, guildName, "**De battle mag niet in een " + roomType + " room gespeeld zijn!**");
+		// An unknown room type has no name (the Hall of Fame logs its number, so it can be added to WotInspectorBattle.RoomTypeAsString).
+		string room = roomType.Length == 0 ? "dit type room" : "een " + roomType + " room";
+		return await SendMessage(channel, member, guildName, "**De battle mag niet in " + room + " gespeeld zijn!**");
 	}
 
 	public async Task SaySomethingWentWrong(IDiscordChannel channel, IDiscordMember member, string guildName)
@@ -301,85 +292,13 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		return -1;
 	}
 
-	public async Task<string> AskQuestion(IDiscordChannel channel, IDiscordUser user, IDiscordGuild guild, string question)
+	public async Task<string?> AskQuestion(IDiscordChannel channel, IDiscordUser user, string question, TimeSpan timeout)
 	{
 		channel = channel ?? throw new ArgumentNullException(nameof(channel));
 
 		await channel.SendMessageAsync(question);
-		TimeSpan newPlayerWaitTime = TimeSpan.FromDays(_options.NewPlayerWaitTimeInDays); // TODO: The NewPlayerWaitTimeInDays and Ban mechanics should be located elsewhere isolated for handling new members.
-		IDiscordInteractivityResult<IDiscordMessage> message = await channel.GetNextMessageAsync(user, newPlayerWaitTime);
-
-		if (!message.TimedOut)
-		{
-			return message.Result.Content;
-		}
-		else
-		{
-			await SayNoResponse(channel);
-			_logger.LogInformation("No answer from {Username} within {WaitDays} day(s); removing them from the server.", user.Username, _options.NewPlayerWaitTimeInDays);
-			IDiscordMember? member = await guild.GetMemberAsync(user.Id);
-
-			if (member != null)
-			{
-				await RemoveUnresponsiveMember(member, user, guild);
-			}
-			else
-			{
-				_logger.LogInformation("{Username} already left the server.", user.Username);
-			}
-
-			await _channelService.CleanChannelAsync(channel);
-		}
-
-		return string.Empty;
-	}
-
-	/// <summary>
-	/// Kicks the member; when kicking fails, bans and immediately unbans them instead.
-	/// </summary>
-	private async Task RemoveUnresponsiveMember(IDiscordMember member, IDiscordUser user, IDiscordGuild guild)
-	{
-		try
-		{
-			await member.RemoveAsync("[New member] No answer");
-			_logger.LogInformation("Kicked {Username} for not answering.", member.Username);
-			return;
-		}
-		catch (Exception ex)
-		{
-			_logger.LogWarning(ex, "Could not kick {Username}; trying a ban followed by an unban instead.", member.Username);
-		}
-
-		try
-		{
-			await guild.BanMemberAsync(member);
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Could not remove {Username} from the server: kicking and banning both failed. Check the Kick Members and Ban Members permissions and the bot's role position.", member.Username);
-			return;
-		}
-
-		try
-		{
-			await guild.UnbanMemberAsync(user);
-			_logger.LogInformation("Removed {Username} by a ban followed by an unban.", member.Username);
-			return;
-		}
-		catch (Exception ex)
-		{
-			_logger.LogWarning(ex, "Could not unban {Username} through the guild; retrying through the user.", member.Username);
-		}
-
-		try
-		{
-			await user.UnbanAsync(guild);
-			_logger.LogInformation("Removed {Username} by a ban followed by an unban.", member.Username);
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "{Username} was banned but could not be unbanned; unban them manually.", member.Username);
-		}
+		IDiscordInteractivityResult<IDiscordMessage> message = await channel.GetNextMessageAsync(user, timeout);
+		return message.TimedOut ? null : message.Result.Content;
 	}
 
 	public async Task ConfirmCommandExecuting(IDiscordMessage message)
