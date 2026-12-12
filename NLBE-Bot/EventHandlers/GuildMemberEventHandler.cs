@@ -59,10 +59,8 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	private async Task OnMemberUpdated(DiscordClient _, GuildMemberUpdateEventArgs e)
 	{
-		await HandleMemberUpdated(new DiscordGuildWrapper(e.Guild),
-								  new DiscordMemberWrapper(e.Member),
-								  e.RolesAfter.Select(r => (IDiscordRole) new DiscordRoleWrapper(r)).ToList().AsReadOnly(),
-								  e.NicknameAfter);
+		// e.Member is the member after the update, so its roles are e.RolesAfter.
+		await HandleMemberUpdated(new DiscordGuildWrapper(e.Guild), new DiscordMemberWrapper(e.Member), e.NicknameAfter);
 	}
 
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -116,20 +114,29 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		}, userId: member.Id, username: member.Username);
 	}
 
-	internal async Task HandleMemberUpdated(IDiscordGuild guild, IDiscordMember member, IReadOnlyList<IDiscordRole> rolesAfter, string nicknameAfter)
+	/// <summary>
+	/// Keeps the clan tag in a member's nickname in line with their clan role, for example when a deputy gives or takes the
+	/// <c>Nlbe</c>/<c>Nlbe2</c> role or the member changes their nickname (see <see cref="IUserService.GetNicknameMatchingClanRole"/>).
+	/// Discord raises this event for any change to a member (roles, nickname, avatar, timeout), and again after the bot changes the
+	/// nickname; by then the nickname matches, so nothing more happens.
+	/// </summary>
+	/// <param name="member">The member after the update.</param>
+	/// <param name="nickname">The member's server nickname after the update; <c>null</c> or empty when they have none.</param>
+	internal async Task HandleMemberUpdated(IDiscordGuild guild, IDiscordMember member, string? nickname)
 	{
 		await ExecuteIfAllowedAsync("GuildMemberUpdated", guild, async () =>
 		{
 			IEnumerable<IDiscordRole> roles = member.Roles;
 
-			// TODO: why do we check rolesAfter and nicknameAfter? Filtering out changes that do not effect the name of the member?
-			if (roles.Any(role => role.Id.Equals(_options.RoleIds.Noob)) || !roles.Any() || rolesAfter.Count == 0 || string.IsNullOrEmpty(nicknameAfter))
+			// Members who are still registering (Noob) or never registered (no roles) get their nickname from the registration. A member
+			// without a server nickname shows their Discord name, which is not ours to tag; the daily nickname check reports it.
+			if (roles.Any(role => role.Id.Equals(_options.RoleIds.Noob)) || !roles.Any() || string.IsNullOrEmpty(nickname))
 			{
-				_logger.LogDebug("Update of {Username} skipped: still registering, no roles or no nickname.", member.Username);
+				_logger.LogDebug("Update of {Username} skipped: still registering, no roles or no server nickname.", member.Username);
 				return;
 			}
 
-			string editedName = _userService.UpdateName(member, member.DisplayName); // TODO: what does this do? Does this update the display name based on the nickname or something else?
+			string editedName = _userService.GetNicknameMatchingClanRole(member);
 
 			if (!string.IsNullOrEmpty(editedName) && !editedName.Equals(member.DisplayName, StringComparison.Ordinal))
 			{

@@ -733,17 +733,16 @@ public class GuildMemberEventHandlerTests
 		member.Roles.Returns([nonNoobRole]);
 		member.DisplayName.Returns("OldNickname");
 
-		List<IDiscordRole> rolesAfter = [nonNoobRole];
 		string nicknameAfter = "NewNickname";
 
-		_userServiceMock!.UpdateName(member, member.DisplayName).Returns("UpdatedNickname");
+		_userServiceMock!.GetNicknameMatchingClanRole(member).Returns("UpdatedNickname");
 
 		IBotState botState = Substitute.For<IBotState>();
 		botState.IgnoreEvents.Returns(false);
 		_handler!.Register(_discordClientMock!, botState);
 
 		// Act.
-		await _handler.HandleMemberUpdated(guild, member, rolesAfter, nicknameAfter);
+		await _handler.HandleMemberUpdated(guild, member, nicknameAfter);
 
 		// Assert.
 		await _userServiceMock.Received().ChangeMemberNickname(member, "UpdatedNickname");
@@ -763,7 +762,6 @@ public class GuildMemberEventHandlerTests
 		IDiscordMember member = Substitute.For<IDiscordMember>();
 		member.Roles.Returns([noobRole]);
 
-		List<IDiscordRole> rolesAfter = [noobRole];
 		string nicknameAfter = "Nickname";
 
 		IBotState botState = Substitute.For<IBotState>();
@@ -771,10 +769,55 @@ public class GuildMemberEventHandlerTests
 		_handler!.Register(_discordClientMock!, botState);
 
 		// Act.
-		await _handler.HandleMemberUpdated(guild, member, rolesAfter, nicknameAfter);
+		await _handler.HandleMemberUpdated(guild, member, nicknameAfter);
 
 		// Assert.
 		await _userServiceMock!.DidNotReceive().ChangeMemberNickname(Arg.Any<IDiscordMember>(), Arg.Any<string>());
+	}
+
+	[TestMethod]
+	[DataRow(true, null)]
+	[DataRow(true, "")]
+	[DataRow(false, "[NLBE] Player")]
+	public async Task HandleMemberUpdated_ShouldSkip_WhenNoServerNicknameOrNoRoles(bool hasRoles, string? nickname)
+	{
+		// Arrange.
+		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
+		guild.Id.Returns(_options!.Value.ServerId);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns(hasRoles ? [Substitute.For<IDiscordRole>()] : []);
+		member.DisplayName.Returns("Player");
+
+		_handler!.Register(_discordClientMock!, Substitute.For<IBotState>());
+
+		// Act.
+		await _handler.HandleMemberUpdated(guild, member, nickname);
+
+		// Assert.
+		_userServiceMock!.DidNotReceiveWithAnyArgs().GetNicknameMatchingClanRole(default!);
+		await _userServiceMock!.DidNotReceiveWithAnyArgs().ChangeMemberNickname(default!, default!);
+	}
+
+	[TestMethod]
+	public async Task HandleMemberUpdated_ShouldNotRename_WhenNicknameAlreadyMatchesClanRole()
+	{
+		// Arrange.
+		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
+		guild.Id.Returns(_options!.Value.ServerId);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns([Substitute.For<IDiscordRole>()]);
+		member.DisplayName.Returns("[NLBE] Player");
+		_userServiceMock!.GetNicknameMatchingClanRole(member).Returns("[NLBE] Player");
+
+		_handler!.Register(_discordClientMock!, Substitute.For<IBotState>());
+
+		// Act.
+		await _handler.HandleMemberUpdated(guild, member, "[NLBE] Player");
+
+		// Assert.
+		await _userServiceMock.DidNotReceiveWithAnyArgs().ChangeMemberNickname(default!, default!);
 	}
 
 	[TestMethod]

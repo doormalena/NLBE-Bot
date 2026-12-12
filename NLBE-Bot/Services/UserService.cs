@@ -26,6 +26,11 @@ internal class UserService(ILogger<UserService> logger,
 						   IClansRepository clanRepository,
 						   IOptions<BotOptions> options) : IUserService
 {
+	/// <summary>
+	/// The tags of the NLBE clans. Only members with the matching clan role may show them.
+	/// </summary>
+	private static readonly HashSet<string> NlbeClanTags = new(["NLBE", "NLBE2"], StringComparer.Ordinal);
+
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 	private readonly ILogger<UserService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
@@ -63,229 +68,53 @@ internal class UserService(ILogger<UserService> logger,
 		}
 	}
 
-	public string UpdateName(IDiscordMember member, string oldName)
+	public string GetNicknameMatchingClanRole(IDiscordMember member)
 	{
-		string returnString = oldName;
-		IEnumerable<IDiscordRole> memberRoles = member.Roles;
-		if (oldName.Contains('[') && oldName.Contains(']'))
-		{
-			string[] splitted = oldName.Split('[');
-			StringBuilder sb = new();
-			if (oldName.StartsWith('['))
-			{
-				for (int i = 1; i < splitted.Length; i++)
-				{
-					sb.Append(splitted[i]);
-				}
-				splitted = sb.ToString().Split(']');
+		string nickname = member.DisplayName.TrimEnd();
+		IDiscordRole? clanRole = member.Roles.FirstOrDefault(IsClanRole);
+		(string? clanTag, string playerName) = SplitClanTag(nickname);
 
-				sb.Clear();
-
-				foreach (IDiscordRole role in memberRoles)
-				{
-					if (IsClanRole(role))
-					{
-						if (!oldName.StartsWith("[" + role.Name + "]"))
-						{
-							returnString = oldName.Replace("[" + splitted[0] + "]", "[" + role.Name + "]");
-						}
-						if (!returnString.StartsWith("[" + role.Name + "] "))
-						{
-							returnString = returnString.Replace("[" + role.Name + "]", "[" + role.Name + "] ");
-						}
-						break;
-					}
-				}
-			}
-			else
-			{
-				foreach (IDiscordRole role in memberRoles)
-				{
-					if (IsClanRole(role))
-					{
-						if (oldName.StartsWith(role.Name + "] "))
-						{
-							returnString = "[" + oldName;
-						}
-						else
-						{
-							for (int i = 1; i < splitted.Length; i++)
-							{
-								if (i > 1)
-								{
-									sb.Append('[');
-								}
-								sb.Append(splitted[i]);
-							}
-							splitted = sb.ToString().Split(']');
-							sb = new StringBuilder();
-							for (int i = 1; i < splitted.Length; i++)
-							{
-								if (i > 1)
-								{
-									sb.Append(']');
-								}
-								sb.Append(splitted[i]);
-							}
-							returnString = "[" + role.Name + "] " + sb.ToString();
-						}
-					}
-				}
-			}
-
-		}
-		else if (oldName.Contains('['))
+		if (clanRole != null)
 		{
-			foreach (IDiscordRole role in memberRoles)
-			{
-				if (IsClanRole(role))
-				{
-					if (!oldName.StartsWith("[" + role.Name))
-					{
-						string[] splitted = oldName.Split(' ');
-						if (splitted.Length > 1)
-						{
-							StringBuilder sb = new();
-							for (int i = 1; i < splitted.Length; i++)
-							{
-								if (i > 1)
-								{
-									sb.Append(' ');
-								}
-								sb.Append(splitted[i]);
-							}
-							returnString = "[" + role.Name + "] " + sb.ToString();
-						}
-						else
-						{
-							returnString = "[" + role.Name + "] " + oldName.Replace("[", string.Empty);
-						}
-					}
-					else
-					{
-						string[] splitted = oldName.Split(' ');
-						if (splitted.Length > 1)
-						{
-							StringBuilder sb = new();
-							for (int i = 1; i < splitted.Length; i++)
-							{
-								if (i > 1)
-								{
-									sb.Append(' ');
-								}
-								sb.Append(splitted[i]);
-							}
-							returnString = "[" + role.Name + "] " + sb.ToString();
-						}
-						else
-						{
-							returnString = oldName.Replace("[" + role.Name, "[" + role.Name + "] ") + oldName.Replace("[" + role.Name, string.Empty);
-						}
-					}
-				}
-			}
-		}
-		else if (oldName.Contains(']'))
-		{
-			foreach (IDiscordRole role in memberRoles)
-			{
-				if (IsClanRole(role))
-				{
-					if (!oldName.StartsWith(role.Name + "]"))
-					{
-						string[] splitted = oldName.Split(' ');
-						if (splitted.Length > 1)
-						{
-							StringBuilder sb = new();
-							for (int i = 1; i < splitted.Length; i++)
-							{
-								if (i > 1)
-								{
-									sb.Append(' ');
-								}
-								sb.Append(splitted[i]);
-							}
-							returnString = "[" + role.Name + "] " + sb.ToString().Replace("]", string.Empty);
-						}
-						else
-						{
-							returnString = "[" + role.Name + "] " + oldName.Replace("]", string.Empty);
-						}
-					}
-					else
-					{
-						string[] splitted = oldName.Split(' ');
-						if (splitted.Length > 1)
-						{
-							StringBuilder sb = new();
-							for (int i = 1; i < splitted.Length; i++)
-							{
-								if (i > 1)
-								{
-									sb.Append(' ');
-								}
-								sb.Append(splitted[i]);
-							}
-							returnString = "[" + role.Name + "] " + sb.ToString();
-						}
-						else
-						{
-							returnString = oldName.Replace(role.Name + "]", "[" + role.Name + "] ") + oldName.Replace("]" + role.Name, string.Empty);
-						}
-					}
-				}
-			}
-		}
-		else
-		{
-			foreach (IDiscordRole role in memberRoles)
-			{
-				if (IsClanRole(role))
-				{
-					string[] splitted = oldName.Split(' ');
-					if (splitted.Length > 1)
-					{
-						StringBuilder sb = new();
-						for (int i = 0; i < splitted.Length; i++)
-						{
-							if (i > 0)
-							{
-								sb.Append(' ');
-							}
-							if (!splitted[i].Equals(string.Empty) && !splitted[i].Equals(" "))
-							{
-								sb.Append(splitted[i]);
-							}
-						}
-						returnString = "[" + role.Name + "] " + sb.ToString();
-					}
-					else
-					{
-						returnString = "[" + role.Name + "] " + oldName;
-					}
-				}
-			}
+			return FormatNickname(clanRole.Name, playerName).TrimEnd();
 		}
 
-		bool isFromNLBE = false;
-		foreach (IDiscordRole role in member.Roles)
+		if (clanTag != null && NlbeClanTags.Contains(clanTag))
 		{
-			if (IsClanRole(role))
+			return FormatNickname(string.Empty, playerName).TrimEnd();
+		}
+
+		return nickname;
+	}
+
+	/// <summary>
+	/// Splits a nickname into its clan tag and player name. Also reads a tag that misses a bracket (<c>[TAG Player</c>,
+	/// <c>TAG] Player</c>); the tag is <c>null</c> when the nickname has none.
+	/// </summary>
+	internal static (string? ClanTag, string PlayerName) SplitClanTag(string nickname)
+	{
+		string trimmed = nickname.Trim();
+		int close = trimmed.IndexOf(']');
+		int space = trimmed.IndexOf(' ');
+
+		if (trimmed.StartsWith('['))
+		{
+			if (close > 0)
 			{
-				isFromNLBE = true;
+				return (trimmed[1..close].Trim(), trimmed[(close + 1)..].Trim());
 			}
-		}
-		if (!isFromNLBE && (returnString.StartsWith("[NLBE]") || returnString.StartsWith("[NLBE2]")))
-		{
-			returnString = returnString.Replace("[NLBE2]", "[]").Replace("[NLBE]", "[]");
+
+			// "[TAG Player": the closing bracket is missing, so the first word is the tag.
+			return space < 0 ? (trimmed[1..], string.Empty) : (trimmed[1..space], trimmed[(space + 1)..].Trim());
 		}
 
-		while (returnString.EndsWith(' '))
+		// "TAG] Player": the opening bracket is missing.
+		if (close > 0 && (space < 0 || close < space))
 		{
-			returnString = returnString.Remove(returnString.Length - 1);
+			return (trimmed[..close], trimmed[(close + 1)..].Trim());
 		}
 
-		return returnString;
+		return (null, trimmed);
 	}
 
 	public WotbPlayerNameInfo GetWotbPlayerNameFromDisplayName(string displayName)

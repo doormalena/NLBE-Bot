@@ -200,35 +200,82 @@ public class UserServiceTests
 
 	#endregion
 
-	#region UpdateName Tests
+	#region GetNicknameMatchingClanRole Tests
 
 	[TestMethod]
 	[DataRow("SimpleName", "SimpleName")]
 	[DataRow("Name With Spaces", "Name With Spaces")]
-	public void UpdateName_ReturnsUnchangedName_WhenNoSpecialCharacters(string displayName, string expected)
+	[DataRow("TestName   ", "TestName")]
+	[DataRow("[TAG] Player", "[TAG] Player")]
+	[DataRow("[TAG]Player", "[TAG]Player")]
+	[DataRow("[] Player", "[] Player")]
+	[DataRow("[NLBE] Player", "[] Player")]
+	[DataRow("[NLBE2]Player", "[] Player")]
+	[DataRow("NLBE] Player", "[] Player")]
+	[DataRow("[nlbe] Player", "[nlbe] Player")]
+	public void GetNicknameMatchingClanRole_KeepsOrEmptiesTag_WhenMemberHasNoClanRole(string displayName, string expected)
 	{
 		// Arrange.
-		_memberMock!.Roles.Returns([]);
+		_memberMock!.DisplayName.Returns(displayName);
+		IDiscordRole[] roles = [CreateRole(1, "Members")];
+		_memberMock.Roles.Returns(roles);
 
 		// Act.
-		string result = _userService!.UpdateName(_memberMock, displayName);
+		string result = _userService!.GetNicknameMatchingClanRole(_memberMock);
 
 		// Assert.
 		Assert.AreEqual(expected, result);
 	}
 
 	[TestMethod]
-	public void UpdateName_RemovesTrailingSpaces_FromName()
+	[DataRow("[NLBE2] Player", "[NLBE2] Player")]
+	[DataRow("Player", "[NLBE2] Player")]
+	[DataRow("[] Player", "[NLBE2] Player")]
+	[DataRow("[NLBE] Player", "[NLBE2] Player")]
+	[DataRow("[NLBE2]Player", "[NLBE2] Player")]
+	[DataRow("[NLBE2 Player", "[NLBE2] Player")]
+	[DataRow("NLBE2] Player", "[NLBE2] Player")]
+	[DataRow("[TAG]   Player Name  ", "[NLBE2] Player Name")]
+	[DataRow("[NLBE2", "[NLBE2]")]
+	public void GetNicknameMatchingClanRole_SetsClanRoleAsTag_WhenMemberHasClanRole(string displayName, string expected)
 	{
 		// Arrange.
-		string displayName = "TestName   ";
-		_memberMock!.Roles.Returns([]);
+		_memberMock!.DisplayName.Returns(displayName);
+		IDiscordRole[] roles = [CreateRole(1, "Members"), CreateRole(1002, "NLBE2")];
+		_memberMock.Roles.Returns(roles);
 
 		// Act.
-		string result = _userService!.UpdateName(_memberMock, displayName);
+		string result = _userService!.GetNicknameMatchingClanRole(_memberMock);
 
 		// Assert.
-		Assert.DoesNotEndWith(" ", result);
+		Assert.AreEqual(expected, result);
+	}
+
+	[TestMethod]
+	[DataRow("[TAG] Player", "TAG", "Player")]
+	[DataRow("[TAG]Player", "TAG", "Player")]
+	[DataRow("[] Player", "", "Player")]
+	[DataRow("[TAG Player", "TAG", "Player")]
+	[DataRow("[TAG", "TAG", "")]
+	[DataRow("TAG] Player", "TAG", "Player")]
+	[DataRow("Player", null, "Player")]
+	[DataRow("Player One] x", null, "Player One] x")]
+	public void SplitClanTag_ReadsTagAndPlayerName(string nickname, string? expectedTag, string expectedPlayerName)
+	{
+		// Act.
+		(string? clanTag, string playerName) = UserService.SplitClanTag(nickname);
+
+		// Assert.
+		Assert.AreEqual(expectedTag, clanTag);
+		Assert.AreEqual(expectedPlayerName, playerName);
+	}
+
+	private static IDiscordRole CreateRole(ulong id, string name)
+	{
+		IDiscordRole role = Substitute.For<IDiscordRole>();
+		role.Id.Returns(id);
+		role.Name.Returns(name);
+		return role;
 	}
 
 	#endregion

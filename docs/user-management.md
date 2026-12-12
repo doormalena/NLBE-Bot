@@ -164,18 +164,32 @@ Rules acceptance doesn't change a nickname that has a clan tag. Registration has
 
 ## Member updated
 
-When a member's roles or nickname change, the bot makes the clan tag in the nickname match the member's clan role (`Nlbe` or `Nlbe2`).
+When a member's roles or nickname change, the bot makes the clan tag in the nickname match the member's clan role (`Nlbe` or `Nlbe2`). The usual cases are a deputy giving or taking the clan role, and a member editing their own nickname.
+
+Discord raises `GuildMemberUpdated` for any change to a member: roles, nickname, avatar or timeout. It raises it again after the bot changes the nickname. By then the nickname already matches, so the second event changes nothing. `e.Member` is the member after the update, so its roles are the new roles.
 
 ```mermaid
 flowchart TD
-    start(["GuildMemberUpdated"]) --> skip{"Has Noob, no roles,<br/>no roles after the update,<br/>or no nickname?"}
+    start(["GuildMemberUpdated"]) --> skip{"Has Noob, has no roles,<br/>or has no server nickname?"}
     skip -->|yes| done1(["Skip (Debug)"])
-    skip -->|no| update["UserService.UpdateName(member, DisplayName)"]
-    update --> rules["• Tag in front, clan role present → tag = clan role name<br/>• Missing '[' or space after the tag → fixed<br/>• [NLBE]/[NLBE2] without that clan role → '[]'"]
-    rules --> diff{"Name changed?"}
+    skip -->|no| update["UserService.GetNicknameMatchingClanRole(member)"]
+    update --> clanRole{"Has the Nlbe or<br/>Nlbe2 role?"}
+    clanRole -->|yes| setTag["'[ROLE] PlayerName'<br/>(also when the tag is missing,<br/>different or misses a bracket)"]
+    clanRole -->|no| nlbeTag{"Tag is<br/>NLBE or NLBE2?"}
+    nlbeTag -->|yes| emptyTag["'[] PlayerName'"]
+    nlbeTag -->|no| same["Unchanged<br/>(trailing spaces removed)"]
+    setTag & emptyTag & same --> diff{"Name changed?"}
     diff -->|no| done2(["Nothing to do"])
     diff -->|yes| change(["UserService.ChangeMemberNickname<br/>(Information log)"])
 ```
+
+| Skipped when | Why |
+|---|---|
+| The member has the `Noob` role | They are still registering, and registration sets the nickname. |
+| The member has no roles | They never finished registration. |
+| The member has no server nickname | Discord shows their own Discord name, which the bot doesn't tag. The daily nickname check reports it. |
+
+Examples, for a member with the `Nlbe2` role (role name `NLBE2`): `Player`, `[] Player`, `[NLBE] Player`, `[NLBE2]Player`, `[NLBE2 Player` and `NLBE2] Player` all become `[NLBE2] Player`. Without a clan role, `[NLBE] Player` becomes `[] Player`, and `[TAG] Player` stays as it is.
 
 ## Leave
 
@@ -289,7 +303,6 @@ flowchart TD
 
 These are things noticed while documenting the current behavior. They have not been changed.
 
-- `HandleMemberUpdated` has open TODOs about why it checks `rolesAfter` and `nicknameAfter`, and what `UserService.UpdateName` exactly does.
 - During registration, members of the NLBE clans get an empty tag (`[] Name`) until a deputy gives the clan role. See [Improvement: clan role approval](#improvement-clan-role-approval).
 
 ## Improvement: clan role approval
@@ -298,7 +311,7 @@ These are things noticed while documenting the current behavior. They have not b
 
 - The member has to find a deputy themselves, and the deputy has to remember to give the role by hand. Members often stay at `[]` for a long time.
 - Deputies get no overview of who is waiting.
-- The daily nickname check expects `[NLBE] Name`, because the WoTB API says the player is in that clan. Without the clan role, the member-updated flow (`UpdateName`) turns `[NLBE]` back into `[]`, so the nickname switches back and forth every day.
+- The daily nickname check expects `[NLBE] Name`, because the WoTB API says the player is in that clan. Without the clan role, the member-updated flow (`GetNicknameMatchingClanRole`) turns `[NLBE]` back into `[]`, so the nickname switches back and forth every day.
 
 Both directions below end in the same place. The bot gives the clan role (`Nlbe`/`Nlbe2`), and the existing member-updated flow sets the tag from it. No new nickname code is needed. They differ in how ownership of the account is established.
 
@@ -322,7 +335,7 @@ sequenceDiagram
     DC->>R: MessageReactionAdded
     R->>R: Reactor has DeputyNlbe / DeputyNlbe2<br/>for that clan?
     R->>M: Give the clan role
-    Note over M,R: GuildMemberUpdated → UpdateName<br/>sets '[NLBE2] Name'
+    Note over M,R: GuildMemberUpdated → GetNicknameMatchingClanRole<br/>sets '[NLBE2] Name'
     R->>DC: Edit the embed: approved by deputy
 ```
 
