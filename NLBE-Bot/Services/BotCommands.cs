@@ -3,6 +3,7 @@ namespace NLBE_Bot.Services;
 using DSharpPlus.CommandsNext;
 using DSharpPlus.CommandsNext.Attributes;
 using DSharpPlus.Entities;
+using DSharpPlus.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot;
@@ -1354,6 +1355,10 @@ internal class BotCommands(IDiscordClient discordClient,
 							found = true;
 						}
 					}
+					catch (NotFoundException)
+					{
+						_logger.LogInformation("No Discord user has ID {Id}.", tempID); // Reported as not found below.
+					}
 					catch (Exception ex)
 					{
 						error = true;
@@ -1504,189 +1509,38 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 			const int COLUMNS = 3;
-			string searchTerm = "ud";
-			string conditie = "";
-			bool usersFound = false;
 			List<string> temp = GetSearchTermAndCondition(optioneel_optie_met_als_default_ud__waarde);
-			if (temp[0] != string.Empty)
+			bool optionGiven = temp[0] != string.Empty;
+			string searchTerm = optionGiven ? temp[0] : "ud";
+			string conditie = temp[1].Split('*')[0];
+
+			if (optionGiven && !IsValidUserListOption(searchTerm))
 			{
-				searchTerm = temp[0];
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Oei! De parameter waarop gezocht moet worden (`" + searchTerm + "`) bestaat niet!**");
+				await _messageService.ConfirmCommandExecuted(ctx.Message);
+				return;
 			}
-			conditie = temp[1];
+
 			IReadOnlyCollection<IDiscordMember> members = await ctx.Guild.GetAllMembersAsync();
-			List<Tuple<StringBuilder, StringBuilder>> sbs = [];
-			for (int i = 0; i < COLUMNS; i++)
+			List<IDiscordMember> memberList = [.. members.Where(member => MatchesUserListFilter(member, searchTerm, conditie, optionGiven))];
+			bool usersFound = memberList.Count > 0;
+			string sortedBy;
+
+			if (searchTerm.Contains('o') || searchTerm.Contains('c'))
 			{
-				sbs.Add(new Tuple<StringBuilder, StringBuilder>(new StringBuilder(), new StringBuilder()));
-			}
-
-			List<IDiscordMember> memberList = [];
-			List<IDiscordMember> dateNotFoundList = [];
-			foreach (IDiscordMember member in members)
-			{
-				bool goodSearchTerm = false;
-				List<bool> addList = [];
-				if (searchTerm.ToLower().Contains('u'))
-				{
-					addList.Add(false);
-					goodSearchTerm = true;
-					if (!memberList.Contains(member) && member.Username.Contains(conditie.Split('*')[0], StringComparison.OrdinalIgnoreCase))
-					{
-						addList.RemoveAt(addList.Count - 1);
-						addList.Add(true);
-					}
-				}
-				if (searchTerm.ToLower().Contains('d'))
-				{
-					addList.Add(false);
-					goodSearchTerm = true;
-					if (!memberList.Contains(member) && member.Discriminator.ToString().Contains(conditie.Split('*')[0], StringComparison.OrdinalIgnoreCase))
-					{
-						addList.RemoveAt(addList.Count - 1);
-						addList.Add(true);
-					}
-				}
-				if (searchTerm.ToLower().Contains('n'))
-				{
-					addList.Add(false);
-					goodSearchTerm = true;
-					if (!memberList.Contains(member) && member.DisplayName.Contains(conditie.Split('*')[0], StringComparison.OrdinalIgnoreCase))
-					{
-						addList.RemoveAt(addList.Count - 1);
-						addList.Add(true);
-					}
-				}
-				if (searchTerm.ToLower().Contains('b'))
-				{
-					goodSearchTerm = true;
-				}
-				if (searchTerm.ToLower().Contains('o'))
-				{
-					goodSearchTerm = true;
-				}
-				if (!addList.Contains(false) && goodSearchTerm)
-				{
-					memberList.Add(member);
-				}
-				if (!goodSearchTerm)
-				{
-					sbs[0].Item1.Append("Oei!");
-					sbs[0].Item2.Append("De parameter waarop gezocht moet worden bestaat niet!");
-					break;
-				}
-			}
-
-			if (memberList.Count > 0)
-			{
-				usersFound = true;
-			}
-			if ((searchTerm.Contains('o') && !searchTerm.Contains('c')) || (!searchTerm.Contains('o') && searchTerm.Contains('c')))
-			{
-				Dictionary<DateTime, IDiscordMember> dateMemberList = [];
-				foreach (IDiscordMember member in memberList)
-				{
-					string tempIGNName = string.Empty;
-					string[] splitted = member.DisplayName.Split(']');
-					if (splitted.Length > 1)
-					{
-						StringBuilder sb = new();
-						for (int i = 1; i < splitted.Length; i++)
-						{
-							sb.Append(splitted[i]);
-						}
-						tempIGNName = sb.ToString().Trim();
-					}
-					else
-					{
-						tempIGNName = splitted[0].ToString().Trim();
-					}
-
-					IReadOnlyList<WotbAccountListItem> searchResults = await _accountRepository.SearchByNameAsync(SearchType.Exact, tempIGNName);
-
-					if (searchResults != null)
-					{
-						if (searchResults.Count > 0)
-						{
-							bool used = false;
-							foreach (WotbAccountListItem account in from WotbAccountListItem account in searchResults
-																	where string.Equals(account.Nickname, tempIGNName, StringComparison.OrdinalIgnoreCase)
-																	select account)
-							{
-								try
-								{
-									WotbAccountInfo? accountInfo = await _accountRepository.GetByIdAsync(account.AccountId);
-
-									if (searchTerm.Contains('o'))
-									{
-										if (accountInfo?.CreatedAt != null)
-										{
-											dateMemberList.Add(accountInfo.CreatedAt.Value, member);
-											used = true;
-										}
-									}
-									else
-									{
-										WotbAccountClanInfo? accountClanInfo = await _clanRepository.GetAccountClanInfoAsync(account.AccountId);
-
-										if (accountClanInfo != null && accountClanInfo.JoinedAt.HasValue)
-										{
-											dateMemberList.Add(accountClanInfo.JoinedAt.Value, member);
-											used = true;
-										}
-									}
-								}
-								catch (Exception ex)
-								{
-									_logger.LogWarning(ex, "Could not load the account details of {PlayerName} ({AccountId}) for the user list.", account.Nickname, account.AccountId);
-									await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Kon gegevens niet nakijken bij **`" + account.Nickname.Replace("\\", string.Empty) + "`** met als ID **`" + account.AccountId + "`");
-								}
-							}
-
-							if (!used)
-							{
-								dateNotFoundList.Add(member);
-							}
-						}
-						else
-						{
-							dateNotFoundList.Add(member);
-						}
-					}
-					else
-					{
-						dateNotFoundList.Add(member);
-					}
-				}
-				List<KeyValuePair<DateTime, IDiscordMember>> sortedDateMemberList = [.. dateMemberList.OrderBy(p => p.Key)];
-				sortedDateMemberList.Reverse();
-				memberList = [];
-				foreach (KeyValuePair<DateTime, IDiscordMember> item in sortedDateMemberList)
-				{
-					memberList.Add(item.Value);
-				}
+				bool byAccountCreation = searchTerm.Contains('o');
+				sortedBy = byAccountCreation ? "Creatie WG account" : "Clanjoindatum";
+				memberList = await SortByAccountDateAsync(ctx, caller, memberList, byAccountCreation, searchTerm.Contains('b'));
 			}
 			else
 			{
+				sortedBy = "alfabetisch";
 				memberList = searchTerm.Contains('b') ? [.. memberList.OrderBy(p => p.DisplayName)] : [.. memberList.OrderBy(p => p.Username)];
 			}
 
 			int amountOfMembers = memberList.Count;
-			List<DEF> deflist = [];
+			List<DEF> deflist = amountOfMembers > 0 ? _userService.ListInMemberEmbed(COLUMNS, memberList, searchTerm) : [];
 
-			if (amountOfMembers > 0)
-			{
-				deflist = _userService.ListInMemberEmbed(COLUMNS, memberList, searchTerm);
-			}
-
-			string sortedBy = "alfabetisch";
-			if (searchTerm.Contains('o'))
-			{
-				sortedBy = "Creatie WG account";
-			}
-			else if (searchTerm.Contains('c'))
-			{
-				sortedBy = "Clanjoindatum";
-			}
 			EmbedOptions embedOptions = new()
 			{
 				Title = "Gebruikerslijst [" + ctx.Guild.Name.AdaptToChat() + ": " + members.Count + "] (Gevonden: " + amountOfMembers + ") " + "(Gesorteerd: " + sortedBy + ")",
@@ -1696,6 +1550,109 @@ internal class BotCommands(IDiscordClient discordClient,
 			await _messageService.CreateEmbed(ctx.Channel, embedOptions);
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
 		});
+	}
+
+	/// <summary>
+	/// An option of <c>nlbe userlist</c> starts with <c>-</c> and only uses the letters the help describes.
+	/// </summary>
+	private static bool IsValidUserListOption(string option)
+	{
+		const string AllowedLetters = "udnboc!";
+		string letters = option.TrimStart('-');
+		return option.StartsWith('-') && letters.Length > 0 && letters.All(c => AllowedLetters.Contains(char.ToLowerInvariant(c)));
+	}
+
+	/// <summary>
+	/// Without an option the search term must occur in <c>username#discriminator</c>. With an option it must occur in every field it
+	/// names (<c>u</c> username, <c>d</c> discriminator, <c>n</c> nickname); after <c>!</c> it must not occur in the fields that follow.
+	/// </summary>
+	private static bool MatchesUserListFilter(IDiscordMember member, string option, string condition, bool optionGiven)
+	{
+		if (!optionGiven)
+		{
+			return (member.Username + "#" + member.Discriminator).Contains(condition, StringComparison.OrdinalIgnoreCase);
+		}
+
+		bool negate = false;
+
+		foreach (char letter in option.TrimStart('-').ToLowerInvariant())
+		{
+			string? field = letter switch
+			{
+				'u' => member.Username,
+				'd' => member.Discriminator,
+				'n' => member.DisplayName,
+				_ => null
+			};
+
+			if (letter == '!')
+			{
+				negate = true;
+			}
+			else if (field != null && field.Contains(condition, StringComparison.OrdinalIgnoreCase) == negate)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/// <summary>
+	/// Sorts members by the creation date of their WoTB account or the date they joined their clan, most recent first. Members whose
+	/// account or date is not found follow alphabetically.
+	/// </summary>
+	private async Task<List<IDiscordMember>> SortByAccountDateAsync(IDiscordCommandContext ctx, IDiscordMember caller, List<IDiscordMember> memberList, bool byAccountCreation, bool byNickname)
+	{
+		List<(DateTime Date, IDiscordMember Member)> dated = [];
+		List<IDiscordMember> dateNotFound = [];
+
+		foreach (IDiscordMember member in memberList)
+		{
+			DateTime? date = await GetAccountDateAsync(ctx, caller, member, byAccountCreation);
+
+			if (date.HasValue)
+			{
+				dated.Add((date.Value, member));
+			}
+			else
+			{
+				dateNotFound.Add(member);
+			}
+		}
+
+		IEnumerable<IDiscordMember> notFoundSorted = byNickname ? dateNotFound.OrderBy(p => p.DisplayName) : dateNotFound.OrderBy(p => p.Username);
+		return [.. dated.OrderByDescending(item => item.Date).Select(item => item.Member), .. notFoundSorted];
+	}
+
+	private async Task<DateTime?> GetAccountDateAsync(IDiscordCommandContext ctx, IDiscordMember caller, IDiscordMember member, bool byAccountCreation)
+	{
+		string playerName = UserService.SplitClanTag(member.DisplayName).PlayerName;
+		IReadOnlyList<WotbAccountListItem> searchResults = await _accountRepository.SearchByNameAsync(SearchType.Exact, playerName);
+		WotbAccountListItem? account = searchResults.FirstOrDefault(result => string.Equals(result.Nickname, playerName, StringComparison.OrdinalIgnoreCase));
+
+		if (account == null)
+		{
+			return null;
+		}
+
+		try
+		{
+			if (byAccountCreation)
+			{
+				WotbAccountInfo? accountInfo = await _accountRepository.GetByIdAsync(account.AccountId);
+				return accountInfo?.CreatedAt;
+			}
+
+			WotbAccountClanInfo? accountClanInfo = await _clanRepository.GetAccountClanInfoAsync(account.AccountId);
+			return accountClanInfo?.JoinedAt;
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not load the account details of {PlayerName} ({AccountId}) for the user list.", account.Nickname, account.AccountId);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Kon gegevens niet nakijken bij **`" + account.Nickname.Replace("\\", string.Empty) + "`** met als ID **`" + account.AccountId + "`");
+			return null;
+		}
 	}
 
 	[Command("Clan")]
@@ -2351,7 +2308,8 @@ internal class BotCommands(IDiscordClient discordClient,
 		IDiscordMember? member = ctx.Member;
 		using IDisposable? scope = _logger.BeginInteractionScope("Command", new InteractionContext(ctx.Guild.Id, ctx.Channel.Id, ctx.Member?.Id, ctx.Member?.Username, ctx.Message.Id), commandName);
 
-		if (_botState.IgnoreCommands)
+		// The ignore command itself must keep working, or ignoring commands (which is saved in the bot state) could never be undone.
+		if (_botState.IgnoreCommands && !string.Equals(commandName, nameof(Ignore), StringComparison.OrdinalIgnoreCase))
 		{
 			_logger.LogInformation("Command {CommandName} ignored: commands are disabled (nlbe ignore commands).", commandName);
 			return;

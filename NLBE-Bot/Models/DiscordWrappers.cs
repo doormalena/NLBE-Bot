@@ -345,6 +345,10 @@ internal class DiscordUserWrapper(DiscordUser user) : IDiscordUser
 	public string Mention => _user.Mention;
 	public string Discriminator => _user.Discriminator;
 	public string Username => _user.Username;
+	public string AvatarUrl => _user.AvatarUrl;
+	public DateTimeOffset CreationTimestamp => _user.CreationTimestamp;
+	public UserFlags? Flags => _user.Flags;
+	public DiscordPresence? Presence => _user.Presence;
 
 	public Task UnbanAsync(IDiscordGuild guild)
 	{

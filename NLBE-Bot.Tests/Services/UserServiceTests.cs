@@ -333,6 +333,95 @@ public class UserServiceTests
 	}
 
 	[TestMethod]
+	public async Task ShowMemberInfo_ShowsUserInfo_WhenDiscordUserWhoIsNotAMemberIsProvided()
+	{
+		// Arrange.
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		user.Username.Returns("some_user");
+		user.Discriminator.Returns("0007");
+		user.Id.Returns(42UL);
+		user.IsBot.Returns(false);
+		user.CreationTimestamp.Returns(new DateTimeOffset(2020, 5, 17, 0, 0, 0, TimeSpan.Zero));
+		user.Flags.Returns(DSharpPlus.UserFlags.HouseBravery);
+		user.Presence.Returns((DSharpPlus.Entities.DiscordPresence?) null);
+		EmbedOptions? embed = null;
+		await _messageServiceMock!.CreateEmbed(_channelMock!, Arg.Do<EmbedOptions>(o => embed = o));
+
+		// Act.
+		await _userService!.ShowMemberInfo(_channelMock!, user);
+
+		// Assert.
+		Assert.IsNotNull(embed);
+		Assert.AreEqual(@"Info over some\_user#0007", embed.Title);
+		Dictionary<string, string> fields = embed.Fields!.ToDictionary(f => f.Name, f => f.Value);
+		Assert.AreEqual(@"some\_user", fields["Gebruikersnaam"]);
+		Assert.AreEqual("42", fields["GebruikersID"]);
+		Assert.AreEqual("HouseBravery", fields["Discord Medailles"]);
+		Assert.IsTrue(fields.ContainsKey("Gecreëerd op"));
+	}
+
+	[TestMethod]
+	public async Task ShowMemberInfo_MarksBotsAndLeavesOutMissingBadges()
+	{
+		// Arrange.
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		user.Username.Returns("NLBE-Bot");
+		user.Discriminator.Returns("0001");
+		user.IsBot.Returns(true);
+		user.Flags.Returns(DSharpPlus.UserFlags.None);
+		user.Presence.Returns((DSharpPlus.Entities.DiscordPresence?) null);
+		EmbedOptions? embed = null;
+		await _messageServiceMock!.CreateEmbed(_channelMock!, Arg.Do<EmbedOptions>(o => embed = o));
+
+		// Act.
+		await _userService!.ShowMemberInfo(_channelMock!, user);
+
+		// Assert.
+		Assert.AreEqual("Info over NLBE-Bot#0001 [BOT]", embed!.Title);
+		Assert.IsFalse(embed.Fields!.Any(f => f.Name == "Discord Medailles"));
+	}
+
+	[TestMethod]
+	public async Task ShowMemberInfo_LogsWarning_WhenTheTypeIsNotSupported()
+	{
+		// Act.
+		await _userService!.ShowMemberInfo(_channelMock!, "not a user");
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!);
+		_loggerMock!.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString() == "Cannot show info about a String."), null, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	[DataRow(0, 0, 0, "Nog geen battles gespeeld", "0")]
+	[DataRow(10, 0, 5000, "0", "500")]
+	[DataRow(8, 4, 8000, "50", "1000")]
+	[DataRow(3, 1, 3000, "33.33", "1000")]
+	public async Task ShowMemberInfo_ShowsAccountStatistics_AlsoWithoutBattlesOrWins(int battles, int wins, int damage, string expectedWinRate, string expectedDamage)
+	{
+		// Arrange.
+		WotbAccountInfo account = new()
+		{
+			AccountId = 1,
+			Nickname = "Player",
+			Statistics = new() { All = new() { Battles = battles, Wins = wins, DamageDealt = damage }, Rating = new() { Battles = 0 } }
+		};
+		EmbedOptions? embed = null;
+		await _messageServiceMock!.CreateEmbed(_channelMock!, Arg.Do<EmbedOptions>(o => embed = o));
+
+		// Act.
+		await _userService!.ShowMemberInfo(_channelMock!, account);
+
+		// Assert.
+		Dictionary<string, string> fields = embed!.Fields!.ToDictionary(f => f.Name, f => f.Value);
+		Assert.AreEqual(expectedWinRate, fields["Winrate"].Replace(',', '.'));
+		Assert.AreEqual(expectedDamage, fields["Gem. damage"]);
+		Assert.AreEqual(battles.ToString(), fields["Battles"]);
+		Assert.AreEqual("Nog geen rating gespeeld", fields["Rating (WR)"]);
+		Assert.IsTrue(embed.Fields!.All(f => f.Value.Length > 0), "Discord rejects an embed field with an empty value.");
+	}
+
+	[TestMethod]
 	public async Task ShowMemberInfo_SaysMemberHadNoRole_WhenMemberHasNoRoles()
 	{
 		// Arrange.
@@ -538,10 +627,9 @@ public class UserServiceTests
 		List<DEF> result = await _userService!.ListInPlayerEmbed(3, clanMembers, string.Empty, _guildMock!);
 
 		// Assert.
-		Assert.IsLessThanOrEqualTo(3, result.Count);
 		CollectionAssert.AreEqual(new[] { "Anna", "Bob", "Carl", "Dirk", "Eva", "Fred" }, ListedNames(result));
+		CollectionAssert.AreEqual(new[] { "A - B", "C - D", "E - F" }, result.Select(def => def.Name).ToArray());
 		Assert.IsTrue(result.All(def => def.Inline));
-		Assert.StartsWith("A - ", result[0].Name);
 	}
 
 	[TestMethod]
@@ -573,7 +661,7 @@ public class UserServiceTests
 
 		// Assert.
 		CollectionAssert.AreEqual(new[] { "Bob", "Carl", "Anna" }, ListedNames(result));
-		Assert.AreEqual("Recentst", result[0].Name);
+		CollectionAssert.AreEqual(new[] { "Recentst", "minder recent", "minst recent" }, result.Select(def => def.Name).ToArray());
 	}
 
 	#endregion
@@ -600,10 +688,10 @@ public class UserServiceTests
 		List<DEF> result = _userService!.ListInMemberEmbed(3, members, "ud");
 
 		// Assert.
-		Assert.IsLessThanOrEqualTo(3, result.Count);
 		CollectionAssert.AreEqual(new[] { "Anna#0001", "Bob#0002", "Carl#0003", "Dirk#0004", "Eva#0005", "Fred#0006" }, ListedNames(result));
+		CollectionAssert.AreEqual(new[] { "A - B", "C - D", "E - F" }, result.Select(def => def.Name).ToArray());
+		CollectionAssert.AreEqual(new[] { "Anna#0001", "Bob#0002" }, ListedNames([result[0]]));
 		Assert.IsTrue(result.All(def => def.Inline));
-		Assert.StartsWith("A", result[0].Name);
 	}
 
 	[TestMethod]
@@ -630,8 +718,7 @@ public class UserServiceTests
 		List<DEF> result = _userService!.ListInMemberEmbed(3, members, "o");
 
 		// Assert.
-		Assert.AreEqual("Recentst", result[0].Name);
-		Assert.IsTrue(result.Skip(1).All(def => def.Name is "minder recent" or "minst recent"));
+		CollectionAssert.AreEqual(new[] { "Recentst", "minder recent", "minst recent" }, result.Select(def => def.Name).ToArray());
 	}
 
 	[TestMethod]
@@ -648,6 +735,48 @@ public class UserServiceTests
 		Assert.IsGreaterThan(3, result.Count);
 		Assert.IsTrue(result.All(def => def.Value.Length <= 1024), "Discord rejects embed fields over 1024 characters.");
 		Assert.HasCount(150, ListedNames(result));
+	}
+
+	[TestMethod]
+	[DataRow(6, 3, new[] { 2, 2, 2 })]
+	[DataRow(7, 3, new[] { 3, 2, 2 })]
+	[DataRow(8, 3, new[] { 3, 3, 2 })]
+	[DataRow(2, 3, new[] { 1, 1 })]
+	[DataRow(0, 3, new int[0])]
+	public void SplitIntoColumns_SpreadsLinesEvenly_KeepingTheirOrder(int lineCount, int columns, int[] expectedSizes)
+	{
+		// Arrange.
+		string[] lines = [.. Enumerable.Range(1, lineCount).Select(i => i.ToString())];
+
+		// Act.
+		List<List<string>> result = UserService.SplitIntoColumns(lines, columns);
+
+		// Assert.
+		CollectionAssert.AreEqual(expectedSizes, result.Select(column => column.Count).ToArray());
+		CollectionAssert.AreEqual(lines, result.SelectMany(column => column).ToArray());
+	}
+
+	[TestMethod]
+	public void ListInMemberEmbed_DoesNotChangeTheGivenList()
+	{
+		// Arrange.
+		List<IDiscordMember> members = ServerMembers("Anna", "Bob");
+
+		// Act.
+		_userService!.ListInMemberEmbed(3, members, "ud");
+
+		// Assert.
+		Assert.HasCount(2, members);
+	}
+
+	[TestMethod]
+	public void ListInMemberEmbed_NamesSingleEntryColumnByItsFirstLetter()
+	{
+		// Act.
+		List<DEF> result = _userService!.ListInMemberEmbed(3, ServerMembers("anna", "Bob"), "ud");
+
+		// Assert.
+		CollectionAssert.AreEqual(new[] { "A", "B" }, result.Select(def => def.Name).ToArray());
 	}
 
 	private static List<WotbClanMember> ClanMembers(params string[] names)

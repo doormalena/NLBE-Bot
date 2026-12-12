@@ -1,6 +1,7 @@
 namespace NLBE_Bot.Tests.Services;
 
 using DSharpPlus;
+using DSharpPlus.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
@@ -1150,6 +1151,36 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
+	public async Task HandleIgnore_StopsIgnoringCommands_WhenCommandsAreIgnored()
+	{
+		// Arrange.
+		SetCommand("Ignore", DeputyRoleId);
+		_botStateMock!.IgnoreCommands = true;
+
+		// Act.
+		await _commands!.HandleIgnore(_ctxMock!);
+
+		// Assert.
+		Assert.IsFalse(_botStateMock.IgnoreCommands);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "TestGuild", Arg.Is<string>(s => s.Contains("negeert nu de commando's niet meer!")));
+	}
+
+	[TestMethod]
+	public async Task HandleIgnore_StaysDenied_WhenCommandsAreIgnoredAndMemberHasNoModeratorRole()
+	{
+		// Arrange.
+		SetCommand("ignore", NlbeRoleId);
+		_botStateMock!.IgnoreCommands = true;
+
+		// Act.
+		await _commands!.HandleIgnore(_ctxMock!);
+
+		// Assert.
+		Assert.IsTrue(_botStateMock.IgnoreCommands);
+		await _messageServiceMock!.Received(1).SayTheUserIsNotAllowed(_channelMock!);
+	}
+
+	[TestMethod]
 	public async Task HandleIgnore_SaysNotAllowed_WhenMemberHasNoModeratorRole()
 	{
 		// Arrange.
@@ -1197,6 +1228,23 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SayNoResults(_channelMock!, "**Gebruiker met ID `999` kon niet gevonden worden!**");
 		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_SaysNotFound_WhenDiscordHasNoUserWithTheId()
+	{
+		// Arrange.
+		SetCommand("user");
+		// DSharpPlus throws NotFoundException for an unknown user; it has no public constructor.
+		NotFoundException notFound = (NotFoundException) System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(NotFoundException));
+		_discordClientMock!.GetUserAsync(404UL).Returns<IDiscordUser>(_ => throw notFound);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "-i", "404");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SayNoResults(_channelMock!, "**Gebruiker met ID `404` kon niet gevonden worden!**");
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SaySomethingWentWrong(default!, default!, default!);
 	}
 
 	[TestMethod]
@@ -1410,6 +1458,105 @@ public class BotCommandsTests
 		// Assert.
 		_userServiceMock!.Received(1).ListInMemberEmbed(3, Arg.Is<List<IDiscordMember>>(l => l.SequenceEqual(new[] { alice, bob, bobby })), "ud");
 		await VerifyUserListEmbed("Gebruikerslijst [TestGuild: 3] (Gevonden: 3) (Gesorteerd: alfabetisch)");
+	}
+
+	[TestMethod]
+	[DataRow("bo", new[] { "Bob", "Bobby" })]
+	[DataRow("0003", new[] { "Alice" })]
+	[DataRow("bob#0001", new[] { "Bob" })]
+	public async Task HandlePlayerList_SearchesUsernameAndDiscriminator_WhenNoOptionIsGiven(string term, string[] expectedUsernames)
+	{
+		// Arrange.
+		SetCommand("userlist");
+		SetServerMembers(CreateServerMember("Bobby", "0002", "Bobby"), CreateServerMember("Alice", "0003", "Alice"), CreateServerMember("Bob", "0001", "Bob"));
+
+		// Act.
+		await _commands!.HandlePlayerList(_ctxMock!, term);
+
+		// Assert.
+		_userServiceMock!.Received(1).ListInMemberEmbed(3, Arg.Is<List<IDiscordMember>>(l => l.Select(m => m.Username).SequenceEqual(expectedUsernames)), "ud");
+	}
+
+	[TestMethod]
+	[DataRow("-n!u", new[] { "Zed" })]
+	[DataRow("-!n", new[] { "NLBE_fan", "Plain", "x[NLBE]Solo" })]
+	[DataRow("-!nu", new[] { "NLBE_fan", "Plain" })]
+	public async Task HandlePlayerList_ExcludesMatches_ForTheFieldsAfterAnExclamationMark(string option, string[] expectedUsernames)
+	{
+		// Arrange.
+		SetCommand("userlist");
+		SetServerMembers(
+			CreateServerMember("Zed", "0001", "[NLBE] Zed"),
+			CreateServerMember("[NLBE]Fan", "0002", "[NLBE] Fan"),
+			CreateServerMember("NLBE_fan", "0003", "[TAG] Fan"),
+			CreateServerMember("Plain", "0004", "Plain"),
+			CreateServerMember("x[NLBE]Solo", "0005", "Solo"));
+
+		// Act.
+		await _commands!.HandlePlayerList(_ctxMock!, option, "[NLBE]");
+
+		// Assert.
+		_userServiceMock!.Received(1).ListInMemberEmbed(3, Arg.Is<List<IDiscordMember>>(l => l.Select(m => m.Username).SequenceEqual(expectedUsernames)), option);
+	}
+
+	[TestMethod]
+	[DataRow("-x")]
+	[DataRow("-uz")]
+	[DataRow("-")]
+	public async Task HandlePlayerList_SaysOptionDoesNotExist_WhenOptionIsUnknown(string option)
+	{
+		// Arrange.
+		SetCommand("userlist");
+		SetServerMembers(CreateServerMember("Alice", "0001", "Alice"));
+
+		// Act.
+		await _commands!.HandlePlayerList(_ctxMock!, option, "Alice");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "TestGuild", "**Oei! De parameter waarop gezocht moet worden (`" + option + "`) bestaat niet!**");
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayerList_ListsMembersWithoutAccountDateLast_Alphabetically_WhenSortedByDate()
+	{
+		// Arrange.
+		SetCommand("userlist");
+		IDiscordMember zoe = CreateServerMember("Zoe", "0001", "[NLBE] Zoe");
+		IDiscordMember dated = CreateServerMember("Dated", "0002", "[NLBE] Dated");
+		IDiscordMember amy = CreateServerMember("Amy", "0003", "[NLBE] Amy");
+		SetServerMembers(zoe, dated, amy);
+		SetupAccount("Dated", 1, createdAt: new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+		_accountsRepositoryMock!.SearchByNameAsync(WorldOfTanksBlitzApi.SearchType.Exact, "Zoe").Returns([]);
+		SetupAccount("Amy", 3, createdAt: null);
+
+		// Act.
+		await _commands!.HandlePlayerList(_ctxMock!, "-on", "[NLBE]");
+
+		// Assert.
+		_userServiceMock!.Received(1).ListInMemberEmbed(3, Arg.Is<List<IDiscordMember>>(l => l.SequenceEqual(new[] { dated, amy, zoe })), "-on");
+		await VerifyUserListEmbed("Gebruikerslijst [TestGuild: 3] (Gevonden: 3) (Gesorteerd: Creatie WG account)");
+	}
+
+	[TestMethod]
+	public async Task HandlePlayerList_ListsEveryMember_WhenAccountsShareTheSameDate()
+	{
+		// Arrange.
+		SetCommand("userlist");
+		DateTime sameDay = new(2021, 4, 1, 0, 0, 0, DateTimeKind.Utc);
+		IDiscordMember first = CreateServerMember("First", "0001", "[NLBE] First");
+		IDiscordMember second = CreateServerMember("Second", "0002", "[NLBE] Second");
+		SetServerMembers(first, second);
+		SetupAccount("First", 1, clanJoinedAt: sameDay);
+		SetupAccount("Second", 2, clanJoinedAt: sameDay);
+
+		// Act.
+		await _commands!.HandlePlayerList(_ctxMock!, "-cn", "[NLBE]");
+
+		// Assert.
+		_userServiceMock!.Received(1).ListInMemberEmbed(3, Arg.Is<List<IDiscordMember>>(l => l.Count == 2 && l.Contains(first) && l.Contains(second)), "-cn");
+		await _messageServiceMock!.DidNotReceive().SendMessage(_channelMock!, _memberMock, "TestGuild", Arg.Is<string>(s => s.Contains("Kon gegevens niet nakijken")));
 	}
 
 	[TestMethod]

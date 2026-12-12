@@ -1,5 +1,6 @@
 namespace NLBE_Bot.Services;
 
+using DSharpPlus;
 using DSharpPlus.Entities;
 using DSharpPlus.Exceptions;
 using DSharpPlus.Net.Models;
@@ -30,6 +31,11 @@ internal class UserService(ILogger<UserService> logger,
 	/// The tags of the NLBE clans. Only members with the matching clan role may show them.
 	/// </summary>
 	private static readonly HashSet<string> NlbeClanTags = new(["NLBE", "NLBE2"], StringComparer.Ordinal);
+
+	/// <summary>
+	/// The most characters Discord accepts in the value of an embed field.
+	/// </summary>
+	private const int MaxEmbedFieldLength = 1024;
 
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 	private readonly ILogger<UserService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -161,14 +167,17 @@ internal class UserService(ILogger<UserService> logger,
 		{
 			IDiscordMember discordMember => CreateMemberInfo(discordMember),
 			WotbAccountInfo account => await CreateAccountInfo(account),
-			DiscordUser discordUser => CreateUserInfo(discordUser),
+			IDiscordUser discordUser => CreateUserInfo(discordUser),
 			_ => null
 		};
 
-		if (embedOptions != null)
+		if (embedOptions == null)
 		{
-			await _messageService.CreateEmbed(channel, embedOptions);
+			_logger.LogWarning("Cannot show info about a {Type}.", gebruiker?.GetType().Name ?? "null");
+			return;
 		}
+
+		await _messageService.CreateEmbed(channel, embedOptions);
 	}
 
 	private static DEF InlineField(string name, string value)
@@ -276,18 +285,31 @@ internal class UserService(ILogger<UserService> logger,
 	{
 		if (statistics?.Rating != null)
 		{
-			deflist.Add(InlineField("Rating (WR)", statistics.Rating.Battles > 0 ? string.Format("{0:.##}", CalculateWinRate(statistics.Rating.Wins, statistics.Rating.Battles)) : "Nog geen rating gespeeld"));
+			deflist.Add(InlineField("Rating (WR)", statistics.Rating.Battles > 0 ? FormatWinRate(statistics.Rating.Wins, statistics.Rating.Battles) : "Nog geen rating gespeeld"));
 		}
 		if (statistics?.All != null)
 		{
-			deflist.Add(InlineField("Winrate", string.Format("{0:.##}", CalculateWinRate(statistics.All.Wins, statistics.All.Battles))));
-			deflist.Add(InlineField("Gem. damage", (statistics.All.DamageDealt / statistics.All.Battles).ToString()));
+			bool hasBattles = statistics.All.Battles > 0;
+			deflist.Add(InlineField("Winrate", hasBattles ? FormatWinRate(statistics.All.Wins, statistics.All.Battles) : "Nog geen battles gespeeld"));
+			deflist.Add(InlineField("Gem. damage", hasBattles ? (statistics.All.DamageDealt / statistics.All.Battles).ToString() : "0"));
 			deflist.Add(InlineField("Battles", statistics.All.Battles.ToString()));
 		}
 	}
 
-	[ExcludeFromCodeCoverage(Justification = "DiscordUser cannot be created in tests.")]
-	private static EmbedOptions CreateUserInfo(DiscordUser discordUser)
+	/// <summary>
+	/// Formats a win rate as a percentage with at most two decimals, always with a leading digit ("0", "0.5", "52.25"): Discord
+	/// rejects an embed field with an empty value.
+	/// </summary>
+	private static string FormatWinRate(int wins, int battles)
+	{
+		return CalculateWinRate(wins, battles).ToString("0.##");
+	}
+
+	/// <summary>
+	/// Info about a Discord user who need not be a member of the server (<c>nlbe user -i &lt;id&gt;</c>). Email, language, premium
+	/// type and verification are left out: Discord only shares them with the user's own OAuth login, never with a bot.
+	/// </summary>
+	private static EmbedOptions CreateUserInfo(IDiscordUser discordUser)
 	{
 		List<DEF> deflist =
 		[
@@ -295,29 +317,13 @@ internal class UserService(ILogger<UserService> logger,
 			InlineField("GebruikersID", discordUser.Id.ToString()),
 			InlineField("Gecreëerd op", discordUser.CreationTimestamp.ConvertToDate())
 		];
-		if (discordUser.Flags.HasValue && !discordUser.Flags.Value.ToString().Equals("None"))
+		if (discordUser.Flags is { } flags && flags != UserFlags.None)
 		{
-			deflist.Add(InlineField("Discord Medailles", discordUser.Flags.Value.ToString()));
-		}
-		if (!string.IsNullOrEmpty(discordUser.Email))
-		{
-			deflist.Add(InlineField("E-mail", discordUser.Email));
-		}
-		if (!string.IsNullOrEmpty(discordUser.Locale))
-		{
-			deflist.Add(InlineField("Taal", discordUser.Locale));
+			deflist.Add(InlineField("Discord Medailles", flags.ToString()));
 		}
 		if (discordUser.Presence != null)
 		{
 			AddPresenceFields(deflist, discordUser.Presence);
-		}
-		if (discordUser.PremiumType.HasValue)
-		{
-			deflist.Add(InlineField("Premiumtype", discordUser.PremiumType.Value.ToString()));
-		}
-		if (discordUser.Verified == false)
-		{
-			deflist.Add(InlineField("Niet bevestigd!", "Dit account is niet bevestigd!"));
 		}
 
 		return new EmbedOptions
@@ -390,99 +396,21 @@ internal class UserService(ILogger<UserService> logger,
 
 	public List<DEF> ListInMemberEmbed(int columns, List<IDiscordMember> memberList, string searchTerm)
 	{
-		List<IDiscordMember> backupMemberList = [];
-		backupMemberList.AddRange(memberList);
-		List<StringBuilder> sbs = [];
-		for (int i = 0; i < columns; i++)
+		bool byNickname = searchTerm.Contains('b', StringComparison.OrdinalIgnoreCase);
+		bool byRecency = searchTerm.Contains('o') || searchTerm.Contains('c');
+		List<string> lines = [.. memberList.Select(member => (byNickname ? member.DisplayName : member.Username + "#" + member.Discriminator).AdaptToChat())];
+
+		// Discord rejects an embed field over 1024 characters, so spread long lists over more columns.
+		int columnCount = columns;
+		List<DEF> fields = ToColumnFields(SplitIntoColumns(lines, columnCount), byRecency);
+
+		while (columnCount < lines.Count && fields.Any(field => field.Value.Length > MaxEmbedFieldLength))
 		{
-			sbs.Add(new StringBuilder());
+			columnCount++;
+			fields = ToColumnFields(SplitIntoColumns(lines, columnCount), byRecency);
 		}
-		int counter = 0;
-		int columnCounter = 0;
-		int rest = memberList.Count % columns;
-		int membersPerColumn = (memberList.Count - rest) / columns;
-		int amountOfMembers = memberList.Count;
-		if (amountOfMembers > 0)
-		{
-			while (memberList.Count > 0)
-			{
-				try
-				{
-					if (searchTerm.ToLower().Contains('b'))
-					{
-						sbs[columnCounter].AppendLine(memberList[0].DisplayName.AdaptToChat());
-					}
-					else
-					{
-						sbs[columnCounter].AppendLine(memberList[0].Username + "#" + memberList[0].Discriminator);
-					}
 
-					//hier
-
-					memberList.RemoveAt(0);
-
-					if (counter == membersPerColumn + (columnCounter == columns - 1 ? rest : 0) || memberList.Count == 1)
-					{
-						if (columnCounter < columns - 1)
-						{
-							columnCounter++;
-						}
-						counter = 0;
-					}
-					else
-					{
-						counter++;
-					}
-				}
-				catch (Exception ex)
-				{
-					_logger.LogError(ex, "Error while processing member list for embed.");
-				}
-			}
-			List<DEF> deflist = [];
-			bool firstTime = true;
-			foreach (StringBuilder item in sbs)
-			{
-				if (item.Length > 0)
-				{
-					string defValue = item.ToString().AdaptToChat();
-					if (defValue.Length > 1024)
-					{
-						return ListInMemberEmbed(columns + 1, backupMemberList, searchTerm);
-					}
-					string[] splitted = item.ToString().Split(Environment.NewLine);
-					string firstChar = splitted[0].RemoveSyntax().Substring(0, 1);
-					string lastChar = string.Empty;
-					string defName = string.Empty;
-					if (searchTerm.Contains('o') || searchTerm.Contains('c'))
-					{
-						if (firstTime)
-						{
-							firstTime = false;
-							defName = "Recentst";
-						}
-						else
-						{
-							defName = item.Equals(sbs[sbs.Count - 1]) ? "minst recent" : "minder recent";
-						}
-					}
-					else
-					{
-						defName = firstChar.ToUpper() + (splitted.Length > 2 ? " - " + lastChar.ToUpper() : "");
-					}
-
-					DEF newDef = new()
-					{
-						Inline = true,
-						Name = defName.AdaptToChat(),
-						Value = defValue
-					};
-					deflist.Add(newDef);
-				}
-			}
-			return deflist;
-		}
-		return [];
+		return fields;
 	}
 
 	public async Task<List<DEF>> ListInPlayerEmbed(int columns, List<WotbClanMember> memberList, string searchTerm, IDiscordGuild guild)
@@ -492,132 +420,99 @@ internal class UserService(ILogger<UserService> logger,
 			return [];
 		}
 
-		List<string> nameList;
+		bool byLastBattle = searchTerm.Contains('d');
+		List<string> names;
 
-		if (searchTerm.Contains('d'))
+		if (byLastBattle)
 		{
 			IEnumerable<Task<WotbAccountInfo?>> tasks = memberList.Select(member => _accountRepository.GetByIdAsync(member.AccountId));
-			List<WotbAccountInfo> wgAccountList = [.. (await Task.WhenAll(tasks)).OfType<WotbAccountInfo>().OrderByDescending(p => p.LastBattleTime)];
-
-			nameList = [.. wgAccountList.Select(member => member.Nickname)];
+			names = [.. (await Task.WhenAll(tasks)).OfType<WotbAccountInfo>().OrderByDescending(p => p.LastBattleTime).Select(account => account.Nickname)];
 		}
 		else
 		{
-			nameList = [.. memberList.Select(member => member.AccountName)];
+			names = [.. memberList.Select(member => member.AccountName)];
 		}
 
-		List<StringBuilder> sbs = [];
-		for (int i = 0; i < columns; i++)
-		{
-			sbs.Add(new StringBuilder());
-		}
+		List<string> lines;
 
-		int counter = 0;
-		int columnCounter = 0;
-		int rest = nameList.Count % columns;
-		int membersPerColumn = (nameList.Count - rest) / columns;
-
-		IReadOnlyCollection<IDiscordMember> members = [];
 		if (searchTerm.Contains('s'))
 		{
-			members = await guild.GetAllMembersAsync();
+			// Clan members on the server are shown as code, the others in bold.
+			IReadOnlyCollection<IDiscordMember> members = await guild.GetAllMembersAsync();
+			HashSet<string> playersOnServer = new(members.Select(member => SplitClanTag(member.DisplayName).PlayerName), StringComparer.OrdinalIgnoreCase);
+			lines = [.. names.Select(name => playersOnServer.Contains(name) ? "`" + name + "`" : "**" + name.AdaptToChat() + "**")];
 		}
-		while (nameList.Count > 0)
+		else
 		{
-			try
-			{
-				if (searchTerm.Contains('s'))
-				{
-					bool found = false;
-					foreach (IDiscordMember memberx in members)
-					{
-						string[] splittedName = memberx.DisplayName.Split(']');
-						if (splittedName.Length > 1)
-						{
-							string tempName = splittedName[1].Trim(' ');
-							if (tempName.ToLower().Equals(nameList[0].ToLower()))
-							{
-								sbs[columnCounter].AppendLine("`" + nameList[0] + "`");
-								found = true;
-								break;
-							}
-						}
-					}
-					if (!found)
-					{
-						sbs[columnCounter].AppendLine("**" + nameList[0].AdaptToChat() + "**");
-					}
-				}
-				else
-				{
-					sbs[columnCounter].AppendLine(nameList[0].AdaptToChat());
-				}
-
-				nameList.RemoveAt(0);
-
-				if (counter == membersPerColumn + (columnCounter == columns - 1 ? rest : 0) || nameList.Count == 1)
-				{
-					if (columnCounter < columns - 1)
-					{
-						columnCounter++;
-					}
-					counter = 0;
-				}
-				else
-				{
-					counter++;
-				}
-			}
-			catch (Exception ex)
-			{
-				_logger.LogError(ex, "Error while processing member list for embed.");
-			}
+			lines = [.. names.Select(name => name.AdaptToChat())];
 		}
 
-		List<DEF> deflist = [];
-		bool firstTime = true;
-		foreach (StringBuilder item in sbs)
+		return ToColumnFields(SplitIntoColumns(lines, columns), byLastBattle);
+	}
+
+	/// <summary>
+	/// Splits the lines over at most <paramref name="columns"/> columns, keeping their order. The columns differ by at most one line;
+	/// the first ones get the extra lines.
+	/// </summary>
+	internal static List<List<string>> SplitIntoColumns(IReadOnlyList<string> lines, int columns)
+	{
+		int columnCount = Math.Min(columns, lines.Count);
+		List<List<string>> result = [];
+		int start = 0;
+
+		for (int i = 0; i < columnCount; i++)
 		{
-			if (item.Length > 0)
-			{
-				string[] splitted = item.ToString().Split(Environment.NewLine);
-				string firstChar = splitted[0].RemoveSyntax().Substring(0, 1);
-				string lastChar = string.Empty;
-				for (int i = splitted.Length - 1; i > 0; i--)
-				{
-					if (splitted[i] != string.Empty)
-					{
-						lastChar = splitted[i].RemoveSyntax().ToUpper().First().ToString();
-						break;
-					}
-				}
-				string defName = string.Empty;
-				if (searchTerm.Contains('d'))
-				{
-					if (firstTime)
-					{
-						firstTime = false;
-						defName = "Recentst";
-					}
-					else
-					{
-						defName = item.Equals(sbs[sbs.Count - 1]) ? "minst recent" : "minder recent";
-					}
-				}
-				else
-				{
-					defName = firstChar.ToUpper() + (splitted.Length > 2 ? " - " + lastChar.ToUpper() : "");
-				}
-				DEF newDef = new()
-				{
-					Inline = true,
-					Name = defName.AdaptToChat(),
-					Value = item.ToString()
-				};
-				deflist.Add(newDef);
-			}
+			int size = (lines.Count / columnCount) + (i < lines.Count % columnCount ? 1 : 0);
+			result.Add([.. lines.Skip(start).Take(size)]);
+			start += size;
 		}
-		return deflist;
+
+		return result;
+	}
+
+	/// <summary>
+	/// Turns columns into inline embed fields. Their names show the first and last letter of the column ("A - F"), or, for a list
+	/// sorted by date, how recent it is ("Recentst", "minder recent", "minst recent").
+	/// </summary>
+	private static List<DEF> ToColumnFields(List<List<string>> columns, bool byRecency)
+	{
+		List<DEF> fields = [];
+
+		for (int i = 0; i < columns.Count; i++)
+		{
+			List<string> column = columns[i];
+			string name = byRecency ? GetRecencyLabel(i, columns.Count) : GetAlphabetLabel(column);
+			fields.Add(new DEF
+			{
+				Inline = true,
+				Name = name.AdaptToChat(),
+				Value = string.Concat(column.Select(line => line + Environment.NewLine))
+			});
+		}
+
+		return fields;
+	}
+
+	private static string GetRecencyLabel(int index, int columnCount)
+	{
+		if (index == 0)
+		{
+			return "Recentst";
+		}
+
+		return index == columnCount - 1 ? "minst recent" : "minder recent";
+	}
+
+	private static string GetAlphabetLabel(List<string> column)
+	{
+		string first = GetFirstLetter(column[0]);
+		return column.Count > 1 ? first + " - " + GetFirstLetter(column[^1]) : first;
+	}
+
+	private static string GetFirstLetter(string line)
+	{
+		string text = line.RemoveSyntax();
+		return text.Length == 0 ? string.Empty : text[..1].ToUpperInvariant();
 	}
 
 	public async Task<WotbAccountInfo?> SearchPlayer(IDiscordChannel channel, IDiscordMember member, IDiscordUser user, string guildName, string naam)

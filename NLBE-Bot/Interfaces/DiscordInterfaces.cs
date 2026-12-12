@@ -199,6 +199,22 @@ internal interface IDiscordUser
 	{
 		get;
 	}
+	public string AvatarUrl
+	{
+		get;
+	}
+	public DateTimeOffset CreationTimestamp
+	{
+		get;
+	}
+	public UserFlags? Flags
+	{
+		get;
+	}
+	public DiscordPresence? Presence
+	{
+		get;
+	}
 
 	public Task UnbanAsync(IDiscordGuild guild);
 }
