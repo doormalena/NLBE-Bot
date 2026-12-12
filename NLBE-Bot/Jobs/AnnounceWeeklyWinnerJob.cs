@@ -1,31 +1,48 @@
 namespace NLBE_Bot.Jobs;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NLBE_Bot.Configuration;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Threading.Tasks;
 
 internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
-									IChannelService channelService,
+									IOptions<BotOptions> options,
 									IBotState botState,
 									ILogger<AnnounceWeeklyWinnerJob> logger) : IJob<AnnounceWeeklyWinnerJob>
 {
-	private readonly IWeeklyEventService _weeklyEventService = weeklyEventService ?? throw new ArgumentNullException(nameof(weeklyEventService));
-	private readonly IChannelService _channelService = channelService ?? throw new ArgumentNullException(nameof(channelService));
+	private readonly IWeeklyEventService? _weeklyEventService = weeklyEventService ?? throw new ArgumentNullException(nameof(weeklyEventService));
 	private readonly IBotState _botState = botState ?? throw new ArgumentNullException(nameof(botState));
 	private readonly ILogger<AnnounceWeeklyWinnerJob> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
+	private bool _disabledLogged;
 
-	public async Task Execute(DateTime now)
+	public async Task Execute(IDiscordGuild guild, DateTime now)
 	{
 		if (!ShouldAnnounceWeeklyWinner(now, _botState.LastWeeklyWinnerAnnouncement))
 		{
 			return;
 		}
 
-		await AnnounceWeeklyWinner(now);
+		if (!_options.Features.WeeklyEvent)
+		{
+			if (!_disabledLogged)
+			{
+				_logger.LogDebug("Weekly winner announcement skipped: the WeeklyEvent feature is disabled.");
+				_disabledLogged = true; // Log once, not on every heartbeat.
+			}
+
+			return;
+		}
+
+		_logger.LogInformation("Weekly winner announcement started.");
+		await AnnounceWeeklyWinner(guild, now);
 	}
 
 	private static bool ShouldAnnounceWeeklyWinner(DateTime now, DateTime? lastAnnouncement)
@@ -39,31 +56,42 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 		return isMondayAtOrAfter14 && notAlreadyAnnouncedThisWeek;
 	}
 
-	private async Task AnnounceWeeklyWinner(DateTime now)
+	private async Task AnnounceWeeklyWinner(IDiscordGuild guild, DateTime now)
 	{
 		DateTime? lastSuccessfull = _botState.LastWeeklyWinnerAnnouncement; // Temporary store the last successful announce time.
 
 		try
 		{
 			_botState.LastWeeklyWinnerAnnouncement = now;
-			IDiscordChannel bottestChannel = await _channelService.GetBotTestChannel();
 
-			if (bottestChannel == null)
+			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel bottestChannel))
 			{
-				_logger.LogWarning("Could not find the bot test channel. Aborting user update.");
 				return;
 			}
 
-			await _weeklyEventService.ReadWeeklyEvent();
+			await _weeklyEventService!.ReadWeeklyEvent(guild);
+			WeeklyEvent? weeklyEvent = _weeklyEventService.WeeklyEvent;
+
+			if (weeklyEvent == null)
+			{
+				_logger.LogWarning("Weekly winner not announced: there is no weekly event in the weekly event channel.");
+				return;
+			}
 
 			StringBuilder winnerMessage = new("Het wekelijkse event is afgelopen.");
 			winnerMessage.AppendLine("Na 1 week...");
 
-			WeeklyEventItem weeklyEventItemMostDMG = _weeklyEventService.WeeklyEvent.WeeklyEventItems.Find(weeklyEventItem => weeklyEventItem.WeeklyEventType == WeeklyEventType.Most_damage);
+			List<WeeklyEventItem> weeklyEventItems = weeklyEvent.WeeklyEventItems;
+			WeeklyEventItem? weeklyEventItemMostDMG = weeklyEventItems.Find(weeklyEventItem => weeklyEventItem.WeeklyEventType == WeeklyEventType.Most_damage);
 
 			if (weeklyEventItemMostDMG != null && !string.IsNullOrEmpty(weeklyEventItemMostDMG.Player))
 			{
-				await _weeklyEventService.WeHaveAWinner(bottestChannel.Guild, weeklyEventItemMostDMG, _weeklyEventService.WeeklyEvent.Tank);
+				_logger.LogInformation("Weekly event winner: {PlayerName} with the {TankName}.", weeklyEventItemMostDMG.Player, weeklyEvent.Tank);
+				await _weeklyEventService.WeHaveAWinner(bottestChannel.Guild, weeklyEventItemMostDMG, weeklyEvent.Tank);
+			}
+			else
+			{
+				_logger.LogInformation("Weekly event finished without a winner (no most-damage entry).");
 			}
 
 			await bottestChannel.SendMessageAsync(winnerMessage.ToString());
@@ -71,7 +99,7 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 		catch (Exception ex)
 		{
 			_botState.LastWeeklyWinnerAnnouncement = lastSuccessfull; // Reset the last announce time to the last known good state.
-			_logger.LogError(ex, "An error occured while anouncing the weekly winner.");
+			_logger.LogError(ex, "An error occurred while announcing the weekly winner; it will be retried.");
 		}
 	}
 }

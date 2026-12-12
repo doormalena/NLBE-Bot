@@ -13,9 +13,12 @@ using NLBE_Bot.EventHandlers;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Jobs;
+using NLBE_Bot.Logging;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
+using Serilog;
 using System;
+using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -23,9 +26,12 @@ using System.Threading.Tasks;
 using WorldOfTanksBlitzApi;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Repositories;
+using WorldOfTanksBlitzApi.Tools;
 
 public static class Program
 {
+	internal const string LogDirectory = "logs";
+
 	public static void Main(string[] args)
 	{
 		CreateHostBuilder(args).Build().Run();
@@ -41,20 +47,30 @@ public static class Program
 				config.AddJsonFile("appsettings.json", optional: false, reloadOnChange: true);
 				config.AddJsonFile($"appsettings.{hostContext.HostingEnvironment.EnvironmentName}.json", optional: true, reloadOnChange: true);
 				config.AddUserSecrets(Assembly.GetExecutingAssembly());
+				// Last, so they override the files, e.g. NLBEBot__MapImages__BaseUri or --NLBEBot:MapImages:BaseUri=...
+				config.AddEnvironmentVariables();
+				config.AddCommandLine(args);
 			})
-			.ConfigureLogging(logging =>
+			.ConfigureLogging((hostContext, logging) =>
 			{
 				logging.ClearProviders();
 				logging.AddSimpleConsole(options =>
 				{
 					options.SingleLine = true;
+					options.IncludeScopes = true;
 					options.TimestampFormat = "HH:mm:ss ";
 				});
+				logging.AddSerilog(CreateFileLogger(hostContext.HostingEnvironment.ContentRootPath), dispose: true);
 
 				if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
 				{
 					logging.AddEventLog();
 				}
+
+				// Errors are also posted in Discord (see NLBEBot:Alerts); DiscordAlertService does the posting.
+				logging.Services.Configure<AlertsOptions>(hostContext.Configuration.GetSection(AlertsOptions.SectionName));
+				logging.Services.AddSingleton<AlertQueue>();
+				logging.Services.AddSingleton<ILoggerProvider, DiscordAlertLoggerProvider>();
 			})
 			.ConfigureServices((hostContext, services) =>
 			{
@@ -62,7 +78,6 @@ public static class Program
 					Bind(hostContext.Configuration.GetSection("NLBEBot")).
 					ValidateDataAnnotations().
 					ValidateOnStart();
-
 				services.AddSingleton(provider =>
 				{
 					return CreateDiscordClient(provider) as IDiscordClient;
@@ -71,15 +86,30 @@ public static class Program
 				{
 					return CreateWotbConnection(provider, client);
 				});
+				services.AddHttpClient<IWotInspectorConnection, WotInspectorConnection>((client, provider) =>
+				{
+					return CreateWotInspectorConnection(provider, client);
+				});
+				services.AddHttpClient<IBlitzstarsConnection, BlitzstarsConnection>((client, provider) =>
+				{
+					return CreateBlitzstarsConnection(provider, client);
+				});
+				services.AddHttpClient<IBlitzKitConnection, BlitzKitConnection>((client, provider) =>
+				{
+					return CreateBlitzKitConnection(provider, client);
+				});
 				services.AddSingleton<IBotState>(provider =>
 				{
-					BotState botState = new();
+					// Store the state next to the application: a Windows service runs with C:\Windows\System32 as working directory.
+					string stateFile = Path.Combine(hostContext.HostingEnvironment.ContentRootPath, "botstate.json");
+					BotState botState = new(stateFile);
 					Task.Run(() => botState.LoadAsync()).GetAwaiter().GetResult(); // Synchronously load state at startup.
 					return botState;
 				});
 				services.AddHostedService<Bot>();
+				services.AddHostedService<DiscordAlertService>();
 				services.AddSingleton<BotCommands>();
-				services.AddSingleton<IBotEventHandlers, BotEventHandlers>();
+				services.AddSingleton<IBotEventHandlers, BotEventHandler>();
 				services.AddSingleton<IWeeklyEventService, WeeklyEventService>();
 				services.AddSingleton<ICommandEventHandler, CommandEventHandler>();
 				services.AddSingleton<IGuildMemberEventHandler, GuildMemberEventHandler>();
@@ -92,27 +122,82 @@ public static class Program
 				services.AddSingleton<IHallOfFameService, HallOfFameService>();
 				services.AddSingleton<ITournamentService, TournamentService>();
 				services.AddSingleton<IBlitzstarsService, BlitzstarsService>();
+				services.AddSingleton(TimeProvider.System);
 				services.AddSingleton<IClanService, ClanService>();
+				services.AddSingleton<IPermissionCheckService, PermissionCheckService>();
 				services.AddSingleton<IJob<AnnounceWeeklyWinnerJob>, AnnounceWeeklyWinnerJob>();
 				services.AddSingleton<IJob<VerifyServerNicknamesJob>, VerifyServerNicknamesJob>();
 				services.AddSingleton<IDiscordMessageUtils, DiscordMessageUtils>();
 				services.AddHttpClient<IPublicIpAddress, PublicIpAddress>();
-				services.AddHttpClient<IApiRequester, ApiRequester>();
+				services.AddHttpClient<IAttachmentService, AttachmentService>();
 				services.AddSingleton<IAccountsRepository, AccountsRepository>();
 				services.AddSingleton<IClansRepository, ClansRepository>();
+				services.AddSingleton<IBattleRepository, BattleRepository>();
+				services.AddSingleton<IBlitzstarsRepository, BlitzstarsRepository>();
+				services.AddSingleton<IBlitzKitRepository, BlitzKitRepository>();
+				services.AddSingleton<IAchievementsRepository, AchievementsRepository>();
+				services.AddSingleton<IMapsRepository, MapsRepository>();
+				services.AddSingleton<IVehiclesRepository, VehiclesRepository>();
+				services.AddSingleton<ITournamentsRepository, TournamentsRepository>();
+				services.AddSingleton<IWotInspectorAchievementMappingProvider, WotInspectorAchievementMappingProvider>();
 			});
+	}
+
+	/// <summary>
+	/// Daily rolling log files next to the app. Which levels are written is decided by the <c>Logging:LogLevel</c>
+	/// configuration (reloaded without restart), so the Serilog minimum level is left at its lowest.
+	/// </summary>
+	internal static Serilog.ILogger CreateFileLogger(string contentRootPath)
+	{
+		return new LoggerConfiguration()
+			.MinimumLevel.Verbose()
+			.WriteTo.File(
+				Path.Combine(contentRootPath, LogDirectory, "nlbe-bot-.log"),
+				outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext}: {Message:lj} {Properties:j}{NewLine}{Exception}",
+				rollingInterval: RollingInterval.Day,
+				retainedFileCountLimit: 30,
+				fileSizeLimitBytes: 50 * 1024 * 1024,
+				rollOnFileSizeLimit: true)
+			.CreateLogger();
 	}
 
 	private static WotbConnection CreateWotbConnection(IServiceProvider provider, HttpClient client)
 	{
-		BotOptions options = provider.GetService<IOptions<BotOptions>>().Value;
+		IOptions<BotOptions>? optionsWrapper = provider.GetService<IOptions<BotOptions>>() ?? throw new InvalidOperationException("IOptions<BotOptions> is not registered in the service provider.");
+		BotOptions options = optionsWrapper.Value;
 		ILogger<WotbConnection> logger = provider.GetRequiredService<ILogger<WotbConnection>>();
+
 		return new WotbConnection(client, logger, options.WotbApi.BaseUri, options.WotbApi.ApplicationId);
+	}
+
+	private static WotInspectorConnection CreateWotInspectorConnection(IServiceProvider provider, HttpClient client)
+	{
+		IOptions<BotOptions>? optionsWrapper = provider.GetService<IOptions<BotOptions>>() ?? throw new InvalidOperationException("IOptions<BotOptions> is not registered in the service provider.");
+		BotOptions options = optionsWrapper.Value;
+		ILogger<WotInspectorConnection> logger = provider.GetRequiredService<ILogger<WotInspectorConnection>>();
+
+		return new WotInspectorConnection(client, logger, options.WotInspectorApi.BaseUri);
+	}
+
+	private static BlitzstarsConnection CreateBlitzstarsConnection(IServiceProvider provider, HttpClient client)
+	{
+		BotOptions options = provider.GetRequiredService<IOptions<BotOptions>>().Value;
+		ILogger<BlitzstarsConnection> logger = provider.GetRequiredService<ILogger<BlitzstarsConnection>>();
+
+		return new BlitzstarsConnection(client, logger, options.BlitzstarsApi.BaseUri);
+	}
+
+	private static BlitzKitConnection CreateBlitzKitConnection(IServiceProvider provider, HttpClient client)
+	{
+		BotOptions options = provider.GetRequiredService<IOptions<BotOptions>>().Value;
+
+		return new BlitzKitConnection(client, provider.GetRequiredService<ILogger<BlitzKitConnection>>(), options.BlitzKitApi.BaseUri);
 	}
 
 	private static DiscordClientWrapper CreateDiscordClient(IServiceProvider provider)
 	{
-		BotOptions options = provider.GetService<IOptions<BotOptions>>().Value;
+		IOptions<BotOptions>? optionsWrapper = provider.GetService<IOptions<BotOptions>>() ?? throw new InvalidOperationException("IOptions<BotOptions> is not registered in the service provider.");
+		BotOptions options = optionsWrapper.Value;
 
 		DiscordConfiguration config = new()
 		{

@@ -1,6 +1,5 @@
 namespace NLBE_Bot.Services;
 
-using Microsoft.Extensions.Logging;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
@@ -84,7 +83,7 @@ internal class ClanService(IMessageService messageService,
 		await _messageService.CreateEmbed(channel, embedOptions);
 	}
 
-	public async Task<WotbClanListItem> SearchForClan(IDiscordChannel channel, IDiscordMember member, string guildName, string name, bool loadMembers, IDiscordUser user, IDiscordCommand command)
+	public async Task<WotbClanListItem?> SearchForClan(IDiscordChannel channel, IDiscordMember member, string guildName, string name, bool loadMembers, IDiscordUser user)
 	{
 		IReadOnlyList<WotbClanListItem> clans = await _clanRepository.SearchByNameAsync(SearchType.StartsWith, name, loadMembers);
 		int aantalClans = clans.Count;
@@ -95,14 +94,15 @@ internal class ClanService(IMessageService messageService,
 
 		if (clanList.Count > 1)
 		{
+			// The tags all match the search term, so the name and member count tell the clans apart.
 			StringBuilder sbFound = new();
 			for (int i = 0; i < clanList.Count; i++)
 			{
-				sbFound.AppendLine(i + 1 + ". `" + clanList[i].Tag + "`");
+				sbFound.AppendLine(i + 1 + ". **" + clanList[i].Tag + "** - " + clanList[i].Name + " (" + clanList[i].MembersCount + " leden)");
 			}
 			if (sbFound.Length < 1024)
 			{
-				int index = await _messageService.WaitForReply(channel, user, name, clanList.Count);
+				int index = await _messageService.WaitForReply(channel, user, sbFound.ToString(), clanList.Count);
 				if (index >= 0)
 				{
 					return clanList[index];

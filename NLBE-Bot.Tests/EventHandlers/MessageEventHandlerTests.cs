@@ -1,0 +1,1018 @@
+namespace NLBE_Bot.Tests.EventHandlers;
+
+using DSharpPlus;
+using DSharpPlus.AsyncEvents;
+using DSharpPlus.EventArgs;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NLBE_Bot.Configuration;
+using NLBE_Bot.EventHandlers;
+using NLBE_Bot.Interfaces;
+using NLBE_Bot.Models;
+using NSubstitute;
+using System.Globalization;
+using WorldOfTanksBlitzApi.Interfaces;
+using WorldOfTanksBlitzApi.Models;
+
+[TestClass]
+public class MessageEventHandlerTests
+{
+	private IDiscordClient _discordClientMock = null!;
+	private ILogger<MessageEventHandler> _loggerMock = null!;
+	private IOptions<BotOptions> _options = null!;
+	private IVehiclesRepository _vehiclesRepositoryMock = null!;
+	private IUserService _userServiceMock = null!;
+	private IDiscordMessageUtils _discordMessageUtilsMock = null!;
+	private IWeeklyEventService _weeklyEventServiceMock = null!;
+	private IMapService _mapServiceMock = null!;
+	private IReplayService _replayServiceMock = null!;
+	private ITournamentService _tournamentServiceMock = null!;
+	private IHallOfFameService _hallOfFameServiceMock = null!;
+	private IMessageService _messageServiceMock = null!;
+	private IDiscordGuild _guildMock = null!;
+	private MessageEventHandler _handler = null!;
+
+	private IDiscordChannel _rulesChannelMock = null!;
+	private IDiscordChannel _generalChannelMock = null!;
+	private IDiscordChannel _tournamentSignUpChannelMock = null!;
+	private IDiscordChannel _replayChannelMock = null!;
+
+	#region TestInitialize
+
+	[TestInitialize]
+	public void Setup()
+	{
+		BotOptions botOptions = new()
+		{
+			ChannelIds = new()
+			{
+				Rules = 999UL,
+				General = 888UL,
+				TournamentSignUp = 777UL,
+				WeeklyEvent = 666UL,
+				MasteryReplays = 555UL,
+				ReplayResults = 444UL,
+				BotTest = 333UL
+			},
+			RoleIds = new()
+			{
+				MustReadRules = 111UL,
+				Members = 222UL,
+				Nlbe = 333UL,
+				Nlbe2 = 334UL
+			},
+			Features = new()
+			{
+				Tournaments = true,
+				WeeklyEvent = true
+			},
+			BotUserId = 4242UL,
+			ServerId = 12345
+		};
+
+		_options = Options.Create(botOptions);
+
+		_rulesChannelMock = Substitute.For<IDiscordChannel>();
+		_rulesChannelMock.Id.Returns(botOptions.ChannelIds.Rules);
+
+		_generalChannelMock = Substitute.For<IDiscordChannel>();
+		_generalChannelMock.Id.Returns(botOptions.ChannelIds.General);
+
+		_replayChannelMock = Substitute.For<IDiscordChannel>();
+		_replayChannelMock.Id.Returns(botOptions.ChannelIds.ReplayResults);
+
+		_tournamentSignUpChannelMock = Substitute.For<IDiscordChannel>();
+		_tournamentSignUpChannelMock.Id.Returns(botOptions.ChannelIds.TournamentSignUp);
+
+		_guildMock = Substitute.For<IDiscordGuild>();
+		_guildMock.Id.Returns(botOptions.ServerId);
+
+		_guildMock.GetChannel(botOptions.ChannelIds.Rules).Returns(_rulesChannelMock);
+		_guildMock.GetChannel(botOptions.ChannelIds.General).Returns(_generalChannelMock);
+		_guildMock.GetChannel(botOptions.ChannelIds.TournamentSignUp).Returns(_tournamentSignUpChannelMock);
+		_guildMock.GetChannel(botOptions.ChannelIds.ReplayResults).Returns(_replayChannelMock);
+
+		_discordClientMock = Substitute.For<IDiscordClient>();
+		_discordClientMock.GetGuildAsync(botOptions.ServerId).Returns(Task.FromResult(_guildMock));
+
+		_loggerMock = Substitute.For<ILogger<MessageEventHandler>>();
+		_vehiclesRepositoryMock = Substitute.For<IVehiclesRepository>();
+		_userServiceMock = Substitute.For<IUserService>();
+		_discordMessageUtilsMock = Substitute.For<IDiscordMessageUtils>();
+		_weeklyEventServiceMock = Substitute.For<IWeeklyEventService>();
+		_mapServiceMock = Substitute.For<IMapService>();
+		_replayServiceMock = Substitute.For<IReplayService>();
+		_tournamentServiceMock = Substitute.For<ITournamentService>();
+		_hallOfFameServiceMock = Substitute.For<IHallOfFameService>();
+		_messageServiceMock = Substitute.For<IMessageService>();
+
+		_handler = new MessageEventHandler(
+			_options,
+			_loggerMock,
+			_vehiclesRepositoryMock,
+			_userServiceMock,
+			_discordMessageUtilsMock,
+			_weeklyEventServiceMock,
+			_mapServiceMock,
+			_replayServiceMock,
+			_tournamentServiceMock,
+			_hallOfFameServiceMock,
+			_messageServiceMock
+		);
+	}
+
+	#endregion
+
+	#region Register
+
+	[TestMethod]
+	public void Register_RegistersAllEvents()
+	{
+		// Act.
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		// Assert.
+		_discordClientMock.Received(1).MessageCreated += Arg.Any<AsyncEventHandler<DiscordClient, MessageCreateEventArgs>>();
+		_discordClientMock.Received(1).MessageDeleted += Arg.Any<AsyncEventHandler<DiscordClient, MessageDeleteEventArgs>>();
+		_discordClientMock.Received(1).MessageReactionAdded += Arg.Any<AsyncEventHandler<DiscordClient, MessageReactionAddEventArgs>>();
+		_discordClientMock.Received(1).MessageReactionRemoved += Arg.Any<AsyncEventHandler<DiscordClient, MessageReactionRemoveEventArgs>>();
+	}
+
+	#endregion
+
+	#region HandleMessageCreated
+
+	[TestMethod]
+	[DataRow(false, DisplayName = "NLBE")]
+	[DataRow(true, DisplayName = "NLBE2")]
+	public async Task HandleMessageCreated_ProcessesMasteryReplay_CallsHallOfFame(bool nlbe2)
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordChannel weeklyEventChannel = Substitute.For<IDiscordChannel>();
+		weeklyEventChannel.Id.Returns(_options.Value.ChannelIds.WeeklyEvent);
+		IDiscordChannel masteryChannel = Substitute.For<IDiscordChannel>();
+		masteryChannel.Id.Returns(_options.Value.ChannelIds.MasteryReplays);
+		IDiscordChannel replayChannel = Substitute.For<IDiscordChannel>();
+		replayChannel.Id.Returns(_options.Value.ChannelIds.ReplayResults);
+		IDiscordChannel botTestChannel = Substitute.For<IDiscordChannel>();
+		botTestChannel.Id.Returns(_options.Value.ChannelIds.BotTest);
+
+		_guildMock.GetChannel(_options.Value.ChannelIds.WeeklyEvent).Returns(weeklyEventChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.MasteryReplays).Returns(masteryChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.ReplayResults).Returns(replayChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.BotTest).Returns(botTestChannel);
+
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.IsBot.Returns(false);
+		author.Id.Returns(123UL);
+
+		IDiscordChannel channel = masteryChannel;
+
+		IDiscordAttachment replayAttachment = Substitute.For<IDiscordAttachment>();
+		replayAttachment.FileName.Returns("battle.wotbreplay");
+
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.Attachments.Returns([replayAttachment]);
+
+		IDiscordRole memberRole = CreateRole(nlbe2 ? _options.Value.RoleIds.Nlbe2 : _options.Value.RoleIds.Nlbe);
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns([memberRole]);
+		_guildMock.GetMemberAsync(author.Id).Returns(member);
+		// Like the wrappers, the guild returns a different object for the same role.
+		IDiscordRole guildNlbeRole = CreateRole(_options.Value.RoleIds.Nlbe);
+		IDiscordRole guildNlbe2Role = CreateRole(_options.Value.RoleIds.Nlbe2);
+		_guildMock.GetRole(_options.Value.RoleIds.Nlbe).Returns(guildNlbeRole);
+		_guildMock.GetRole(_options.Value.RoleIds.Nlbe2).Returns(guildNlbe2Role);
+
+		Tuple<string, IDiscordMessage?> hofResult = new("ok", null);
+		_hallOfFameServiceMock.Handle(
+			Arg.Any<string>(),
+			replayAttachment,
+			channel,
+			_guildMock,
+			member,
+			message).Returns(hofResult);
+
+		// Act
+		await _handler.HandleMessageCreated(_guildMock, channel, message, author);
+
+		// Assert
+		await _hallOfFameServiceMock.Received(1).Handle(
+			Arg.Any<string>(),
+			replayAttachment,
+			channel,
+			_guildMock,
+			member,
+			message);
+		await _messageServiceMock.Received(1).ConfirmCommandExecuting(message);
+		await _hallOfFameServiceMock.Received(1).HofAfterUpload(hofResult, message);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageCreated_ProcessesReplayResults_CallsReplayAndEmbed()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordChannel weeklyEventChannel = Substitute.For<IDiscordChannel>();
+		weeklyEventChannel.Id.Returns(_options.Value.ChannelIds.WeeklyEvent);
+		IDiscordChannel masteryChannel = Substitute.For<IDiscordChannel>();
+		masteryChannel.Id.Returns(_options.Value.ChannelIds.MasteryReplays);
+		IDiscordChannel replayChannel = Substitute.For<IDiscordChannel>();
+		replayChannel.Id.Returns(_options.Value.ChannelIds.ReplayResults);
+		IDiscordChannel botTestChannel = Substitute.For<IDiscordChannel>();
+		botTestChannel.Id.Returns(_options.Value.ChannelIds.BotTest);
+
+		_guildMock.GetChannel(_options.Value.ChannelIds.WeeklyEvent).Returns(weeklyEventChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.MasteryReplays).Returns(masteryChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.ReplayResults).Returns(replayChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.BotTest).Returns(botTestChannel);
+
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.IsBot.Returns(false);
+		author.Id.Returns(123UL);
+
+		IDiscordChannel channel = replayChannel;
+
+		IDiscordAttachment replayAttachment = Substitute.For<IDiscordAttachment>();
+		replayAttachment.FileName.Returns("battle.wotbreplay");
+
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.Attachments.Returns([replayAttachment]);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns([]);
+		_guildMock.GetMemberAsync(author.Id).Returns(member);
+
+		WotInspectorBattle battle = new();
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), replayAttachment).Returns(battle);
+		_weeklyEventServiceMock.GetStringForWeeklyEvent(_guildMock, battle).Returns("event");
+		_mapServiceMock.GetAllMaps().Returns([]);
+		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1, "event").Returns("desc");
+
+		// Act
+		await _handler.HandleMessageCreated(_guildMock, channel, message, author);
+
+		// Assert
+		await _messageServiceMock.Received(1).ConfirmCommandExecuting(message);
+		await _replayServiceMock.Received(1).GetReplayInfo(Arg.Any<string>(), replayAttachment);
+		await _messageServiceMock.Received(1).CreateEmbed(
+			channel,
+			Arg.Is<EmbedOptions>(e => e!.IsForReplay && e.Title == "Resultaat"),
+			message);
+		await _messageServiceMock.Received(1).ConfirmCommandExecuted(message);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageCreated_ReplayResults_UsesVehicleRepository()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.IsBot.Returns(false);
+		author.Id.Returns(123UL);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns([]);
+		_guildMock.GetMemberAsync(author.Id).Returns(member);
+
+		IDiscordAttachment attachment = Substitute.For<IDiscordAttachment>();
+		attachment.FileName.Returns("battle.wotbreplay");
+
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Attachments.Returns([attachment]);
+
+		WotInspectorBattle battle = new()
+		{
+			VehicleDescr = 777 // tank ID
+		};
+
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment).Returns(battle);
+
+		_vehiclesRepositoryMock.GetByIdAsync(777)
+			.Returns(new WotbVehicle { TankId = 777, Name = "IS-7" });
+
+		_weeklyEventServiceMock.GetStringForWeeklyEvent(_guildMock, battle).Returns("event");
+		_mapServiceMock.GetAllMaps().Returns([]);
+		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1, "event")
+			.Returns("Replay description with IS-7");
+
+		// Act
+		await _handler.HandleMessageCreated(_guildMock, _replayChannelMock, msg, author);
+
+		// Assert
+		await _messageServiceMock.Received(1).CreateEmbed(
+			_replayChannelMock,
+			Arg.Is<EmbedOptions>(e => e!.Description.Contains("IS-7")),
+			msg);
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_WeeklyEventDM_SelectsExactTank_AndCreatesNewEvent()
+	{
+		// Arrange
+		IBotState botState = Substitute.For<IBotState>();
+		botState.WeeklyEventWinner = new WeeklyEventWinner
+		{
+			UserId = 123,
+			LastEventDate = DateTime.UnixEpoch
+		};
+		_handler.Register(_discordClientMock, botState);
+
+		IDiscordChannel dmChannel = Substitute.For<IDiscordChannel>();
+		dmChannel.IsPrivate.Returns(true);
+
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Author.IsBot.Returns(false);
+		msg.Author.Id.Returns(123UL);
+		msg.CreationTimestamp.Returns(DateTimeOffset.UtcNow);
+		msg.Content.Returns("Panther");
+
+		Dictionary<string, WotbVehicle> vehicles = new()
+		{
+			{ "101", new WotbVehicle { TankId = 101, Name = "Panther" } },
+			{ "102", new WotbVehicle { TankId = 102, Name = "Panzer" } }
+		};
+		_vehiclesRepositoryMock.GetAllAsync().Returns(vehicles);
+
+		IDiscordChannel? weeklyEventChannel = _guildMock!.GetChannel(_options.Value.ChannelIds.WeeklyEvent);
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await _weeklyEventServiceMock.Received(1)
+			.CreateNewWeeklyEvent("Panther", weeklyEventChannel!);
+	}
+	[TestMethod]
+	public async Task HandleDirectMessage_WeeklyEventDM_TooManyMatches_ShowsWarning()
+	{
+		// Arrange
+		IBotState botState = Substitute.For<IBotState>();
+		botState.WeeklyEventWinner = new WeeklyEventWinner
+		{
+			UserId = 123,
+			LastEventDate = DateTime.UnixEpoch
+		};
+		_handler.Register(_discordClientMock, botState);
+
+		IDiscordChannel dmChannel = Substitute.For<IDiscordChannel>();
+		dmChannel.IsPrivate.Returns(true);
+
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Author.IsBot.Returns(false);
+		msg.Author.Id.Returns(123UL);
+		msg.CreationTimestamp.Returns(DateTimeOffset.UtcNow);
+		msg.Content.Returns("Pan");
+
+		Dictionary<string, WotbVehicle> vehicles = [];
+		for (int i = 0; i < 30; i++)
+		{
+			vehicles.Add(i.ToString(), new WotbVehicle { Name = "Panther" });
+		}
+
+		_vehiclesRepositoryMock.GetAllAsync().Returns(vehicles);
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await dmChannel.Received(1).SendMessageAsync(
+			Arg.Is<string>(s => s!.Contains("te veel resultaten")));
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_WeeklyEventDM_NoMatches_ShowsNotFound()
+	{
+		// Arrange
+		IBotState botState = Substitute.For<IBotState>();
+		botState.WeeklyEventWinner = new WeeklyEventWinner
+		{
+			UserId = 123,
+			LastEventDate = DateTime.UnixEpoch
+		};
+		_handler.Register(_discordClientMock, botState);
+
+		IDiscordChannel dmChannel = Substitute.For<IDiscordChannel>();
+		dmChannel.IsPrivate.Returns(true);
+
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Author.IsBot.Returns(false);
+		msg.Author.Id.Returns(123UL);
+		msg.CreationTimestamp.Returns(DateTimeOffset.UtcNow);
+		msg.Content.Returns("UnknownTank");
+		_vehiclesRepositoryMock.GetAllAsync().Returns([]);
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await dmChannel.Received(1).SendMessageAsync(
+			Arg.Is<string>(s => s!.Contains("kon niet gevonden")));
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_WeeklyEventDM_MultipleMatches_ShowsList()
+	{
+		// Arrange
+		IBotState botState = Substitute.For<IBotState>();
+		botState.WeeklyEventWinner = new WeeklyEventWinner
+		{
+			UserId = 123,
+			LastEventDate = DateTime.UnixEpoch
+		};
+		_handler.Register(_discordClientMock, botState);
+
+		IDiscordChannel dmChannel = Substitute.For<IDiscordChannel>();
+		dmChannel.IsPrivate.Returns(true);
+
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Author.IsBot.Returns(false);
+		msg.Author.Id.Returns(123UL);
+		msg.CreationTimestamp.Returns(DateTimeOffset.UtcNow);
+		msg.Content.Returns("Pan");
+
+		_vehiclesRepositoryMock.GetAllAsync().Returns(new Dictionary<string, WotbVehicle>
+		{
+			{ "101", new WotbVehicle { TankId = 101, Name = "Panther" } },
+			{ "102", new WotbVehicle { TankId = 102, Name = "Panzer" } }
+		});
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await dmChannel.Received(2).SendMessageAsync(Arg.Any<string>());
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_IgnoresTankChoice_WhenAuthorIsNotTheWinner()
+	{
+		// Arrange
+		IBotState botState = Substitute.For<IBotState>();
+		botState.WeeklyEventWinner = new WeeklyEventWinner
+		{
+			UserId = 123,
+			LastEventDate = DateTime.UnixEpoch
+		};
+		_handler.Register(_discordClientMock, botState);
+
+		IDiscordChannel dmChannel = Substitute.For<IDiscordChannel>();
+		dmChannel.IsPrivate.Returns(true);
+
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Author.IsBot.Returns(false);
+		msg.Author.Id.Returns(456UL);
+		msg.CreationTimestamp.Returns(DateTimeOffset.UtcNow);
+		msg.Content.Returns("Panther");
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await _vehiclesRepositoryMock.DidNotReceive().GetAllAsync();
+		await _weeklyEventServiceMock.DidNotReceive().CreateNewWeeklyEvent(Arg.Any<string>(), Arg.Any<IDiscordChannel>());
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_LogsError_WhenGuildCannotBeLoaded()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		Exception exception = new("guild failed");
+		_discordClientMock.GetGuildAsync(_options.Value.ServerId).Returns(Task.FromException<IDiscordGuild>(exception));
+
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.Username.Returns("user");
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, Substitute.For<IDiscordChannel>(), Substitute.For<IDiscordMessage>(), author);
+
+		// Assert
+		_loggerMock.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Direct message from user not handled")),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	#endregion
+
+	#region HandleMessageDeleted
+
+	[TestMethod]
+	public async Task HandleMessageDeleted_DeletesLogMessage_WhenTournamentChannel()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordChannel tournamentChannel = Substitute.For<IDiscordChannel>();
+		tournamentChannel.Id.Returns(_options.Value.ChannelIds.TournamentSignUp);
+		IDiscordChannel logChannel = Substitute.For<IDiscordChannel>();
+
+		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentSignUp).Returns(tournamentChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.Log).Returns(logChannel);
+
+		DateTime now = DateTime.Now;
+		IDiscordMessage deletedMessage = Substitute.For<IDiscordMessage>();
+		deletedMessage.Timestamp.Returns(new DateTimeOffset(now));
+
+		IDiscordMessage logMsg = Substitute.For<IDiscordMessage>();
+		logMsg.Content.Returns($"{now.ToString("dd-MM-yyyy HH:mm:ss", new CultureInfo("nl-NL"))}|rest");
+		logMsg.DeleteAsync().Returns(Task.CompletedTask);
+
+		logChannel.GetMessagesAsync(100).Returns([logMsg]);
+
+		// Act
+		await _handler.HandleMessageDeleted(deletedMessage, _guildMock, tournamentChannel);
+
+		// Assert
+		await logMsg.Received(1).DeleteAsync();
+	}
+
+	#endregion
+
+	#region HandleMessageReactionAdded
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_TournamentSignUp_CallsGenerateLogMessage()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordChannel tournamentChannel = Substitute.For<IDiscordChannel>();
+		tournamentChannel.Id.Returns(_options.Value.ChannelIds.TournamentSignUp);
+		IDiscordChannel rulesChannel = Substitute.For<IDiscordChannel>();
+		rulesChannel.Id.Returns(_options.Value.ChannelIds.Rules);
+		IDiscordChannel generalChannel = Substitute.For<IDiscordChannel>();
+		generalChannel.Id.Returns(_options.Value.ChannelIds.General);
+		IDiscordRole membersRole = Substitute.For<IDiscordRole>();
+
+		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentSignUp).Returns(tournamentChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.Rules).Returns(rulesChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.General).Returns(generalChannel);
+		_guildMock.GetRole(_options.Value.RoleIds.Members).Returns(membersRole);
+
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		user.IsBot.Returns(false);
+		user.Id.Returns(123UL);
+
+		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
+		emoji.Name.Returns("ok");
+		_discordMessageUtilsMock.GetDiscordEmoji("ok").Returns(emoji);
+
+		// Act
+		await _handler.HandleMessageReactionAdded(message, _guildMock, tournamentChannel, user, emoji);
+
+		// Assert
+		await _tournamentServiceMock.Received(1).GenerateLogMessage(
+			Arg.Any<IDiscordMessage>(),
+			tournamentChannel,
+			user.Id,
+			Arg.Any<string>());
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_NonRulesEmoji_DeletesReactionsFromNonBotUsers()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordChannel tournamentChannel = Substitute.For<IDiscordChannel>();
+		tournamentChannel.Id.Returns(_options.Value.ChannelIds.TournamentSignUp);
+		IDiscordChannel rulesChannel = Substitute.For<IDiscordChannel>();
+		rulesChannel.Id.Returns(_options.Value.ChannelIds.Rules);
+		IDiscordChannel generalChannel = Substitute.For<IDiscordChannel>();
+		generalChannel.Id.Returns(_options.Value.ChannelIds.General);
+		IDiscordRole membersRole = Substitute.For<IDiscordRole>();
+
+		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentSignUp).Returns(tournamentChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.Rules).Returns(rulesChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.General).Returns(generalChannel);
+		_guildMock.GetRole(_options.Value.RoleIds.Members).Returns(membersRole);
+
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		user.IsBot.Returns(false);
+
+		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
+		emoji.GetDiscordName().Returns(":other:");
+
+		IDiscordUser reactingUser = Substitute.For<IDiscordUser>();
+		reactingUser.IsBot.Returns(false);
+		message.GetReactionsAsync(emoji).Returns([reactingUser]);
+
+		// Act
+		await _handler.HandleMessageReactionAdded(message, _guildMock, rulesChannel, user, emoji);
+
+		// Assert
+		await message.Received(1).DeleteReactionAsync(emoji, reactingUser);
+	}
+
+	#endregion
+
+	#region HandleMessageReactionRemoved
+
+	[TestMethod]
+	public async Task HandleMessageReactionRemoved_DoesNotReAdd_WhenUsersRemain()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordChannel tournamentChannel = Substitute.For<IDiscordChannel>();
+		tournamentChannel.Id.Returns(_options.Value.ChannelIds.TournamentSignUp);
+		IDiscordChannel logChannel = Substitute.For<IDiscordChannel>();
+
+		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentSignUp).Returns(tournamentChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.Log).Returns(logChannel);
+
+		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Id.Returns(123UL);
+
+		IDiscordMessage messageTmp = Substitute.For<IDiscordMessage>();
+		IDiscordUser botUser = Substitute.For<IDiscordUser>();
+		botUser.Id.Returns(_options.Value.BotUserId);
+		messageTmp.Author.Returns(botUser);
+		_tournamentSignUpChannelMock.GetMessageAsync(msg.Id).Returns(messageTmp);
+
+		IDiscordUser remainingUser = Substitute.For<IDiscordUser>();
+		msg.GetReactionsAsync(emoji).Returns([remainingUser]);
+
+		logChannel.GetMessagesAsync(100).Returns([]);
+
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		user.Id.Returns(999UL);
+
+		// Act
+		await _handler.HandleMessageReactionRemoved(msg, _guildMock, tournamentChannel, user, emoji);
+
+		// Assert
+		await msg.DidNotReceive().CreateReactionAsync(emoji);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionRemoved_IgnoresNonTournamentChannel()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordChannel tournamentChannel = Substitute.For<IDiscordChannel>();
+		tournamentChannel.Id.Returns(_options.Value.ChannelIds.TournamentSignUp);
+		IDiscordChannel logChannel = Substitute.For<IDiscordChannel>();
+
+		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentSignUp).Returns(tournamentChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.Log).Returns(logChannel);
+
+		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		IDiscordChannel otherChannel = Substitute.For<IDiscordChannel>();
+		otherChannel.Id.Returns(123UL);
+
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+
+		// Act
+		await _handler.HandleMessageReactionRemoved(msg, _guildMock, otherChannel, user, emoji);
+
+		// Assert
+		await msg.DidNotReceive().CreateReactionAsync(emoji);
+	}
+
+	#endregion
+
+	#region Features
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_AcceptsRules_WhenTournamentChannelIsMissing()
+	{
+		// Arrange
+		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentSignUp).Returns((IDiscordChannel?) null);
+		RulesAcceptance rules = ArrangeRulesAcceptance("Player", new WotbPlayerNameInfo(string.Empty, "Player"));
+		_userServiceMock.GetExpectedNicknameAsync("Player").Returns("[TAG] Player");
+
+		// Act
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert
+		await rules.Member.Received(1).RevokeRoleAsync(rules.MustReadRulesRole);
+		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
+		await _userServiceMock.Received(1).ChangeMemberNickname(rules.Member, "[TAG] Player");
+	}
+
+	[TestMethod]
+	[DataRow("[NLBE] Player", "[NLBE]")]
+	[DataRow("[] Player", "[]")]
+	public async Task HandleMessageReactionAdded_KeepsNickname_WhenItHasClanTag(string nickname, string clanTag)
+	{
+		// Arrange
+		RulesAcceptance rules = ArrangeRulesAcceptance(nickname, new WotbPlayerNameInfo(clanTag, "Player"));
+
+		// Act
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert
+		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
+		await _userServiceMock.DidNotReceiveWithAnyArgs().GetExpectedNicknameAsync(default!);
+		await _userServiceMock.DidNotReceiveWithAnyArgs().ChangeMemberNickname(default!, default!);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_KeepsNickname_WhenNoWotbPlayerMatches()
+	{
+		// Arrange
+		RulesAcceptance rules = ArrangeRulesAcceptance("Unknown", new WotbPlayerNameInfo(string.Empty, "Unknown"));
+		_userServiceMock.GetExpectedNicknameAsync("Unknown").Returns((string?) null);
+
+		// Act
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert
+		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
+		await _userServiceMock.DidNotReceiveWithAnyArgs().ChangeMemberNickname(default!, default!);
+		_loggerMock.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.Contains("matches no WoTB player")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_LogsWarning_WhenNicknameChangeIsNotAllowed()
+	{
+		// Arrange
+		RulesAcceptance rules = ArrangeRulesAcceptance("Player", new WotbPlayerNameInfo(string.Empty, "Player"));
+		_userServiceMock.GetExpectedNicknameAsync("Player").Returns("[] Player");
+		UnauthorizedAccessException ex = new();
+		_userServiceMock.ChangeMemberNickname(rules.Member, "[] Player").Returns<bool>(_ => throw ex);
+
+		// Act
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert
+		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
+		_loggerMock.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.Contains("Not allowed to change the nickname")),
+			ex,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	private sealed record RulesAcceptance(IDiscordMessage Message, IDiscordUser User, IDiscordEmoji Emoji, IDiscordMember Member, IDiscordRole MustReadRulesRole, IDiscordRole MembersRole);
+
+	private RulesAcceptance ArrangeRulesAcceptance(string nickname, WotbPlayerNameInfo nameInfo)
+	{
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordRole membersRole = Substitute.For<IDiscordRole>();
+		_guildMock.GetRole(_options.Value.RoleIds.Members).Returns(membersRole);
+
+		IDiscordRole mustReadRulesRole = Substitute.For<IDiscordRole>();
+		mustReadRulesRole.Id.Returns(_options.Value.RoleIds.MustReadRules);
+
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		user.IsBot.Returns(false);
+		user.Id.Returns(123UL);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns([mustReadRulesRole]);
+		member.DisplayName.Returns(nickname);
+		member.Username.Returns("DiscordUser");
+		_guildMock.GetMemberAsync(user.Id).Returns(member);
+		_userServiceMock.GetWotbPlayerNameFromDisplayName(nickname).Returns(nameInfo);
+
+		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
+		emoji.GetDiscordName().Returns(":ok:");
+
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.GetReactionsAsync(emoji).Returns([user]);
+
+		return new RulesAcceptance(message, user, emoji, member, mustReadRulesRole, membersRole);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_DoesNotLogTournamentSignUp_WhenTournamentsDisabled()
+	{
+		// Arrange
+		_options.Value.Features.Tournaments = false;
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		user.IsBot.Returns(false);
+
+		// Act
+		await _handler.HandleMessageReactionAdded(Substitute.For<IDiscordMessage>(), _guildMock, _tournamentSignUpChannelMock, user, Substitute.For<IDiscordEmoji>());
+
+		// Assert
+		await _tournamentServiceMock.DidNotReceiveWithAnyArgs().GenerateLogMessage(default!, default!, default, default!);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionRemoved_DoesNothing_WhenTournamentsDisabled()
+	{
+		// Arrange
+		_options.Value.Features.Tournaments = false;
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+
+		// Act
+		await _handler.HandleMessageReactionRemoved(message, _guildMock, _tournamentSignUpChannelMock, Substitute.For<IDiscordUser>(), Substitute.For<IDiscordEmoji>());
+
+		// Assert
+		await _tournamentSignUpChannelMock.DidNotReceiveWithAnyArgs().GetMessageAsync(default);
+		await message.DidNotReceiveWithAnyArgs().CreateReactionAsync(default!);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageDeleted_DoesNothing_WhenTournamentsDisabled()
+	{
+		// Arrange
+		_options.Value.Features.Tournaments = false;
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordChannel logChannel = Substitute.For<IDiscordChannel>();
+		_guildMock.GetChannel(_options.Value.ChannelIds.Log).Returns(logChannel);
+
+		// Act
+		await _handler.HandleMessageDeleted(Substitute.For<IDiscordMessage>(), _guildMock, _tournamentSignUpChannelMock);
+
+		// Assert
+		await logChannel.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_IgnoresWeeklyEventDM_WhenWeeklyEventDisabled()
+	{
+		// Arrange
+		_options.Value.Features.WeeklyEvent = false;
+		IBotState botState = Substitute.For<IBotState>();
+		botState.WeeklyEventWinner = new WeeklyEventWinner
+		{
+			UserId = 123,
+			LastEventDate = DateTime.UnixEpoch
+		};
+		_handler.Register(_discordClientMock, botState);
+
+		IDiscordChannel dmChannel = Substitute.For<IDiscordChannel>();
+		dmChannel.IsPrivate.Returns(true);
+
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Author.IsBot.Returns(false);
+		msg.Author.Id.Returns(123UL);
+		msg.CreationTimestamp.Returns(DateTimeOffset.UtcNow);
+		msg.Content.Returns("Panther");
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await _vehiclesRepositoryMock.DidNotReceive().GetAllAsync();
+		await dmChannel.DidNotReceive().SendMessageAsync(Arg.Any<string>());
+	}
+
+	[TestMethod]
+	public async Task HandleMessageCreated_ReplayResults_SkipsWeeklyEvent_WhenWeeklyEventDisabled()
+	{
+		// Arrange
+		_options.Value.Features.WeeklyEvent = false;
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.IsBot.Returns(false);
+		author.Id.Returns(123UL);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns([]);
+		_guildMock.GetMemberAsync(author.Id).Returns(member);
+
+		IDiscordAttachment attachment = Substitute.For<IDiscordAttachment>();
+		attachment.FileName.Returns("battle.wotbreplay");
+
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Attachments.Returns([attachment]);
+
+		WotInspectorBattle battle = new();
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment).Returns(battle);
+		_mapServiceMock.GetAllMaps().Returns([]);
+		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1, string.Empty).Returns("description");
+
+		// Act
+		await _handler.HandleMessageCreated(_guildMock, _replayChannelMock, msg, author);
+
+		// Assert
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().GetStringForWeeklyEvent(default!, default!);
+		await _messageServiceMock.Received(1).CreateEmbed(_replayChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == "description"), msg);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageCreated_ReplayResults_ReactsWithError_WhenTheReplayCannotBeRead()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		IDiscordMessage msg = SetupReplayMessage(_replayChannelMock, "battle.wotbreplay", out IDiscordAttachment attachment, out IDiscordUser author);
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment).Returns((WotInspectorBattle?) null);
+		IDiscordEmoji inProgressEmoji = Substitute.For<IDiscordEmoji>();
+		IDiscordEmoji errorEmoji = Substitute.For<IDiscordEmoji>();
+		_discordMessageUtilsMock.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION).Returns(inProgressEmoji);
+		_discordMessageUtilsMock.GetDiscordEmoji(Constants.ERROR_REACTION).Returns(errorEmoji);
+
+		// Act
+		await _handler.HandleMessageCreated(_guildMock, _replayChannelMock, msg, author);
+
+		// Assert
+		await msg.Received(1).DeleteReactionsEmojiAsync(inProgressEmoji);
+		await msg.Received(1).CreateReactionAsync(errorEmoji);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!, default);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageCreated_ReplayResults_PostsResultWithoutEventScore_WhenTheWeeklyEventFails()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		IDiscordMessage msg = SetupReplayMessage(_replayChannelMock, "battle.wotbreplay", out IDiscordAttachment attachment, out IDiscordUser author);
+		WotInspectorBattle battle = new();
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment).Returns(battle);
+		InvalidOperationException exception = new("Weekly event channel is gone");
+		_weeklyEventServiceMock.GetStringForWeeklyEvent(_guildMock, battle).Returns(Task.FromException<string>(exception));
+		_mapServiceMock.GetAllMaps().Returns([]);
+		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1, string.Empty).Returns("description");
+
+		// Act
+		await _handler.HandleMessageCreated(_guildMock, _replayChannelMock, msg, author);
+
+		// Assert
+		await _messageServiceMock.Received(1).CreateEmbed(_replayChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == "description"), msg);
+		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), exception, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleMessageCreated_ReplayResults_DoesNothing_WhenTheMessageHasNoReplay()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		IDiscordMessage msg = SetupReplayMessage(_replayChannelMock, "screenshot.png", out _, out IDiscordUser author);
+
+		// Act
+		await _handler.HandleMessageCreated(_guildMock, _replayChannelMock, msg, author);
+
+		// Assert
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().ConfirmCommandExecuting(default!);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageCreated_MasteryReplay_DoesNothing_WhenTheMessageHasNoReplay()
+	{
+		// Arrange
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		IDiscordChannel masteryChannel = Substitute.For<IDiscordChannel>();
+		masteryChannel.Id.Returns(_options.Value.ChannelIds.MasteryReplays);
+		_guildMock.GetChannel(_options.Value.ChannelIds.MasteryReplays).Returns(masteryChannel);
+		IDiscordMessage msg = SetupReplayMessage(masteryChannel, "screenshot.png", out _, out IDiscordUser author);
+		IDiscordRole nlbeRole = CreateRole(_options.Value.RoleIds.Nlbe);
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns([nlbeRole]);
+		_guildMock.GetMemberAsync(author.Id).Returns(member);
+
+		// Act
+		await _handler.HandleMessageCreated(_guildMock, masteryChannel, msg, author);
+
+		// Assert
+		await _hallOfFameServiceMock.DidNotReceiveWithAnyArgs().Handle(default!, default!, default!, default!, default!, default!);
+	}
+
+	private static IDiscordRole CreateRole(ulong id)
+	{
+		IDiscordRole role = Substitute.For<IDiscordRole>();
+		role.Id.Returns(id);
+		return role;
+	}
+
+	private IDiscordMessage SetupReplayMessage(IDiscordChannel channel, string fileName, out IDiscordAttachment attachment, out IDiscordUser author)
+	{
+		author = Substitute.For<IDiscordUser>();
+		author.IsBot.Returns(false);
+		author.Id.Returns(123UL);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns([]);
+		_guildMock.GetMemberAsync(author.Id).Returns(member);
+
+		attachment = Substitute.For<IDiscordAttachment>();
+		attachment.FileName.Returns(fileName);
+
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Attachments.Returns([attachment]);
+		msg.Channel.Returns(channel);
+		return msg;
+	}
+
+	#endregion
+}

@@ -1,7 +1,7 @@
 namespace NLBE_Bot.Services;
 
-using DSharpPlus;
 using DSharpPlus.Entities;
+using DSharpPlus.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
@@ -10,451 +10,399 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using WorldOfTanksBlitzApi.Exceptions;
-using WorldOfTanksBlitzApi.Tools.Replays;
+using WorldOfTanksBlitzApi.Interfaces;
+using WorldOfTanksBlitzApi.Models;
 
-internal class HallOfFameService(ILogger<HallOfFameService> logger, IOptions<BotOptions> options,
-		IDiscordMessageUtils discordMessageUtils, IChannelService channelService, IMessageService messageService, IMapService mapService, IReplayService replayService, IUserService userService) : IHallOfFameService
+/// <summary>
+/// Maintains the Hall of Fame (HOF): one embed message per tier in the HOF channel, with an embed field per tank and
+/// a line per entry, formatted as <c>1. [player](replay link) `damage dmg`</c>.
+/// </summary>
+internal class HallOfFameService(ILogger<HallOfFameService> logger,
+								 IOptions<BotOptions> options,
+								 IDiscordMessageUtils discordMessageUtils,
+								 IMessageService messageService,
+								 IMapService mapService,
+								 IReplayService replayService,
+								 IVehiclesRepository vehiclesRepository) : IHallOfFameService
 {
+	private const int MaxFieldsPerEmbed = 15;
+	private const int HofMessageHistoryLimit = 100;
+	private const string TierTitlePrefix = "Tier ";
+
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 	private readonly ILogger<HallOfFameService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IDiscordMessageUtils _discordMessageUtils = discordMessageUtils ?? throw new ArgumentNullException(nameof(discordMessageUtils));
-	private readonly IChannelService _channelService = channelService ?? throw new ArgumentNullException(nameof(channelService));
 	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 	private readonly IReplayService _replayService = replayService ?? throw new ArgumentNullException(nameof(replayService));
-	private readonly IUserService _userService = userService ?? throw new ArgumentNullException(nameof(userService));
+	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
 
-	public async Task<Tuple<string, IDiscordMessage>> Handle(string titel, object discAttach, IDiscordChannel channel, string guildName, ulong guildID, string iets, IDiscordMember member)
+	public async Task<Tuple<string, IDiscordMessage?>> Handle(string title, IDiscordAttachment attachment, IDiscordChannel channel, IDiscordGuild guild, IDiscordMember member, IDiscordMessage lastCreatedDiscordMessage)
 	{
-		if (discAttach is DiscordAttachment attachment)
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel) ||
+			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.MasteryReplays), _logger, "Replay Results channel", out IDiscordChannel masteryReplaysChannel))
 		{
-			discAttach = attachment;
+			return new Tuple<string, IDiscordMessage?>("", null);
 		}
-		WGBattle replayInfo = await _replayService.GetReplayInfo(titel, discAttach, _userService.GetWotbPlayerNameFromDisplayName(member.DisplayName).PlayerName, iets);
+
+		if (channel.Id != masteryReplaysChannel.Id && channel.Id != botTestChannel.Id)
+		{
+			return new Tuple<string, IDiscordMessage?>("Kanaal is niet geschikt voor HOF.", null);
+		}
+
+		WotInspectorBattle? replayInfo = await _replayService.GetReplayInfo(title, attachment);
+
+		if (replayInfo == null)
+		{
+			return new Tuple<string, IDiscordMessage?>("Replayobject was null.", null);
+		}
+
+		return await GoHOFDetails(replayInfo, channel, member, guild, lastCreatedDiscordMessage);
+	}
+
+	private async Task<Tuple<string, IDiscordMessage?>> GoHOFDetails(WotInspectorBattle battle, IDiscordChannel channel, IDiscordMember member, IDiscordGuild guild, IDiscordMessage lastCreatedDiscordMessage)
+	{
+		if (battle.BattleType is not (0 or 1)) // 0 = encounter, 1 = supremacy
+		{
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: battle type {BattleType} is not a standard battle.", battle.Id, battle.PlayerName, battle.BattleType);
+			IDiscordMessage? rejection = await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Je mag enkel de standaardbattles gebruiken! (Geen speciale gamemodes)**");
+			return await ShowReplayResult(guild, battle, channel, rejection);
+		}
+
+		if (battle.RoomType is not (1 or 4 or 5 or 7)) // 1 = normal, 4 = tournament, 5 = tournament, 7 = rating
+		{
+			if (battle.RoomTypeAsString.Length == 0)
+			{
+				_logger.LogWarning("Replay {BattleId} of {PlayerName} has unknown room type {RoomType}; add it to WotInspectorBattle.RoomTypeAsString.", battle.Id, battle.PlayerName, battle.RoomType);
+			}
+
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: room type {RoomType} is not allowed.", battle.Id, battle.PlayerName, battle.RoomTypeAsString);
+			IDiscordMessage? rejection = await _messageService.SayCannotBePlayedAt(channel, member, guild.Name, battle.RoomTypeAsString);
+			return await ShowReplayResult(guild, battle, channel, rejection);
+		}
+
 		try
 		{
-			if (replayInfo != null)
+			if (battle.PlayersData == null)
 			{
-				bool validChannel = false;
-
-				IDiscordChannel goodChannel = await _channelService.GetMasteryReplaysChannel();
-				if (goodChannel != null && goodChannel.Id.Equals(channel.Id))
-				{
-					validChannel = true;
-				}
-				if (!validChannel)
-				{
-					goodChannel = await _channelService.GetBotTestChannel();
-					if (goodChannel.Id.Equals(channel.Id))
-					{
-						validChannel = true;
-					}
-				}
-
-				return validChannel
-					? await GoHOFDetails(replayInfo, channel, member, guildName, guildID)
-					: new Tuple<string, IDiscordMessage>("Kanaal is niet geschikt voor HOF.", null);
+				_logger.LogWarning("Replay {BattleId} does not contain player data; Hall of Fame check skipped.", battle.Id);
+				return new Tuple<string, IDiscordMessage?>("Replay does not contain player data.", null);
 			}
-			else
-			{
-				return new Tuple<string, IDiscordMessage>("Replayobject was null.", null);
-			}
+
+			return await ReplayHOF(guild, battle, channel, member, lastCreatedDiscordMessage);
 		}
-		catch
+		catch (Exception ex)
 		{
-			return new Tuple<string, IDiscordMessage>("Er ging iets mis.", null);
+			_ = await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Er ging iets mis bij het controleren van de HOF!**");
+			_logger.LogError(ex, "Error while checking replay {BattleId} for the Hall of Fame.", battle.Id);
 		}
+
+		IDiscordMessage? specialReplayMessage = await _messageService.SendMessage(channel, member, guild.Name, "**Dit is een speciale replay waardoor de gegevens niet fatsoenlijk ingelezen konden worden!**");
+		return ToResult(specialReplayMessage);
 	}
 
-	public async Task<Tuple<string, IDiscordMessage>> GoHOFDetails(WGBattle replayInfo, IDiscordChannel channel, IDiscordMember member, string guildName, ulong guildID)
+	/// <summary>
+	/// Shows the replay result without adding it to the HOF, after the replay was rejected.
+	/// </summary>
+	private async Task<Tuple<string, IDiscordMessage?>> ShowReplayResult(IDiscordGuild guild, WotInspectorBattle battle, IDiscordChannel channel, IDiscordMessage? rejection)
 	{
-		_ = (await channel.GetMessagesAsync(1))[0];
-		IDiscordMessage tempMessage;
-
-		if (replayInfo.battle_type is 0 or 1) // 0 = encounter, 1 = supremacy
+		EmbedOptions embedOptions = new()
 		{
-			if (replayInfo.room_type is 1 or 4 or 5 or 7) // 1 = normal, 4 = tournament, 5 = tournament, 7 = rating 
-			{
-				try
-				{
-					return replayInfo.details != null
-						? await ReplayHOF(replayInfo, channel, member, guildName)
-						: new Tuple<string, IDiscordMessage>("Replay bevatte geen details.", null);
-				}
-				catch (JsonNotFoundException ex)
-				{
-					_ = await _messageService.SaySomethingWentWrong(channel, member, guildName, "**Er ging iets mis tijdens het inlezen van de gegevens!**");
-					_logger.LogError(ex, "Error while reading json from a replay.");
-				}
-				catch (Exception ex)
-				{
-					_ = await _messageService.SaySomethingWentWrong(channel, member, guildName, "**Er ging iets mis bij het controleren van de HOF!**");
-					_logger.LogError(ex, "Error while checking HOF with a replay.");
-				}
-				tempMessage = await _messageService.SendMessage(channel, member, guildName, "**Dit is een speciale replay waardoor de gegevens niet fatsoenlijk ingelezen konden worden!**");
-				return new Tuple<string, IDiscordMessage>(tempMessage.Content, tempMessage);
-			}
-			else
-			{
-				string roomTypeName = replayInfo.room_type switch
-				{
-					2 => "training",
-					8 => "mad games",
-					22 => "realistic",
-					23 => "uprising",
-					24 => "gravity force",
-					25 => "skirmish",
-					26 => "burning",
-					_ => string.Empty
-				};
-
-				tempMessage = await _messageService.SayCannotBePlayedAt(channel, member, guildName, roomTypeName);
-			}
-		}
-		else
-		{
-			tempMessage = await _messageService.SaySomethingWentWrong(channel, member, guildName, "**Je mag enkel de standaardbattles gebruiken! (Geen speciale gamemodes)**");
-		}
-		string thumbnail = string.Empty;
-		List<Tuple<string, string>> images = await _mapService.GetAllMaps(channel.Guild.Id);
-		foreach (Tuple<string, string> map in images)
-		{
-			if (map.Item1.ToLower() == replayInfo.map_name.ToLower())
-			{
-				try
-				{
-					if (map.Item1 != string.Empty)
-					{
-						thumbnail = map.Item2;
-					}
-				}
-				catch (Exception ex)
-				{
-					_logger.LogError(ex, "Could not set thumbnail for embed for map {MapName}", map.Item1);
-				}
-				break;
-			}
-		}
-
-		EmbedOptions options = new()
-		{
-			Thumbnail = thumbnail,
+			Thumbnail = await GetMapImageUrl(battle),
 			Title = "Resultaat",
-			Description = await _replayService.GetDescriptionForReplay(replayInfo, -1),
+			Description = await _replayService.GetDescriptionForReplay(guild, battle, -1),
 		};
-		await _messageService.CreateEmbed(channel, options);
-		return new Tuple<string, IDiscordMessage>(tempMessage.Content, tempMessage);
-	}
-	public async Task<Tuple<string, IDiscordMessage>> ReplayHOF(WGBattle battle, IDiscordChannel channel, IDiscordMember member, string guildName)
-	{
-		if (battle.details.clanid.Equals(Constants.NLBE_CLAN_ID) || battle.details.clanid.Equals(Constants.NLBE2_CLAN_ID))
-		{
-			IDiscordMessage message = await GetHOFMessage(battle.vehicle_tier, battle.vehicle);
-			if (message != null)
-			{
-				List<Tuple<string, List<TankHof>>> tierHOF = ConvertHOFMessageToTupleListAsync(message, battle.vehicle_tier);
-				bool alreadyAdded = false;
-				if (tierHOF != null)
-				{
-					foreach (Tuple<string, List<TankHof>> tank in tierHOF)
-					{
-						foreach (TankHof hof in tank.Item2)
-						{
-							if (Path.GetFileName(hof.Link).Equals(battle.hexKey))
-							{
-								alreadyAdded = true;
-								break;
-							}
-						}
-					}
-					if (!alreadyAdded)
-					{
-						foreach (Tuple<string, List<TankHof>> tank in tierHOF)
-						{
-							if (tank.Item1.ToLower().Equals(battle.vehicle.ToLower()))
-							{
-								if (tank.Item2.Count == Constants.HOF_AMOUNT_PER_TANK)
-								{
-									if (tank.Item2[Constants.HOF_AMOUNT_PER_TANK - 1].Damage < battle.details.damage_made)
-									{
-										tank.Item2.Add(InitializeTankHof(battle));
-										List<TankHof> sortedTankHofList = tank.Item2.OrderBy(x => x.Damage).Reverse().ToList();
-										sortedTankHofList.RemoveAt(sortedTankHofList.Count - 1);
-										tank.Item2.Clear();
-										int counter = 1;
-										int position = 0;
-										foreach (TankHof item in sortedTankHofList)
-										{
-											tank.Item2.Add(item);
-											if (item.Link.Equals(battle.view_url))
-											{
-												position = counter;
-											}
-											else
-											{
-												counter++;
-											}
-											item.Place = (short) position;
-										}
-										await EditHOFMessage(message, tierHOF);
-										string extraDescription = await _replayService.GetDescriptionForReplay(battle, position);
-										IDiscordMessage tempMessage = await _messageService.SayReplayIsWorthy(channel, battle, extraDescription, position);
-										return new Tuple<string, IDiscordMessage>(tempMessage.Content, tempMessage);
-									}
-									else
-									{
-										string extraDescription = await _replayService.GetDescriptionForReplay(battle, 0);
-										IDiscordMessage tempMessage = await _messageService.SayReplayNotWorthy(channel, battle, extraDescription);
-										return new Tuple<string, IDiscordMessage>(tempMessage.Content, tempMessage);
-									}
-								}
-								else
-								{
-									IDiscordMessage tempMessage = await AddReplayToMessage(battle, message, channel, tierHOF);
-									return new Tuple<string, IDiscordMessage>(tempMessage != null ? tempMessage.Content : string.Empty, tempMessage);
-								}
-							}
-						}
-					}
-					else
-					{
-						string thumbnail = string.Empty;
-						List<Tuple<string, string>> images = await _mapService.GetAllMaps(channel.Guild.Id);
-						foreach (Tuple<string, string> map in images)
-						{
-							if (map.Item1.ToLower() == battle.map_name.ToLower())
-							{
-								try
-								{
-									if (map.Item1 != string.Empty)
-									{
-										thumbnail = map.Item2;
-									}
-								}
-								catch (Exception ex)
-								{
-									_logger.LogError(ex, "Could not set thumbnail for embed for map {MapName}", map.Item1);
-								}
-								break;
-							}
-						}
 
-						EmbedOptions options = new()
-						{
-							Thumbnail = thumbnail,
-							Title = "Helaas... Deze replay staat er al in.",
-							Description = await _replayService.GetDescriptionForReplay(battle, 0),
-						};
-						IDiscordMessage tempMessage = await _messageService.CreateEmbed(channel, options);
-						return new Tuple<string, IDiscordMessage>(string.Empty, tempMessage);//string empty omdat dan hofafterupload het niet verkeerd opvat
-					}
-				}
-				else
-				{
-					IDiscordMessage tempMessage = await AddReplayToMessage(battle, message, channel, []);
-					return new Tuple<string, IDiscordMessage>(tempMessage != null ? tempMessage.Content : string.Empty, tempMessage);
-				}
-			}
-			else
-			{
-				IDiscordMessage tempMessage = await _messageService.SaySomethingWentWrong(channel, member, guildName, "**Het bericht van de tier van de replay kon niet gevonden worden!**");
-				return new Tuple<string, IDiscordMessage>(tempMessage.Content, tempMessage);
-			}
-		}
-		else
-		{
-			IDiscordMessage tempMessage = await _messageService.SaySomethingWentWrong(channel, member, guildName, "**Enkel replays van NLBE-clanleden mogen gebruikt worden!**");
-			return new Tuple<string, IDiscordMessage>(tempMessage.Content, tempMessage);
-		}
-		return null;
+		await _messageService.CreateEmbed(channel, embedOptions);
+		return ToResult(rejection);
 	}
-	public async Task<IDiscordMessage> GetHOFMessage(int tier, string vehicle)
+
+	private async Task<Tuple<string, IDiscordMessage?>> ReplayHOF(IDiscordGuild guild, WotInspectorBattle battle, IDiscordChannel channel, IDiscordMember member, IDiscordMessage lastCreatedDiscordMessage)
 	{
-		IDiscordChannel channel = await _channelService.GetHallOfFameChannel();
-		if (channel != null)
+		// The clan ID of the player data matches the WotB API (e.g. 865); protagonist_clan carries a region offset (500000865).
+		long? clanId = battle.ProtagonistPlayerData?.ClanId;
+
+		if (clanId == null || !_options.ClanIds.Contains(clanId.Value))
 		{
-			IReadOnlyList<IDiscordMessage> messages = await channel.GetMessagesAsync(100);
-			if (messages != null)
-			{
-				List<IDiscordMessage> tierMessages = GetTierMessages(tier, messages);
-				foreach (IDiscordMessage tierMessage in tierMessages)
-				{
-					if (tierMessage.Embeds[0].Fields != null)
-					{
-						if (tierMessage.Embeds[0].Fields.Count() > 0)
-						{
-							foreach (DiscordEmbedField field in tierMessage.Embeds[0].Fields)
-							{
-								if (field.Name.Equals(vehicle))
-								{
-									return tierMessage;
-								}
-							}
-						}
-					}
-				}
-				foreach (IDiscordMessage tierMessage in tierMessages)
-				{
-					if (tierMessage.Embeds[0].Fields != null)
-					{
-						if (tierMessage.Embeds[0].Fields.Count() > 0)
-						{
-							if (tierMessage.Embeds[0].Fields.Count() < 15)//15 fields in embed
-							{
-								return tierMessage;
-							}
-						}
-						else
-						{
-							return tierMessage;
-						}
-					}
-					else
-					{
-						return tierMessage;
-					}
-				}
-				//Tier exists but message is must be created (move all the lower tiers to the front)
-				//Get messages that should be moved
-				List<IDiscordMessage> LTmessages = [];
-				foreach (IDiscordMessage tierMessage in messages)
-				{
-					if (tierMessage.Embeds != null)
-					{
-						if (tierMessage.Embeds.Count > 0)
-						{
-							string emojiAsString = tierMessage.Embeds[0].Title.Replace("Tier ", string.Empty);
-							int index = Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(emojiAsString));
-							if (index < tier)
-							{
-								LTmessages.Add(tierMessage);
-							}
-							else
-							{
-								break;
-							}
-						}
-					}
-				}
-				LTmessages.Reverse();
-				ulong messageToReturnID = 0;
-				//Move them
-				for (int i = 0; i <= LTmessages.Count; i++)
-				{
-					if (i == 0)
-					{
-						//set new message for the tier
-						await LTmessages[i].ModifyAsync(CreateHOFResetEmbed(tier));
-						messageToReturnID = LTmessages[i].Id;
-					}
-					else if (i == LTmessages.Count)
-					{
-						//Create new message for tier 1
-						await channel.SendMessageAsync(null, LTmessages[i - 1].Embeds[0]);
-					}
-					else
-					{
-						//modify
-						await LTmessages[i].ModifyAsync(null, LTmessages[i - 1].Embeds[0]);
-					}
-				}
-				return await channel.GetMessageAsync(messageToReturnID);
-			}
-			return null;
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: clan {ClanId} is not an NLBE clan.", battle.Id, battle.PlayerName, clanId);
+			return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Enkel replays van NLBE-clanleden mogen gebruikt worden!**"));
+		}
+
+		WotbVehicle? vehicle = await _vehiclesRepository.GetByIdAsync(battle.VehicleDescr);
+
+		if (vehicle == null)
+		{
+			_logger.LogWarning("The vehicle {VehicleId} could not be found in the vehicles repository.", battle.VehicleDescr);
+			return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**De tank van de replay kon niet gevonden worden!**"));
+		}
+
+		IDiscordMessage? message = await GetHOFMessage(guild, vehicle.Tier, vehicle.Name);
+
+		if (message == null)
+		{
+			_logger.LogWarning("No Hall of Fame message found or created for tier {Tier} ({VehicleName}); replay {BattleId} not added.", vehicle.Tier, vehicle.Name, battle.Id);
+			return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Het bericht van de tier van de replay kon niet gevonden worden!**"));
+		}
+
+		List<Tuple<string, List<TankHof>>>? tierHOF = ConvertHOFMessageToTupleListAsync(message, vehicle.Tier);
+
+		if (tierHOF == null)
+		{
+			return ToResult(await AddReplayToMessage(guild, battle, vehicle, message, channel, [], lastCreatedDiscordMessage));
+		}
+
+		if (ContainsReplay(tierHOF, battle))
+		{
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} is already in the Hall of Fame.", battle.Id, battle.PlayerName);
+			return await SayReplayAlreadyAdded(guild, battle, channel);
+		}
+
+		Tuple<string, List<TankHof>>? tank = FindTank(tierHOF, vehicle.Name);
+
+		if (tank == null || tank.Item2.Count != Constants.HOF_AMOUNT_PER_TANK)
+		{
+			return ToResult(await AddReplayToMessage(guild, battle, vehicle, message, channel, tierHOF, lastCreatedDiscordMessage));
+		}
+
+		return await ReplaceLowestEntryIfBetter(guild, battle, vehicle, message, channel, tierHOF, lastCreatedDiscordMessage);
+	}
+
+	private static Tuple<string, List<TankHof>>? FindTank(List<Tuple<string, List<TankHof>>> tierHOF, string vehicleName)
+	{
+		return tierHOF.Find(tank => string.Equals(tank.Item1, vehicleName, StringComparison.OrdinalIgnoreCase));
+	}
+
+	private static bool ContainsReplay(List<Tuple<string, List<TankHof>>> tierHOF, WotInspectorBattle battle)
+	{
+		return tierHOF.Any(tank => tank.Item2.Any(hof => GetReplayId(hof.Link) == battle.Id));
+	}
+
+	/// <summary>
+	/// The replay ID is the last part of the path, e.g. c92d0ff6e53142d952ff7beedca5c434 in
+	/// https://replays.wotinspector.com/en/view/c92d0ff6e53142d952ff7beedca5c434 and in
+	/// https://replays.wotinspector.com/en/blitz/view/c92d0ff6e53142d952ff7beedca5c434/?battle_type=0&amp;map_id=2.
+	/// </summary>
+	private static string GetReplayId(string link)
+	{
+		return Uri.TryCreate(link, UriKind.Absolute, out Uri? uri) ? uri.Segments[^1].TrimEnd('/') : link;
+	}
+
+	private async Task<Tuple<string, IDiscordMessage?>> SayReplayAlreadyAdded(IDiscordGuild guild, WotInspectorBattle battle, IDiscordChannel channel)
+	{
+		EmbedOptions embedOptions = new()
+		{
+			Thumbnail = await GetMapImageUrl(battle),
+			Title = "Helaas... Deze replay staat er al in.",
+			Description = await _replayService.GetDescriptionForReplay(guild, battle, 0),
+		};
+		IDiscordMessage message = await _messageService.CreateEmbed(channel, embedOptions);
+		return new Tuple<string, IDiscordMessage?>(string.Empty, message); // Empty, so HofAfterUpload processes the result.
+	}
+
+	/// <summary>
+	/// Replaces the lowest of the full list of entries of the vehicle when the battle has more damage.
+	/// </summary>
+	private async Task<Tuple<string, IDiscordMessage?>> ReplaceLowestEntryIfBetter(IDiscordGuild guild, WotInspectorBattle battle, WotbVehicle vehicle,
+																				  IDiscordMessage message, IDiscordChannel channel,
+																				  List<Tuple<string, List<TankHof>>> tierHOF,
+																				  IDiscordMessage lastCreatedDiscordMessage)
+	{
+		List<TankHof> tankEntries = FindTank(tierHOF, vehicle.Name)!.Item2;
+
+		if (tankEntries[^1].Damage >= battle.DamageMade)
+		{
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} not added to the Hall of Fame: {Damage} damage in the {VehicleName} does not beat the lowest entry ({LowestDamage}).",
+				battle.Id, battle.PlayerName, battle.DamageMade, vehicle.Name, tankEntries[^1].Damage);
+			string description = await _replayService.GetDescriptionForReplay(guild, battle, 0);
+			IDiscordMessage notWorthyMessage = await _messageService.SayReplayNotWorthy(channel, battle, description, lastCreatedDiscordMessage);
+			return ToResult(notWorthyMessage);
+		}
+
+		tankEntries.Add(InitializeTankHof(battle, vehicle));
+		List<TankHof> sortedEntries = SortByDamageDescending(tankEntries);
+		sortedEntries.RemoveAt(sortedEntries.Count - 1);
+		tankEntries.Clear();
+		tankEntries.AddRange(sortedEntries);
+
+		int position = UpdatePlaces(tankEntries, battle);
+		await EditHOFMessage(message, tierHOF);
+		_logger.LogInformation("Replay {BattleId} of {PlayerName} replaced the lowest Hall of Fame entry of the {VehicleName}: position {Position} with {Damage} damage.",
+			battle.Id, battle.PlayerName, vehicle.Name, position, battle.DamageMade);
+
+		string extraDescription = await _replayService.GetDescriptionForReplay(guild, battle, position);
+		IDiscordMessage worthyMessage = await _messageService.SayReplayIsWorthy(channel, battle, extraDescription, position, lastCreatedDiscordMessage);
+		return ToResult(worthyMessage);
+	}
+
+	private async Task<IDiscordMessage?> AddReplayToMessage(IDiscordGuild guild, WotInspectorBattle battle, WotbVehicle vehicle, IDiscordMessage message,
+															IDiscordChannel channel, List<Tuple<string, List<TankHof>>> tierHOF,
+															IDiscordMessage lastCreatedDiscordMessage)
+	{
+		int position = 1;
+		Tuple<string, List<TankHof>>? tank = FindTank(tierHOF, vehicle.Name);
+
+		if (tank == null)
+		{
+			tierHOF.Add(new Tuple<string, List<TankHof>>(vehicle.Name, [InitializeTankHof(battle, vehicle)]));
 		}
 		else
 		{
+			tank.Item2.Add(InitializeTankHof(battle, vehicle));
+			position = UpdatePlaces(SortByDamageDescending(tank.Item2), battle);
+		}
+
+		await EditHOFMessage(message, tierHOF);
+		_logger.LogInformation("Replay {BattleId} of {PlayerName} added to the Hall of Fame of the {VehicleName}: position {Position} with {Damage} damage.",
+			battle.Id, battle.PlayerName, vehicle.Name, position, battle.DamageMade);
+
+		string extraDescription = await _replayService.GetDescriptionForReplay(guild, battle, position);
+		return await _messageService.SayReplayIsWorthy(channel, battle, extraDescription, position, lastCreatedDiscordMessage);
+	}
+
+	/// <summary>
+	/// Numbers the (sorted) entries and returns the position of the given battle, or 0 when it is not one of them.
+	/// </summary>
+	private static int UpdatePlaces(List<TankHof> sortedEntries, WotInspectorBattle battle)
+	{
+		for (int i = 0; i < sortedEntries.Count; i++)
+		{
+			sortedEntries[i].Place = (short) (i + 1);
+		}
+
+		return sortedEntries.FindIndex(entry => entry.Link.Equals(battle.DetailsUrl)) + 1;
+	}
+
+	/// <summary>
+	/// Sorts on damage, highest first. On equal damage, the entry that was added last comes first.
+	/// </summary>
+	private static List<TankHof> SortByDamageDescending(IEnumerable<TankHof> entries)
+	{
+		return [.. entries.OrderBy(x => x.Damage).Reverse()];
+	}
+
+	private async Task<IDiscordMessage?> GetHOFMessage(IDiscordGuild guild, int tier, string vehicle)
+	{
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
+		{
 			return null;
 		}
+
+		IReadOnlyList<IDiscordMessage> messages = await hallOfFameChannel.GetMessagesAsync(HofMessageHistoryLimit);
+
+		if (messages == null)
+		{
+			return null;
+		}
+
+		if (messages.Any(message => IsHOFMessage(message) && !IsOwnMessage(message)))
+		{
+			// Discord only lets a bot edit its own messages, e.g. after the bot application was replaced.
+			_logger.LogError("The Hall of Fame channel contains tier messages posted by another bot, which this bot can't edit. Run `nlbe migratehof` to repost them.");
+			return null;
+		}
+
+		List<IDiscordMessage> tierMessages = GetTierMessages(tier, messages);
+
+		return tierMessages.Find(message => message.Embeds[0].Fields?.Any(field => string.Equals(field.Name, vehicle, StringComparison.OrdinalIgnoreCase)) == true)
+			?? tierMessages.Find(message => message.Embeds[0].Fields == null || message.Embeds[0].Fields.Count < MaxFieldsPerEmbed)
+			?? await CreateTierMessage(hallOfFameChannel, messages, tier);
 	}
+
+	/// <summary>
+	/// Creates a message for the tier by moving every lower tier one message down. Messages are ordered from the highest
+	/// tier (oldest message) to the lowest tier (newest message).
+	/// </summary>
+	private async Task<IDiscordMessage> CreateTierMessage(IDiscordChannel hallOfFameChannel, IReadOnlyList<IDiscordMessage> messagesNewestFirst, int tier)
+	{
+		List<IDiscordMessage> lowerTierMessages = [.. messagesNewestFirst
+			.Where(message => message.Embeds != null && message.Embeds.Count > 0)
+			.TakeWhile(message => GetTier(message) < tier)
+			.Reverse()];
+
+		_logger.LogInformation("Creating a Hall of Fame message for tier {Tier}; moving {MessageCount} lower tier message(s) down.", tier, lowerTierMessages.Count);
+
+		if (lowerTierMessages.Count == 0)
+		{
+			// The tier is lower than every tier in the channel, so its message belongs at the end.
+			return await hallOfFameChannel.SendMessageAsync(null!, CreateHOFResetEmbed(tier));
+		}
+
+		// The highest lower tier message becomes the new tier message.
+		await lowerTierMessages[0].ModifyAsync(CreateHOFResetEmbed(tier));
+		ulong newTierMessageId = lowerTierMessages[0].Id;
+
+		// Every other lower tier message takes over the content of the tier above it.
+		for (int i = 1; i < lowerTierMessages.Count; i++)
+		{
+			await lowerTierMessages[i].ModifyAsync(null!, lowerTierMessages[i - 1].Embeds[0]);
+		}
+
+		// The lowest tier gets a new message at the end of the channel.
+		await hallOfFameChannel.SendMessageAsync(null!, lowerTierMessages[^1].Embeds[0]);
+
+		return await hallOfFameChannel.GetMessageAsync(newTierMessageId);
+	}
+
+	private int GetTier(IDiscordMessage message)
+	{
+		string emoji = message.Embeds[0].Title.Replace(TierTitlePrefix, string.Empty);
+		return Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(emoji));
+	}
+
 	public List<IDiscordMessage> GetTierMessages(int tier, IReadOnlyList<IDiscordMessage> messages)
 	{
-		messages = messages.Reverse().ToList();
-		List<IDiscordMessage> tierMessages = [];
-		foreach (IDiscordMessage message in messages)
-		{
-			if (message.Embeds != null)
-			{
-				if (message.Embeds.Count > 0)
-				{
-					if (message.Embeds[0].Title.Contains(_discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)).ToString()))
-					{
-						tierMessages.Add(message);
-					}
-				}
-			}
-		}
-		return tierMessages;
+		string tierEmoji = _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier))!.ToString();
+
+		return [.. messages
+			.Reverse()
+			.Where(message => message.Embeds != null && message.Embeds.Count > 0 && message.Embeds[0].Title.Contains(tierEmoji))];
 	}
+
 	public List<Tuple<string, List<TankHof>>> ConvertHOFMessageToTupleListAsync(IDiscordMessage message, int TIER)
 	{
-		if (message.Embeds != null)
-		{
-			if (message.Embeds.Count > 0)
-			{
-				foreach (IDiscordEmbed embed in message.Embeds)
-				{
-					if (embed.Fields != null)
-					{
-						if (embed.Fields.Count() > 0)
-						{
-							List<Tuple<string, List<TankHof>>> generatedTupleListFromMessage = [];
-							foreach (DiscordEmbedField field in embed.Fields)
-							{
-								List<TankHof> hofList = [];
-								string[] lines = field.Value.Split('\n');
-								short counter = -1;
-								foreach (string line in lines)
-								{
-									counter++;
-									string speler = string.Empty;
-									string link = string.Empty;
-									string damage = string.Empty;
-									bool firstTime = true;
-									string[] splitted = line.Split(" `");
+		IDiscordEmbed? embed = message.Embeds?.FirstOrDefault(embed => embed.Fields != null && embed.Fields.Count > 0);
 
-									foreach (string item in splitted)
-									{
-										if (firstTime)
-										{
-											firstTime = false;
-											string[] split = item.Split(']');
-											StringBuilder sb = new();
-											string[] firstPartSplitted = split[0].Split(' ');
-											for (int i = 1; i < firstPartSplitted.Length; i++)
-											{
-												if (i > 1)
-												{
-													sb.Append(' ');
-												}
-												sb.Append(firstPartSplitted[i]);
-											}
-											speler = sb.ToString().Trim('[').Trim(']');
-											link = split[1].Trim('(').Trim(')');
-										}
-										else
-										{
-											damage = item.Replace(" dmg`", string.Empty).Trim('`');
-										}
-									}
-									string fieldName = field.Name.Replace("\\_", "_");
-									hofList.Add(new TankHof(link, speler.Replace("\\", string.Empty), fieldName, Convert.ToInt32(damage), TIER));
-									hofList[counter].Place = (short) (counter + 1);
-								}
-								generatedTupleListFromMessage.Add(new Tuple<string, List<TankHof>>(field.Name, hofList));
-							}
-							return generatedTupleListFromMessage;
-						}
-					}
-				}
-			}
+		if (embed == null)
+		{
+			return null!;
 		}
-		return null;
+
+		return [.. embed.Fields.Select(field => new Tuple<string, List<TankHof>>(field.Name, ParseField(field, TIER)))];
+	}
+
+	private static List<TankHof> ParseField(DiscordEmbedField field, int tier)
+	{
+		string tankName = field.Name.Replace("\\_", "_");
+		string[] lines = field.Value.Split('\n');
+		List<TankHof> entries = [];
+
+		for (int i = 0; i < lines.Length; i++)
+		{
+			TankHof entry = ParseEntry(lines[i], tankName, tier);
+			entry.Place = (short) (i + 1);
+			entries.Add(entry);
+		}
+
+		return entries;
+	}
+
+	/// <summary>
+	/// Parses one HOF line, formatted as <c>1. [player](replay link) `damage dmg`</c>.
+	/// </summary>
+	private static TankHof ParseEntry(string line, string tankName, int tier)
+	{
+		string[] parts = line.Split(" `");
+		string[] playerAndLink = parts[0].Split(']');
+
+		string player = string.Join(' ', playerAndLink[0].Split(' ').Skip(1)).Trim('[').Trim(']');
+		// Older messages escaped the underscores of the link for markdown, which broke it.
+		string link = playerAndLink[1].Trim('(').Trim(')').Replace("\\", string.Empty);
+		string damage = parts.Length > 1 ? parts[^1].Replace(" dmg`", string.Empty).Trim('`') : string.Empty;
+
+		return new TankHof(link, player.Replace("\\", string.Empty), tankName, Convert.ToInt32(damage), tier);
 	}
 
 	public async Task EditHOFMessage(IDiscordMessage message, List<Tuple<string, List<TankHof>>> tierHOF)
@@ -468,131 +416,82 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger, IOptions<Bot
 			};
 
 			int tier = 0;
-			foreach (Tuple<string, List<TankHof>> item in tierHOF)
+			foreach (Tuple<string, List<TankHof>> item in tierHOF.Where(item => item.Item2.Count > 0))
 			{
-				if (item.Item2.Count > 0)
+				List<TankHof> sortedTankHofList = SortByDamageDescending(item.Item2);
+				StringBuilder sb = new();
+
+				for (int i = 0; i < sortedTankHofList.Count; i++)
 				{
-					List<TankHof> sortedTankHofList = item.Item2.OrderBy(x => x.Damage).Reverse().ToList();
-					StringBuilder sb = new();
-					for (int i = 0; i < sortedTankHofList.Count; i++)
+					if (tier == 0)
 					{
-						if (tier == 0)
-						{
-							tier = sortedTankHofList[i].Tier;
-						}
-						// ˍ
-						// ＿
-						// ̲
-						// _ --> underscore
-						// ▁
-						sb.AppendLine(i + 1 + ". [" + sortedTankHofList[i].Speler.Replace("\\", string.Empty).Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR) + "](" + sortedTankHofList[i].Link + ") `" + sortedTankHofList[i].Damage + " dmg`");
+						tier = sortedTankHofList[i].Tier;
 					}
-					newDiscEmbedBuilder.AddField(item.Item1, sb.ToString().AdaptToChat());
+
+					// Underscores in player names would be interpreted as markdown, so they are replaced by a look-alike.
+					string player = sortedTankHofList[i].Speler.Replace("\\", string.Empty).Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
+					sb.AppendLine($"{i + 1}. [{player}]({sortedTankHofList[i].Link}) `{sortedTankHofList[i].Damage} dmg`");
 				}
+
+				// Not escaped for markdown: the player names have no underscores left, and the links must stay intact.
+				newDiscEmbedBuilder.AddField(item.Item1, sb.ToString());
 			}
 
-			newDiscEmbedBuilder.Title = "Tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier));
+			newDiscEmbedBuilder.Title = TierTitlePrefix + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier));
 
 			IDiscordEmbed embed = new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
 			await message.ModifyAsync(embed);
 		}
+		catch (Exception ex) when (ex is UnauthorizedException or UnauthorizedAccessException)
+		{
+			_logger.LogError(ex, "Hall of Fame message {MessageId} can't be edited because another bot posted it; run `nlbe migratehof`. Marked it with the maintenance reaction.", message.Id);
+			await message.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.MAINTENANCE_REACTION)!);
+		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Error while editing HOF message.");
-			await message.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.MAINTENANCE_REACTION));
+			_logger.LogError(ex, "Error while editing Hall of Fame message {MessageId}; marked it with the maintenance reaction.", message.Id);
+			await message.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.MAINTENANCE_REACTION)!);
 		}
 	}
-	public async Task<IDiscordMessage> AddReplayToMessage(WGBattle battle, IDiscordMessage message, IDiscordChannel channel, List<Tuple<string, List<TankHof>>> tierHOF)
-	{
-		bool foundItem = false;
-		int position = 1;
-		foreach (Tuple<string, List<TankHof>> item in tierHOF)
-		{
-			if (item.Item1.Equals(battle.vehicle))
-			{
-				item.Item2.Add(InitializeTankHof(battle));
-				foundItem = true;
-				break;
-			}
-		}
-		if (!foundItem)
-		{
-			List<TankHof> list = [InitializeTankHof(battle)];
-			tierHOF.Add(new Tuple<string, List<TankHof>>(battle.vehicle, list));
-		}
-		else
-		{
-			foreach (Tuple<string, List<TankHof>> item in tierHOF)
-			{
-				if (item.Item1.Equals(battle.vehicle))
-				{
-					List<TankHof> sortedTankHofList = item.Item2.OrderBy(x => x.Damage).Reverse().ToList();
-					for (int i = 0; i < sortedTankHofList.Count; i++)
-					{
-						sortedTankHofList[i].Place = (short) (i + 1);
-						if (sortedTankHofList[i].Link.Equals(battle.view_url))
-						{
-							position = i + 1;
-							break;
-						}
-					}
-					break;
-				}
-			}
-		}
-		await EditHOFMessage(message, tierHOF);
 
-		string extraDescription = await _replayService.GetDescriptionForReplay(battle, position);
-		return await _messageService.SayReplayIsWorthy(channel, battle, extraDescription, position);
-	}
-	public async Task<List<Tuple<string, List<TankHof>>>> GetTankHofsPerPlayer(ulong guildID)
+	public async Task<List<Tuple<string, List<TankHof>>>> GetTankHofsPerPlayer(IDiscordGuild guild)
 	{
 		List<Tuple<string, List<TankHof>>> players = [];
-		IDiscordChannel channel = await _channelService.GetHallOfFameChannel();
-		if (channel != null)
-		{
-			IReadOnlyList<IDiscordMessage> messages = await channel.GetMessagesAsync(100);
-			if (messages != null && messages.Count > 0)
-			{
-				List<Tuple<IDiscordMessage, int>> allTierMessages = [];
-				for (int i = 1; i <= 10; i++)
-				{
-					List<IDiscordMessage> tierMessages = GetTierMessages(i, messages);
-					foreach (IDiscordMessage tempMessage in tierMessages)
-					{
-						allTierMessages.Add(new Tuple<IDiscordMessage, int>(tempMessage, i));
-					}
-				}
 
-				//Has all HOF messages
-				foreach (Tuple<IDiscordMessage, int> message in allTierMessages)
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
+		{
+			return players;
+		}
+
+		IReadOnlyList<IDiscordMessage> messages = await hallOfFameChannel.GetMessagesAsync(HofMessageHistoryLimit);
+
+		if (messages == null || messages.Count == 0)
+		{
+			return players;
+		}
+
+		for (int tier = 1; tier <= 10; tier++)
+		{
+			foreach (IDiscordMessage tierMessage in GetTierMessages(tier, messages))
+			{
+				List<Tuple<string, List<TankHof>>>? tanks = ConvertHOFMessageToTupleListAsync(tierMessage, tier);
+
+				foreach (TankHof entry in tanks?.SelectMany(tank => tank.Item2) ?? [])
 				{
-					List<Tuple<string, List<TankHof>>> tempTanks = ConvertHOFMessageToTupleListAsync(message.Item1, message.Item2);
-					if (tempTanks != null)
+					Tuple<string, List<TankHof>>? player = players.Find(p => p.Item1.Equals(entry.Speler));
+
+					if (player == null)
 					{
-						foreach (Tuple<string, List<TankHof>> tank in tempTanks)
-						{
-							foreach (TankHof th in tank.Item2)
-							{
-								bool found = false;
-								for (int i = 0; i < players.Count; i++)
-								{
-									if (players[i].Item1.Equals(th.Speler))
-									{
-										found = true;
-										players[i].Item2.Add(th);
-									}
-								}
-								if (!found)
-								{
-									players.Add(new Tuple<string, List<TankHof>>(th.Speler, []));
-								}
-							}
-						}
+						players.Add(new Tuple<string, List<TankHof>>(entry.Speler, [entry]));
+					}
+					else
+					{
+						player.Item2.Add(entry);
 					}
 				}
 			}
 		}
+
 		return players;
 	}
 
@@ -615,7 +514,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger, IOptions<Bot
 					else
 					{
 						await tiersFound[j].Item2.DeleteAsync();
-						tiersFound[j] = new Tuple<int, IDiscordMessage>(i, null);
+						tiersFound[j] = new Tuple<int, IDiscordMessage>(i, null!);
 					}
 				}
 				else if (!made && tiersFound[j].Item1 < i)
@@ -628,102 +527,160 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger, IOptions<Bot
 			}
 			if (!made)
 			{
-				await HOFchannel.SendMessageAsync(null, CreateHOFResetEmbed(i));
+				await HOFchannel.SendMessageAsync(null!, CreateHOFResetEmbed(i));
 			}
 		}
 		return true;
 	}
-	private IDiscordEmbed CreateHOFResetEmbed(int tier)
+
+	public async Task<int?> MigrateHOFMessages(IDiscordGuild guild)
 	{
-		return _messageService.CreateStandardEmbed("Tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)), "Nog geen replays aan deze tier toegevoegd.", Constants.HOF_COLOR);
-	}
-	public static TankHof InitializeTankHof(WGBattle battle)
-	{
-		return new TankHof(battle.view_url, battle.player_name, battle.vehicle, battle.details.damage_made, battle.vehicle_tier);
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
+		{
+			return null;
+		}
+
+		IReadOnlyList<IDiscordMessage> messages = await hallOfFameChannel.GetMessagesAsync(HofMessageHistoryLimit) ?? [];
+
+		// Oldest first, so the reposted messages keep the tier order.
+		List<IDiscordMessage> hofMessages = [.. messages.Where(IsHOFMessage).Reverse()];
+		int foreignCount = hofMessages.Count(message => !IsOwnMessage(message));
+
+		if (foreignCount == 0)
+		{
+			_logger.LogInformation("Hall of Fame migration skipped: all {MessageCount} tier message(s) were posted by this bot.", hofMessages.Count);
+			return 0;
+		}
+
+		// Every tier message is reposted, also the bot's own, because a message can only be added at the end of the channel.
+		// The old messages are only deleted after all of them were reposted, so a failure never loses entries.
+		foreach (IDiscordMessage message in hofMessages)
+		{
+			await hallOfFameChannel.SendMessageAsync(null!, message.Embeds[0]);
+		}
+
+		foreach (IDiscordMessage message in hofMessages)
+		{
+			await message.DeleteAsync();
+		}
+
+		_logger.LogInformation("Hall of Fame migrated: reposted {MessageCount} tier message(s), {ForeignCount} of them posted by another bot.", hofMessages.Count, foreignCount);
+		return hofMessages.Count;
 	}
 
-	public async Task HofAfterUpload(Tuple<string, IDiscordMessage> returnedTuple, IDiscordMessage uploadMessage)
+	private static bool IsHOFMessage(IDiscordMessage message)
 	{
-		bool good = false;
-		if (returnedTuple.Item1.Equals(string.Empty))
+		return message.Embeds != null && message.Embeds.Count > 0 && message.Embeds[0].Title?.StartsWith(TierTitlePrefix, StringComparison.Ordinal) == true;
+	}
+
+	private bool IsOwnMessage(IDiscordMessage message)
+	{
+		return message.Author?.Id == _options.BotUserId;
+	}
+
+	private IDiscordEmbed CreateHOFResetEmbed(int tier)
+	{
+		return _messageService.CreateStandardEmbed(TierTitlePrefix + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)), "Nog geen replays aan deze tier toegevoegd.", Constants.HOF_COLOR);
+	}
+
+	public static TankHof InitializeTankHof(WotInspectorBattle battle, WotbVehicle vehicle)
+	{
+		return new TankHof(battle.DetailsUrl, battle.PlayerName, vehicle.Name, battle.DamageMade, vehicle.Tier);
+	}
+
+	/// <summary>
+	/// Replaces the in-progress reaction on the uploaded replay with a thumbs up or down, and after a while shortens
+	/// the result message. A result with text, or without a result message, means the replay was not processed.
+	/// </summary>
+	public async Task HofAfterUpload(Tuple<string, IDiscordMessage?> returnedTuple, IDiscordMessage uploadMessage)
+	{
+		await uploadMessage.DeleteReactionsEmojiAsync(_discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!);
+		IDiscordMessage? resultMessage = returnedTuple.Item2;
+
+		if (!returnedTuple.Item1.Equals(string.Empty) || resultMessage == null)
 		{
-			TimeSpan hofWaitTime = TimeSpan.FromSeconds(_options.HofWaitTimeInSeconds);
-			await Task.Delay(hofWaitTime);
-			string description = string.Empty;
-			string thumbnail = string.Empty;
-			if (returnedTuple.Item2 != null)
+			await uploadMessage.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.ERROR_REACTION)!);
+			return;
+		}
+
+		(string description, string thumbnail, bool addedToHof) = ReadResultMessage(resultMessage);
+		string reaction = addedToHof ? ":thumbsup:" : ":thumbsdown:";
+		await uploadMessage.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(reaction)!);
+
+		// Give the player time to read the whole result before it is shortened.
+		await Task.Delay(TimeSpan.FromSeconds(_options.HofWaitTimeInSeconds));
+
+		try
+		{
+			IDiscordEmbed embed = new DiscordEmbedWrapper(new DiscordEmbedBuilder()
 			{
-				if (returnedTuple.Item2.Embeds != null)
+				Title = "Resultaat",
+				Description = RemoveIntroduction(description),
+				Color = Constants.BOT_COLOR,
+				Thumbnail = new()
 				{
-					if (returnedTuple.Item2.Embeds.Count > 0)
-					{
-						foreach (IDiscordEmbed embed in returnedTuple.Item2.Embeds)
-						{
-							if (embed.Description != null)
-							{
-								description = embed.Description;
-								if (embed.Thumbnail != null)
-								{
-									if (embed.Thumbnail.Url.ToString().Length > 0)
-									{
-										thumbnail = embed.Thumbnail.Url.ToString();
-									}
-								}
-							}
-							if (embed.Title.ToLower().Contains("hoera"))
-							{
-								good = true;
-								break;
-							}
-						}
-					}
+					Url = thumbnail
+				}
+			}.Build());
+			await resultMessage.ModifyAsync(embed);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Error while shortening the replay result message {MessageId}.", resultMessage.Id);
+		}
+	}
+
+	private static (string Description, string Thumbnail, bool AddedToHof) ReadResultMessage(IDiscordMessage resultMessage)
+	{
+		string description = string.Empty;
+		string thumbnail = string.Empty;
+
+		foreach (IDiscordEmbed embed in resultMessage.Embeds ?? [])
+		{
+			if (embed.Description != null)
+			{
+				description = embed.Description;
+
+				if (embed.Thumbnail != null && embed.Thumbnail.Url.ToString().Length > 0)
+				{
+					thumbnail = embed.Thumbnail.Url.ToString();
 				}
 			}
-			if (good)
+
+			if (embed.Title.Contains("hoera", StringComparison.OrdinalIgnoreCase))
 			{
-				await uploadMessage.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(":thumbsup:"));
-			}
-			else
-			{
-				await uploadMessage.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(":thumbsdown:"));
-			}
-			//Pas bericht aan
-			string[] splitted = description.Split('\n');
-			StringBuilder sb = new();
-			bool emptyLineFound = false;
-			if (!splitted.Contains(string.Empty))
-			{
-				emptyLineFound = true;
-			}
-			foreach (string line in splitted)
-			{
-				if (emptyLineFound)
-				{
-					sb.AppendLine(line.Replace("\n", string.Empty).Replace("\r", string.Empty));
-				}
-				else if (line.Length == 0)
-				{
-					emptyLineFound = true;
-				}
-			}
-			try
-			{
-				IDiscordEmbed embed = new DiscordEmbedWrapper(new DiscordEmbedBuilder()
-				{
-					Title = "Resultaat",
-					Description = sb.ToString(),
-					Color = Constants.BOT_COLOR,
-					Thumbnail = new()
-					{
-						Url = thumbnail
-					}
-				}.Build());
-				await returnedTuple.Item2.ModifyAsync(embed);
-			}
-			catch (Exception ex)
-			{
-				_logger.LogError(ex, "Error while editing Resultaat message.");
+				return (description, thumbnail, true);
 			}
 		}
+
+		return (description, thumbnail, false);
+	}
+
+	/// <summary>
+	/// Keeps the lines after the first empty line, or all lines when there is no empty line.
+	/// </summary>
+	private static string RemoveIntroduction(string description)
+	{
+		string[] lines = description.Split('\n');
+		int firstEmptyLine = Array.IndexOf(lines, string.Empty);
+		StringBuilder sb = new();
+
+		foreach (string line in lines.Skip(firstEmptyLine + 1))
+		{
+			sb.AppendLine(line.Replace("\r", string.Empty));
+		}
+
+		return sb.ToString();
+	}
+
+	private async Task<string?> GetMapImageUrl(WotInspectorBattle battle)
+	{
+		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
+		return maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map) ? map.ImageUrl : null;
+	}
+
+	private static Tuple<string, IDiscordMessage?> ToResult(IDiscordMessage? message)
+	{
+		return new Tuple<string, IDiscordMessage?>(message?.Content ?? string.Empty, message);
 	}
 }

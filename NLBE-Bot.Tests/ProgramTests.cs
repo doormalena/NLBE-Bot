@@ -1,11 +1,14 @@
 namespace NLBE_Bot.Tests;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Jobs;
+using NLBE_Bot.Logging;
 using NLBE_Bot.Services;
 using WorldOfTanksBlitzApi.Interfaces;
 
@@ -31,7 +34,11 @@ public class ProgramTests
 								{
 									DiscordToken = "dummy-token",
 									RoleIds = new() { Members = 1234567890 },
-									WotbApi = new() { ApplicationId = "dummy-appid", BaseUri = "https://apitest.something.test" }
+									WotbApi = new() { ApplicationId = "dummy-appid", BaseUri = "https://apitest.something.test" },
+									WotInspectorApi = new() { BaseUri = "https://api.wotinspector.test" },
+									BlitzstarsApi = new() { BaseUri = "https://www.blitzstars.test/api" },
+									BlitzKitApi = new() { BaseUri = "https://api.blitzkit.test" },
+									MapImages = new() { BaseUri = "https://raw.githubusercontent.test/maps" }
 								}));
 							})
 							.Build();
@@ -45,7 +52,12 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<IDiscordClient>());
 		Assert.IsNotNull(services.GetService<IBotState>());
 		Assert.IsNotNull(services.GetService<IWotbConnection>());
+		Assert.IsNotNull(services.GetService<IWotInspectorConnection>());
+		Assert.IsNotNull(services.GetService<IBlitzstarsConnection>());
 		Assert.IsNotNull(botHostedService);
+		Assert.IsNotNull(hostedServices.OfType<DiscordAlertService>().FirstOrDefault());
+		Assert.IsTrue(services.GetServices<ILoggerProvider>().OfType<DiscordAlertLoggerProvider>().Any());
+		Assert.IsNotNull(services.GetService<AlertQueue>());
 		Assert.IsNotNull(services.GetService<BotCommands>());
 		Assert.IsNotNull(services.GetService<IBotEventHandlers>());
 		Assert.IsNotNull(services.GetService<IWeeklyEventService>());
@@ -60,13 +72,55 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<IHallOfFameService>());
 		Assert.IsNotNull(services.GetService<ITournamentService>());
 		Assert.IsNotNull(services.GetService<IBlitzstarsService>());
+		Assert.AreSame(TimeProvider.System, services.GetService<TimeProvider>());
 		Assert.IsNotNull(services.GetService<IClanService>());
 		Assert.IsNotNull(services.GetService<IJob<AnnounceWeeklyWinnerJob>>());
 		Assert.IsNotNull(services.GetService<IJob<VerifyServerNicknamesJob>>());
 		Assert.IsNotNull(services.GetService<IDiscordMessageUtils>());
 		Assert.IsNotNull(services.GetService<IPublicIpAddress>());
-		Assert.IsNotNull(services.GetService<IApiRequester>());
+		Assert.IsNotNull(services.GetService<IAttachmentService>());
 		Assert.IsNotNull(services.GetService<IAccountsRepository>());
 		Assert.IsNotNull(services.GetService<IClansRepository>());
+		Assert.IsNotNull(services.GetService<IBattleRepository>());
+		Assert.IsNotNull(services.GetService<IBlitzstarsRepository>());
+		Assert.IsNotNull(services.GetService<IBlitzKitRepository>());
+		Assert.IsNotNull(services.GetService<IBlitzKitConnection>());
+		Assert.IsNotNull(services.GetService<IAchievementsRepository>());
+		Assert.IsNotNull(services.GetService<IMapsRepository>());
+		Assert.IsNotNull(services.GetService<IVehiclesRepository>());
+		Assert.IsNotNull(services.GetService<ITournamentsRepository>());
+		Assert.IsNotNull(services.GetService<IWotInspectorAchievementMappingProvider>());
+	}
+
+	[TestMethod]
+	public void CreateHostBuilder_LetsTheCommandLineOverrideAppSettings()
+	{
+		// Act.
+		using IHost host = Program.CreateHostBuilder(["--NLBEBot:MapImages:BaseUri=https://command-line.test"]).Build();
+
+		// Assert.
+		Assert.AreEqual("https://command-line.test", host.Services.GetRequiredService<IConfiguration>()["NLBEBot:MapImages:BaseUri"]);
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	public void CreateHostBuilder_LetsEnvironmentVariablesOverrideAppSettings()
+	{
+		// Arrange.
+		const string variable = "NLBEBot__MapImages__BaseUri";
+		Environment.SetEnvironmentVariable(variable, "https://environment.test");
+
+		try
+		{
+			// Act.
+			using IHost host = Program.CreateHostBuilder([]).Build();
+
+			// Assert.
+			Assert.AreEqual("https://environment.test", host.Services.GetRequiredService<IConfiguration>()["NLBEBot:MapImages:BaseUri"]);
+		}
+		finally
+		{
+			Environment.SetEnvironmentVariable(variable, null);
+		}
 	}
 }

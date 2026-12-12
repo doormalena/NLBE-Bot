@@ -1,0 +1,375 @@
+# User management
+
+This document describes how NLBE-Bot manages server members: registration when someone joins, accepting the rules, keeping nicknames in line with the WoTB player name, leaving the server, and the daily nickname check. It describes the behavior as built today. For the overall structure, see [Architecture](architecture.md).
+
+Every nickname follows the format `[CLAN] PlayerName`, where `CLAN` is the player's WoTB clan tag (empty, `[]`, when they are not in a clan). This lets members see who is who in the game.
+
+| Flow | Trigger | Code |
+|---|---|---|
+| [Join and registration](#join-and-registration) | Discord `GuildMemberAdded` | `GuildMemberEventHandler.HandleMemberAdded` |
+| [Rules acceptance](#rules-acceptance) | Reaction in the rules channel | `MessageEventHandler.HandleMessageReactionAdded` |
+| [Member updated](#member-updated) | Discord `GuildMemberUpdated` | `GuildMemberEventHandler.HandleMemberUpdated` |
+| [Leave](#leave) | Discord `GuildMemberRemoved` | `GuildMemberEventHandler.HandleMemberRemoved` |
+| [Daily nickname check](#daily-nickname-check) | Discord heartbeat, once a day | `VerifyServerNicknamesJob.Execute` |
+
+All of these are dropped when `IBotState.IgnoreEvents` is set (`nlbe ignore events`) or when the event comes from a server other than `NLBEBot:ServerId`. The daily check is the exception: jobs run on every heartbeat, regardless of `IgnoreEvents`.
+
+## Member lifecycle
+
+Roles mark where a member is in the process.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Noob: joins the server<br/>(Noob role, welcome message)
+    Noob --> Noob: player name not found /<br/>invalid choice (max 5 attempts)
+    Noob --> Kicked: no answer within<br/>NewPlayerWaitTimeInDays
+    Noob --> WaitingForModerator: 5 attempts failed<br/>or empty answer
+    WaitingForModerator --> [*]: a moderator helps manually
+    Noob --> MustReadRules: account found,<br/>nickname set to [TAG] Name
+    MustReadRules --> Member: reacts with :ok:<br/>in the rules channel
+    Member --> Member: nickname corrected<br/>(member update, daily check)
+    Kicked --> [*]
+    Noob --> Left: leaves
+    MustReadRules --> Left: leaves
+    Member --> Left: leaves
+    Left --> [*]: embed in the old-members channel
+```
+
+| Role | Meaning |
+|---|---|
+| `Noob` | Joined and still registering. Only sees the welcome channel. |
+| `MustReadRules` | Registered and must still accept the rules. |
+| `Members` | Full member. Checked by the daily nickname check. |
+| `Nlbe` / `Nlbe2` | Clan roles for the NLBE clans. A deputy gives them by hand. |
+
+## Join and registration
+
+When a member joins, the bot asks for their WoTB player name in the welcome channel, finds the matching account, sets the nickname, and moves the member on to the rules.
+
+```mermaid
+flowchart TD
+    start(["GuildMemberAdded"]) --> guard{"Welcome and rules channels,<br/>Noob and MustReadRules roles<br/>and the user found?"}
+    guard -->|no| stopCfg["Stop (Warning: missing configuration)"]
+    guard -->|yes| noob["Give the Noob role<br/>Welcome message in the welcome channel"]
+    noob --> ask["Ask: 'Wat is je WoTB-spelersnaam?'<br/>(waits NewPlayerWaitTimeInDays)"]
+
+    ask -->|no answer in time| noAnswer["'No response' message"]
+    noAnswer --> kick{"Kick the member"}
+    kick -->|success| clean1["Clean the welcome channel"]
+    kick -->|fails| ban["Ban, then unban<br/>(guild, then user as a fallback)"]
+    ban --> clean1
+    clean1 --> endKicked(["Removed from the server"])
+
+    ask -->|empty answer| endEmpty(["Stop; the member keeps Noob"])
+    ask -->|player name| search["AccountsRepository.SearchByNameAsync<br/>(StartsWith)"]
+    search -->|0 accounts| retry{"Attempt < 5?"}
+    retry -->|yes| ask
+    retry -->|no| giveUp["Message: a moderator will help<br/>(Warning log)"]
+    giveUp --> endMod(["Member keeps Noob"])
+
+    search -->|1 account| selected["Selected account"]
+    search -->|several accounts| list["Show a numbered list<br/>name + clan tag"]
+    list --> choose{"Valid number<br/>(max 5 attempts)?"}
+    choose -->|yes| selected
+    choose -->|no| giveUp
+
+    selected --> clan["ClansRepository.GetAccountClanInfoAsync"]
+    clan --> own{"Clan in<br/>NLBEBot:ClanIds?"}
+    own -->|yes| dmDeputy["Private message: ask a deputy<br/>for the clan role<br/>(tag stays empty)"]
+    own -->|no, other clan| tag["Use the clan tag"]
+    own -->|no clan| noTag["Empty tag"]
+    dmDeputy & tag & noTag --> nick["UserService.ChangeMemberNickname<br/>'[TAG] PlayerName'"]
+    nick --> dmRules["Private message: read the rules"]
+    dmRules --> swap["Remove Noob, give MustReadRules"]
+    swap --> clean2["Clean the welcome channel"]
+    clean2 --> endOk(["Waiting for rules acceptance"])
+```
+
+The same flow as a sequence, for the case where everything goes well:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor M as New member
+    participant D as Discord
+    participant H as GuildMemberEventHandler
+    participant MS as MessageService
+    participant WG as Accounts/ClansRepository
+    participant US as UserService
+    participant CS as ChannelService
+
+    D->>H: GuildMemberAdded
+    H->>D: Give the Noob role
+    H->>D: Welcome message (welcome channel)
+    H->>MS: AskQuestion("Wat is je WoTB-spelersnaam?")
+    M->>D: Player name
+    MS-->>H: Player name
+    H->>WG: SearchByNameAsync(StartsWith, name)
+    WG-->>H: Matching accounts
+    opt more than one account
+        H->>WG: GetByIdAsync + GetAccountClanInfoAsync (per account)
+        H->>MS: WaitForReply(numbered list)
+        M->>D: Number
+        MS-->>H: Choice
+    end
+    H->>WG: GetAccountClanInfoAsync(accountId)
+    H->>US: ChangeMemberNickname("[TAG] Name")
+    H->>M: Private message: read the rules
+    H->>D: Remove Noob, give MustReadRules
+    H->>CS: CleanChannelAsync(welcome, member)
+```
+
+Notes:
+
+- The bot can't verify that the member owns the account they name. Anyone can give any player name. That is why it never gives a clan role itself. Members of the NLBE clans are asked to request the role from a deputy.
+- A member who stops after 5 attempts keeps the `Noob` role until a moderator helps them.
+
+## Rules acceptance
+
+The rules message in the rules channel works as a button. Only the `:ok:` reaction counts. The bot removes every other reaction, and removes the `:ok:` reaction too after handling it, so the message stays clean.
+
+```mermaid
+flowchart TD
+    start(["MessageReactionAdded"]) --> bot{"Reaction from a bot?"}
+    bot -->|yes| ignore(["Ignore"])
+    bot -->|no| tour{"Tournament sign-up channel?"}
+    tour -->|yes| tourFlow(["Tournament sign-up flow<br/>(only when Features:Tournaments is on)"])
+    tour -->|no| guard{"Rules and general channels<br/>and the Members role found?"}
+    guard -->|no| stopCfg(["Stop (Warning)"])
+    guard -->|yes| inRules{"In the rules channel?"}
+    inRules -->|no| other(["Not a rules reaction"])
+    inRules -->|yes| ok{"Emoji is :ok:?"}
+    ok -->|no| removeOther(["Remove these reactions"])
+    ok -->|yes| each["For every user who reacted with :ok:"]
+    each --> removeOk["Remove their reaction"]
+    removeOk --> member{"Still a member?"}
+    member -->|no| warn(["Warning: no longer a member"])
+    member -->|yes| revoke["Remove MustReadRules (if they have it)"]
+    revoke --> hasRoles{"Had MustReadRules,<br/>or has roles?"}
+    hasRoles -->|no| noMember(["Not given the Members role"])
+    hasRoles -->|yes| grant["Give the Members role"]
+    grant --> welcome["Welcome in the general channel"]
+    welcome --> hasTag{"Nickname has a clan tag?<br/>(also '[]')"}
+    hasTag -->|yes| keep(["Keep the nickname"])
+    hasTag -->|no| expected["UserService.GetExpectedNicknameAsync<br/>(exact player name)"]
+    expected -->|not found| leave(["Keep the nickname<br/>(the daily check reports it)"])
+    expected -->|found| change["ChangeMemberNickname<br/>'[TAG] PlayerName'"]
+    change -->|not allowed| notAllowed(["Warning, nickname unchanged"])
+    change -->|done| changed(["Nickname set"])
+```
+
+The tournament sign-up channel is checked first and on its own. A missing tournament channel never blocks accepting the rules.
+
+Rules acceptance doesn't change a nickname that has a clan tag. Registration has already set it. When the roles change, the [member-updated flow](#member-updated) corrects the tag from the clan role, so a member of an NLBE clan who already has the clan role keeps `[NLBE]`. A nickname without a tag (for example when a moderator let the member in by hand) gets the nickname of the WoTB player with that exact name. The bot never falls back to the Discord username.
+
+## Member updated
+
+When a member's roles or nickname change, the bot makes the clan tag in the nickname match the member's clan role (`Nlbe` or `Nlbe2`). The usual cases are a deputy giving or taking the clan role, and a member editing their own nickname.
+
+Discord raises `GuildMemberUpdated` for any change to a member: roles, nickname, avatar or timeout. It raises it again after the bot changes the nickname. By then the nickname already matches, so the second event changes nothing. `e.Member` is the member after the update, so its roles are the new roles.
+
+```mermaid
+flowchart TD
+    start(["GuildMemberUpdated"]) --> skip{"Has Noob, has no roles,<br/>or has no server nickname?"}
+    skip -->|yes| done1(["Skip (Debug)"])
+    skip -->|no| update["UserService.GetNicknameMatchingClanRole(member)"]
+    update --> clanRole{"Has the Nlbe or<br/>Nlbe2 role?"}
+    clanRole -->|yes| setTag["'[ROLE] PlayerName'<br/>(also when the tag is missing,<br/>different or misses a bracket)"]
+    clanRole -->|no| nlbeTag{"Tag is<br/>NLBE or NLBE2?"}
+    nlbeTag -->|yes| emptyTag["'[] PlayerName'"]
+    nlbeTag -->|no| same["Unchanged<br/>(trailing spaces removed)"]
+    setTag & emptyTag & same --> diff{"Name changed?"}
+    diff -->|no| done2(["Nothing to do"])
+    diff -->|yes| change(["UserService.ChangeMemberNickname<br/>(Information log)"])
+```
+
+| Skipped when | Why |
+|---|---|
+| The member has the `Noob` role | They are still registering, and registration sets the nickname. |
+| The member has no roles | They never finished registration. |
+| The member has no server nickname | Discord shows their own Discord name, which the bot doesn't tag. The daily nickname check reports it. |
+
+Examples, for a member with the `Nlbe2` role (role name `NLBE2`): `Player`, `[] Player`, `[NLBE] Player`, `[NLBE2]Player`, `[NLBE2 Player` and `NLBE2] Player` all become `[NLBE2] Player`. Without a clan role, `[NLBE] Player` becomes `[] Player`, and `[TAG] Player` stays as it is.
+
+## Leave
+
+```mermaid
+flowchart TD
+    start(["GuildMemberRemoved"]) --> guard{"Old-members and welcome<br/>channels found?"}
+    guard -->|no| stopCfg(["Stop (Warning)"])
+    guard -->|yes| roles["Build a list of the member's roles"]
+    roles --> noob{"Had the Noob role?<br/>(left during registration)"}
+    noob -->|yes| clean["Clean the member's messages<br/>from the welcome channel"]
+    noob -->|no| embed
+    clean --> embed["Embed in the old-members channel:<br/>'&lt;user&gt; heeft de server verlaten'<br/>Bijnaam, Gebruiker, GebruikersID, Rollen"]
+    embed --> done(["Done (Information log)"])
+```
+
+## Daily nickname check
+
+Once a day, the bot checks that every member's nickname still matches an existing WoTB player and their current clan tag. Players change clans and names, so nicknames go out of date.
+
+The job starts on Discord heartbeats (about every 40 seconds). `BotEventHandler` skips the first heartbeat after startup, loads the guild and runs each job in its own logging scope. The job decides for itself whether it is time to run: once per calendar day, compared with `IBotState.LasTimeServerNicknamesWereVerified`.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant D as Discord
+    participant B as BotEventHandler
+    participant J as VerifyServerNicknamesJob
+    participant S as IBotState
+    participant WG as Accounts/ClansRepository
+    participant US as UserService
+    participant MS as MessageService
+
+    D->>B: Heartbeated
+    alt first heartbeat
+        B->>B: Skip
+    else
+        B->>D: GetGuildAsync(ServerId)
+        B->>J: RunJobAsync → Execute(guild, now)
+        J->>S: LasTimeServerNicknamesWereVerified
+        alt already ran today
+            J-->>B: Return
+        else
+            J->>S: Set to now (prevents parallel runs)
+            J->>D: GetAllMembersAsync
+            loop each non-bot member with the Members role
+                J->>US: GetWotbPlayerNameFromDisplayName
+                J->>US: GetExpectedNicknameAsync(name)
+                US->>WG: SearchByNameAsync(Exact, name, 1)
+                opt account found
+                    US->>WG: GetAccountClanInfoAsync
+                end
+            end
+            J->>US: ChangeMemberNickname (tag mismatches)
+            J->>MS: Private messages + report in the BotTest channel
+            Note over J,S: On an exception the timestamp is restored,<br/>so the next heartbeat tries again
+        end
+    end
+```
+
+```mermaid
+flowchart TD
+    start(["Execute(guild, now)"]) --> today{"Already ran<br/>today?"}
+    today -->|yes| done0(["Return"])
+    today -->|no| mark["LasTimeServerNicknamesWereVerified = now"]
+    mark --> guard{"BotTest channel and<br/>Members role found?"}
+    guard -->|no| done1(["Return (Warning)"])
+    guard -->|yes| loop["For every member"]
+    loop --> eligible{"Not a bot and<br/>has the Members role?"}
+    eligible -->|no| loop
+    eligible -->|yes| parse["Player name from the nickname<br/>'[TAG] Name' → 'Name'"]
+    parse --> exact["UserService.GetExpectedNicknameAsync<br/>(exact search + clan info)"]
+    exact -->|not found| notFound["List: no matching player"]
+    exact -->|found| clanInfo["Expected<br/>'[TAG] Nickname'"]
+    clanInfo --> same{"Nickname =<br/>expected?"}
+    same -->|yes| loop
+    same -->|no| mismatch["List: expected nickname"]
+    notFound & mismatch --> loop
+
+    loop -->|all checked| any{"Any issues?"}
+    any -->|no| okMsg(["BotTest: 'geen wijzigingen<br/>waren nodig'"])
+    any -->|yes| fix["For each mismatch:<br/>ChangeMemberNickname"]
+    fix -->|changed| reportC["BotTest: nickname changed<br/>from … to …"]
+    fix -->|"failed (logged)"| countF["Count as failed"]
+    fix -->|"UnauthorizedAccessException<br/>(role above the bot, owner)"| dm1["Private message:<br/>please change your nickname"]
+    reportC & countF & dm1 --> nf["For each not-found member:<br/>private message"]
+    nf --> reportN["BotTest: no matching WoTB player;<br/>private message sent / could not be sent"]
+    reportN --> summary(["Information log: changed, failed,<br/>not allowed, not found, messages sent"])
+
+    mark -.->|exception| restore(["Restore the previous timestamp<br/>Error log → retry on the next heartbeat"])
+```
+
+## Configuration
+
+| Setting | Used by |
+|---|---|
+| `NLBEBot:ChannelIds:Welcome` | Join (questions, welcome), leave (cleanup) |
+| `NLBEBot:ChannelIds:Rules` | Join (mention), rules acceptance |
+| `NLBEBot:ChannelIds:General` | Rules acceptance (welcome message) |
+| `NLBEBot:ChannelIds:OldMembers` | Leave (embed) |
+| `NLBEBot:ChannelIds:BotTest` | Daily nickname check (report) |
+| `NLBEBot:RoleIds:Noob` | Join, member updated (skip), leave (cleanup) |
+| `NLBEBot:RoleIds:MustReadRules` | Join, rules acceptance |
+| `NLBEBot:RoleIds:Members` | Rules acceptance, daily nickname check |
+| `NLBEBot:RoleIds:Nlbe`, `Nlbe2` | Member updated (clan tag from the clan role) |
+| `NLBEBot:ClanIds` | Join (own clans: ask a deputy for the role) |
+| `NLBEBot:NewPlayerWaitTimeInDays` (default `1`) | Join (time to answer before the kick) |
+
+`GuildMemberEventHandler.MaxRegistrationAttempts` (5) is a constant, not a setting.
+
+## Observations
+
+These are things noticed while documenting the current behavior. They have not been changed.
+
+- During registration, members of the NLBE clans get an empty tag (`[] Name`) until a deputy gives the clan role. See [Improvement: clan role approval](#improvement-clan-role-approval).
+
+## Improvement: clan role approval
+
+**Problem.** The bot can't verify that a new member owns the WoTB account they name, because anyone can give any player name. So registration doesn't give a clan role. For a player in one of the NLBE clans (`NLBEBot:ClanIds`), it leaves the tag empty and sends a private message asking the member to request the role from a deputy. Until a deputy does, the member is shown as `[] Name`. This has three drawbacks:
+
+- The member has to find a deputy themselves, and the deputy has to remember to give the role by hand. Members often stay at `[]` for a long time.
+- Deputies get no overview of who is waiting.
+- The daily nickname check expects `[NLBE] Name`, because the WoTB API says the player is in that clan. Without the clan role, the member-updated flow (`GetNicknameMatchingClanRole`) turns `[NLBE]` back into `[]`, so the nickname switches back and forth every day.
+
+Both directions below end in the same place. The bot gives the clan role (`Nlbe`/`Nlbe2`), and the existing member-updated flow sets the tag from it. No new nickname code is needed. They differ in how ownership of the account is established.
+
+### Direction A: deputy approval in Discord
+
+The bot asks the deputies of the clan to confirm the member, instead of asking the member to find a deputy.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor M as New member
+    participant H as GuildMemberEventHandler
+    participant DC as Deputies channel
+    actor Dep as Deputy of the clan
+    participant R as Reaction handler
+
+    M->>H: Registration: player name of an NLBE clan
+    H->>M: Nickname '[] Name', MustReadRules
+    H->>DC: Embed: '@member says they are Name (NLBE2)'<br/>with ✅ / ❌ reactions
+    Dep->>DC: ✅
+    DC->>R: MessageReactionAdded
+    R->>R: Reactor has DeputyNlbe / DeputyNlbe2<br/>for that clan?
+    R->>M: Give the clan role
+    Note over M,R: GuildMemberUpdated → GetNicknameMatchingClanRole<br/>sets '[NLBE2] Name'
+    R->>DC: Edit the embed: approved by deputy
+```
+
+- **Changes:** registration posts the request in `ChannelIds.Deputies` instead of only sending a private message. A new branch in `MessageEventHandler.HandleMessageReactionAdded` handles ✅/❌ on those embeds. The member ID and clan are stored in the embed fields, so no extra state is needed. Only a deputy with the role that matches the clan (`DeputyNlbe`, `DeputyNlbe2`) can approve. ❌ closes the request and tells the member by private message.
+- **Pros:** small, and fits the existing patterns (reaction handlers, embeds, roles from configuration). Deputies know their clan members, so this is a real check. It also gives deputies an overview of open requests.
+- **Cons:** it still depends on a person. Requests can stay open, which could be handled by a reminder in the daily job. It doesn't prove ownership; it moves the trust to the deputy.
+
+### Direction B: Wargaming OpenID verification
+
+The member proves ownership by signing in with their Wargaming account. The bot then knows the account ID for certain and can give the clan role itself.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor M as New member
+    participant H as GuildMemberEventHandler
+    participant W as Bot web endpoint
+    participant WG as Wargaming OpenID
+    participant API as WotB API
+
+    H->>M: Private message: link to sign in (one-time token)
+    M->>W: Opens the link
+    W->>WG: Redirect to the Wargaming login
+    M->>WG: Signs in
+    WG->>W: Callback with account_id + nickname
+    W->>API: GetAccountClanInfoAsync(account_id)
+    W->>H: Verified: member ↔ account_id, clan
+    H->>M: Nickname '[CLAN] Name', clan role if clan in ClanIds
+```
+
+- **Changes:** a small HTTP endpoint in the host for the Wargaming OpenID login and its callback, reachable from the internet (a public URL, TLS, and a firewall or reverse proxy on the server). One-time tokens that link a Discord member to a login attempt. A place to store the verified account ID per member, which also lets the daily check use the account ID instead of searching by name. Registration can then skip the player name question for verified members.
+- **Pros:** real proof of ownership, no work for deputies, and no wrong-account choices or name typos. It also fixes the name-based weaknesses of the daily check.
+- **Cons:** much more work and more to run: a public endpoint on the Windows Service, certificate management, security review, and an extra step for new members, which some won't complete. Wargaming's OpenID is an older protocol and needs care (validating the callback).
+
+### Recommendation
+
+Start with direction A. It solves the daily problem (members stuck at `[]`, the nickname switching back and forth) with little risk and within the current architecture. Consider direction B later if impersonation becomes a real problem, or if the bot needs verified account IDs for other features.

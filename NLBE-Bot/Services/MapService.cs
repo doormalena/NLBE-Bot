@@ -1,53 +1,47 @@
 namespace NLBE_Bot.Services;
 
-using DSharpPlus.Entities;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
 using System;
 using System.Collections.Generic;
-using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
+using WorldOfTanksBlitzApi.Interfaces;
+using WorldOfTanksBlitzApi.Models;
 
-internal class MapService(ILogger<MapService> logger, IChannelService channelService) : IMapService
+internal class MapService(IOptions<BotOptions> options, ILogger<MapService> logger, IMapsRepository mapsRepository) : IMapService
 {
-	private readonly IChannelService _channelService = channelService ?? throw new ArgumentNullException(nameof(channelService));
+	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 	private readonly ILogger<MapService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+	private readonly IMapsRepository _mapsRepository = mapsRepository ?? throw new ArgumentNullException(nameof(mapsRepository));
 
-	public async Task<List<Tuple<string, string>>> GetAllMaps(ulong guildId)
+	public async Task<Dictionary<string, MapInfo>> GetAllMaps()
 	{
-		IDiscordChannel mapChannel = await _channelService.GetMappenChannel();
+		Dictionary<string, MapInfo>? maps = await _mapsRepository.GetAllAsync();
 
-		if (mapChannel == null)
+		if (maps == null)
 		{
-			return null;
+			return [];
 		}
 
-		List<Tuple<string, string>> images = [];
-		try
+		// Ends with a slash, so a relative URI is added to the folder instead of replacing its last segment.
+		Uri baseUri = new(_options.MapImages.BaseUri.TrimEnd('/') + '/');
+
+		foreach (MapInfo map in maps.Values)
 		{
-			IReadOnlyList<IDiscordMessage> xMessages = mapChannel.GetMessagesAsync(100).Result;
-			foreach (IDiscordMessage message in xMessages)
-			{
-				IReadOnlyList<DiscordAttachment> attachments = message.Attachments;
-				foreach (DiscordAttachment item in attachments)
-				{
-					images.Add(new Tuple<string, string>(GetProperFileName(item.Url), item.Url));
-				}
-			}
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Error while getting map images from channel {ChannelName}.", mapChannel.Name);
+			map.ImageUrl = string.IsNullOrEmpty(map.Image) ? null : new Uri(baseUri, Uri.EscapeDataString(map.Image)).AbsoluteUri;
 		}
 
-		images.Sort((x, y) => y.Item1.CompareTo(x.Item1));
-		images.Reverse();
-		return images;
-	}
-	public static string GetProperFileName(string file)
-	{
-		string[] splitted = file.Split('\\');
-		string name = splitted[splitted.Length - 1];
-		return Path.GetFileNameWithoutExtension(name).Replace('_', ' ');
+		// The maps are loaded for every replay, so a map without an image would otherwise be reported again and again.
+		List<string> withoutImage = [.. maps.Values.Where(map => map.ImageUrl == null).Select(map => map.Name)];
+
+		if (withoutImage.Count > 0)
+		{
+			_logger.LogDebug("{Count} of {Total} maps have no image: {MapNames}.", withoutImage.Count, maps.Count, string.Join(", ", withoutImage));
+		}
+
+		return maps;
 	}
 }

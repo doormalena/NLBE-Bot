@@ -20,13 +20,17 @@ internal interface IDiscordClient
 	{
 		get;
 	}
+	public IDiscordUser CurrentUser
+	{
+		get;
+	}
 	public Task ConnectAsync(DiscordActivity activity, UserStatus status);
 	public ICommandsNextExtension UseCommandsNext(CommandsNextConfiguration config);
 	public ICommandsNextExtension GetCommandsNext();
 	public Task<IDiscordUser> GetUserAsync(ulong userId);
 	public Task<IDiscordGuild> GetGuildAsync(ulong guildId);
 	public IDiscordInteractivityExtension GetInteractivity();
-	public Task<IDiscordMessage> SendMessageAsync(IDiscordChannel channel, string content, IDiscordEmbed embed = null);
+	public Task<IDiscordMessage> SendMessageAsync(IDiscordChannel channel, string content, IDiscordEmbed? embed = null);
 	public Task DisconnectAsync();
 
 	public event AsyncEventHandler<DiscordClient, ReadyEventArgs> Ready;
@@ -40,6 +44,13 @@ internal interface IDiscordClient
 	public event AsyncEventHandler<DiscordClient, GuildMemberRemoveEventArgs> GuildMemberRemoved;
 	public event AsyncEventHandler<DiscordClient, ClientErrorEventArgs> ClientErrored;
 	public event AsyncEventHandler<DiscordClient, SocketCloseEventArgs> SocketClosed;
+	public event AsyncEventHandler<DiscordClient, SocketErrorEventArgs> SocketErrored;
+	public event AsyncEventHandler<DiscordClient, SocketEventArgs> SocketOpened;
+	public event AsyncEventHandler<DiscordClient, ReadyEventArgs> Resumed;
+	public event AsyncEventHandler<DiscordClient, ZombiedEventArgs> Zombied;
+	public event AsyncEventHandler<DiscordClient, GuildCreateEventArgs> GuildAvailable;
+	public event AsyncEventHandler<DiscordClient, GuildDeleteEventArgs> GuildUnavailable;
+	public event AsyncEventHandler<DiscordClient, GuildDownloadCompletedEventArgs> GuildDownloadCompleted;
 
 }
 internal interface IDiscordInteractivityExtension
@@ -63,7 +74,9 @@ internal interface ICommandsNextExtension
 {
 	public void RegisterCommands<T>() where T : BaseCommandModule;
 
-	public Command FindCommand(string commandName, out string rawArguments);
+	public void UnregisterCommands(params string[] commandNames);
+
+	public Command? FindCommand(string commandName, out string? rawArguments);
 
 	public CommandContext CreateContext(IDiscordMessage message, string prefix, Command command, string args);
 
@@ -131,7 +144,7 @@ internal interface IDiscordMessage
 	{
 		get;
 	}
-	public IReadOnlyList<DiscordAttachment> Attachments
+	public IReadOnlyList<IDiscordAttachment> Attachments
 	{
 		get;
 	}
@@ -186,6 +199,22 @@ internal interface IDiscordUser
 	{
 		get;
 	}
+	public string AvatarUrl
+	{
+		get;
+	}
+	public DateTimeOffset CreationTimestamp
+	{
+		get;
+	}
+	public UserFlags? Flags
+	{
+		get;
+	}
+	public DiscordPresence? Presence
+	{
+		get;
+	}
 
 	public Task UnbanAsync(IDiscordGuild guild);
 }
@@ -198,6 +227,7 @@ internal interface IDiscordChannel
 	public Task<IDiscordMessage> SendMessageAsync(string content);
 	public Task<IDiscordMessage> SendMessageAsync(IDiscordEmbed embed);
 	public Task<IDiscordMessage> SendMessageAsync(string content, IDiscordEmbed embed);
+	public Permissions PermissionsFor(IDiscordMember member);
 
 	public ulong Id
 	{
@@ -239,7 +269,7 @@ internal interface IDiscordCommand
 	{
 		get;
 	}
-	public string Description
+	public string? Description
 	{
 		get;
 	}
@@ -251,11 +281,11 @@ internal interface IDiscordCommandContext
 	{
 		get;
 	}
-	public IDiscordMember Member
+	public IDiscordMember? Member
 	{
 		get;
 	}
-	public IDiscordCommand Command
+	public IDiscordCommand? Command
 	{
 		get;
 	}
@@ -314,10 +344,14 @@ internal interface IDiscordGuild
 		get;
 	}
 	public Task<IReadOnlyCollection<IDiscordMember>> GetAllMembersAsync();
-	public Task<IDiscordMember> GetMemberAsync(ulong userId);
+	public Task<IDiscordMember?> GetMemberAsync(ulong userId);
+	public IDiscordMember? CurrentMember
+	{
+		get;
+	}
 	public Task LeaveAsync();
-	public IDiscordRole GetRole(ulong roleId);
-	public IDiscordChannel GetChannel(ulong id);
+	public IDiscordRole? GetRole(ulong roleId);
+	public IDiscordChannel? GetChannel(ulong id);
 	public Task UnbanMemberAsync(IDiscordUser user);
 	public Task BanMemberAsync(IDiscordMember member);
 }
@@ -332,6 +366,10 @@ internal interface IDiscordRole
 		get;
 	}
 	public string Mention
+	{
+		get;
+	}
+	public int Position
 	{
 		get;
 	}
@@ -400,6 +438,14 @@ internal interface IDiscordMember
 	{
 		get;
 	}
+	public int Hierarchy
+	{
+		get;
+	}
+	public Permissions Permissions
+	{
+		get;
+	}
 }
 
 internal interface IDiscordEmbed
@@ -412,7 +458,7 @@ internal interface IDiscordEmbed
 	{
 		get;
 	}
-	public IEnumerable<DiscordEmbedField> Fields
+	public IReadOnlyList<DiscordEmbedField> Fields
 	{
 		get;
 	}
@@ -421,6 +467,30 @@ internal interface IDiscordEmbed
 		get;
 	}
 	public string Description
+	{
+		get;
+	}
+}
+
+public interface IDiscordAttachment
+{
+	public ulong Id
+	{
+		get;
+	}
+	public string Url
+	{
+		get;
+	}
+	public string FileName
+	{
+		get;
+	}
+	public DiscordAttachment Inner
+	{
+		get;
+	}
+	public int FileSize
 	{
 		get;
 	}

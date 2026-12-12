@@ -1,0 +1,1038 @@
+namespace NLBE_Bot.Tests.Services;
+
+using DSharpPlus;
+using DSharpPlus.Entities;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NLBE_Bot.Configuration;
+using NLBE_Bot.Helpers;
+using NLBE_Bot.Interfaces;
+using NLBE_Bot.Models;
+using NLBE_Bot.Services;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+using WorldOfTanksBlitzApi.Interfaces;
+using WorldOfTanksBlitzApi.Models;
+
+/// <summary>
+/// Tests for the Hall of Fame (HOF). The HOF lives in a Discord channel as one embed message per tier. Every embed field
+/// is a tank, and every line in a field is an entry: <c>1. [player](replay link) `damage dmg`</c>.
+/// </summary>
+[TestClass]
+public class HallOfFameServiceTests
+{
+	private const ulong HallOfFameChannelId = 100;
+	private const ulong OtherBotUserId = 999;
+	private const ulong MasteryReplaysChannelId = 200;
+	private const ulong BotTestChannelId = 300;
+	private const int VehicleId = 4242;
+	private const long NlbeClanId = 865;
+	private const long ProtagonistAccountId = 581820416;
+	private const long Nlbe2ClanId = 48814;
+	private const string ReplayBaseUrl = "https://replays.wotinspector.com/en/view/";
+	private const string LionReplayId = "8805d257c4ffd620ce789068752ddb8c";
+	private const string LinkWithQuery = "https://replays.wotinspector.com/en/blitz/view/" + LionReplayId + "/?battle_type=0&game_mode=1&map_id=2";
+	private const string EscapedLinkWithQuery = "https://replays.wotinspector.com/en/blitz/view/" + LionReplayId + "/?battle\\_type=0&game\\_mode=1&map\\_id=2";
+
+	private DiscordClient _realDiscordClient = null!;
+	private DiscordMessageUtils _discordMessageUtils = null!;
+	private ILogger<HallOfFameService> _loggerMock = null!;
+	private IOptions<BotOptions> _options = null!;
+	private IMessageService _messageServiceMock = null!;
+	private IMapService _mapServiceMock = null!;
+	private IReplayService _replayServiceMock = null!;
+	private IVehiclesRepository _vehiclesRepositoryMock = null!;
+	private IDiscordGuild _guildMock = null!;
+	private IDiscordChannel _hallOfFameChannelMock = null!;
+	private IDiscordChannel _masteryReplaysChannelMock = null!;
+	private IDiscordChannel _botTestChannelMock = null!;
+	private IDiscordMember _memberMock = null!;
+	private IDiscordMessage _uploadMessageMock = null!;
+	private IDiscordAttachment _attachmentMock = null!;
+	private IDiscordMessage _replyMessageMock = null!;
+	private HallOfFameService _service = null!;
+
+	[TestInitialize]
+	public void Setup()
+	{
+		// A real (never connected) client is used so emoji names such as ":one:" resolve exactly as in production.
+		_realDiscordClient = new(new DiscordConfiguration { Token = "dummy", TokenType = TokenType.Bot });
+		IDiscordClient discordClientMock = Substitute.For<IDiscordClient>();
+		discordClientMock.Inner.Returns(_realDiscordClient);
+		_discordMessageUtils = new DiscordMessageUtils(discordClientMock);
+
+		_options = Options.Create(new BotOptions
+		{
+			ClanIds = [NlbeClanId, Nlbe2ClanId],
+			ChannelIds = new()
+			{
+				HallOfFame = HallOfFameChannelId,
+				MasteryReplays = MasteryReplaysChannelId,
+				BotTest = BotTestChannelId
+			},
+			HofWaitTimeInSeconds = 0
+		});
+
+		_loggerMock = Substitute.For<ILogger<HallOfFameService>>();
+		_messageServiceMock = Substitute.For<IMessageService>();
+		_mapServiceMock = Substitute.For<IMapService>();
+		_replayServiceMock = Substitute.For<IReplayService>();
+		_vehiclesRepositoryMock = Substitute.For<IVehiclesRepository>();
+
+		_hallOfFameChannelMock = CreateChannel(HallOfFameChannelId);
+		_masteryReplaysChannelMock = CreateChannel(MasteryReplaysChannelId);
+		_botTestChannelMock = CreateChannel(BotTestChannelId);
+
+		_guildMock = Substitute.For<IDiscordGuild>();
+		_guildMock.Name.Returns("NLBE");
+		_guildMock.GetChannel(HallOfFameChannelId).Returns(_hallOfFameChannelMock);
+		_guildMock.GetChannel(MasteryReplaysChannelId).Returns(_masteryReplaysChannelMock);
+		_guildMock.GetChannel(BotTestChannelId).Returns(_botTestChannelMock);
+		_masteryReplaysChannelMock.Guild.Returns(_guildMock);
+
+		_memberMock = Substitute.For<IDiscordMember>();
+		_uploadMessageMock = Substitute.For<IDiscordMessage>();
+		_attachmentMock = Substitute.For<IDiscordAttachment>();
+		_replyMessageMock = Substitute.For<IDiscordMessage>();
+		_replyMessageMock.Content.Returns("reply");
+
+		_mapServiceMock.GetAllMaps().Returns([]);
+		_replayServiceMock.GetDescriptionForReplay(Arg.Any<IDiscordGuild>(), Arg.Any<WotInspectorBattle>(), Arg.Any<int>(), Arg.Any<string>()).Returns("description");
+		_messageServiceMock.SayReplayIsWorthy(default!, default!, default!, default, default!).ReturnsForAnyArgs(_replyMessageMock);
+		_messageServiceMock.SayReplayNotWorthy(default!, default!, default!, default!).ReturnsForAnyArgs(_replyMessageMock);
+		_messageServiceMock.SaySomethingWentWrong(default!, default!, default!, default(string)!).ReturnsForAnyArgs(_replyMessageMock);
+		_messageServiceMock.SayCannotBePlayedAt(default!, default!, default!, default!).ReturnsForAnyArgs(_replyMessageMock);
+		_messageServiceMock.SendMessage(default!, default, default!, default!).ReturnsForAnyArgs(_replyMessageMock);
+		_messageServiceMock.CreateEmbed(default!, default!, default).ReturnsForAnyArgs(_replyMessageMock);
+		_messageServiceMock.CreateStandardEmbed(default!, default!, default).ReturnsForAnyArgs(call =>
+			CreateEmbed(call.ArgAt<string>(0), call.ArgAt<string>(1)));
+
+		_service = new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock,
+										 _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock);
+	}
+
+	[TestCleanup]
+	public void Cleanup()
+	{
+		_realDiscordClient.Dispose();
+	}
+
+	#region Handle: validation
+
+	[TestMethod]
+	public async Task Handle_ReturnsEmptyResult_WhenBotTestChannelIsMissing()
+	{
+		// Arrange.
+		_guildMock.GetChannel(BotTestChannelId).Returns((IDiscordChannel?) null);
+
+		// Act.
+		Tuple<string, IDiscordMessage?> result = await HandleAsync();
+
+		// Assert.
+		Assert.AreEqual(string.Empty, result.Item1);
+		Assert.IsNull(result.Item2);
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!);
+	}
+
+	[TestMethod]
+	public async Task Handle_RejectsReplay_WhenPostedInOtherChannel()
+	{
+		// Act.
+		Tuple<string, IDiscordMessage?> result = await _service.Handle(string.Empty, _attachmentMock, CreateChannel(999), _guildMock, _memberMock, _uploadMessageMock);
+
+		// Assert.
+		Assert.AreEqual("Kanaal is niet geschikt voor HOF.", result.Item1);
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!);
+	}
+
+	[TestMethod]
+	public async Task Handle_AcceptsReplay_FromBotTestChannel()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("abc", damage: 1000));
+		ArrangeHallOfFame(CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "old", 2000)])));
+
+		// Act.
+		await _service.Handle(string.Empty, _attachmentMock, _botTestChannelMock, _guildMock, _memberMock, _uploadMessageMock);
+
+		// Assert.
+		await _replayServiceMock.Received(1).GetReplayInfo(string.Empty, _attachmentMock);
+	}
+
+	[TestMethod]
+	public async Task Handle_ReturnsMessage_WhenReplayCannotBeRead()
+	{
+		// Arrange.
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), _attachmentMock).Returns((WotInspectorBattle?) null);
+
+		// Act.
+		Tuple<string, IDiscordMessage?> result = await HandleAsync();
+
+		// Assert.
+		Assert.AreEqual("Replayobject was null.", result.Item1);
+		Assert.IsNull(result.Item2);
+	}
+
+	[TestMethod]
+	public async Task Handle_RejectsSpecialGameModes()
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		battle.BattleType = 2;
+		ArrangeReplay(battle);
+
+		// Act.
+		Tuple<string, IDiscordMessage?> result = await HandleAsync();
+
+		// Assert.
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
+			Arg.Is<string>(s => s!.Contains("standaardbattles")));
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Title == "Resultaat"));
+		Assert.AreSame(_replyMessageMock, result.Item2);
+		AssertHallOfFameUnchanged();
+	}
+
+	[TestMethod]
+	public async Task Handle_RejectsRoomTypesThatDoNotCount()
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		battle.RoomType = 2;
+		ArrangeReplay(battle);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await _messageServiceMock.Received(1).SayCannotBePlayedAt(_masteryReplaysChannelMock, _memberMock, "NLBE", battle.RoomTypeAsString);
+		AssertHallOfFameUnchanged();
+		_loggerMock.DidNotReceive().Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task Handle_WarnsAboutTheNumber_WhenTheRoomTypeIsUnknown()
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		battle.RoomType = 99;
+		ArrangeReplay(battle);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await _messageServiceMock.Received(1).SayCannotBePlayedAt(_masteryReplaysChannelMock, _memberMock, "NLBE", string.Empty);
+		_loggerMock.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("unknown room type 99")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+		AssertHallOfFameUnchanged();
+	}
+
+	[TestMethod]
+	public async Task Handle_RejectsReplay_FromPlayerOutsideNlbeClans()
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		SetClan(battle, 1);
+		ArrangeReplay(battle);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
+			Arg.Is<string>(s => s!.Contains("NLBE-clanleden")));
+		AssertHallOfFameUnchanged();
+	}
+
+	[TestMethod]
+	public async Task Handle_RejectsReplay_WhenTheProtagonistIsMissingFromThePlayerData()
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		battle.PlayersData = [];
+		ArrangeReplay(battle);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
+			Arg.Is<string>(s => s!.Contains("NLBE-clanleden")));
+		AssertHallOfFameUnchanged();
+	}
+
+	[TestMethod]
+	[DataRow(NlbeClanId)]
+	[DataRow(Nlbe2ClanId)]
+	public async Task Handle_AcceptsReplay_FromBothNlbeClans(long clanId)
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		SetClan(battle, clanId);
+		ArrangeReplay(battle);
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "old", 2000)]));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await tierMessage.Received(1).ModifyAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	#endregion
+
+	#region Handle: adding replays
+
+	[TestMethod]
+	public async Task Handle_AddsReplayAtCorrectPosition_WhenTankHasFreePlaces()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500, player: "Bob"));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 3000), Entry("Carol", "c", 2000)]));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		Tuple<string, IDiscordMessage?> result = await HandleAsync();
+
+		// Assert.
+		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
+		string[] expectedPlayers = ["Alice", "Bob", "Carol"];
+		CollectionAssert.AreEqual(expectedPlayers, hof.Single().Item2.Select(h => h.Speler).ToArray());
+		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 2, _uploadMessageMock);
+		await _replayServiceMock.Received(1).GetDescriptionForReplay(_guildMock, Arg.Any<WotInspectorBattle>(), 2);
+		Assert.AreSame(_replyMessageMock, result.Item2);
+	}
+
+	[TestMethod]
+	public async Task Handle_AddsFirstReplay_WhenTierHasNoReplaysYet()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500, player: "Bob"));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1);
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
+		Assert.AreEqual("Tiger II", hof.Single().Item1);
+		Assert.AreEqual("Bob", hof.Single().Item2.Single().Speler);
+		Assert.AreEqual(2500, hof.Single().Item2.Single().Damage);
+		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 1, _uploadMessageMock);
+	}
+
+	[TestMethod]
+	public async Task Handle_ReplacesLowestEntry_WhenTankIsFullAndReplayIsBetter()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500, player: "Bob"));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 3000), Entry("Carol", "c", 2000), Entry("Dave", "d", 1000)]));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
+		string[] expectedPlayers = ["Alice", "Bob", "Carol"];
+		CollectionAssert.AreEqual(expectedPlayers, hof.Single().Item2.Select(h => h.Speler).ToArray());
+		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 2, _uploadMessageMock);
+	}
+
+	[TestMethod]
+	public async Task Handle_KeepsHallOfFame_WhenTankIsFullAndReplayIsNotBetter()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 900, player: "Bob"));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 3000), Entry("Carol", "c", 2000), Entry("Dave", "d", 1000)]));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+		await _messageServiceMock.Received(1).SayReplayNotWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", _uploadMessageMock);
+	}
+
+	[TestMethod]
+	public async Task Handle_KeepsHallOfFame_WhenReplayWasAlreadyAdded()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("a", damage: 3000, player: "Alice"));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 3000)]));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		Tuple<string, IDiscordMessage?> result = await HandleAsync();
+
+		// Assert.
+		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Title.Contains("staat er al in")));
+		Assert.AreEqual(string.Empty, result.Item1);
+	}
+
+	[TestMethod]
+	[DataRow(LinkWithQuery, DisplayName = "Link as WotInspector returns it")]
+	[DataRow(EscapedLinkWithQuery, DisplayName = "Link escaped by an older version")]
+	public async Task Handle_KeepsHallOfFame_WhenReplayWithAQueryStringWasAlreadyAdded(string existingLink)
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle(LionReplayId, damage: 3000, player: "Alice");
+		battle.DetailsUrl = LinkWithQuery;
+		ArrangeReplay(battle);
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [$"[Alice]({existingLink}) `3000 dmg`"]));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Title.Contains("staat er al in")));
+	}
+
+	[TestMethod]
+	public async Task EditHOFMessage_KeepsTheUnderscoresOfReplayLinks()
+	{
+		// Arrange.
+		IDiscordMessage message = CreateTierMessage(10, 1, ("Lion", [$"[Alice]({EscapedLinkWithQuery}) `3747 dmg`"]));
+		List<Tuple<string, List<TankHof>>> hof = _service.ConvertHOFMessageToTupleListAsync(message, 10);
+
+		// Act.
+		await _service.EditHOFMessage(message, hof);
+
+		// Assert.
+		Assert.AreEqual(LinkWithQuery, hof.Single().Item2.Single().Link);
+		Assert.AreEqual($"1. [Alice]({LinkWithQuery}) `3747 dmg`", GetModifiedEmbed(message).Fields.Single().Value.TrimEnd());
+	}
+
+	[TestMethod]
+	public async Task Handle_MatchesTankNameIgnoringCase()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500, player: "Bob"));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 3000)]));
+		ArrangeHallOfFame(tierMessage);
+		_vehiclesRepositoryMock.GetByIdAsync(VehicleId).Returns(new WotbVehicle { TankId = VehicleId, Name = "TIGER II", Tier = 8 });
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
+		Assert.AreEqual("Tiger II", hof.Single().Item1);
+		string[] expectedPlayers = ["Alice", "Bob"];
+		CollectionAssert.AreEqual(expectedPlayers, hof.Single().Item2.Select(h => h.Speler).ToArray());
+	}
+
+	[TestMethod]
+	public async Task Handle_AddsNewTank_WhenTierAlreadyContainsOtherTanks()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500, player: "Bob"));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Panther II", [Entry("Alice", "a", 3000)]));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		Tuple<string, IDiscordMessage?> result = await HandleAsync();
+
+		// Assert.
+		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
+		string[] expectedTanks = ["Panther II", "Tiger II"];
+		CollectionAssert.AreEqual(expectedTanks, hof.Select(t => t.Item1).ToArray());
+		Assert.AreEqual("Bob", hof[1].Item2.Single().Speler);
+		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 1, _uploadMessageMock);
+		Assert.AreSame(_replyMessageMock, result.Item2);
+	}
+
+	[TestMethod]
+	public async Task Handle_UsesTierMessageThatContainsTheTank_WhenTierHasMultipleMessages()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500, player: "Bob"));
+		IDiscordMessage firstMessage = CreateTierMessage(8, 1, ("Panther II", [Entry("Alice", "a", 3000)]));
+		IDiscordMessage secondMessage = CreateTierMessage(8, 2, ("Tiger II", [Entry("Carol", "c", 3000)]));
+		ArrangeHallOfFame(secondMessage, firstMessage); // Discord returns the newest message first.
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await firstMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+		await secondMessage.Received(1).ModifyAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	public async Task Handle_ReportsError_WhenVehicleIsUnknown()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 3000)]));
+		ArrangeHallOfFame(tierMessage);
+		_vehiclesRepositoryMock.GetByIdAsync(VehicleId).Returns((WotbVehicle?) null);
+
+		// Act.
+		Tuple<string, IDiscordMessage?> result = await HandleAsync();
+
+		// Assert.
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
+			Arg.Is<string>(s => s!.Contains("tank van de replay")));
+		Assert.AreEqual("reply", result.Item1);
+		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	public async Task Handle_CreatesTierMessageAtTheEnd_WhenTierIsMissingAndNoLowerTiersExist()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500, player: "Bob"));
+		ArrangeHallOfFame(CreateTierMessage(10, 1));
+		IDiscordMessage newTier8 = CreateTierMessage(8, 2);
+		_hallOfFameChannelMock.SendMessageAsync(null!, Arg.Is<IDiscordEmbed>(e => e!.Title == TierTitle(8))).Returns(newTier8);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		Assert.AreEqual("Bob", ReadModifiedHallOfFame(newTier8, 8).Single().Item2.Single().Speler);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().SaySomethingWentWrong(default!, default!, default!, default(string)!);
+	}
+
+	[TestMethod]
+	public async Task Handle_MovesLowerTiersDown_WhenTierMessageIsMissing()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500, player: "Bob"));
+		IDiscordMessage tier9 = CreateTierMessage(9, 1);
+		IDiscordMessage tier7 = CreateTierMessage(7, 2, ("Tiger I", [Entry("Alice", "a", 3000)]));
+		IDiscordMessage tier6 = CreateTierMessage(6, 3, ("KV-1S", [Entry("Carol", "c", 2000)]));
+		ArrangeHallOfFame(tier6, tier7, tier9);
+		IDiscordMessage newTier8 = CreateTierMessage(8, 2);
+		_hallOfFameChannelMock.GetMessageAsync(2).Returns(newTier8);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		// Every lower tier moves one message down: tier 7's message becomes tier 8, tier 6's becomes tier 7, and tier 6 is re-posted.
+		await tier7.Received(1).ModifyAsync(Arg.Is<IDiscordEmbed>(e => e!.Title == TierTitle(8)));
+		await tier6.Received(1).ModifyAsync(null!, Arg.Is<IDiscordEmbed>(e => e!.Title == TierTitle(7)));
+		await _hallOfFameChannelMock.Received(1).SendMessageAsync(null!, Arg.Is<IDiscordEmbed>(e => e!.Title == TierTitle(6) && e.Fields.Count == 1));
+		Assert.AreEqual("Bob", ReadModifiedHallOfFame(newTier8, 8).Single().Item2.Single().Speler);
+		await tier9.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	public async Task Handle_ReportsError_WhenHallOfFameChannelIsMissing()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500));
+		_guildMock.GetChannel(HallOfFameChannelId).Returns((IDiscordChannel?) null);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
+			Arg.Is<string>(s => s!.Contains("kon niet gevonden worden")));
+	}
+
+	[TestMethod]
+	public async Task Handle_ReportsErrorAndKeepsHallOfFame_WhenAnotherBotPostedATierMessage()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 3000)]));
+		SetAuthor(tierMessage, OtherBotUserId);
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await tierMessage.DidNotReceiveWithAnyArgs().ModifyAsync(default(IDiscordEmbed)!);
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", "**Het bericht van de tier van de replay kon niet gevonden worden!**");
+		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(v => v.ToString()!.Contains("nlbe migratehof")), null, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	#endregion
+
+	#region MigrateHOFMessages
+
+	[TestMethod]
+	public async Task MigrateHOFMessages_RepostsAllTierMessagesOldestFirst_AndDeletesTheOldOnes()
+	{
+		// Arrange.
+		IDiscordMessage tier10 = CreateTierMessage(10, 1);
+		IDiscordMessage tier9 = CreateTierMessage(9, 2);
+		IDiscordMessage other = Substitute.For<IDiscordMessage>();
+		other.Embeds.Returns([]);
+		SetAuthor(tier10, OtherBotUserId);
+		ArrangeHallOfFame(other, tier9, tier10);
+		List<string> repostedTitles = [];
+		await _hallOfFameChannelMock.SendMessageAsync(null!, Arg.Do<IDiscordEmbed>(embed => repostedTitles.Add(embed.Title)));
+
+		// Act.
+		int? result = await _service.MigrateHOFMessages(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(2, result);
+		string[] expectedTitles = [TierTitle(10), TierTitle(9)];
+		CollectionAssert.AreEqual(expectedTitles, repostedTitles);
+		await tier10.Received(1).DeleteAsync();
+		await tier9.Received(1).DeleteAsync();
+		await other.DidNotReceive().DeleteAsync();
+	}
+
+	[TestMethod]
+	public async Task MigrateHOFMessages_DoesNothing_WhenAllTierMessagesAreOwn()
+	{
+		// Arrange.
+		IDiscordMessage tier10 = CreateTierMessage(10, 1);
+		ArrangeHallOfFame(tier10);
+
+		// Act.
+		int? result = await _service.MigrateHOFMessages(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(0, result);
+		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await tier10.DidNotReceive().DeleteAsync();
+	}
+
+	[TestMethod]
+	public async Task MigrateHOFMessages_ReturnsNull_WhenTheChannelIsMissing()
+	{
+		// Arrange.
+		_guildMock.GetChannel(HallOfFameChannelId).Returns((IDiscordChannel?) null);
+
+		// Act.
+		int? result = await _service.MigrateHOFMessages(_guildMock);
+
+		// Assert.
+		Assert.IsNull(result);
+	}
+
+	#endregion
+
+	#region ConvertHOFMessageToTupleListAsync / EditHOFMessage
+
+	[TestMethod]
+	public void ConvertHOFMessageToTupleList_ParsesTanksAndEntries()
+	{
+		// Arrange.
+		IDiscordMessage message = CreateTierMessage(8, 1,
+			("Tiger II", [Entry("Alice", "a", 3000), Entry("Player With Spaces", "b", 2000)]),
+			("Panther II", [Entry("Carol", "c", 1500)]));
+
+		// Act.
+		List<Tuple<string, List<TankHof>>> hof = _service.ConvertHOFMessageToTupleListAsync(message, 8);
+
+		// Assert.
+		Assert.HasCount(2, hof);
+		Assert.AreEqual("Tiger II", hof[0].Item1);
+		TankHof second = hof[0].Item2[1];
+		Assert.AreEqual("Player With Spaces", second.Speler);
+		Assert.AreEqual(ReplayBaseUrl + "b", second.Link);
+		Assert.AreEqual(2000, second.Damage);
+		Assert.AreEqual(8, second.Tier);
+		Assert.AreEqual(2, second.Place);
+		Assert.AreEqual("Carol", hof[1].Item2.Single().Speler);
+	}
+
+	[TestMethod]
+	public void ConvertHOFMessageToTupleList_ReturnsNull_WhenMessageHasNoEntries()
+	{
+		// Act.
+		List<Tuple<string, List<TankHof>>> hof = _service.ConvertHOFMessageToTupleListAsync(CreateTierMessage(8, 1), 8);
+
+		// Assert.
+		Assert.IsNull(hof);
+	}
+
+	[TestMethod]
+	public async Task EditHOFMessage_WritesEntriesSortedByDamage_InParsableFormat()
+	{
+		// Arrange.
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		List<Tuple<string, List<TankHof>>> hof =
+		[
+			new("Tiger_II", [new TankHof(ReplayBaseUrl + "a", "Low", "Tiger_II", 1000, 8), new TankHof(ReplayBaseUrl + "b", "High_Player", "Tiger_II", 3000, 8)])
+		];
+
+		// Act.
+		await _service.EditHOFMessage(message, hof);
+
+		// Assert.
+		IDiscordEmbed embed = GetModifiedEmbed(message);
+		Assert.AreEqual(TierTitle(8), embed.Title);
+		Assert.AreEqual("Tiger_II", embed.Fields[0].Name);
+		Assert.StartsWith($"1. [HighˍPlayer]({ReplayBaseUrl}b) `3000 dmg`", embed.Fields[0].Value);
+
+		List<Tuple<string, List<TankHof>>> parsed = _service.ConvertHOFMessageToTupleListAsync(AsReceivedFromDiscord(embed), 8);
+		string[] expectedPlayers = ["HighˍPlayer", "Low"];
+		CollectionAssert.AreEqual(expectedPlayers, parsed.Single().Item2.Select(h => h.Speler).ToArray());
+		int[] expectedDamage = [3000, 1000];
+		CollectionAssert.AreEqual(expectedDamage, parsed.Single().Item2.Select(h => h.Damage).ToArray());
+	}
+
+	[TestMethod]
+	public async Task EditHOFMessage_SkipsTanksWithoutEntries()
+	{
+		// Arrange.
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		List<Tuple<string, List<TankHof>>> hof =
+		[
+			new("Empty", []),
+			new("Tiger II", [new TankHof(ReplayBaseUrl + "a", "Alice", "Tiger II", 1000, 8)])
+		];
+
+		// Act.
+		await _service.EditHOFMessage(message, hof);
+
+		// Assert.
+		Assert.AreEqual("Tiger II", GetModifiedEmbed(message).Fields.Single().Name);
+	}
+
+	[TestMethod]
+	public async Task EditHOFMessage_AddsMaintenanceReaction_WhenEditingFails()
+	{
+		// Arrange.
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.ModifyAsync(Arg.Any<IDiscordEmbed>()).ThrowsAsync(new InvalidOperationException("boom"));
+		List<Tuple<string, List<TankHof>>> hof = [new("Tiger II", [new TankHof(ReplayBaseUrl + "a", "Alice", "Tiger II", 1000, 8)])];
+
+		// Act.
+		await _service.EditHOFMessage(message, hof);
+
+		// Assert.
+		await message.Received(1).CreateReactionAsync(Arg.Any<IDiscordEmoji>());
+	}
+
+	[TestMethod]
+	public async Task EditHOFMessage_LogsMigrationHint_WhenTheMessageIsNotOwn()
+	{
+		// Arrange.
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		UnauthorizedAccessException exception = new();
+		message.ModifyAsync(Arg.Any<IDiscordEmbed>()).ThrowsAsync(exception);
+		List<Tuple<string, List<TankHof>>> hof = [new("Tiger II", [new TankHof(ReplayBaseUrl + "a", "Alice", "Tiger II", 1000, 8)])];
+
+		// Act.
+		await _service.EditHOFMessage(message, hof);
+
+		// Assert.
+		await message.Received(1).CreateReactionAsync(Arg.Any<IDiscordEmoji>());
+		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(v => v.ToString()!.Contains("nlbe migratehof")), exception, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	#endregion
+
+	#region GetTierMessages / GetTankHofsPerPlayer
+
+	[TestMethod]
+	public void GetTierMessages_ReturnsMessagesOfTier_OldestFirst()
+	{
+		// Arrange.
+		IDiscordMessage tier8First = CreateTierMessage(8, 1);
+		IDiscordMessage tier8Second = CreateTierMessage(8, 2);
+		IDiscordMessage tier7 = CreateTierMessage(7, 3);
+		IDiscordMessage noEmbed = Substitute.For<IDiscordMessage>();
+		noEmbed.Embeds.Returns([]);
+
+		// Act.
+		List<IDiscordMessage> result = _service.GetTierMessages(8, [noEmbed, tier7, tier8Second, tier8First]);
+
+		// Assert.
+		CollectionAssert.AreEqual(new[] { tier8First, tier8Second }, result);
+	}
+
+	[TestMethod]
+	public async Task GetTankHofsPerPlayer_GroupsEntriesPerPlayer()
+	{
+		// Arrange.
+		ArrangeHallOfFame(
+			CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 3000), Entry("Bob", "b", 2000)])),
+			CreateTierMessage(7, 2, ("Tiger I", [Entry("Alice", "c", 2500)])));
+
+		// Act.
+		List<Tuple<string, List<TankHof>>> players = await _service.GetTankHofsPerPlayer(_guildMock);
+
+		// Assert.
+		string[] expectedPlayers = ["Alice", "Bob"];
+		CollectionAssert.AreEquivalent(expectedPlayers, players.Select(p => p.Item1).ToArray());
+		string[] expectedTanks = ["Tiger I", "Tiger II"];
+		CollectionAssert.AreEquivalent(expectedTanks, players.Single(p => p.Item1 == "Alice").Item2.Select(h => h.Tank).ToArray());
+		Assert.AreEqual(2000, players.Single(p => p.Item1 == "Bob").Item2.Single().Damage);
+	}
+
+	[TestMethod]
+	public async Task GetTankHofsPerPlayer_ReturnsEmpty_WhenHallOfFameChannelIsMissing()
+	{
+		// Arrange.
+		_guildMock.GetChannel(HallOfFameChannelId).Returns((IDiscordChannel?) null);
+
+		// Act.
+		List<Tuple<string, List<TankHof>>> players = await _service.GetTankHofsPerPlayer(_guildMock);
+
+		// Assert.
+		Assert.IsEmpty(players);
+	}
+
+	#endregion
+
+	#region CreateOrCleanHOFMessages
+
+	[TestMethod]
+	public async Task CreateOrCleanHOFMessages_CreatesAllTiers_WhenChannelIsEmpty()
+	{
+		// Act.
+		bool result = await _service.CreateOrCleanHOFMessages(_hallOfFameChannelMock, []);
+
+		// Assert.
+		Assert.IsTrue(result);
+		await _hallOfFameChannelMock.Received(10).SendMessageAsync(null!, Arg.Any<IDiscordEmbed>());
+		await _hallOfFameChannelMock.Received(1).SendMessageAsync(null!, Arg.Is<IDiscordEmbed>(e => e!.Title == TierTitle(10)));
+		await _hallOfFameChannelMock.Received(1).SendMessageAsync(null!, Arg.Is<IDiscordEmbed>(e => e!.Title == TierTitle(1)));
+	}
+
+	[TestMethod]
+	public async Task CreateOrCleanHOFMessages_ResetsExistingAndDeletesDuplicateTierMessages()
+	{
+		// Arrange.
+		IDiscordMessage tier10 = CreateTierMessage(10, 1);
+		IDiscordMessage tier9First = CreateTierMessage(9, 2);
+		IDiscordMessage tier9Second = CreateTierMessage(9, 3);
+
+		// Act.
+		await _service.CreateOrCleanHOFMessages(_hallOfFameChannelMock, [new(9, tier9Second), new(9, tier9First), new(10, tier10)]);
+
+		// Assert.
+		await tier10.Received(1).ModifyAsync(Arg.Is<IDiscordEmbed>(e => e!.Title == TierTitle(10)));
+		await tier9First.Received(1).ModifyAsync(Arg.Is<IDiscordEmbed>(e => e!.Title == TierTitle(9)));
+		await tier9Second.Received(1).DeleteAsync();
+		await _hallOfFameChannelMock.Received(8).SendMessageAsync(null!, Arg.Any<IDiscordEmbed>());
+	}
+
+	#endregion
+
+	#region HofAfterUpload
+
+	[TestMethod]
+	[DataRow("Kanaal is niet geschikt voor HOF.", DisplayName = "Result with text")]
+	[DataRow("", DisplayName = "No result message")]
+	public async Task HofAfterUpload_ReplacesTheInProgressReactionWithAnError_WhenTheReplayWasNotProcessed(string result)
+	{
+		// Act.
+		await _service.HofAfterUpload(new(result, null), _uploadMessageMock);
+
+		// Assert.
+		await _uploadMessageMock.Received(1).DeleteReactionsEmojiAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.IN_PROGRESS_REACTION));
+		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.ERROR_REACTION));
+		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Any<IDiscordEmoji>());
+	}
+
+	[TestMethod]
+	public async Task HofAfterUpload_ReactsBeforeTheWaitTime()
+	{
+		// Arrange.
+		_options.Value.HofWaitTimeInSeconds = 3600;
+		IDiscordMessage resultMessage = Substitute.For<IDiscordMessage>();
+		resultMessage.Embeds.Returns([CreateEmbed("Hoera! Je replay staat in de HOF", "intro\n\nline 1")]);
+
+		// Act.
+		Task afterUpload = _service.HofAfterUpload(new(string.Empty, resultMessage), _uploadMessageMock);
+
+		// Assert.
+		await _uploadMessageMock.Received(1).DeleteReactionsEmojiAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.IN_PROGRESS_REACTION));
+		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == ":thumbsup:"));
+		Assert.IsFalse(afterUpload.IsCompleted, "The result message is shortened only after the wait time.");
+		await resultMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	public async Task HofAfterUpload_ReactsThumbsUp_AndShortensResult_WhenReplayIsInHallOfFame()
+	{
+		// Arrange.
+		IDiscordMessage resultMessage = Substitute.For<IDiscordMessage>();
+		resultMessage.Embeds.Returns([CreateEmbed("Hoera! Je replay staat in de HOF", "intro\n\nline 1\nline 2")]);
+
+		// Act.
+		await _service.HofAfterUpload(new(string.Empty, resultMessage), _uploadMessageMock);
+
+		// Assert.
+		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == ":thumbsup:"));
+		IDiscordEmbed embed = GetModifiedEmbed(resultMessage);
+		Assert.AreEqual("Resultaat", embed.Title);
+		Assert.AreEqual($"line 1{Environment.NewLine}line 2{Environment.NewLine}", embed.Description);
+	}
+
+	[TestMethod]
+	public async Task HofAfterUpload_ReactsThumbsDown_WhenReplayIsNotInHallOfFame()
+	{
+		// Arrange.
+		IDiscordMessage resultMessage = Substitute.For<IDiscordMessage>();
+		resultMessage.Embeds.Returns([CreateEmbed("Helaas... Deze replay staat er al in.", "line 1")]);
+
+		// Act.
+		await _service.HofAfterUpload(new(string.Empty, resultMessage), _uploadMessageMock);
+
+		// Assert.
+		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == ":thumbsdown:"));
+	}
+
+	#endregion
+
+	[TestMethod]
+	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
+	{
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(null!, _options, _discordMessageUtils, _messageServiceMock, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, null!, _discordMessageUtils, _messageServiceMock, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, null!, _messageServiceMock, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, null!, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, null!, _replayServiceMock, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, _mapServiceMock, null!, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, _mapServiceMock, _replayServiceMock, null!));
+	}
+
+	#region Helpers
+
+	private Task<Tuple<string, IDiscordMessage?>> HandleAsync()
+	{
+		return _service.Handle(string.Empty, _attachmentMock, _masteryReplaysChannelMock, _guildMock, _memberMock, _uploadMessageMock);
+	}
+
+	private static IDiscordChannel CreateChannel(ulong id)
+	{
+		IDiscordChannel channel = Substitute.For<IDiscordChannel>();
+		channel.Id.Returns(id);
+		IDiscordMessage lastMessage = Substitute.For<IDiscordMessage>();
+		channel.GetMessagesAsync(1).Returns([lastMessage]);
+		return channel;
+	}
+
+	private static WotInspectorBattle CreateBattle(string id, int damage, string player = "Bob")
+	{
+		WotInspectorBattle battle = new()
+		{
+			Id = id,
+			DetailsUrl = ReplayBaseUrl + id,
+			PlayerName = player,
+			DamageMade = damage,
+			VehicleDescr = VehicleId,
+			BattleType = 0,
+			RoomType = 1,
+			Protagonist = ProtagonistAccountId
+		};
+		SetClan(battle, NlbeClanId);
+		return battle;
+	}
+
+	/// <summary>
+	/// Sets the clan of the protagonist the way WotInspector returns it: the WotB clan ID in the player data, and
+	/// the clan ID with the EU region offset in <c>protagonist_clan</c>.
+	/// </summary>
+	private static void SetClan(WotInspectorBattle battle, long clanId)
+	{
+		battle.ProtagonistClan = 500000000 + clanId;
+		battle.PlayersData = [new WotInspectorPlayerData { DbId = ProtagonistAccountId, ClanId = clanId }];
+	}
+
+	private void ArrangeReplay(WotInspectorBattle battle)
+	{
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), _attachmentMock).Returns(battle);
+		_vehiclesRepositoryMock.GetByIdAsync(VehicleId).Returns(new WotbVehicle { TankId = VehicleId, Name = "Tiger II", Tier = 8 });
+	}
+
+	/// <param name="messagesNewestFirst">The HOF messages in the order Discord returns them: newest first.</param>
+	private void ArrangeHallOfFame(params IDiscordMessage[] messagesNewestFirst)
+	{
+		_hallOfFameChannelMock.GetMessagesAsync(100).Returns(messagesNewestFirst);
+	}
+
+	private void AssertHallOfFameUnchanged()
+	{
+		_hallOfFameChannelMock.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
+	}
+
+	private string TierTitle(int tier)
+	{
+		return "Tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier));
+	}
+
+	private static string Entry(string player, string replayId, int damage)
+	{
+		return $"[{player}]({ReplayBaseUrl}{replayId}) `{damage} dmg`";
+	}
+
+	private IDiscordMessage CreateTierMessage(int tier, ulong id, params (string Tank, string[] Entries)[] tanks)
+	{
+		DiscordEmbedBuilder builder = new()
+		{
+			Title = TierTitle(tier),
+			Description = tanks.Length == 0 ? "Nog geen replays aan deze tier toegevoegd." : string.Empty
+		};
+
+		foreach ((string tank, string[] entries) in tanks)
+		{
+			builder.AddField(tank, string.Join("\n", entries.Select((entry, index) => $"{index + 1}. {entry}")));
+		}
+
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.Id.Returns(id);
+		message.Embeds.Returns([new DiscordEmbedWrapper(builder.Build())]);
+		return message;
+	}
+
+	private static void SetAuthor(IDiscordMessage message, ulong userId)
+	{
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.Id.Returns(userId);
+		message.Author.Returns(author);
+	}
+
+	private static DiscordEmbedWrapper CreateEmbed(string title, string description)
+	{
+		return new DiscordEmbedWrapper(new DiscordEmbedBuilder { Title = title, Description = description }.Build());
+	}
+
+	private static IDiscordEmbed GetModifiedEmbed(IDiscordMessage message)
+	{
+		return (IDiscordEmbed) message.ReceivedCalls()
+			.Single(call => call.GetMethodInfo().Name == nameof(IDiscordMessage.ModifyAsync) && call.GetArguments().Length == 1)
+			.GetArguments()[0]!;
+	}
+
+	/// <summary>
+	/// Discord trims field values, so the trailing line break written by the bot is gone when the message is read back.
+	/// </summary>
+	private static IDiscordMessage AsReceivedFromDiscord(IDiscordEmbed embed)
+	{
+		DiscordEmbedBuilder builder = new()
+		{
+			Title = embed.Title
+		};
+		foreach (DiscordEmbedField field in embed.Fields)
+		{
+			builder.AddField(field.Name, field.Value.Trim());
+		}
+
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.Embeds.Returns([new DiscordEmbedWrapper(builder.Build())]);
+		return message;
+	}
+
+	private List<Tuple<string, List<TankHof>>> ReadModifiedHallOfFame(IDiscordMessage tierMessage, int tier)
+	{
+		return _service.ConvertHOFMessageToTupleListAsync(AsReceivedFromDiscord(GetModifiedEmbed(tierMessage)), tier);
+	}
+
+	#endregion
+}

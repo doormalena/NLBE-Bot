@@ -2,6 +2,7 @@ namespace WorldOfTanksBlitzApi;
 
 using Microsoft.Extensions.Logging;
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Text.Json;
@@ -14,9 +15,9 @@ public class WotbConnection(HttpClient client,
 							string baseUri,
 							string applicationId,
 							int maxRetries = 3,
-							Func<TimeSpan, Task> delayFunc = null) : IWotbConnection
+							Func<TimeSpan, Task>? delayFunc = null) : IWotbConnection
 {
-	private readonly HttpClient _client = client ?? throw new ArgumentNullException(nameof(client));
+	private readonly HttpClient _httpClient = client ?? throw new ArgumentNullException(nameof(client));
 	private readonly ILogger<WotbConnection> _logger = _logger ?? throw new ArgumentNullException(nameof(_logger));
 	private readonly string _baseUri = baseUri ?? throw new ArgumentNullException(nameof(baseUri));
 	private readonly string _applicationId = applicationId ?? throw new ArgumentNullException(nameof(applicationId));
@@ -24,6 +25,7 @@ public class WotbConnection(HttpClient client,
 	private readonly Func<TimeSpan, Task> _delayFunc = delayFunc ?? Task.Delay;
 
 	private const double BaseDelaySeconds = 0.5;
+	private const int MaxLoggedContentLength = 200;
 	private readonly Random _random = new();
 
 	public async Task<string> PostAsync(string relativeUrl, MultipartFormDataContent form)
@@ -36,11 +38,15 @@ public class WotbConnection(HttpClient client,
 
 		for (int attempt = 0; attempt < _maxRetries; attempt++)
 		{
-			HttpResponseMessage response = await _client.PostAsync(url, form);
+			// The application ID is sent in the form, so the URL can be logged.
+			long started = Stopwatch.GetTimestamp();
+			using HttpResponseMessage response = await _httpClient.PostAsync(url, form);
+			double elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
 			if ((int) response.StatusCode >= 500)
 			{
-				throw new InternalServerErrorException();
+				_logger.LogWarning("WotB API {RelativeUrl} returned {StatusCode} {ReasonPhrase} after {ElapsedMs:F0} ms.", relativeUrl, (int) response.StatusCode, response.ReasonPhrase, elapsedMs);
+				throw new InternalServerErrorException($"WotB API {relativeUrl} returned {(int) response.StatusCode} {response.ReasonPhrase}.");
 			}
 
 			string content = await response.Content.ReadAsStringAsync();
@@ -57,32 +63,42 @@ public class WotbConnection(HttpClient client,
 				JsonElement root = doc.RootElement;
 				bool isStatusError = root.TryGetProperty("status", out JsonElement statusElement) && statusElement.GetString() == "error";
 
-				if (isStatusError && !await HandleApiError(attempt, root))
+				if (isStatusError && !await HandleApiError(attempt, root, relativeUrl))
 				{
 					continue;
 				}
 
+				_logger.LogDebug("WotB API {RelativeUrl} answered in {ElapsedMs:F0} ms (attempt {Attempt}).", relativeUrl, elapsedMs, attempt + 1);
 				return content;
 			}
-			catch (JsonException)
+			catch (JsonException ex)
 			{
-				throw new InvalidOperationException("Failed to parse API response.");
+				_logger.LogWarning(ex, "WotB API {RelativeUrl} returned a response that is not JSON: {Content}", relativeUrl, Truncate(content));
+				throw new InvalidOperationException("Failed to parse API response.", ex);
 			}
 		}
 
+		_logger.LogWarning("WotB API {RelativeUrl} is still rate limited after {MaxRetries} attempts.", relativeUrl, _maxRetries);
 		throw new TimeoutException("Max retries exceeded due to rate limiting.");
 	}
 
-	private async Task<bool> HandleApiError(int attempt, JsonElement root)
+	private static string Truncate(string content)
+	{
+		return content.Length <= MaxLoggedContentLength ? content : content[..MaxLoggedContentLength] + "…";
+	}
+
+	private async Task<bool> HandleApiError(int attempt, JsonElement root, string relativeUrl)
 	{
 		JsonElement error = root.GetProperty("error");
 		int errorCode = error.GetProperty("code").GetInt32();
-		string message = error.GetProperty("message").GetString();
+		string? message = error.GetProperty("message").GetString();
 
 		if (errorCode == 407)
 		{
 			if (message is "INVALID_APPLICATION_ID" or "INVALID_IP_ADDRESS" or "APPLICATION_IS_BLOCKED")
 			{
+				// Every WotB call fails until this is fixed in the Wargaming developer room, so it is logged as an error.
+				_logger.LogError("WotB API {RelativeUrl} refused the request: {ApiError}. Check the application ID and the allowed IP addresses of the Wargaming application.", relativeUrl, message);
 				throw new UnauthorizedAccessException(message);
 			}
 
@@ -93,6 +109,7 @@ public class WotbConnection(HttpClient client,
 			}
 		}
 
+		_logger.LogWarning("WotB API {RelativeUrl} returned error {ApiErrorCode}: {ApiError}.", relativeUrl, errorCode, message);
 		throw new InvalidOperationException($"API error {errorCode}: {message}");
 	}
 

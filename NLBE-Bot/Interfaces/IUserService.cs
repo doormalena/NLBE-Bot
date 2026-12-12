@@ -7,13 +7,23 @@ using WorldOfTanksBlitzApi.Models;
 
 internal interface IUserService
 {
-	public Task<IDiscordMember> GetDiscordMember(IDiscordGuild guild, ulong userID);
+	public Task<IDiscordMember?> GetDiscordMember(IDiscordGuild guild, ulong userID);
 
-	public Task ChangeMemberNickname(IDiscordMember member, string nickname);
+	/// <summary>Changes the nickname; returns false when it failed. Throws <see cref="System.UnauthorizedAccessException"/> when the bot lacks permission.</summary>
+	public Task<bool> ChangeMemberNickname(IDiscordMember member, string nickname);
 
-	public string UpdateName(IDiscordMember member, string oldName);
+	/// <summary>
+	/// Returns the member's nickname with the clan tag in line with their clan role. With the <c>Nlbe</c> or <c>Nlbe2</c> role the tag
+	/// becomes that role's name (<c>[NLBE2] Player</c>), also when the tag was missing, different or missed a bracket. Without a
+	/// clan role an NLBE tag is emptied (<c>[] Player</c>), since only deputies give the clan role. Any other nickname is returned
+	/// unchanged, without trailing spaces.
+	/// </summary>
+	public string GetNicknameMatchingClanRole(IDiscordMember member);
 
 	public WotbPlayerNameInfo GetWotbPlayerNameFromDisplayName(string displayName);
+
+	/// <summary>Returns the nickname the server rules require for the WoTB player with exactly this name (<c>[CLAN] PlayerName</c>), or <c>null</c> when no such player exists.</summary>
+	public Task<string?> GetExpectedNicknameAsync(string playerName);
 
 	public Task ShowMemberInfo(IDiscordChannel channel, object gebruiker);
 
@@ -21,5 +31,5 @@ internal interface IUserService
 
 	public List<DEF> ListInMemberEmbed(int columns, List<IDiscordMember> memberList, string searchTerm);
 
-	public Task<WotbAccountInfo> SearchPlayer(IDiscordChannel channel, IDiscordMember member, IDiscordUser user, string guildName, string naam);
+	public Task<WotbAccountInfo?> SearchPlayer(IDiscordChannel channel, IDiscordMember member, IDiscordUser user, string guildName, string naam);
 }

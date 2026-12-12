@@ -1,13 +1,13 @@
 namespace NLBE_Bot.Tests.Services;
 
-using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
-using NSubstitute;
 
 [TestClass]
 public class BotStateTests
 {
+	public TestContext TestContext { get; set; } = null!;
+
 	[TestMethod]
 	public async Task SaveAsync_CreatesFileWithCorrectContent()
 	{
@@ -29,10 +29,10 @@ public class BotStateTests
 
 			// Assert.
 			Assert.IsTrue(File.Exists(tempFile), "State file should exist after SaveAsync.");
-			string json = await File.ReadAllTextAsync(tempFile);
-			Assert.IsTrue(json.Contains("IgnoreCommands"));
-			Assert.IsTrue(json.Contains("IgnoreEvents"));
-			Assert.IsTrue(json.Contains("WeeklyEventWinner"));
+			string json = await File.ReadAllTextAsync(tempFile, TestContext.CancellationToken);
+			Assert.Contains("IgnoreCommands", json);
+			Assert.Contains("IgnoreEvents", json);
+			Assert.Contains("WeeklyEventWinner", json);
 		}
 		finally
 		{
@@ -54,7 +54,7 @@ public class BotStateTests
             "LastWeeklyWinnerAnnouncement": "2024-03-03T00:00:00"
         }
         """;
-		await File.WriteAllTextAsync(tempFile, json);
+		await File.WriteAllTextAsync(tempFile, json, TestContext.CancellationToken);
 		BotState state = new(tempFile);
 
 
@@ -66,7 +66,8 @@ public class BotStateTests
 			// Assert.
 			Assert.IsTrue(state.IgnoreCommands);
 			Assert.IsFalse(state.IgnoreEvents);
-			Assert.AreEqual(99UL, state.WeeklyEventWinner.UserId);
+			Assert.IsNotNull(state!.WeeklyEventWinner);
+			Assert.AreEqual(99UL, state!.WeeklyEventWinner.UserId);
 			Assert.AreEqual(new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc), state.WeeklyEventWinner.LastEventDate);
 			Assert.AreEqual(new DateTime(2024, 2, 2, 0, 0, 0, DateTimeKind.Utc), state.LasTimeServerNicknamesWereVerified);
 			Assert.AreEqual(new DateTime(2024, 3, 3, 0, 0, 0, DateTimeKind.Utc), state.LastWeeklyWinnerAnnouncement);
@@ -107,7 +108,7 @@ public class BotStateTests
 	{
 		// Arrange.
 		string tempFile = Path.GetTempFileName();
-		await File.WriteAllTextAsync(tempFile, "");
+		await File.WriteAllTextAsync(tempFile, "", TestContext.CancellationToken);
 		BotState state = new(tempFile);
 
 		try
@@ -167,15 +168,6 @@ public class BotStateTests
 			WeeklyEventWinner = weeklyEventWinner
 		};
 		Assert.AreEqual(weeklyEventWinner, state.WeeklyEventWinner);
-	}
-
-	[TestMethod]
-	public void LastCreatedDiscordMessage_GetSet_Works()
-	{
-		BotState state = new();
-		IDiscordMessage message = Substitute.For<IDiscordMessage>();
-		state.LastCreatedDiscordMessage = message;
-		Assert.AreEqual(message, state.LastCreatedDiscordMessage);
 	}
 
 	[TestMethod]

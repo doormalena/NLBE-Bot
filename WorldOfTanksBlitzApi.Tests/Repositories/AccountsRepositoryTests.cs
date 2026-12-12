@@ -2,6 +2,7 @@ namespace WorldOfTanksBlitzApi.Tests.Repositories;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NSubstitute;
+using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -34,7 +35,7 @@ public class AccountsRepositoryTests
 		IReadOnlyList<WotbAccountListItem> result = await _repository!.SearchByNameAsync(SearchType.Exact, "Test");
 
 		// Assert.
-		Assert.AreEqual(1, result.Count);
+		Assert.HasCount(1, result);
 		Assert.AreEqual("Test", result[0].Nickname);
 		Assert.AreEqual(123, result[0].AccountId);
 	}
@@ -50,7 +51,7 @@ public class AccountsRepositoryTests
 		IReadOnlyList<WotbAccountListItem> result = await _repository!.SearchByNameAsync(SearchType.Exact, "Test");
 
 		// Assert.
-		Assert.AreEqual(0, result.Count);
+		Assert.IsEmpty(result);
 	}
 
 	[TestMethod]
@@ -121,10 +122,11 @@ public class AccountsRepositoryTests
 	}
 
 	[TestMethod]
-	public async Task GetByIdAsync_ReturnsNull_WhenDataIsMissing()
+	[DataRow("{\"data\": null}")]
+	[DataRow("{\"data\":{}}")]
+	public async Task GetByIdAsync_ReturnsNull_WhenDataIsMissing(string json)
 	{
 		// Arrange.
-		string json = "{\"data\":{}}";
 		_mockConnection!.PostAsync(Arg.Any<string>(), Arg.Any<MultipartFormDataContent>()).Returns(json);
 
 		// Act.
@@ -133,5 +135,50 @@ public class AccountsRepositoryTests
 		// Assert.
 		Assert.IsNull(result);
 	}
-}
 
+	[TestMethod]
+	public async Task GetTankStatisticsAsync_ReturnsStatistics_ThroughConnection()
+	{
+		// Arrange.
+		string json = """
+		{
+			"status": "ok",
+			"data": {
+				"123": [
+					{ "tank_id": 1, "account_id": 123, "last_battle_time": 1767225600, "battle_life_time": 3600, "max_xp": 1500, "in_garage": null, "all": { "battles": 250, "wins": 120 } }
+				]
+			}
+		}
+		""";
+		_mockConnection!.PostAsync("tanks/stats/", Arg.Any<MultipartFormDataContent>()).Returns(json);
+
+		// Act.
+		IReadOnlyList<WotbTankStatistics> result = await _repository!.GetTankStatisticsAsync(123);
+
+		// Assert.
+		Assert.HasCount(1, result);
+		Assert.AreEqual(1, result[0].TankId);
+		Assert.AreEqual(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), result[0].LastBattleTime);
+		Assert.AreEqual(3600, result[0].BattleLifeTime);
+		Assert.IsNull(result[0].InGarage);
+		Assert.AreEqual(250, result[0].All!.Battles);
+		Assert.AreEqual(120, result[0].All!.Wins);
+		await _mockConnection!.Received(1).PostAsync("tanks/stats/", Arg.Any<MultipartFormDataContent>());
+	}
+
+	[TestMethod]
+	[DataRow("""{ "status": "ok", "data": { "123": null } }""")]
+	[DataRow("""{ "status": "ok", "data": { } }""")]
+	[DataRow("""{ "status": "ok", "data": null }""")]
+	public async Task GetTankStatisticsAsync_ReturnsEmpty_WhenAccountHasNoStatistics(string json)
+	{
+		// Arrange.
+		_mockConnection!.PostAsync("tanks/stats/", Arg.Any<MultipartFormDataContent>()).Returns(json);
+
+		// Act.
+		IReadOnlyList<WotbTankStatistics> result = await _repository!.GetTankStatisticsAsync(123);
+
+		// Assert.
+		Assert.IsEmpty(result);
+	}
+}

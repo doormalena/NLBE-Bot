@@ -59,9 +59,9 @@ public class CommandEventHandlerTests
 
 		// Assert.
 		_loggerMock!.Received().Log(
-			LogLevel.Information,
+			LogLevel.Debug,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o.ToString()!.Contains("testcmd")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("testcmd")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -75,14 +75,21 @@ public class CommandEventHandlerTests
 		contextMock.GuildId.Returns(123UL); // Not a valid guild ID
 
 		// Act.
-		await _handler!.HandleCommandError(contextMock, null, null);
+		await _handler!.HandleCommandError(contextMock, null!, null!);
 
 		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Debug,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Command error ignored: guild 123 is not the configured server.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>()
+		);
 		_loggerMock!.DidNotReceive().Log(
-			Arg.Any<LogLevel>(),
+			Arg.Is<LogLevel>(level => level > LogLevel.Debug),
 			Arg.Any<EventId>(),
 			Arg.Any<object>(),
-			null,
+			Arg.Any<Exception?>(),
 			Arg.Any<Func<object, Exception?, string>>()
 		);
 	}
@@ -96,7 +103,7 @@ public class CommandEventHandlerTests
 		contextMock.SendUnauthorizedMessageAsync().Returns(Task.CompletedTask);
 
 		// Act.
-		await _handler!.HandleCommandError(contextMock, null, new Exception("Unauthorized access"));
+		await _handler!.HandleCommandError(contextMock, null!, new Exception("Unauthorized access"));
 
 		// Assert.
 		await contextMock.Received(1).SendUnauthorizedMessageAsync();
@@ -131,7 +138,7 @@ public class CommandEventHandlerTests
 		_loggerMock!.Received().Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v.ToString()!.Contains("testcmd")),
+			Arg.Is<object>(v => v!.ToString()!.Contains("testcmd")),
 			ex,
 			Arg.Any<Func<object, Exception?, string>>());
 	}

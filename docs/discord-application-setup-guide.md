@@ -1,0 +1,206 @@
+# Discord Application Setup Guide
+
+*Production & Development Configuration*
+
+This document describes how to configure a Discord Developer Application for NLBE‑Bot.
+Use this guide when creating a new application, migrating from a legacy bot, or onboarding new contributors.
+
+---
+
+## 1. Overview
+
+NLBE‑Bot is a Discord bot designed for the NLBE community.
+This guide documents all Discord Developer Portal settings required to recreate the bot’s identity, permissions, OAuth2 configuration, and gateway behavior.
+
+---
+
+## 2. General Information
+
+**Application Name:** NLBE-Bot (or NLBE-BOT (dev/test)
+**Team**: NLBE-Bot team
+**Application ID:** Generated automatically.  
+**Public Key:** Generated automatically. Required for slash command interactions.  
+**Interactions Endpoint URL:** Leave empty unless you implement HTTP-based interactions. NLBE‑Bot uses Gateway interactions.  
+**Linked Roles Verification URL:** Leave empty unless Linked Roles are implemented.  
+**Terms of Service URL:** Optional but recommended.  
+**Privacy Policy URL:** Optional but recommended.
+
+---
+
+## 3. Installation Settings
+
+### Installation Contexts
+- User Install: OFF
+- Guild Install: ON
+
+### Default Install Settings
+
+**Guild Install**
+
+**Scopes:**  
+- bot  
+
+NLBE‑Bot uses prefix text commands (`nlbe …`), not slash commands, so the `applications.commands` scope is not needed.
+
+**Permissions:**  
+- Add Reactions  
+- Ban Members  
+- Embed Links  
+- Kick Members  
+- Manage Messages  
+- Manage Nicknames  
+- Manage Roles  
+- Read Message History  
+- Send Messages  
+- View Channels  
+- Mention Everyone (only for the Tournaments or Polls feature)  
+
+See [6. Required Discord Permissions](#6-required-discord-permissions) for why each permission is needed.
+
+These settings only apply when the bot is added to a server. Changing them later doesn't change a bot that is already on a server. Update that bot in one of two ways:
+
+- In the server, under **Server Settings → Roles**, give the bot's role (the role with the bot's name) the missing permissions.
+- Or open the [invite link](#invite-link) again and authorize it for the same server. This updates the permissions of the bot's role.
+
+The startup check logs the permissions the bot still misses (see [Startup check](#startup-check)).
+
+---
+
+## 4. OAuth2 Settings
+
+**Client Information:**  
+- Client ID: auto-generated  
+- Client Secret: keep private. The bot doesn't use it. It is **not** the bot token (see [5. Bot Settings](#5-bot-settings)); using it as `NLBEBot:DiscordToken` fails with `401 Unauthorized`.
+
+**Redirects:** Leave empty unless you implement OAuth2 login flows.
+
+---
+
+## 5. Bot Settings
+
+**Username:** NLBE-Bot (or NLBE-BOT (dev/test)
+**Token:** Click **Reset Token** on this page and copy the token; Discord shows it only once. A bot token has three parts separated by dots and is about 70 characters long. Use a separate application and token for the dev/test server. Store it as `NLBEBot:DiscordToken` in user secrets (`dotnet user-secrets set "NLBEBot:DiscordToken" "<token>" --project NLBE-Bot`) or in `appsettings.{Environment}.json` on the server. Never commit it.  
+**Public Bot:** ON  
+**Requires OAuth2 Code Grant:** OFF  
+
+### Privileged Gateway Intents
+- Presence Intent: OFF  
+- Server Members Intent: ON — needed for member join/leave events and for loading all members for the daily nickname check.  
+- Message Content Intent: ON — needed to read `nlbe …` commands and replay attachments in the replay channels.  
+
+The bot requests these intents in code (`DiscordIntents.AllUnprivileged | MessageContents | GuildMembers` in `Program.cs`). It fails to connect if they are not enabled in the Developer Portal.
+
+---
+
+## 6. Required Discord Permissions
+
+The permissions below were derived from the Discord API calls in the code. Features that are disabled in `NLBEBot:Features` (all of them by default) don't need their extra permissions.
+
+### Invite link
+
+Replace `<APPLICATION_ID>` with the application ID:
+
+- Default features: `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot&permissions=402746438`
+- With Tournaments or Polls enabled (adds Mention Everyone): `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot&permissions=402877510`
+
+### Server permissions
+
+| Permission | Needed for |
+|---|---|
+| View Channels | Seeing every configured channel (`NLBEBot:ChannelIds`). |
+| Send Messages | Welcome and goodbye messages, replay results, Hall of Fame messages, command replies, and error reports in the bot test channel. |
+| Embed Links | Almost every bot reply is an embed: replay results, Hall of Fame, help, player, clan and map info. Without it, embeds are not shown. |
+| Add Reactions | Marking commands and uploads as in progress, done or failed, and the reaction choices on bot messages. Only standard (Unicode) emojis are used, so Use External Emojis is not needed. |
+| Read Message History | Reading the Hall of Fame tier messages, map images in the maps channel, old messages in the welcome channel, and reactions on messages in the rules channel. |
+| Manage Messages | Removing the in-progress reaction from a member's command message, removing a member's `:ok:` reaction in the rules channel after processing it, and cleaning up a member's messages in the welcome channel. |
+| Manage Roles | Giving new members the Noob role, swapping it for the MustReadRules role, and swapping MustReadRules for the Members role when the rules are accepted. |
+| Manage Nicknames | Setting the `[clan] name` nickname after a new member registers, updating it when the rules are accepted or a member changes their name, and correcting nicknames in the daily nickname check. |
+| Kick Members | Removing a new member who doesn't answer the bot's question in the welcome channel within `NewPlayerWaitTimeInDays`. |
+| Ban Members | Fallback when the kick fails: the bot bans and immediately unbans the member. |
+| Mention Everyone | Optional. Tournaments: the tournament announcement mentions `@everyone`. Polls: `Deputypoll` mentions the deputy roles, which needs this permission unless those roles are set to "Allow anyone to @mention this role". |
+
+Not needed, and can be removed if the bot already has them: Attach Files, Change Nickname, Connect, Moderate Members, Use External Emojis, Use Application (Slash) Commands, Administrator.
+
+### Role hierarchy
+
+Discord only lets a bot change roles and nicknames of members whose highest role is **below** the bot's highest role. Move the bot's role in **Server Settings → Roles**:
+
+- Above **Noob**, **MustReadRules** and **Members** (`NLBEBot:RoleIds`), or giving roles to new members fails.
+- Above the highest role of the members whose nickname it should correct. The bot can never change the server owner's nickname.
+- Above new members' roles, so it can kick them.
+
+### Channel overrides
+
+If channel permission overrides are used, make sure the bot keeps these permissions in each channel:
+
+| Channel (`NLBEBot:ChannelIds`) | Bot needs |
+|---|---|
+| `Welcome` | View, Send, Read Message History, Manage Messages |
+| `Rules` | View, Read Message History, Manage Messages |
+| `General`, `OldMembers` | View, Send, Embed Links |
+| `ReplayResults`, `MasteryReplays` | View, Send, Embed Links, Add Reactions, Manage Messages |
+| `HallOfFame` | View, Send, Embed Links, Read Message History, Manage Messages (to delete the messages of a previous bot in `nlbe migratehof`) |
+| `Maps` | View, Read Message History |
+| `BotTest` | View, Send, Embed Links |
+| Any channel where members use commands | View, Send, Embed Links, Add Reactions, Manage Messages |
+| `Polls`, `Deputies`, `DeputiesPolls` (Polls) | View, Send, Embed Links, Add Reactions, Mention Everyone |
+| `Log` (Tournaments, ReactionTools) | View, Send, Read Message History |
+| `TournamentSignUp` (Tournaments) | View, Send, Embed Links, Add Reactions, Read Message History, Manage Messages, Mention Everyone |
+| `WeeklyEvent` (WeeklyEvent) | View, Send, Embed Links, Read Message History |
+
+### Startup check
+
+After connecting, the bot checks the configured channels and roles against the tables above and logs a warning for every channel or role that doesn't exist, every missing permission and every managed role that is not below the bot's role. When everything is in place, it logs `Permission check passed`.
+
+### Replacing the bot application
+
+Discord only lets a bot edit messages it posted itself. When a new bot application replaces the old one:
+
+1. Set `NLBEBot:BotUserId` to the user ID of the new bot (the bot logs an error on startup when it differs).
+2. Run `nlbe migratehof` once. It reposts the Hall of Fame tier messages as the new bot, in the same order, and deletes the old ones. Until then, replays are not added to the Hall of Fame.
+
+### Direct messages
+
+Direct messages need no permission, but only arrive if the member allows direct messages from server members. The bot sends them when the daily nickname check can't fix a nickname itself, and for the WeeklyEvent feature (tank selection).
+
+---
+
+## 8. Emojis
+
+NLBE‑Bot does not use custom Emojis. Leave default.
+
+---
+
+## 9. Webhooks (Application Webhooks)
+
+NLBE‑Bot does not use application webhooks. Leave default.
+
+---
+
+## 10. Rich Presence
+
+Not used by NLBE‑Bot. Leave default.
+
+---
+
+## 11. App Testers
+
+Optional — add Discord users who should test the app.
+
+---
+
+## 12. App Verification
+
+Verification is only required if:  
+- your bot joins 100+ servers, and  
+- you want to scale beyond that limit.
+
+Requirements include:  
+- Team ownership  
+- Terms of Service URL  
+- Privacy Policy URL  
+- Verified emails + 2FA  
+- Identity verification for team owner  
+
+Production NLBE‑Bot does not require verification as it's dedicated for one server (NLBE).
+If you plan to scale, follow Discord’s verification process.

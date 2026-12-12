@@ -2,29 +2,24 @@ namespace NLBE_Bot.Services;
 
 using DSharpPlus.Entities;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
-using WorldOfTanksBlitzApi.Tools.Replays;
+using WorldOfTanksBlitzApi.Models;
 
-internal class MessageService(IDiscordClient discordClient, ILogger<MessageService> logger, IOptions<BotOptions> options, IBotState botState,
-								IChannelService channelService, IDiscordMessageUtils discordMessageUtils,
+internal class MessageService(IDiscordClient discordClient, ILogger<MessageService> logger, IDiscordMessageUtils discordMessageUtils,
 								IMapService mapService) : IMessageService
 {
 	private readonly IDiscordClient _discordClient = discordClient ?? throw new ArgumentNullException(nameof(discordClient));
 	private readonly ILogger<MessageService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
-	private readonly IBotState _botState = botState ?? throw new ArgumentNullException(nameof(botState));
-	private readonly IChannelService _channelService = channelService ?? throw new ArgumentNullException(nameof(channelService));
 	private readonly IDiscordMessageUtils _discordMessageUtils = discordMessageUtils ?? throw new ArgumentNullException(nameof(discordMessageUtils));
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 
-	public async Task<IDiscordMessage> SendMessage(IDiscordChannel channel, IDiscordMember member, string guildName, string message)
+	public async Task<IDiscordMessage?> SendMessage(IDiscordChannel channel, IDiscordMember? member, string guildName, string message)
 	{
 		try
 		{
@@ -52,29 +47,25 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		return null;
 	}
 
-	public async Task<bool> SendPrivateMessage(IDiscordMember member, string guildName, string Message)
+	public async Task<IDiscordMessage?> SendPrivateMessage(IDiscordMember member, string guildName, string message)
 	{
 		try
 		{
-			await member.SendMessageAsync(Message);
-			return true;
+			return await member.SendMessageAsync(message);
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Could not send private message to member {MemberName} in guild {GuildName}: {Message}", member.DisplayName, guildName, Message);
+			_logger.LogError(ex, "Could not send private message to member {MemberName} in guild {GuildName}: {Message}", member.DisplayName, guildName, message);
 		}
 
-		return false;
+		return null;
 	}
 
-	public async Task<IDiscordMessage> SayCannotBePlayedAt(IDiscordChannel channel, IDiscordMember member, string guildName, string roomType)
+	public async Task<IDiscordMessage?> SayCannotBePlayedAt(IDiscordChannel channel, IDiscordMember member, string guildName, string roomType)
 	{
-		if (roomType.Length == 0)
-		{
-			return await member.SendMessageAsync("Geef aub even door welk type room dit is want het werd niet herkent door de  Tag gebruiker thibeastmo#9998");
-		}
-
-		return await SendMessage(channel, member, guildName, "**De battle mag niet in een " + roomType + " room gespeeld zijn!**");
+		// An unknown room type has no name (the Hall of Fame logs its number, so it can be added to WotInspectorBattle.RoomTypeAsString).
+		string room = roomType.Length == 0 ? "dit type room" : "een " + roomType + " room";
+		return await SendMessage(channel, member, guildName, "**De battle mag niet in " + room + " gespeeld zijn!**");
 	}
 
 	public async Task SaySomethingWentWrong(IDiscordChannel channel, IDiscordMember member, string guildName)
@@ -82,7 +73,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		await SendMessage(channel, member, guildName, "**Er ging iets mis, probeer het opnieuw!**");
 	}
 
-	public Task<IDiscordMessage> SaySomethingWentWrong(IDiscordChannel channel, IDiscordMember member, string guildName, string text)
+	public Task<IDiscordMessage?> SaySomethingWentWrong(IDiscordChannel channel, IDiscordMember member, string guildName, string text)
 	{
 		return SendMessage(channel, member, guildName, text);
 	}
@@ -91,6 +82,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	{
 		await SendMessage(channel, member, guildName, "**Geen bruikbare documenten in de bijlage gevonden!**");
 	}
+
 	public async Task SayNoAttachments(IDiscordChannel channel, IDiscordMember member, string guildName)
 	{
 		await SendMessage(channel, member, guildName, "**Geen documenten in de bijlage gevonden!**");
@@ -103,33 +95,38 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	{
 		await SendMessage(channel, member, guildName, "`Time-out: Geen antwoord.`");
 	}
+
 	public async Task SayMustBeNumber(IDiscordChannel channel)
 	{
 		await channel.SendMessageAsync("**Je moest een cijfer geven!**");
 	}
+
 	public async Task SayNumberTooSmall(IDiscordChannel channel)
 	{
 		await channel.SendMessageAsync("**Dat cijfer was te klein!**");
 	}
+
 	public async Task SayNumberTooBig(IDiscordChannel channel)
 	{
 		await channel.SendMessageAsync("**Dat cijfer was te groot!**");
 	}
+
 	public async Task SayBeMoreSpecific(IDiscordChannel channel)
 	{
-		EmbedOptions options = new()
+		EmbedOptions embedOptions = new()
 		{
 			Title = "Wees specifieker",
 			Description = "Er waren te veel resultaten, probeer iets specifieker te zijn!",
 		};
-		await CreateEmbed(channel, options);
+		await CreateEmbed(channel, embedOptions);
 	}
-	public IDiscordMessage SayMultipleResults(IDiscordChannel channel, string description)
+
+	public async Task<IDiscordMessage?> SayMultipleResults(IDiscordChannel channel, string description)
 	{
 		try
 		{
 			IDiscordEmbed embed = CreateStandardEmbed("Meerdere resultaten gevonden", description.AdaptToChat(), DiscordColor.Red);
-			return channel.SendMessageAsync(null, embed).Result;
+			return await channel.SendMessageAsync(embed);
 		}
 		catch (Exception ex)
 		{
@@ -138,12 +135,13 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 
 		return null;
 	}
+
 	public async Task SayNoResults(IDiscordChannel channel, string description)
 	{
 		try
 		{
 			IDiscordEmbed embed = CreateStandardEmbed("Geen resultaten gevonden", description.Replace('_', '▁'), DiscordColor.Red);
-			await channel.SendMessageAsync(null, embed);
+			await channel.SendMessageAsync(embed);
 		}
 		catch (Exception ex)
 		{
@@ -156,7 +154,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		try
 		{
 			IDiscordEmbed embed = CreateStandardEmbed("Geen toegang", ":raised_back_of_hand: Je hebt onvoldoende rechten om dit commando uit te voeren!", DiscordColor.Red);
-			await channel.SendMessageAsync(null, embed);
+			await channel.SendMessageAsync(embed);
 		}
 		catch (Exception ex)
 		{
@@ -169,7 +167,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		try
 		{
 			IDiscordEmbed embed = CreateStandardEmbed("Onvoldoende rechten", ":raised_back_of_hand: De bot heeft onvoldoende rechten om dit uit te voeren!", DiscordColor.Red);
-			await channel.SendMessageAsync(null, embed);
+			await channel.SendMessageAsync(embed);
 		}
 		catch (Exception ex)
 		{
@@ -182,7 +180,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		try
 		{
 			IDiscordEmbed embed = CreateStandardEmbed("Onvoldoende rechten", ":raised_back_of_hand: Er zaten te veel characters in het bericht dat de bot wilde verzenden!", DiscordColor.Red);
-			await channel.SendMessageAsync(null, embed);
+			await channel.SendMessageAsync(embed);
 		}
 		catch (Exception ex)
 		{
@@ -190,105 +188,23 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		}
 	}
 
-	public async Task<IDiscordMessage> SayReplayNotWorthy(IDiscordChannel channel, WGBattle battle, string extraDescription)
+	public Task<IDiscordMessage> SayReplayNotWorthy(IDiscordChannel channel, WotInspectorBattle battle, string extraDescription, IDiscordMessage lastCreatedDiscordMessage)
 	{
-		DiscordEmbedBuilder newDiscEmbedBuilder = new()
-		{
-			Color = DiscordColor.Red,
-			Title = "Helaas...",
-			Description = "De statistieken van deze replay waren onvoldoende om in de Hall Of Fame te komen te staan!\n\n" + extraDescription
-		};
-		List<Tuple<string, string>> images = await _mapService.GetAllMaps(channel.Guild.Id);
-		foreach (Tuple<string, string> map in images)
-		{
-			if (map.Item1.ToLower() == battle.map_name.ToLower())
-			{
-				try
-				{
-					if (map.Item1 != string.Empty)
-					{
-						newDiscEmbedBuilder.Thumbnail = new()
-						{
-							Url = map.Item2
-						};
-					}
-				}
-				catch (Exception ex)
-				{
-					_logger.LogError(ex, "Something went wrong while trying to send an embedded message.");
-				}
-				break;
-			}
-		}
-		IDiscordEmbed embed = new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
-
-		if (_botState.LastCreatedDiscordMessage != null)
-		{
-			try
-			{
-				return await _botState.LastCreatedDiscordMessage.RespondAsync(null, embed);
-			}
-			catch (Exception ex)
-			{
-				_logger.LogError(ex, "Something went wrong while trying to send an embedded message.");
-			}
-		}
-		else
-		{
-			return await channel.SendMessageAsync(embed);
-		}
-		return null;
+		string description = "De statistieken van deze replay waren onvoldoende om in de Hall Of Fame te komen te staan!\n\n"
+							 + extraDescription;
+		return SendReplayMessage(channel, battle, "Helaas...", description, lastCreatedDiscordMessage);
 	}
 
-	public async Task<IDiscordMessage> SayReplayIsWorthy(IDiscordChannel channel, WGBattle battle, string extraDescription, int position)
+	public Task<IDiscordMessage> SayReplayIsWorthy(IDiscordChannel channel, WotInspectorBattle battle, string extraDescription, int position, IDiscordMessage lastCreatedDiscordMessage)
 	{
-		DiscordEmbedBuilder newDiscEmbedBuilder = new()
-		{
-			Color = DiscordColor.Red,
-			Title = "Hoera! :trophy:",
-			Description = "Je replay heeft een plaatsje gekregen in onze Hall Of Fame!\n\n" + extraDescription
-		};
-		List<Tuple<string, string>> images = await _mapService.GetAllMaps(channel.Guild.Id);
-		foreach (Tuple<string, string> map in images)
-		{
-			if (map.Item1.ToLower() == battle.map_name.ToLower())
-			{
-				try
-				{
-					if (map.Item1 != string.Empty)
-					{
-						newDiscEmbedBuilder.Thumbnail = new()
-						{
-							Url = map.Item2
-						};
-					}
-				}
-				catch (Exception ex)
-				{
-					_logger.LogError(ex, "Something went wrong while trying to set the thumbnail for an embedded message.");
-				}
-				break;
-			}
-		}
-		IDiscordEmbed embed = new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
-		if (_botState.LastCreatedDiscordMessage != null)
-		{
-			try
-			{
-				return await _botState.LastCreatedDiscordMessage.RespondAsync(embed);
-			}
-			catch (Exception ex)
-			{
-				_logger.LogError(ex, "Something went wrong while trying to send an embedded message.");
-			}
-		}
-
-		return await channel.SendMessageAsync(embed);
+		string description = "Je replay heeft een plaatsje gekregen in onze Hall Of Fame!\n\n"
+							 + extraDescription;
+		return SendReplayMessage(channel, battle, "Hoera! :trophy:", description, lastCreatedDiscordMessage);
 	}
 
 	public async Task<int> WaitForReply(IDiscordChannel channel, IDiscordUser user, string description, int count)
 	{
-		IDiscordMessage discMessage = SayMultipleResults(channel, description);
+		IDiscordMessage? discMessage = await SayMultipleResults(channel, description);
 		IDiscordInteractivityExtension interactivity = _discordClient.GetInteractivity();
 		IDiscordInteractivityResult<IDiscordMessage> message = await interactivity.WaitForMessageAsync(x => x.Channel == channel && x.Author == user);
 		if (!message.TimedOut)
@@ -329,10 +245,10 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			List<IDiscordEmoji> reacted = [];
 			for (int i = 1; i <= 10; i++)
 			{
-				IDiscordEmoji emoji = _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(i));
+				IDiscordEmoji? emoji = _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(i));
 				if (emoji != null)
 				{
-					IReadOnlyList<IDiscordUser> users = discMessage.GetReactionsAsync(emoji).Result;
+					IReadOnlyList<IDiscordUser> users = await discMessage.GetReactionsAsync(emoji);
 					foreach (IDiscordUser tempUser in users)
 					{
 						if (tempUser.Id.Equals(user.Id))
@@ -343,9 +259,14 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 				}
 			}
 
+			_logger.LogDebug("Reacted count: {Count}", reacted.Count);
+
 			if (reacted.Count == 1)
 			{
 				int index = Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(reacted[0].Name));
+
+				_logger.LogDebug("Index: {Index}", index);
+
 				if (index > 0 && index <= count)
 				{
 					return index - 1;
@@ -371,106 +292,27 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		return -1;
 	}
 
-	public async Task<string> AskQuestion(IDiscordChannel channel, IDiscordUser user, IDiscordGuild guild, string question)
+	public async Task<string?> AskQuestion(IDiscordChannel channel, IDiscordUser user, string question, TimeSpan timeout)
 	{
-		if (channel != null)
-		{
-			try
-			{
-				await channel.SendMessageAsync(question);
-				TimeSpan newPlayerWaitTime = TimeSpan.FromDays(_options.NewPlayerWaitTimeInDays);
-				IDiscordInteractivityResult<IDiscordMessage> message = await channel.GetNextMessageAsync(user, newPlayerWaitTime);
+		channel = channel ?? throw new ArgumentNullException(nameof(channel));
 
-				if (!message.TimedOut)
-				{
-					return message.Result.Content;
-				}
-				else
-				{
-					await SayNoResponse(channel);
-					IDiscordMember member = await guild.GetMemberAsync(user.Id);
-					if (member != null)
-					{
-						try
-						{
-							await member.RemoveAsync("[New member] No answer");
-						}
-						catch
-						{
-							bool isBanned = false;
-							try
-							{
-								await guild.BanMemberAsync(member);
-								isBanned = true;
-							}
-							catch (Exception ex)
-							{
-								_logger.LogWarning(ex, "{DisplayName}({Username}#{Discriminator}) could not be kicked from the server!", member.DisplayName, member.Username, member.Discriminator);
-							}
-
-							if (isBanned)
-							{
-								try
-								{
-									await guild.UnbanMemberAsync(user);
-								}
-								catch
-								{
-									try
-									{
-										await user.UnbanAsync(guild);
-									}
-									catch (Exception ex)
-									{
-										_logger.LogWarning(ex, "{DisplayName}({Username}#{Discriminator}) could not be unbanned from the server!", member.DisplayName, member.Username, member.Discriminator);
-									}
-								}
-							}
-						}
-					}
-					await _channelService.CleanChannel(channel.Id);
-				}
-			}
-			catch (Exception e)
-			{
-				Console.WriteLine("goOverAllQuestions:\n" + e.StackTrace);
-			}
-			return null;
-		}
-		else
-		{
-			_logger.LogWarning("Channel for new members couldn't be found! Giving the noob role to user: {Username}#{Discriminator}", user.Username, user.Discriminator);
-			IDiscordRole noobRole = guild.GetRole(_options.RoleIds.Noob);
-			bool roleWasGiven = false;
-			if (noobRole != null)
-			{
-				IDiscordMember member = guild.GetMemberAsync(user.Id).Result;
-				if (member != null)
-				{
-					await member.GrantRoleAsync(noobRole);
-					roleWasGiven = true;
-				}
-			}
-			if (!roleWasGiven)
-			{
-				_logger.LogWarning("The noob role could not be given to user: {Username}#{Discriminator}", user.Username, user.Discriminator);
-			}
-		}
-		return null;
+		await channel.SendMessageAsync(question);
+		IDiscordInteractivityResult<IDiscordMessage> message = await channel.GetNextMessageAsync(user, timeout);
+		return message.TimedOut ? null : message.Result.Content;
 	}
 
 	public async Task ConfirmCommandExecuting(IDiscordMessage message)
 	{
 		await Task.Delay(875);
-		await message.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION));
+		await message.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!);
 	}
 
 	public async Task ConfirmCommandExecuted(IDiscordMessage message)
 	{
 		await Task.Delay(875);
-		await message.DeleteReactionsEmojiAsync(_discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION));
+		await message.DeleteReactionsEmojiAsync(_discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!);
 		await Task.Delay(875);
-		await message.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.ACTION_COMPLETED_REACTION));
+		await message.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.ACTION_COMPLETED_REACTION)!);
 	}
 
 	public IDiscordEmbed CreateStandardEmbed(string title, string description, DiscordColor color)
@@ -483,7 +325,31 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		}.Build());
 	}
 
-	public async Task<IDiscordMessage> CreateEmbed(IDiscordChannel channel, EmbedOptions options)
+	public virtual async Task<IDiscordMessage> CreateEmbed(IDiscordChannel channel, EmbedOptions options, IDiscordMessage? lastCreatedDiscordMessage = null)
+	{
+		IDiscordEmbed embed = BuildEmbed(options);
+
+		IDiscordMessage theMessage = options.IsForReplay && lastCreatedDiscordMessage != null
+			? await lastCreatedDiscordMessage.RespondAsync(options.Content, embed)
+			: await _discordClient.SendMessageAsync(channel, options.Content, embed);
+
+		if (options.Emojis != null)
+		{
+			foreach (IDiscordEmoji anEmoji in options.Emojis)
+			{
+				await theMessage.CreateReactionAsync(anEmoji);
+			}
+		}
+
+		if (!string.IsNullOrEmpty(options.NextMessage))
+		{
+			await channel.SendMessageAsync(options.NextMessage);
+		}
+
+		return theMessage;
+	}
+
+	private static DiscordEmbedWrapper BuildEmbed(EmbedOptions options)
 	{
 		DiscordEmbedBuilder newDiscEmbedBuilder = new()
 		{
@@ -494,14 +360,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 
 		if (!string.IsNullOrEmpty(options.Thumbnail))
 		{
-			try
-			{
-				newDiscEmbedBuilder.WithThumbnail(options.Thumbnail);
-			}
-			catch (Exception ex)
-			{
-				_logger.LogError(ex, "Could not set thumbnail for embed: {Thumbnail}", options.Thumbnail);
-			}
+			newDiscEmbedBuilder.WithThumbnail(options.Thumbnail);
 		}
 		if (options.Author != null)
 		{
@@ -510,43 +369,14 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 
 		if (!string.IsNullOrEmpty(options.ImageUrl))
 		{
-			try
-			{
-				newDiscEmbedBuilder.ImageUrl = options.ImageUrl;
-			}
-			catch (Exception ex)
-			{
-				_logger.LogDebug(ex, ex.Message);
-
-				try
-				{
-					newDiscEmbedBuilder.WithImageUrl(new Uri(options.ImageUrl.Replace("\\", string.Empty)));
-				}
-				catch (Exception innerEx)
-				{
-					_logger.LogError(innerEx, "Could not set image URL for embed: {ImageUrl}", options.ImageUrl);
-				}
-			}
+			newDiscEmbedBuilder.ImageUrl = options.ImageUrl;
 		}
 
-		if (options.Fields != null && options.Fields.Count > 0)
+		foreach (DEF field in options.Fields?.Where(field => field.Value.Length > 0) ?? [])
 		{
-			foreach (DEF field in options.Fields)
-			{
-				if (field.Value.Length > 0)
-				{
-					try
-					{
-						newDiscEmbedBuilder.AddField(field.Name, field.Value, field.Inline);
-					}
-					catch (Exception ex)
-					{
-						_logger.LogError(ex, "Could not add field to embed: {FieldName} - {FieldValue}", field.Name, field.Value);
-					}
-				}
-			}
+			newDiscEmbedBuilder.AddField(field.Name, field.Value, field.Inline);
 		}
-		if (options.Footer != null && options.Footer.Length > 0)
+		if (!string.IsNullOrEmpty(options.Footer))
 		{
 			DiscordEmbedBuilder.EmbedFooter embedFooter = new()
 			{
@@ -555,39 +385,33 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			newDiscEmbedBuilder.Footer = embedFooter;
 		}
 
-		IDiscordEmbed embed = new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
+		return new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
+	}
 
-		try
+	private async Task<IDiscordMessage> SendReplayMessage(IDiscordChannel channel, WotInspectorBattle battle, string title, string description, IDiscordMessage? lastCreatedDiscordMessage)
+	{
+		DiscordEmbedBuilder embedBuilder = new()
 		{
-			IDiscordMessage theMessage = options.IsForReplay
-				? _botState.LastCreatedDiscordMessage.RespondAsync(options.Content, embed).Result
-				: await _discordClient.SendMessageAsync(channel, options.Content, embed);
+			Color = DiscordColor.Red,
+			Title = title,
+			Description = description
+		};
 
-			try
-			{
-				if (options.Emojis != null)
-				{
-					foreach (IDiscordEmoji anEmoji in options.Emojis)
-					{
-						await theMessage.CreateReactionAsync(anEmoji);
-					}
-				}
-			}
-			catch (Exception ex)
-			{
-				_logger.LogError(ex, "Could not add emojis to message");
-			}
-			if (!string.IsNullOrEmpty(options.NextMessage))
-			{
-				await channel.SendMessageAsync(options.NextMessage);
-			}
-			return theMessage;
-		}
-		catch (Exception ex)
+		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
+		maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map);
+
+		if (!string.IsNullOrEmpty(map?.ImageUrl))
 		{
-			_logger.LogError(ex, "Could not send embed message to channel {ChannelName} in guild {GuildName}: {EmbedTitle}", channel.Name, channel.Guild.Name, options.Title);
+			embedBuilder.Thumbnail = new()
+			{
+				Url = map.ImageUrl
+			};
 		}
 
-		return null;
+		IDiscordEmbed embed = new DiscordEmbedWrapper(embedBuilder.Build());
+
+		return lastCreatedDiscordMessage != null
+			? await lastCreatedDiscordMessage.RespondAsync(embed)
+			: await channel.SendMessageAsync(embed);
 	}
 }

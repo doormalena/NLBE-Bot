@@ -1,21 +1,149 @@
 # NLBE-Bot
 
+[![.NET](https://github.com/doormalena/NLBE-Bot/actions/workflows/dotnet.yml/badge.svg)](https://github.com/doormalena/NLBE-Bot/actions/workflows/dotnet.yml)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=NLBE-Bot&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=NLBE-Bot)
+[![Latest release](https://img.shields.io/github/v/release/doormalena/NLBE-Bot)](https://github.com/doormalena/NLBE-Bot/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A Discord bot for the NLBE World of Tanks Blitz community server. It runs as a Windows service and uses the Wargaming World of Tanks Blitz API, WotInspector and Blitzstars.
+
+## Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Logs and monitoring](#logs-and-monitoring)
+- [Development](#development)
+- [Releasing](#releasing)
+- [License](#license)
+
+## Features
+
+- **Member management:** welcomes new members, links their Discord account to their in-game player, gives them the member role after they accept the rules, and checks every day that nicknames still match their World of Tanks Blitz player.
+- **Replays and Hall of Fame:** posts the results of uploaded `.wotbreplay` files and keeps the Hall of Fame per tier up to date.
+- **Player and clan info:** `nlbe user`, `nlbe userlist`, `nlbe playerinfo`, `nlbe clan`, `nlbe clanmembers`.
+- **Other commands:** `nlbe map`, `nlbe bonuscode`. Run `nlbe help` in Discord for the full list.
+- **Optional features**, off by default: polls, reaction tools, tournaments and the weekly event (see [Feature switches](#feature-switches)).
+
+Commands have English names; the former Dutch names still work as aliases. The bot answers in Dutch.
+
+## Requirements
+
+- Windows with the [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
+- A Discord application with a bot token, see the [Discord application setup guide](docs/discord-application-setup-guide.md)
+- A Wargaming application of type **Server** from the [Wargaming developer room](https://developers.wargaming.net/applications/), with the public IP addresses of the server registered
+
 ## Installation
 
-### On Windows
-
-01. Copy the binaries to `C:\ProgramData\NLBEBot\`
-02. Install the latest .NET 9.0 Runtime from <https://dotnet.microsoft.com/en-us/download/dotnet/9.0>.	
-03. Run PowerShell as an Administrator.
-04. Register a Windows Service by executing the following commands:
+1. Download `NLBE-Bot-<version>-win-x64.zip` from the [latest release](https://github.com/doormalena/NLBE-Bot/releases/latest) and extract it to `C:\ProgramData\NLBEBot\`.
+2. Set the secrets and check the configuration, see [Configuration](#configuration).
+3. In PowerShell as an administrator, register and start the Windows service. The service restarts itself one minute after a crash.
 
 	```pwsh
-	sc create "NLBE-Bot" binpath="C:\ProgramData\NLBEBot\NLBE-Bot.exe"
-	sc config "NLBE-Bot" start=auto
+	sc.exe create "NLBE-Bot" binpath= "C:\ProgramData\NLBEBot\NLBE-Bot.exe" start= auto
+	sc.exe failure "NLBE-Bot" reset= 86400 actions= restart/60000
+	sc.exe start "NLBE-Bot"
 	```
 
-### Configuration
+4. Check the log (see [Logs and monitoring](#logs-and-monitoring)): it shows the public IP address, which must be allowed in the Wargaming application.
 
-  ``NLBEBOT:DiscordToken`` --> create new app on https://discord.com/developers/applications. Settings unknown and need to be reverse engineered.
-  ``NLBEBOT:WarGamingAppId`` --> Create new app of type `Server` on https://developers.wargaming.net/applications/. Ensure all IP addresses of the running server are registered. Copy the ID into the configuration.
+To update, stop the service (`sc.exe stop "NLBE-Bot"`), back up the folder, extract the new release over it and start the service again. Keep your own changes to the configuration files, and keep `botstate.json`, which holds the bot's runtime state.
 
+## Configuration
+
+Settings are read from `appsettings.json`, then `appsettings.{Environment}.json`, then environment variables. The Windows service runs in the `Production` environment. The bot validates its configuration on startup and refuses to start, naming the setting, when a required value is missing.
+
+### Secrets
+
+Never put secrets in the `appsettings` files in the repository.
+
+| Setting | Description |
+| --- | --- |
+| `NLBEBot:DiscordToken` | Bot token of the Discord application. |
+| `NLBEBot:WotbApi:ApplicationId` | ID of the Wargaming application. |
+
+For the Windows service, set them as environment variables of the service (use `__` instead of `:`):
+
+```pwsh
+New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\NLBE-Bot" -Name Environment -PropertyType MultiString -Force -Value @(
+	"NLBEBot__DiscordToken=<token>",
+	"NLBEBot__WotbApi__ApplicationId=<application id>"
+)
+```
+
+For development, use [user secrets](#development).
+
+### Discord server
+
+`appsettings.Production.json` holds the IDs of the NLBE server: `ServerId`, `BotUserId`, `PollCreatorUserIds`, the channels in `ChannelIds` and the roles in `RoleIds`. IDs that only an optional feature uses are required only when that feature is enabled.
+
+- `ServerId` is the server, not a channel. On startup the bot leaves every other server; if `ServerId` matches none of its servers, it logs an error and leaves none.
+- `BotUserId` must be the user ID of the bot application whose token is used. The bot uses it to recognise its own messages, and logs an error on startup when it differs.
+- After the downloads of the servers, the bot checks that the configured channels and roles exist, that it has the permissions it needs and that its role is above the roles it manages. Every problem is logged as a warning (see the [Discord application setup guide](docs/discord-application-setup-guide.md#6-required-discord-permissions)).
+- Discord only lets a bot edit its own messages. After the bot application is replaced, run `nlbe migratehof` once (DiscordAdmin or Administrator) to repost the Hall of Fame messages as the new bot; until then, replays are not added to the Hall of Fame.
+
+### Feature switches
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `NLBEBot:Features:Polls` | `false` | `nlbe poll` and `nlbe deputypoll`. |
+| `NLBEBot:Features:ReactionTools` | `false` | `nlbe react` and `nlbe removereaction`. |
+| `NLBEBot:Features:Tournaments` | `false` | Tournament announcements and the tournament commands. |
+| `NLBEBot:Features:WeeklyEvent` | `false` | The weekly event and `nlbe weekly`. |
+
+A disabled feature ignores its Discord events, and its commands disappear from `nlbe help`.
+
+### Other settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `NLBEBot:ClanIds` | `[ 865, 48814 ]` | The Wargaming IDs of the NLBE clans. Only replays of their members get into the Hall of Fame. |
+| `NLBEBot:DiscordTimeOutInSeconds` | `30` | How long the bot waits for a reply, such as a choice from a list. |
+| `NLBEBot:HofWaitTimeInSeconds` | `120` | How long a replay result stays in full before the bot reacts to the replay and shortens the result. |
+| `NLBEBot:NewPlayerWaitTimeInDays` | `1` | How long a new member has to answer the registration questions before being removed from the server. |
+| `NLBEBot:Alerts:*` | | Errors posted in Discord, see [Logs and monitoring](#logs-and-monitoring). |
+| `NLBEBot:WotbApi:BaseUri`, `NLBEBot:WotInspectorApi:BaseUri` | EU endpoints | API addresses. |
+
+## Logs and monitoring
+
+- **Log files:** `logs\nlbe-bot-yyyyMMdd.log` in the application folder, kept for 30 days.
+- **Windows Event Log:** warnings and errors.
+- **Discord alerts:** errors are posted in the Bot Test channel. Configure this under `NLBEBot:Alerts` (`Enabled`, `MinimumLevel`, `ChannelId`, `MaxAlertsPerMinute`, `DuplicateWindowInMinutes`).
+
+Log levels are set under `Logging:LogLevel` and are picked up without a restart. For example, `"NLBE_Bot.Services.HallOfFameService": "Debug"` shows details for the Hall of Fame only.
+
+To stop all automatic behaviour without stopping the service, use `nlbe ignore events` in Discord.
+
+## Development
+
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+
+```pwsh
+dotnet user-secrets set "NLBEBot:DiscordToken" "<token>" --project NLBE-Bot
+dotnet user-secrets set "NLBEBot:WotbApi:ApplicationId" "<application id>" --project NLBE-Bot
+
+dotnet build
+dotnet test
+dotnet run --project NLBE-Bot   # Development environment: appsettings.Development.json
+```
+
+Use a test Discord server and put its IDs in `appsettings.Development.json`.
+
+| Project | Description |
+| --- | --- |
+| `NLBE-Bot` | The bot: Windows service host, commands, event handlers, jobs and services. |
+| `WorldOfTanksBlitzApi` | Client for the Wargaming World of Tanks Blitz API and WotInspector. |
+| `NLBE-Bot.Tests`, `WorldOfTanksBlitzApi.Tests` | MSTest unit tests. |
+
+Pull requests must pass the build, the tests and the [SonarCloud quality gate](https://sonarcloud.io/summary/new_code?id=NLBE-Bot). Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, …): they determine the version. [CLAUDE.md](CLAUDE.md) describes the architecture and conventions in more detail. The [architecture](docs/architecture.md) and [user management](docs/user-management.md) documents show the design in diagrams.
+
+## Releasing
+
+Every push to `main` runs the **Release** workflow (`.github/workflows/release.yml`). It calculates the version with GitVersion, runs the tests and builds the Windows package. The run then waits for approval in the `release` environment: open the run in the Actions tab and choose **Review deployments** → **Approve**. After approval, the commit is tagged `v<version>` and a GitHub release is created with the package and generated release notes. Reject the run to skip a release.
+
+The version follows the commit messages since the last tag: `feat!:` or `BREAKING CHANGE:` → major, `feat:` → minor, any other commit → patch.
+
+## License
+
+[MIT](LICENSE)

@@ -1,7 +1,7 @@
-<Project Sdk="MSTest.Sdk/3.6.4">
+<Project Sdk="MSTest.Sdk/3.11.1">
 
 	<PropertyGroup>
-		<TargetFramework>net9.0-windows</TargetFramework>
+		<TargetFramework>net10.0-windows7.0</TargetFramework>
 		<RootNamespace>NLBE_Bot.Tests</RootNamespace>
 		<LangVersion>latest</LangVersion>
 		<ImplicitUsings>enable</ImplicitUsings>
@@ -12,19 +12,14 @@
       -->
 		<TestingPlatformShowTestsFailure>true</TestingPlatformShowTestsFailure>
 		<UseVSTest>true</UseVSTest>
+		<!-- MSTest.Sdk decides the MSTest version; this overrides the Microsoft.NET.Test.Sdk version it brings in. -->
+		<MicrosoftNETTestSdkVersion>17.14.2</MicrosoftNETTestSdkVersion>
 		<UserSecretsId>9ba1ef94-ad51-4b50-981a-f10543ad25cf</UserSecretsId>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Update="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-		<PackageReference Update="MSTest.Analyzers" Version="3.9.2">
-			<PrivateAssets>all</PrivateAssets>
-			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-		</PackageReference>
-		<PackageReference Update="MSTest.TestAdapter" Version="3.9.2" />
-		<PackageReference Update="MSTest.TestFramework" Version="3.9.2" />
-		<PackageReference Include="NSubstitute" Version="5.3.0" />
-		<PackageReference Include="RichardSzalay.MockHttp" Version="7.0.0" />
+		<PackageReference Include="NSubstitute" Version="6.2.0" />
+		<PackageReference Include="RichardSzalay.MockHttp" Version="7.1.0" />
 	</ItemGroup>
 
 	<ItemGroup>
