@@ -9,17 +9,12 @@ using NLBE_Bot.Jobs;
 using NLBE_Bot.Models;
 using NSubstitute;
 using System;
-using WorldOfTanksBlitzApi;
-using WorldOfTanksBlitzApi.Interfaces;
-using WorldOfTanksBlitzApi.Models;
 
 [TestClass]
 public class VerifyServerNicknamesJobTests
 {
 	private IUserService? _userServiceMock;
 	private IMessageService? _messageServcieMock;
-	private IAccountsRepository? _accountsRepositoryMock;
-	private IClansRepository? _clansRepositoryMock;
 	private IBotState? _botStateMock;
 	private IOptions<BotOptions>? _optionsMock;
 	private ILogger<VerifyServerNicknamesJob>? _loggerMock;
@@ -43,13 +38,11 @@ public class VerifyServerNicknamesJobTests
 		});
 		_userServiceMock = Substitute.For<IUserService>();
 		_messageServcieMock = Substitute.For<IMessageService>();
-		_accountsRepositoryMock = Substitute.For<IAccountsRepository>();
-		_clansRepositoryMock = Substitute.For<IClansRepository>();
 		_botStateMock = Substitute.For<IBotState>();
 		_loggerMock = Substitute.For<ILogger<VerifyServerNicknamesJob>>();
 		_guildMock = Substitute.For<IDiscordGuild>();
 
-		_job = new(_userServiceMock, _messageServcieMock, _accountsRepositoryMock, _clansRepositoryMock, _optionsMock, _botStateMock, _loggerMock);
+		_job = new(_userServiceMock, _messageServcieMock, _optionsMock, _botStateMock, _loggerMock);
 	}
 
 	[TestMethod]
@@ -163,26 +156,7 @@ public class VerifyServerNicknamesJobTests
 		_guildMock!.GetAllMembersAsync().Returns([member]);
 
 		_userServiceMock!.GetWotbPlayerNameFromDisplayName(Arg.Any<string>()).Returns(new WotbPlayerNameInfo("[NLBE]", "Player"));
-
-		WotbAccountInfo accountInfo = new()
-		{
-			Nickname = "Player",
-			AccountId = 12345
-		};
-		WotbAccountClanInfo accountClanInfo = new()
-		{
-			AccountId = accountInfo.AccountId,
-			AccountName = accountInfo.Nickname,
-			ClanId = 67890,
-			Clan = new WotbClanInfo
-			{
-				ClanId = 67890,
-				Tag = "NLBE"
-			}
-		};
-		_accountsRepositoryMock!.SearchByNameAsync(SearchType.Exact, accountInfo.Nickname, 1)
-			.Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>([accountInfo]));
-		_clansRepositoryMock!.GetAccountClanInfoAsync(accountInfo.AccountId).Returns(Task.FromResult<WotbAccountClanInfo?>(accountClanInfo));
+		_userServiceMock.GetExpectedNicknameAsync("Player").Returns("[NLBE] Player");
 
 		// Act.
 		await _job!.Execute(_guildMock!, DateTime.Today);
@@ -227,55 +201,16 @@ public class VerifyServerNicknamesJobTests
 		_userServiceMock!.GetWotbPlayerNameFromDisplayName(member1.DisplayName).Returns(new WotbPlayerNameInfo("", "Player1"));
 		_userServiceMock!.GetWotbPlayerNameFromDisplayName(member2.DisplayName).Returns(new WotbPlayerNameInfo("[NLBE2]", "Player2"));
 
-		WotbAccountInfo accountInfo1 = new()
-		{
-			Nickname = "Player1",
-			AccountId = 12345
-		};
-		WotbAccountClanInfo accountClanInfo1 = new()
-		{
-			AccountId = accountInfo1.AccountId,
-			AccountName = accountInfo1.Nickname,
-			ClanId = 43210,
-			Clan = new WotbClanInfo
-			{
-				ClanId = 67890,
-				Tag = "NLBE"
-			}
-		};
-		WotbAccountInfo accountInfo2 = new()
-		{
-			Nickname = "Player2",
-			AccountId = 67890
-		};
-		WotbAccountClanInfo accountClanInfo2 = new()
-		{
-			AccountId = accountInfo2.AccountId,
-			AccountName = accountInfo2.Nickname,
-			ClanId = 98765,
-			Clan = new WotbClanInfo
-			{
-				ClanId = 67890,
-				Tag = "TAG"
-			}
-		};
-
-		_accountsRepositoryMock!.SearchByNameAsync(SearchType.Exact, accountInfo1.Nickname, 1)
-			.Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>([accountInfo1]));
-		_clansRepositoryMock!.GetAccountClanInfoAsync(accountInfo1.AccountId).Returns(Task.FromResult<WotbAccountClanInfo?>(accountClanInfo1));
-		_accountsRepositoryMock!.SearchByNameAsync(SearchType.Exact, accountInfo2.Nickname, 1)
-			.Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>([accountInfo2]));
-		_clansRepositoryMock!.GetAccountClanInfoAsync(accountInfo2.AccountId).Returns(Task.FromResult<WotbAccountClanInfo?>(accountClanInfo2));
+		_userServiceMock.GetExpectedNicknameAsync("Player1").Returns("[NLBE] Player1");
+		_userServiceMock.GetExpectedNicknameAsync("Player2").Returns("[TAG] Player2");
 		_userServiceMock!.ChangeMemberNickname(Arg.Any<IDiscordMember>(), Arg.Any<string>()).Returns(Task.FromResult(true));
 
 		// Act.
 		await _job!.Execute(_guildMock!, DateTime.Today);
 
 		// Assert.
-		await _userServiceMock!.Received(2).ChangeMemberNickname(
-				Arg.Any<IDiscordMember>(),
-				Arg.Is<string>(s => s!.Contains(accountInfo1.Nickname) || s!.Contains(accountInfo2.Nickname))
-			);
+		await _userServiceMock.Received(1).ChangeMemberNickname(member1, "[NLBE] Player1");
+		await _userServiceMock.Received(1).ChangeMemberNickname(member2, "[TAG] Player2");
 		await _messageServcieMock!.Received(2).SendMessage(
 			channelMock,
 			null,
@@ -312,8 +247,7 @@ public class VerifyServerNicknamesJobTests
 		));
 
 		_userServiceMock!.GetWotbPlayerNameFromDisplayName(member.DisplayName).Returns(new WotbPlayerNameInfo("[TAG]", "Player"));
-		_accountsRepositoryMock!.SearchByNameAsync(SearchType.Exact, "Player")
-			.Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>([]));
+		_userServiceMock.GetExpectedNicknameAsync("Player").Returns((string?) null);
 
 		// Act.
 		await _job!.Execute(_guildMock!, DateTime.Today);
@@ -382,7 +316,7 @@ public class VerifyServerNicknamesJobTests
 		_guildMock.GetAllMembersAsync().Returns([member]);
 
 		_userServiceMock!.GetWotbPlayerNameFromDisplayName(member.DisplayName).Returns(new WotbPlayerNameInfo("[TAG]", "Unknown"));
-		_accountsRepositoryMock!.SearchByNameAsync(SearchType.Exact, "Unknown", 1).Returns([]);
+		_userServiceMock.GetExpectedNicknameAsync("Unknown").Returns((string?) null);
 		return member;
 	}
 
@@ -447,16 +381,8 @@ public class VerifyServerNicknamesJobTests
 		member.Username.Returns("Player");
 		_guildMock.GetAllMembersAsync().Returns(Task.FromResult<IReadOnlyCollection<IDiscordMember>>([member]));
 
-		WotbAccountInfo accountInfo = new()
-		{
-			Nickname = "Player",
-			AccountId = 12345,
-		};
-
 		_userServiceMock!.GetWotbPlayerNameFromDisplayName(Arg.Any<string>()).Returns(new WotbPlayerNameInfo("", "Player"));
-		_accountsRepositoryMock!.SearchByNameAsync(SearchType.Exact, "Player", 1)
-			.Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>([accountInfo]));
-		_accountsRepositoryMock!.GetByIdAsync(accountInfo.AccountId).Returns(Task.FromResult<WotbAccountInfo?>(accountInfo));
+		_userServiceMock.GetExpectedNicknameAsync("Player").Returns("[] Player");
 
 		// Simulate UnauthorizedException when changing nickname.
 		Exception ex = new UnauthorizedAccessException();
@@ -482,18 +408,14 @@ public class VerifyServerNicknamesJobTests
 	{
 		// Act & Assert.
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			  new VerifyServerNicknamesJob(null!, _messageServcieMock!, _accountsRepositoryMock!, _clansRepositoryMock!, _optionsMock!, _botStateMock!, _loggerMock!));
+			new VerifyServerNicknamesJob(null!, _messageServcieMock!, _optionsMock!, _botStateMock!, _loggerMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new VerifyServerNicknamesJob(_userServiceMock!, null!, _accountsRepositoryMock!, _clansRepositoryMock!, _optionsMock!, _botStateMock!, _loggerMock!));
+			new VerifyServerNicknamesJob(_userServiceMock!, null!, _optionsMock!, _botStateMock!, _loggerMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new VerifyServerNicknamesJob(_userServiceMock!, _messageServcieMock!, null!, _clansRepositoryMock!, _optionsMock!, _botStateMock!, _loggerMock!));
+			new VerifyServerNicknamesJob(_userServiceMock!, _messageServcieMock!, null!, _botStateMock!, _loggerMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new VerifyServerNicknamesJob(_userServiceMock!, _messageServcieMock!, _accountsRepositoryMock!, null!, _optionsMock!, _botStateMock!, _loggerMock!));
+			new VerifyServerNicknamesJob(_userServiceMock!, _messageServcieMock!, _optionsMock!, null!, _loggerMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new VerifyServerNicknamesJob(_userServiceMock!, _messageServcieMock!, _accountsRepositoryMock!, _clansRepositoryMock!, _optionsMock!, null!, _loggerMock!));
-		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new VerifyServerNicknamesJob(_userServiceMock!, _messageServcieMock!, _accountsRepositoryMock!, _clansRepositoryMock!, _optionsMock!, _botStateMock!, null!));
-		Assert.ThrowsExactly<ArgumentNullException>(() =>
-				new VerifyServerNicknamesJob(_userServiceMock!, _messageServcieMock!, _accountsRepositoryMock!, _clansRepositoryMock!, _optionsMock!, _botStateMock!, null!));
+			new VerifyServerNicknamesJob(_userServiceMock!, _messageServcieMock!, _optionsMock!, _botStateMock!, null!));
 	}
 }

@@ -10,14 +10,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using WorldOfTanksBlitzApi;
-using WorldOfTanksBlitzApi.Interfaces;
-using WorldOfTanksBlitzApi.Models;
 
 internal class VerifyServerNicknamesJob(IUserService userService,
 								 IMessageService messageService,
-								 IAccountsRepository accountRepository,
-								 IClansRepository clanRepository,
 								 IOptions<BotOptions> options,
 								 IBotState botState,
 								 ILogger<VerifyServerNicknamesJob> logger) : IJob<VerifyServerNicknamesJob>
@@ -29,8 +24,6 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 
 	private readonly IUserService _userService = userService ?? throw new ArgumentNullException(nameof(userService));
 	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
-	private readonly IAccountsRepository _accountRepository = accountRepository ?? throw new ArgumentNullException(nameof(accountRepository));
-	private readonly IClansRepository _clanRepository = clanRepository ?? throw new ArgumentNullException(nameof(clanRepository));
 	private readonly IBotState _botState = botState ?? throw new ArgumentNullException(nameof(botState));
 	private readonly ILogger<VerifyServerNicknamesJob> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
@@ -98,26 +91,17 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		}
 
 		WotbPlayerNameInfo playerNameInfo = _userService.GetWotbPlayerNameFromDisplayName(member.DisplayName);
-		IReadOnlyList<WotbAccountListItem> wotbAccounts = await _accountRepository.SearchByNameAsync(SearchType.Exact, playerNameInfo.PlayerName, 1);
+		string? expectedDisplayName = await _userService.GetExpectedNicknameAsync(playerNameInfo.PlayerName);
 
-		if (wotbAccounts.Count <= 0)
+		if (expectedDisplayName == null)
 		{
 			_logger.LogDebug("Nickname {Nickname} of {Username}: no WoTB player named {PlayerName}.", member.DisplayName, member.Username, playerNameInfo.PlayerName);
 			invalidPlayerMatches.Add(member); // No match has been found using the player name.
 		}
-		else
+		else if (!member.DisplayName.Equals(expectedDisplayName))
 		{
-			WotbAccountListItem account = wotbAccounts[0];
-			WotbAccountClanInfo? accountClanInfo = await _clanRepository.GetAccountClanInfoAsync(account.AccountId);
-
-			string clanTag = accountClanInfo?.Clan.Tag ?? string.Empty;
-			string expectedDisplayName = FormatExpectedDisplayName(account.Nickname, clanTag);
-
-			if (!member.DisplayName.Equals(expectedDisplayName))
-			{
-				_logger.LogDebug("Nickname {Nickname} of {Username} should be {ExpectedNickname}.", member.DisplayName, member.Username, expectedDisplayName);
-				invalidPlayerClanMatches.TryAdd(member, expectedDisplayName); // An exact match has been found using the player name, however, the clan tag does not match.
-			}
+			_logger.LogDebug("Nickname {Nickname} of {Username} should be {ExpectedNickname}.", member.DisplayName, member.Username, expectedDisplayName);
+			invalidPlayerClanMatches.TryAdd(member, expectedDisplayName); // An exact match has been found using the player name, however, the clan tag does not match.
 		}
 	}
 
@@ -187,10 +171,5 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		string botName = guild.CurrentMember?.DisplayName ?? DefaultBotName;
 		string message = $"Hallo,\n\nVoor iedere gebruiker in de NLBE discord server wordt gecontroleerd of de ingestelde bijnaam overeenkomt met je WoTB spelersnaam.\nHelaas is dit voor jou niet het geval.\nWil je dit aanpassen?\nVoor meer informatie, zie het #regels kanaal.\n\nAlvast bedankt!\n- {botName}";
 		return await _messageService.SendPrivateMessage(member, guild.Name, message) != null;
-	}
-
-	private static string FormatExpectedDisplayName(string nickname, string currentClanTag)
-	{
-		return $"[{currentClanTag}] {nickname}";
 	}
 }

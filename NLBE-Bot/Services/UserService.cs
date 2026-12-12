@@ -304,6 +304,28 @@ internal class UserService(ILogger<UserService> logger,
 		return new WotbPlayerNameInfo(string.Empty, displayName.Trim());
 	}
 
+	public async Task<string?> GetExpectedNicknameAsync(string playerName)
+	{
+		IReadOnlyList<WotbAccountListItem> accounts = await _accountRepository.SearchByNameAsync(SearchType.Exact, playerName, 1);
+
+		if (accounts.Count == 0)
+		{
+			return null;
+		}
+
+		WotbAccountListItem account = accounts[0];
+		WotbAccountClanInfo? clanInfo = await _clanRepository.GetAccountClanInfoAsync(account.AccountId);
+		return FormatNickname(clanInfo?.Clan?.Tag, account.Nickname);
+	}
+
+	/// <summary>
+	/// Formats a nickname as the server rules require: <c>[CLAN] PlayerName</c>, with empty brackets when there is no clan tag.
+	/// </summary>
+	internal static string FormatNickname(string? clanTag, string playerName)
+	{
+		return $"[{clanTag}] {playerName}";
+	}
+
 	public async Task ShowMemberInfo(IDiscordChannel channel, object? gebruiker)
 	{
 		EmbedOptions? embedOptions = gebruiker switch

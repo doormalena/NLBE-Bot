@@ -16,6 +16,9 @@ internal interface IUserService
 
 	public WotbPlayerNameInfo GetWotbPlayerNameFromDisplayName(string displayName);
 
+	/// <summary>Returns the nickname the server rules require for the WoTB player with exactly this name (<c>[CLAN] PlayerName</c>), or <c>null</c> when no such player exists.</summary>
+	public Task<string?> GetExpectedNicknameAsync(string playerName);
+
 	public Task ShowMemberInfo(IDiscordChannel channel, object gebruiker);
 
 	public Task<List<DEF>> ListInPlayerEmbed(int columns, List<WotbClanMember> memberList, string searchTerm, IDiscordGuild guild);

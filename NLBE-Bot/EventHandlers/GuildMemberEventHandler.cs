@@ -8,6 +8,7 @@ using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
+using NLBE_Bot.Services;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -379,7 +380,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			}
 		}
 
-		await _userService.ChangeMemberNickname(member, "[" + clanTag + "] " + account.Nickname);
+		await _userService.ChangeMemberNickname(member, UserService.FormatNickname(clanTag, account.Nickname));
 	}
 
 	private static string GetCommaSeperatedRoleList(IReadOnlyDictionary<ulong, IDiscordRole> serverRoles, IEnumerable<IDiscordRole> memberRoles)

@@ -69,6 +69,46 @@ public class UserServiceTests
 
 	#endregion
 
+	#region GetExpectedNicknameAsync Tests
+
+	[TestMethod]
+	public async Task GetExpectedNicknameAsync_ReturnsNull_WhenNoPlayerMatches()
+	{
+		// Arrange.
+		_accountsRepositoryMock!.SearchByNameAsync(SearchType.Exact, "Unknown", 1).Returns([]);
+
+		// Act.
+		string? result = await _userService!.GetExpectedNicknameAsync("Unknown");
+
+		// Assert.
+		Assert.IsNull(result);
+		await _clansRepositoryMock!.DidNotReceiveWithAnyArgs().GetAccountClanInfoAsync(default);
+	}
+
+	[TestMethod]
+	[DataRow("TAG", "[TAG] Player")]
+	[DataRow(null, "[] Player")]
+	public async Task GetExpectedNicknameAsync_ReturnsClanTagAndPlayerName_WhenPlayerMatches(string? clanTag, string expected)
+	{
+		// Arrange.
+		WotbAccountListItem account = new()
+		{
+			AccountId = 12345,
+			Nickname = "Player"
+		};
+		_accountsRepositoryMock!.SearchByNameAsync(SearchType.Exact, "player", 1).Returns([account]);
+		WotbAccountClanInfo? clanInfo = clanTag == null ? null : new() { Clan = new WotbClanInfo { Tag = clanTag } };
+		_clansRepositoryMock!.GetAccountClanInfoAsync(account.AccountId).Returns(clanInfo);
+
+		// Act.
+		string? result = await _userService!.GetExpectedNicknameAsync("player");
+
+		// Assert.
+		Assert.AreEqual(expected, result);
+	}
+
+	#endregion
+
 	#region GetDiscordMember Tests
 
 	[TestMethod]
