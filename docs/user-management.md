@@ -147,12 +147,20 @@ flowchart TD
     member -->|yes| revoke["Remove MustReadRules (if they have it)"]
     revoke --> hasRoles{"Had MustReadRules,<br/>or has roles?"}
     hasRoles -->|no| noMember(["Not given the Members role"])
-    hasRoles -->|yes| normalize["Normalize the nickname:<br/>• several ']' → '[] lastPart'<br/>• [NLBE] / [NLBE2] → '[] Name'<br/>• other tag → unchanged<br/>• no tag → '[] Username'"]
-    normalize --> grant["Give the Members role"]
-    grant --> welcome(["Welcome in the general channel"])
+    hasRoles -->|yes| grant["Give the Members role"]
+    grant --> welcome["Welcome in the general channel"]
+    welcome --> hasTag{"Nickname has a clan tag?<br/>(also '[]')"}
+    hasTag -->|yes| keep(["Keep the nickname"])
+    hasTag -->|no| expected["UserService.GetExpectedNicknameAsync<br/>(exact player name)"]
+    expected -->|not found| leave(["Keep the nickname<br/>(the daily check reports it)"])
+    expected -->|found| change["ChangeMemberNickname<br/>'[TAG] PlayerName'"]
+    change -->|not allowed| notAllowed(["Warning, nickname unchanged"])
+    change -->|done| changed(["Nickname set"])
 ```
 
 The tournament sign-up channel is checked first and on its own. A missing tournament channel never blocks accepting the rules.
+
+Rules acceptance doesn't change a nickname that has a clan tag. Registration has already set it. When the roles change, the [member-updated flow](#member-updated) corrects the tag from the clan role, so a member of an NLBE clan who already has the clan role keeps `[NLBE]`. A nickname without a tag (for example when a moderator let the member in by hand) gets the nickname of the WoTB player with that exact name. The bot never falls back to the Discord username.
 
 ## Member updated
 
@@ -214,9 +222,10 @@ sequenceDiagram
             J->>D: GetAllMembersAsync
             loop each non-bot member with the Members role
                 J->>US: GetWotbPlayerNameFromDisplayName
-                J->>WG: SearchByNameAsync(Exact, name, 1)
+                J->>US: GetExpectedNicknameAsync(name)
+                US->>WG: SearchByNameAsync(Exact, name, 1)
                 opt account found
-                    J->>WG: GetAccountClanInfoAsync
+                    US->>WG: GetAccountClanInfoAsync
                 end
             end
             J->>US: ChangeMemberNickname (tag mismatches)
@@ -237,9 +246,9 @@ flowchart TD
     loop --> eligible{"Not a bot and<br/>has the Members role?"}
     eligible -->|no| loop
     eligible -->|yes| parse["Player name from the nickname<br/>'[TAG] Name' → 'Name'"]
-    parse --> exact["SearchByNameAsync(Exact)"]
+    parse --> exact["UserService.GetExpectedNicknameAsync<br/>(exact search + clan info)"]
     exact -->|not found| notFound["List: no matching player"]
-    exact -->|found| clanInfo["Clan info → expected<br/>'[TAG] Nickname'"]
+    exact -->|found| clanInfo["Expected<br/>'[TAG] Nickname'"]
     clanInfo --> same{"Nickname =<br/>expected?"}
     same -->|yes| loop
     same -->|no| mismatch["List: expected nickname"]
@@ -281,6 +290,73 @@ flowchart TD
 These are things noticed while documenting the current behavior. They have not been changed.
 
 - `HandleMemberUpdated` has open TODOs about why it checks `rolesAfter` and `nicknameAfter`, and what `UserService.UpdateName` exactly does.
-- During registration, members of the NLBE clans get an empty tag (`[] Name`) until a deputy gives the clan role. The member-updated flow then corrects the tag from the role.
-- When a nickname has no tag, rules acceptance sets it to `[] Username`, using the Discord username rather than the WoTB player name. Normally registration has already set a tag. When it hasn't, the daily nickname check reports the member the next day if the username is not a WoTB player name.
-- Rules acceptance strips `[NLBE]`/`[NLBE2]` even when the member already has the matching clan role. The member-updated flow then sets the tag again from the role.
+- During registration, members of the NLBE clans get an empty tag (`[] Name`) until a deputy gives the clan role. See [Improvement: clan role approval](#improvement-clan-role-approval).
+
+## Improvement: clan role approval
+
+**Problem.** The bot can't verify that a new member owns the WoTB account they name, because anyone can give any player name. So registration doesn't give a clan role. For a player in one of the NLBE clans (`NLBEBot:ClanIds`), it leaves the tag empty and sends a private message asking the member to request the role from a deputy. Until a deputy does, the member is shown as `[] Name`. This has three drawbacks:
+
+- The member has to find a deputy themselves, and the deputy has to remember to give the role by hand. Members often stay at `[]` for a long time.
+- Deputies get no overview of who is waiting.
+- The daily nickname check expects `[NLBE] Name`, because the WoTB API says the player is in that clan. Without the clan role, the member-updated flow (`UpdateName`) turns `[NLBE]` back into `[]`, so the nickname switches back and forth every day.
+
+Both directions below end in the same place. The bot gives the clan role (`Nlbe`/`Nlbe2`), and the existing member-updated flow sets the tag from it. No new nickname code is needed. They differ in how ownership of the account is established.
+
+### Direction A: deputy approval in Discord
+
+The bot asks the deputies of the clan to confirm the member, instead of asking the member to find a deputy.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor M as New member
+    participant H as GuildMemberEventHandler
+    participant DC as Deputies channel
+    actor Dep as Deputy of the clan
+    participant R as Reaction handler
+
+    M->>H: Registration: player name of an NLBE clan
+    H->>M: Nickname '[] Name', MustReadRules
+    H->>DC: Embed: '@member says they are Name (NLBE2)'<br/>with ✅ / ❌ reactions
+    Dep->>DC: ✅
+    DC->>R: MessageReactionAdded
+    R->>R: Reactor has DeputyNlbe / DeputyNlbe2<br/>for that clan?
+    R->>M: Give the clan role
+    Note over M,R: GuildMemberUpdated → UpdateName<br/>sets '[NLBE2] Name'
+    R->>DC: Edit the embed: approved by deputy
+```
+
+- **Changes:** registration posts the request in `ChannelIds.Deputies` instead of only sending a private message. A new branch in `MessageEventHandler.HandleMessageReactionAdded` handles ✅/❌ on those embeds. The member ID and clan are stored in the embed fields, so no extra state is needed. Only a deputy with the role that matches the clan (`DeputyNlbe`, `DeputyNlbe2`) can approve. ❌ closes the request and tells the member by private message.
+- **Pros:** small, and fits the existing patterns (reaction handlers, embeds, roles from configuration). Deputies know their clan members, so this is a real check. It also gives deputies an overview of open requests.
+- **Cons:** it still depends on a person. Requests can stay open, which could be handled by a reminder in the daily job. It doesn't prove ownership; it moves the trust to the deputy.
+
+### Direction B: Wargaming OpenID verification
+
+The member proves ownership by signing in with their Wargaming account. The bot then knows the account ID for certain and can give the clan role itself.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor M as New member
+    participant H as GuildMemberEventHandler
+    participant W as Bot web endpoint
+    participant WG as Wargaming OpenID
+    participant API as WotB API
+
+    H->>M: Private message: link to sign in (one-time token)
+    M->>W: Opens the link
+    W->>WG: Redirect to the Wargaming login
+    M->>WG: Signs in
+    WG->>W: Callback with account_id + nickname
+    W->>API: GetAccountClanInfoAsync(account_id)
+    W->>H: Verified: member ↔ account_id, clan
+    H->>M: Nickname '[CLAN] Name', clan role if clan in ClanIds
+```
+
+- **Changes:** a small HTTP endpoint in the host for the Wargaming OpenID login and its callback, reachable from the internet (a public URL, TLS, and a firewall or reverse proxy on the server). One-time tokens that link a Discord member to a login attempt. A place to store the verified account ID per member, which also lets the daily check use the account ID instead of searching by name. Registration can then skip the player name question for verified members.
+- **Pros:** real proof of ownership, no work for deputies, and no wrong-account choices or name typos. It also fixes the name-based weaknesses of the daily check.
+- **Cons:** much more work and more to run: a public endpoint on the Windows Service, certificate management, security review, and an extra step for new members, which some won't complete. Wargaming's OpenID is an older protocol and needs care (validating the callback).
+
+### Recommendation
+
+Start with direction A. It solves the daily problem (members stuck at `[]`, the nickname switching back and forth) with little risk and within the current architecture. Consider direction B later if impersonation becomes a real problem, or if the bot needs verified account IDs for other features.
