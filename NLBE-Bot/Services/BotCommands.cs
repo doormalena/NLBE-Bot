@@ -1355,9 +1355,9 @@ internal class BotCommands(IDiscordClient discordClient,
 							found = true;
 						}
 					}
-					catch (NotFoundException)
+					catch (NotFoundException ex)
 					{
-						_logger.LogInformation("No Discord user has ID {Id}.", tempID); // Reported as not found below.
+						_logger.LogInformation(ex, "No Discord user has ID {Id}.", tempID); // Reported as not found below.
 					}
 					catch (Exception ex)
 					{

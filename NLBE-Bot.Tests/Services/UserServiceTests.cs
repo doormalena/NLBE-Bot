@@ -21,6 +21,13 @@ using WorldOfTanksBlitzApi.Models;
 public class UserServiceTests
 {
 	private static readonly string[] AllAccountFieldNames = ["Gebruikersnaam", "Clan", "Rol", "Clan gejoined op", "SpelerID", "Rating (WR)", "Winrate", "Gem. damage", "Battles"];
+	private static readonly string[] SixPlayerNames = ["Anna", "Bob", "Carl", "Dirk", "Eva", "Fred"];
+	private static readonly string[] SixMemberNames = ["Anna#0001", "Bob#0002", "Carl#0003", "Dirk#0004", "Eva#0005", "Fred#0006"];
+	private static readonly string[] FirstColumnMemberNames = ["Anna#0001", "Bob#0002"];
+	private static readonly string[] PlayersByLastBattle = ["Bob", "Carl", "Anna"];
+	private static readonly string[] LetterRangeLabels = ["A - B", "C - D", "E - F"];
+	private static readonly string[] SingleLetterLabels = ["A", "B"];
+	private static readonly string[] RecencyLabels = ["Recentst", "minder recent", "minst recent"];
 	private static readonly string[] BasicAccountFieldNames = ["Gebruikersnaam", "SpelerID"];
 
 	private IMessageService? _messageServiceMock;
@@ -627,8 +634,8 @@ public class UserServiceTests
 		List<DEF> result = await _userService!.ListInPlayerEmbed(3, clanMembers, string.Empty, _guildMock!);
 
 		// Assert.
-		CollectionAssert.AreEqual(new[] { "Anna", "Bob", "Carl", "Dirk", "Eva", "Fred" }, ListedNames(result));
-		CollectionAssert.AreEqual(new[] { "A - B", "C - D", "E - F" }, result.Select(def => def.Name).ToArray());
+		CollectionAssert.AreEqual(SixPlayerNames, ListedNames(result));
+		CollectionAssert.AreEqual(LetterRangeLabels, result.Select(def => def.Name).ToArray());
 		Assert.IsTrue(result.All(def => def.Inline));
 	}
 
@@ -660,8 +667,8 @@ public class UserServiceTests
 		List<DEF> result = await _userService!.ListInPlayerEmbed(3, clanMembers, "d", _guildMock!);
 
 		// Assert.
-		CollectionAssert.AreEqual(new[] { "Bob", "Carl", "Anna" }, ListedNames(result));
-		CollectionAssert.AreEqual(new[] { "Recentst", "minder recent", "minst recent" }, result.Select(def => def.Name).ToArray());
+		CollectionAssert.AreEqual(PlayersByLastBattle, ListedNames(result));
+		CollectionAssert.AreEqual(RecencyLabels, result.Select(def => def.Name).ToArray());
 	}
 
 	#endregion
@@ -688,9 +695,9 @@ public class UserServiceTests
 		List<DEF> result = _userService!.ListInMemberEmbed(3, members, "ud");
 
 		// Assert.
-		CollectionAssert.AreEqual(new[] { "Anna#0001", "Bob#0002", "Carl#0003", "Dirk#0004", "Eva#0005", "Fred#0006" }, ListedNames(result));
-		CollectionAssert.AreEqual(new[] { "A - B", "C - D", "E - F" }, result.Select(def => def.Name).ToArray());
-		CollectionAssert.AreEqual(new[] { "Anna#0001", "Bob#0002" }, ListedNames([result[0]]));
+		CollectionAssert.AreEqual(SixMemberNames, ListedNames(result));
+		CollectionAssert.AreEqual(LetterRangeLabels, result.Select(def => def.Name).ToArray());
+		CollectionAssert.AreEqual(FirstColumnMemberNames, ListedNames([result[0]]));
 		Assert.IsTrue(result.All(def => def.Inline));
 	}
 
@@ -718,7 +725,7 @@ public class UserServiceTests
 		List<DEF> result = _userService!.ListInMemberEmbed(3, members, "o");
 
 		// Assert.
-		CollectionAssert.AreEqual(new[] { "Recentst", "minder recent", "minst recent" }, result.Select(def => def.Name).ToArray());
+		CollectionAssert.AreEqual(RecencyLabels, result.Select(def => def.Name).ToArray());
 	}
 
 	[TestMethod]
@@ -776,7 +783,7 @@ public class UserServiceTests
 		List<DEF> result = _userService!.ListInMemberEmbed(3, ServerMembers("anna", "Bob"), "ud");
 
 		// Assert.
-		CollectionAssert.AreEqual(new[] { "A", "B" }, result.Select(def => def.Name).ToArray());
+		CollectionAssert.AreEqual(SingleLetterLabels, result.Select(def => def.Name).ToArray());
 	}
 
 	private static List<WotbClanMember> ClanMembers(params string[] names)

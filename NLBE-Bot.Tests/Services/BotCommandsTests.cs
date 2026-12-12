@@ -1697,7 +1697,7 @@ public class BotCommandsTests
 
 	#endregion
 
-	private IDiscordMember CreateServerMember(string username, string discriminator, string displayName)
+	private static IDiscordMember CreateServerMember(string username, string discriminator, string displayName)
 	{
 		IDiscordMember member = Substitute.For<IDiscordMember>();
 		member.Username.Returns(username);
