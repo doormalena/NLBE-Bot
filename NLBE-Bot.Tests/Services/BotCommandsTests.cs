@@ -9,6 +9,7 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using NSubstitute;
+using NSubstitute.Extensions;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
@@ -1109,6 +1110,526 @@ public class BotCommandsTests
 			roles.Add(role);
 		}
 		_memberMock!.Roles.Returns(roles);
+	}
+
+	#region Ignore
+
+	[TestMethod]
+	public async Task HandleIgnore_StartsIgnoringCommands_WhenNoOptionIsGiven()
+	{
+		// Arrange.
+		SetCommand("ignore", DeputyRoleId);
+
+		// Act.
+		await _commands!.HandleIgnore(_ctxMock!);
+
+		// Assert.
+		Assert.IsTrue(_botStateMock!.IgnoreCommands);
+		Assert.IsFalse(_botStateMock.IgnoreEvents);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "TestGuild", Arg.Is<string>(s => s.Contains("negeert nu de commando's!")));
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+	}
+
+	[TestMethod]
+	[DataRow("events")]
+	[DataRow("Event")]
+	public async Task HandleIgnore_TogglesEvents_WhenEventOptionIsGiven(string option)
+	{
+		// Arrange.
+		SetCommand("ignore", DeputyRoleId);
+
+		// Act.
+		await _commands!.HandleIgnore(_ctxMock!, option);
+		await _commands.HandleIgnore(_ctxMock!, option);
+
+		// Assert.
+		Assert.IsFalse(_botStateMock!.IgnoreEvents);
+		Assert.IsFalse(_botStateMock.IgnoreCommands);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "TestGuild", Arg.Is<string>(s => s.Contains("negeert nu de events!")));
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "TestGuild", Arg.Is<string>(s => s.Contains("negeert nu de events niet meer!")));
+	}
+
+	[TestMethod]
+	public async Task HandleIgnore_SaysNotAllowed_WhenMemberHasNoModeratorRole()
+	{
+		// Arrange.
+		SetCommand("ignore", NlbeRoleId);
+
+		// Act.
+		await _commands!.HandleIgnore(_ctxMock!);
+
+		// Assert.
+		Assert.IsFalse(_botStateMock!.IgnoreCommands);
+		await _messageServiceMock!.Received(1).SayTheUserIsNotAllowed(_channelMock!);
+	}
+
+	#endregion
+
+	#region User
+
+	[TestMethod]
+	public async Task HandlePlayer_ShowsUser_WhenIdIsFound()
+	{
+		// Arrange.
+		SetCommand("user");
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		_discordClientMock!.GetUserAsync(123UL).Returns(user);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "-i", "123");
+
+		// Assert.
+		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, user);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayNoResults(default!, default!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_SaysNotFound_WhenNoUserHasTheId()
+	{
+		// Arrange.
+		SetCommand("user");
+		_discordClientMock!.GetUserAsync(999UL).Returns((IDiscordUser) null!);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "-i", "999");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SayNoResults(_channelMock!, "**Gebruiker met ID `999` kon niet gevonden worden!**");
+		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_SaysSomethingWentWrong_WhenLoadingTheUserFails()
+	{
+		// Arrange.
+		SetCommand("user");
+		InvalidOperationException ex = new("Discord is down");
+		_discordClientMock!.GetUserAsync(5UL).Returns<IDiscordUser>(_ => throw ex);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "-i", "5");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild");
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayNoResults(default!, default!);
+		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), ex, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_SaysMustBeNumber_WhenIdIsNotANumber()
+	{
+		// Arrange.
+		SetCommand("user");
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "-i", "abc");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SayMustBeNumber(_channelMock!);
+		await _discordClientMock!.DidNotReceiveWithAnyArgs().GetUserAsync(default);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_ShowsMember_WhenOneUsernameMatches()
+	{
+		// Arrange.
+		SetCommand("user");
+		IDiscordMember bob = CreateServerMember("Bob", "0042", "[NLBE] Bob");
+		SetServerMembers(CreateServerMember("Alice", "0001", "Alice"), bob);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "bob");
+
+		// Assert.
+		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, bob);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_MatchesOnDiscriminator_WhenSearchingWithHash()
+	{
+		// Arrange.
+		SetCommand("user");
+		IDiscordMember second = CreateServerMember("Bob", "0002", "Bob");
+		SetServerMembers(CreateServerMember("Bob", "0001", "Bob"), second);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "bob#0002");
+
+		// Assert.
+		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, second);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_SaysNotFound_WhenNoUsernameMatches()
+	{
+		// Arrange.
+		SetCommand("user");
+		SetServerMembers(CreateServerMember("Alice", "0001", "Alice"), CreateServerMember("Bob", "0002", "Bob"));
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "carl");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "TestGuild", "**Gebruiker(**`carl`**) kon niet gevonden worden! (In een lijst van 2 gebruikers)**");
+		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_ShowsChosenMember_WhenSeveralMatchAndANumberIsReplied()
+	{
+		// Arrange.
+		SetCommand("user");
+		IDiscordMember second = CreateServerMember("Bobby", "0002", "Bobby");
+		SetServerMembers(CreateServerMember("Bob", "0001", "Bob"), second);
+		SetupReply("2");
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "bob");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SayMultipleResults(_channelMock!, Arg.Is<string>(s => s.Contains("1. `Bob#0001`") && s.Contains("2. `Bobby#0002`")));
+		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, second);
+	}
+
+	[TestMethod]
+	[DataRow("3", "SayNumberTooBig")]
+	[DataRow("0", "SayNumberTooSmall")]
+	[DataRow("twee", "SayMustBeNumber")]
+	public async Task HandlePlayer_ExplainsInvalidChoice_WhenReplyIsNotAListedNumber(string reply, string expectedMessage)
+	{
+		// Arrange.
+		SetCommand("user");
+		SetServerMembers(CreateServerMember("Bob", "0001", "Bob"), CreateServerMember("Bobby", "0002", "Bobby"));
+		SetupReply(reply);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "bob");
+
+		// Assert.
+		Assert.AreEqual(1, _messageServiceMock!.ReceivedCalls().Count(call => call.GetMethodInfo().Name == expectedMessage));
+		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_ShowsMemberOfTheReaction_WhenNoReplyIsGivenButAnEmojiIsClicked()
+	{
+		// Arrange.
+		SetCommand("user");
+		IDiscordMember second = CreateServerMember("Bobby", "0002", "Bobby");
+		SetServerMembers(CreateServerMember("Bob", "0001", "Bob"), second);
+		IDiscordMessage listMessage = SetupReactionsOnList(reactedNumbers: [2]);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "bob");
+
+		// Assert.
+		await listMessage.Received().GetReactionsAsync(Arg.Any<IDiscordEmoji>());
+		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, second);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_SaysOnlyOneReactionAllowed_WhenSeveralEmojisAreClicked()
+	{
+		// Arrange.
+		SetCommand("user");
+		SetServerMembers(CreateServerMember("Bob", "0001", "Bob"), CreateServerMember("Bobby", "0002", "Bobby"));
+		SetupReactionsOnList(reactedNumbers: [1, 2]);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "bob");
+
+		// Assert.
+		await _channelMock!.Received(1).SendMessageAsync("**Je mocht maar 1 reactie geven!**");
+		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_SaysNotAnOption_WhenClickedEmojiIsBeyondTheList()
+	{
+		// Arrange.
+		SetCommand("user");
+		SetServerMembers(CreateServerMember("Bob", "0001", "Bob"), CreateServerMember("Bobby", "0002", "Bobby"));
+		SetupReactionsOnList(reactedNumbers: [5]);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "bob");
+
+		// Assert.
+		await _channelMock!.Received(1).SendMessageAsync("**Dat was geen van de optionele emoji's!**");
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_SaysNoResponse_WhenNeitherReplyNorReactionIsGiven()
+	{
+		// Arrange.
+		SetCommand("user");
+		SetServerMembers(CreateServerMember("Bob", "0001", "Bob"), CreateServerMember("Bobby", "0002", "Bobby"));
+		SetupReactionsOnList(reactedNumbers: []);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "bob");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SayNoResponse(_channelMock!);
+		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_AsksToBeMoreSpecific_WhenTheListOfMatchesIsTooLong()
+	{
+		// Arrange.
+		SetCommand("user");
+		SetServerMembers([.. Enumerable.Range(1, 60).Select(i => CreateServerMember($"Player_with_a_long_name_{i}", $"{i:0000}", "Player"))]);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "player");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SayBeMoreSpecific(_channelMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayMultipleResults(default!, default!);
+	}
+
+	#endregion
+
+	#region UserList
+
+	[TestMethod]
+	public async Task HandlePlayerList_ListsAllMembers_SortedByUsername_WhenNoOptionIsGiven()
+	{
+		// Arrange.
+		SetCommand("userlist");
+		IDiscordMember bobby = CreateServerMember("Bobby", "0002", "[TAG] Bobby");
+		IDiscordMember alice = CreateServerMember("Alice", "0003", "Alice");
+		IDiscordMember bob = CreateServerMember("Bob", "0001", "[TAG] Bob");
+		SetServerMembers(bobby, alice, bob);
+
+		// Act.
+		await _commands!.HandlePlayerList(_ctxMock!);
+
+		// Assert.
+		_userServiceMock!.Received(1).ListInMemberEmbed(3, Arg.Is<List<IDiscordMember>>(l => l.SequenceEqual(new[] { alice, bob, bobby })), "ud");
+		await VerifyUserListEmbed("Gebruikerslijst [TestGuild: 3] (Gevonden: 3) (Gesorteerd: alfabetisch)");
+	}
+
+	[TestMethod]
+	public async Task HandlePlayerList_ListsMembersWhoseUsernameMatches_WhenOptionUIsGiven()
+	{
+		// Arrange.
+		SetCommand("userlist");
+		IDiscordMember bobby = CreateServerMember("Bobby", "0002", "[TAG] Bobby");
+		IDiscordMember bob = CreateServerMember("Bob", "0001", "[TAG] Bob");
+		SetServerMembers(bobby, CreateServerMember("Alice", "0003", "Alice"), bob);
+
+		// Act.
+		await _commands!.HandlePlayerList(_ctxMock!, "-u", "bo");
+
+		// Assert.
+		_userServiceMock!.Received(1).ListInMemberEmbed(3, Arg.Is<List<IDiscordMember>>(l => l.SequenceEqual(new[] { bob, bobby })), "-u");
+		await VerifyUserListEmbed("Gebruikerslijst [TestGuild: 3] (Gevonden: 2) (Gesorteerd: alfabetisch)");
+	}
+
+	[TestMethod]
+	public async Task HandlePlayerList_ListsMembersWhoseDiscriminatorMatches_WhenOptionDIsGiven()
+	{
+		// Arrange.
+		SetCommand("userlist");
+		IDiscordMember match = CreateServerMember("Bob", "0098", "Bob");
+		SetServerMembers(match, CreateServerMember("Alice", "0001", "Alice"));
+
+		// Act.
+		await _commands!.HandlePlayerList(_ctxMock!, "-d", "98");
+
+		// Assert.
+		_userServiceMock!.Received(1).ListInMemberEmbed(3, Arg.Is<List<IDiscordMember>>(l => l.SequenceEqual(new[] { match })), "-d");
+	}
+
+	[TestMethod]
+	public async Task HandlePlayerList_ListsMembersWhoseNicknameMatches_WhenOptionNIsGiven()
+	{
+		// Arrange.
+		SetCommand("userlist");
+		IDiscordMember nlbe = CreateServerMember("Zed", "0001", "[NLBE] Zed");
+		SetServerMembers(nlbe, CreateServerMember("NLBE_fan", "0002", "[TAG] Fan"));
+
+		// Act.
+		await _commands!.HandlePlayerList(_ctxMock!, "-n", "[NLBE]");
+
+		// Assert.
+		_userServiceMock!.Received(1).ListInMemberEmbed(3, Arg.Is<List<IDiscordMember>>(l => l.SequenceEqual(new[] { nlbe })), "-n");
+	}
+
+	[TestMethod]
+	public async Task HandlePlayerList_SortsByNickname_WhenOptionBIsGiven()
+	{
+		// Arrange.
+		SetCommand("userlist");
+		IDiscordMember a = CreateServerMember("Zed", "0001", "[NLBE] Anna");
+		IDiscordMember b = CreateServerMember("Amy", "0002", "[NLBE] Bea");
+		SetServerMembers(b, a);
+
+		// Act.
+		await _commands!.HandlePlayerList(_ctxMock!, "-nb", "[NLBE]");
+
+		// Assert.
+		_userServiceMock!.Received(1).ListInMemberEmbed(3, Arg.Is<List<IDiscordMember>>(l => l.SequenceEqual(new[] { a, b })), "-nb");
+	}
+
+	[TestMethod]
+	public async Task HandlePlayerList_SaysNoUsersFound_WhenNothingMatches()
+	{
+		// Arrange.
+		SetCommand("userlist");
+		SetServerMembers(CreateServerMember("Alice", "0001", "Alice"));
+
+		// Act.
+		await _commands!.HandlePlayerList(_ctxMock!, "xyz");
+
+		// Assert.
+		_userServiceMock!.DidNotReceiveWithAnyArgs().ListInMemberEmbed(default, default!, default!);
+		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(o =>
+			o.Title == "Gebruikerslijst [TestGuild: 1] (Gevonden: 0) (Gesorteerd: alfabetisch)" &&
+			o.Description == "Geen gebruikers gevonden die voldoen aan de zoekterm!" &&
+			o.Fields!.Count == 0));
+	}
+
+	[TestMethod]
+	public async Task HandlePlayerList_SortsByAccountCreation_NewestFirst_WhenOptionOIsGiven()
+	{
+		// Arrange.
+		SetCommand("userlist");
+		IDiscordMember old = CreateServerMember("Old", "0001", "[NLBE] OldPlayer");
+		IDiscordMember recent = CreateServerMember("New", "0002", "[NLBE] NewPlayer");
+		SetServerMembers(old, recent);
+		SetupAccount("OldPlayer", 1, createdAt: new DateTime(2015, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+		SetupAccount("NewPlayer", 2, createdAt: new DateTime(2023, 6, 1, 0, 0, 0, DateTimeKind.Utc));
+
+		// Act.
+		await _commands!.HandlePlayerList(_ctxMock!, "-on", "[NLBE]");
+
+		// Assert.
+		_userServiceMock!.Received(1).ListInMemberEmbed(3, Arg.Is<List<IDiscordMember>>(l => l.SequenceEqual(new[] { recent, old })), "-on");
+		await VerifyUserListEmbed("Gebruikerslijst [TestGuild: 2] (Gevonden: 2) (Gesorteerd: Creatie WG account)");
+	}
+
+	[TestMethod]
+	public async Task HandlePlayerList_SortsByClanJoinDate_NewestFirst_WhenOptionCIsGiven()
+	{
+		// Arrange.
+		SetCommand("userlist");
+		IDiscordMember veteran = CreateServerMember("Vet", "0001", "[NLBE] Veteran");
+		IDiscordMember rookie = CreateServerMember("Rook", "0002", "[NLBE] Rookie");
+		SetServerMembers(veteran, rookie);
+		SetupAccount("Veteran", 1, clanJoinedAt: new DateTime(2018, 3, 1, 0, 0, 0, DateTimeKind.Utc));
+		SetupAccount("Rookie", 2, clanJoinedAt: new DateTime(2024, 9, 1, 0, 0, 0, DateTimeKind.Utc));
+
+		// Act.
+		await _commands!.HandlePlayerList(_ctxMock!, "-cn", "[NLBE]");
+
+		// Assert.
+		_userServiceMock!.Received(1).ListInMemberEmbed(3, Arg.Is<List<IDiscordMember>>(l => l.SequenceEqual(new[] { rookie, veteran })), "-cn");
+		await VerifyUserListEmbed("Gebruikerslijst [TestGuild: 2] (Gevonden: 2) (Gesorteerd: Clanjoindatum)");
+	}
+
+	[TestMethod]
+	public async Task HandlePlayerList_ReportsAccount_WhenItsDetailsCannotBeLoaded()
+	{
+		// Arrange.
+		SetCommand("userlist");
+		SetServerMembers(CreateServerMember("Broken", "0001", "[NLBE] Broken"));
+		_accountsRepositoryMock!.SearchByNameAsync(WorldOfTanksBlitzApi.SearchType.Exact, "Broken").Returns([new WotbAccountListItem { AccountId = 7, Nickname = "Broken" }]);
+		_accountsRepositoryMock.GetByIdAsync(7).Returns<WotbAccountInfo?>(_ => throw new InvalidOperationException("API down"));
+
+		// Act.
+		await _commands!.HandlePlayerList(_ctxMock!, "-on", "[NLBE]");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "TestGuild", "**Kon gegevens niet nakijken bij **`Broken`** met als ID **`7`");
+		VerifyLoggedWarning("Could not load the account details of Broken (7) for the user list.");
+	}
+
+	#endregion
+
+	private IDiscordMember CreateServerMember(string username, string discriminator, string displayName)
+	{
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Username.Returns(username);
+		member.Discriminator.Returns(discriminator);
+		member.DisplayName.Returns(displayName);
+		return member;
+	}
+
+	private void SetServerMembers(params IDiscordMember[] members)
+	{
+		_guildMock!.GetAllMembersAsync().Returns(members);
+	}
+
+	private void SetupReply(string content)
+	{
+		IDiscordMessage reply = Substitute.For<IDiscordMessage>();
+		reply.Content.Returns(content);
+		SetupInteractivity(timedOut: false, reply);
+	}
+
+	private void SetupInteractivity(bool timedOut, IDiscordMessage? reply)
+	{
+		IDiscordInteractivityResult<IDiscordMessage> result = Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
+		result.TimedOut.Returns(timedOut);
+		result.Result.Returns(reply!);
+		IDiscordInteractivityExtension interactivity = Substitute.For<IDiscordInteractivityExtension>();
+		interactivity.WaitForMessageAsync(Arg.Any<Func<IDiscordMessage, bool>>()).Returns(result);
+		IDiscordClient client = Substitute.For<IDiscordClient>();
+		client.GetInteractivity().Returns(interactivity);
+		_ctxMock!.Client.Returns(client);
+	}
+
+	/// <summary>
+	/// Lets the reply time out and makes the caller react to the list of matches with the given number emojis.
+	/// </summary>
+	private IDiscordMessage SetupReactionsOnList(int[] reactedNumbers)
+	{
+		SetupInteractivity(timedOut: true, reply: null);
+		IDiscordUser caller = Substitute.For<IDiscordUser>();
+		caller.Id.Returns(42UL);
+		_ctxMock!.User.Returns(caller);
+
+		IDiscordMessage listMessage = Substitute.For<IDiscordMessage>();
+		_messageServiceMock!.SayMultipleResults(_channelMock!, Arg.Any<string>()).Returns(listMessage);
+
+		for (int number = 1; number <= 10; number++)
+		{
+			string name = Emoj.GetName(number);
+			IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
+			emoji.Name.Returns(name);
+			_discordMessageUtilsMock!.Configure().GetDiscordEmoji(name).Returns(emoji);
+			_discordMessageUtilsMock!.GetEmojiAsString(name).Returns(name);
+			listMessage.GetReactionsAsync(emoji).Returns(reactedNumbers.Contains(number) ? [caller] : []);
+		}
+
+		return listMessage;
+	}
+
+	private void SetupAccount(string nickname, long accountId, DateTime? createdAt = null, DateTime? clanJoinedAt = null)
+	{
+		_accountsRepositoryMock!.SearchByNameAsync(WorldOfTanksBlitzApi.SearchType.Exact, nickname).Returns([new WotbAccountListItem { AccountId = accountId, Nickname = nickname }]);
+		_accountsRepositoryMock.GetByIdAsync(accountId).Returns(new WotbAccountInfo { AccountId = accountId, Nickname = nickname, CreatedAt = createdAt });
+		_clansRepositoryMock!.GetAccountClanInfoAsync(accountId).Returns(new WotbAccountClanInfo { AccountId = accountId, JoinedAt = clanJoinedAt });
+	}
+
+	private async Task VerifyUserListEmbed(string title)
+	{
+		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(o => o.Title == title && o.Description == string.Empty));
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+	}
+
+	private void VerifyLoggedWarning(string text)
+	{
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains(text)),
+			Arg.Any<Exception?>(),
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	private IDiscordChannel SetupHallOfFameChannel()

@@ -305,6 +305,52 @@ public class UserServiceTests
 	}
 
 	[TestMethod]
+	public async Task ShowMemberInfo_ShowsUserNicknameIdAndRoles_WhenDiscordMemberProvided()
+	{
+		// Arrange.
+		_memberMock!.Username.Returns("user_name");
+		_memberMock.Discriminator.Returns("0001");
+		_memberMock.DisplayName.Returns("[NLBE] Player");
+		_memberMock.Id.Returns(42UL);
+		IDiscordRole nlbe = Substitute.For<IDiscordRole>();
+		nlbe.Name.Returns("NLBE");
+		IDiscordRole members = Substitute.For<IDiscordRole>();
+		members.Name.Returns("Leden_NLBE");
+		_memberMock.Roles.Returns([nlbe, members]);
+		EmbedOptions? embed = null;
+		await _messageServiceMock!.CreateEmbed(_channelMock!, Arg.Do<EmbedOptions>(o => embed = o));
+
+		// Act.
+		await _userService!.ShowMemberInfo(_channelMock!, _memberMock);
+
+		// Assert.
+		Assert.IsNotNull(embed);
+		Dictionary<string, string> fields = embed.Fields!.ToDictionary(f => f.Name, f => f.Value);
+		Assert.AreEqual(@"user\_name#0001", fields["Gebruiker"]);
+		Assert.AreEqual("[NLBE] Player", fields["Bijnaam"]);
+		Assert.AreEqual("42", fields["GebruikersID"]);
+		Assert.AreEqual("NLBE, Leden▁NLBE", fields["Rollen"]);
+	}
+
+	[TestMethod]
+	public async Task ShowMemberInfo_SaysMemberHadNoRole_WhenMemberHasNoRoles()
+	{
+		// Arrange.
+		_memberMock!.Username.Returns("user");
+		_memberMock.Discriminator.Returns("0001");
+		_memberMock.DisplayName.Returns("user");
+		_memberMock.Roles.Returns([]);
+		EmbedOptions? embed = null;
+		await _messageServiceMock!.CreateEmbed(_channelMock!, Arg.Do<EmbedOptions>(o => embed = o));
+
+		// Act.
+		await _userService!.ShowMemberInfo(_channelMock!, _memberMock);
+
+		// Assert.
+		Assert.AreEqual("`Had geen rol`", embed!.Fields!.Single(f => f.Name == "Rol").Value);
+	}
+
+	[TestMethod]
 	public async Task ShowMemberInfo_CreatesEmbed_WhenWotbAccountInfoProvided()
 	{
 		// Arrange.
@@ -473,52 +519,61 @@ public class UserServiceTests
 	#region ListInPlayerEmbed Tests
 
 	[TestMethod]
-	public void ListInPlayerEmbed_ReturnsEmptyList_WhenNoMembersProvided()
+	public async Task ListInPlayerEmbed_ReturnsEmptyList_WhenNoMembersProvided()
 	{
-		// Arrange.
-		List<WotbClanMember> memberList = [];
-
 		// Act.
-		List<DEF> result = _userService!.ListInPlayerEmbed(2, memberList, "search", _guildMock!).Result;
+		List<DEF> result = await _userService!.ListInPlayerEmbed(2, [], "search", _guildMock!);
 
 		// Assert.
 		Assert.IsEmpty(result);
 	}
 
 	[TestMethod]
-	public void ListInPlayerEmbed_FiltersMembers_BySearchTerm()
+	public async Task ListInPlayerEmbed_ListsEveryClanMemberOnce_SpreadOverColumns()
 	{
 		// Arrange.
-		List<WotbClanMember> memberList =
-		[
-			new() { AccountId = 1, AccountName = "Player1", Role = "commander" },
-			new() { AccountId = 2, AccountName = "AnotherPlayer", Role = "officer" },
-			new() { AccountId = 3, AccountName = "Player2", Role = "member" }
-		];
+		List<WotbClanMember> clanMembers = ClanMembers("Anna", "Bob", "Carl", "Dirk", "Eva", "Fred");
 
 		// Act.
-		List<DEF> result = _userService!.ListInPlayerEmbed(2, memberList, "Player", _guildMock!).Result;
+		List<DEF> result = await _userService!.ListInPlayerEmbed(3, clanMembers, string.Empty, _guildMock!);
 
 		// Assert.
-		Assert.IsNotNull(result);
+		Assert.IsLessThanOrEqualTo(3, result.Count);
+		CollectionAssert.AreEqual(new[] { "Anna", "Bob", "Carl", "Dirk", "Eva", "Fred" }, ListedNames(result));
+		Assert.IsTrue(result.All(def => def.Inline));
+		Assert.StartsWith("A - ", result[0].Name);
 	}
 
 	[TestMethod]
-	public void ListInPlayerEmbed_ReturnsMultipleColumns_WhenColumnCountGreaterThanOne()
+	public async Task ListInPlayerEmbed_MarksMembersNotOnTheServerInBold_WhenOptionSIsGiven()
 	{
 		// Arrange.
-		List<WotbClanMember> memberList =
-		[
-			new() { AccountId = 1, AccountName = "Player1", Role = "commander" },
-			new() { AccountId = 2, AccountName = "Player2", Role = "officer" },
-			new() { AccountId = 3, AccountName = "Player3", Role = "member" }
-		];
+		IDiscordMember onServer = Substitute.For<IDiscordMember>();
+		onServer.DisplayName.Returns("[NLBE] Anna");
+		_guildMock!.GetAllMembersAsync().Returns([onServer]);
 
 		// Act.
-		List<DEF> result = _userService!.ListInPlayerEmbed(2, memberList, string.Empty, _guildMock!).Result;
+		List<DEF> result = await _userService!.ListInPlayerEmbed(1, ClanMembers("Anna", "Bob"), "s", _guildMock);
 
 		// Assert.
-		Assert.IsNotNull(result);
+		Assert.AreEqual("`Anna`" + Environment.NewLine + "**Bob**" + Environment.NewLine, result[0].Value);
+	}
+
+	[TestMethod]
+	public async Task ListInPlayerEmbed_SortsByLastBattle_MostRecentFirst_WhenOptionDIsGiven()
+	{
+		// Arrange.
+		List<WotbClanMember> clanMembers = ClanMembers("Anna", "Bob", "Carl");
+		_accountsRepositoryMock!.GetByIdAsync(1).Returns(new WotbAccountInfo { AccountId = 1, Nickname = "Anna", LastBattleTime = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc) });
+		_accountsRepositoryMock.GetByIdAsync(2).Returns(new WotbAccountInfo { AccountId = 2, Nickname = "Bob", LastBattleTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) });
+		_accountsRepositoryMock.GetByIdAsync(3).Returns(new WotbAccountInfo { AccountId = 3, Nickname = "Carl", LastBattleTime = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc) });
+
+		// Act.
+		List<DEF> result = await _userService!.ListInPlayerEmbed(3, clanMembers, "d", _guildMock!);
+
+		// Assert.
+		CollectionAssert.AreEqual(new[] { "Bob", "Carl", "Anna" }, ListedNames(result));
+		Assert.AreEqual("Recentst", result[0].Name);
 	}
 
 	#endregion
@@ -528,54 +583,97 @@ public class UserServiceTests
 	[TestMethod]
 	public void ListInMemberEmbed_ReturnsEmptyList_WhenNoMembersProvided()
 	{
-		// Arrange.
-		List<IDiscordMember> memberList = [];
-
 		// Act.
-		List<DEF> result = _userService!.ListInMemberEmbed(2, memberList, "search");
+		List<DEF> result = _userService!.ListInMemberEmbed(2, [], "search");
 
 		// Assert.
 		Assert.IsEmpty(result);
 	}
 
 	[TestMethod]
-	public void ListInMemberEmbed_FiltersMembers_BySearchTerm()
+	public void ListInMemberEmbed_ListsEveryMemberOnceAsUsernameAndDiscriminator_SpreadOverColumns()
 	{
 		// Arrange.
-		IDiscordMember member1 = Substitute.For<IDiscordMember>();
-		member1.DisplayName.Returns("Player1");
-		IDiscordMember member2 = Substitute.For<IDiscordMember>();
-		member2.DisplayName.Returns("AnotherUser");
-		IDiscordMember member3 = Substitute.For<IDiscordMember>();
-		member3.DisplayName.Returns("Player2");
-
-		List<IDiscordMember> memberList = [member1, member2, member3];
+		List<IDiscordMember> members = ServerMembers("Anna", "Bob", "Carl", "Dirk", "Eva", "Fred");
 
 		// Act.
-		List<DEF> result = _userService!.ListInMemberEmbed(2, memberList, "Player");
+		List<DEF> result = _userService!.ListInMemberEmbed(3, members, "ud");
 
 		// Assert.
-		Assert.IsNotNull(result);
+		Assert.IsLessThanOrEqualTo(3, result.Count);
+		CollectionAssert.AreEqual(new[] { "Anna#0001", "Bob#0002", "Carl#0003", "Dirk#0004", "Eva#0005", "Fred#0006" }, ListedNames(result));
+		Assert.IsTrue(result.All(def => def.Inline));
+		Assert.StartsWith("A", result[0].Name);
 	}
 
 	[TestMethod]
-	public void ListInMemberEmbed_ReturnsMultipleColumns_WhenColumnCountGreaterThanOne()
+	public void ListInMemberEmbed_ListsNicknames_WhenOptionBIsGiven()
 	{
 		// Arrange.
-		IDiscordMember member1 = Substitute.For<IDiscordMember>();
-		member1.DisplayName.Returns("Player1");
-		IDiscordMember member2 = Substitute.For<IDiscordMember>();
-		member2.DisplayName.Returns("Player2");
-		IDiscordMember member3 = Substitute.For<IDiscordMember>();
-		member3.DisplayName.Returns("Player3");
-
-		List<IDiscordMember> memberList = [member1, member2, member3];
+		List<IDiscordMember> members = ServerMembers("Anna");
+		members[0].DisplayName.Returns("[NLBE] anna_the_great");
 
 		// Act.
-		List<DEF> result = _userService!.ListInMemberEmbed(2, memberList, string.Empty);
+		List<DEF> result = _userService!.ListInMemberEmbed(1, members, "b");
 
 		// Assert.
-		Assert.IsNotNull(result);
+		Assert.AreEqual(@"[NLBE] anna\_the\_great" + Environment.NewLine, result.Single().Value);
+	}
+
+	[TestMethod]
+	public void ListInMemberEmbed_LabelsColumnsByRecency_WhenSortedByDate()
+	{
+		// Arrange.
+		List<IDiscordMember> members = ServerMembers("Anna", "Bob", "Carl", "Dirk", "Eva", "Fred");
+
+		// Act.
+		List<DEF> result = _userService!.ListInMemberEmbed(3, members, "o");
+
+		// Assert.
+		Assert.AreEqual("Recentst", result[0].Name);
+		Assert.IsTrue(result.Skip(1).All(def => def.Name is "minder recent" or "minst recent"));
+	}
+
+	[TestMethod]
+	public void ListInMemberEmbed_UsesMoreColumns_WhenAColumnWouldExceedTheEmbedFieldLimit()
+	{
+		// Arrange.
+		string[] names = [.. Enumerable.Range(1, 150).Select(i => $"Player_with_a_long_name_{i:000}")];
+		List<IDiscordMember> members = ServerMembers(names);
+
+		// Act.
+		List<DEF> result = _userService!.ListInMemberEmbed(3, members, "ud");
+
+		// Assert.
+		Assert.IsGreaterThan(3, result.Count);
+		Assert.IsTrue(result.All(def => def.Value.Length <= 1024), "Discord rejects embed fields over 1024 characters.");
+		Assert.HasCount(150, ListedNames(result));
+	}
+
+	private static List<WotbClanMember> ClanMembers(params string[] names)
+	{
+		return [.. names.Select((name, i) => new WotbClanMember { AccountId = i + 1, AccountName = name })];
+	}
+
+	private static List<IDiscordMember> ServerMembers(params string[] usernames)
+	{
+		return [.. usernames.Select((name, i) =>
+		{
+			IDiscordMember member = Substitute.For<IDiscordMember>();
+			member.Username.Returns(name);
+			member.Discriminator.Returns($"{i + 1:0000}");
+			member.DisplayName.Returns(name);
+			return member;
+		})];
+	}
+
+	/// <summary>
+	/// The names in the embed fields, column by column, with chat escaping and markup removed.
+	/// </summary>
+	private static string[] ListedNames(List<DEF> fields)
+	{
+		return [.. fields.SelectMany(def => def.Value.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries))
+			.Select(line => line.Trim('`', '*').Replace(@"\_", "_", StringComparison.Ordinal))];
 	}
 
 	#endregion
@@ -632,6 +730,50 @@ public class UserServiceTests
 		// Assert.
 		Assert.IsNotNull(result);
 		Assert.AreEqual("TestPlayer", result.Nickname);
+	}
+
+	[TestMethod]
+	public async Task SearchPlayer_ShowsChosenAccount_WhenSeveralPlayersMatch()
+	{
+		// Arrange.
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		_accountsRepositoryMock!.SearchByNameAsync(SearchType.StartsWith, "Test", 20).Returns(
+		[
+			new WotbAccountListItem { AccountId = 1, Nickname = "Test_one" },
+			new WotbAccountListItem { AccountId = 2, Nickname = "TestTwo" }
+		]);
+		_messageServiceMock!.WaitForReply(_channelMock!, user, Arg.Any<string>(), 2).Returns(1);
+		WotbAccountInfo chosen = new() { AccountId = 2, Nickname = "TestTwo", Statistics = new() { All = new() { Battles = 10, Wins = 6, DamageDealt = 12000 } } };
+		_accountsRepositoryMock.GetByIdAsync(2).Returns(chosen);
+
+		// Act.
+		WotbAccountInfo? result = await _userService!.SearchPlayer(_channelMock!, _memberMock!, user, "Guild", "Test");
+
+		// Assert.
+		Assert.AreSame(chosen, result);
+		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, user, "1. Test\\_one" + Environment.NewLine + "2. TestTwo" + Environment.NewLine, 2);
+		await _messageServiceMock.Received(1).CreateEmbed(_channelMock!, Arg.Any<EmbedOptions>());
+	}
+
+	[TestMethod]
+	public async Task SearchPlayer_SaysNotFound_WhenNoChoiceIsMade()
+	{
+		// Arrange.
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		_accountsRepositoryMock!.SearchByNameAsync(SearchType.StartsWith, "Test", 20).Returns(
+		[
+			new WotbAccountListItem { AccountId = 1, Nickname = "TestOne" },
+			new WotbAccountListItem { AccountId = 2, Nickname = "TestTwo" }
+		]);
+		_messageServiceMock!.WaitForReply(_channelMock!, user, Arg.Any<string>(), 2).Returns(-1);
+
+		// Act.
+		WotbAccountInfo? result = await _userService!.SearchPlayer(_channelMock!, _memberMock!, user, "Guild", "Test");
+
+		// Assert.
+		Assert.IsNull(result);
+		await _messageServiceMock.Received(1).SendMessage(_channelMock!, _memberMock, "Guild", "**Gebruiker (**`Test`**) kon niet gevonden worden!**");
+		await _accountsRepositoryMock.DidNotReceiveWithAnyArgs().GetByIdAsync(default);
 	}
 
 	#endregion
