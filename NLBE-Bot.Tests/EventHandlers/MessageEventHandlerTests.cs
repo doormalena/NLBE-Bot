@@ -690,8 +690,84 @@ public class MessageEventHandlerTests
 	public async Task HandleMessageReactionAdded_AcceptsRules_WhenTournamentChannelIsMissing()
 	{
 		// Arrange
-		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
 		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentSignUp).Returns((IDiscordChannel?) null);
+		RulesAcceptance rules = ArrangeRulesAcceptance("Player", new WotbPlayerNameInfo(string.Empty, "Player"));
+		_userServiceMock.GetExpectedNicknameAsync("Player").Returns("[TAG] Player");
+
+		// Act
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert
+		await rules.Member.Received(1).RevokeRoleAsync(rules.MustReadRulesRole);
+		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
+		await _userServiceMock.Received(1).ChangeMemberNickname(rules.Member, "[TAG] Player");
+	}
+
+	[TestMethod]
+	[DataRow("[NLBE] Player", "[NLBE]")]
+	[DataRow("[] Player", "[]")]
+	public async Task HandleMessageReactionAdded_KeepsNickname_WhenItHasClanTag(string nickname, string clanTag)
+	{
+		// Arrange
+		RulesAcceptance rules = ArrangeRulesAcceptance(nickname, new WotbPlayerNameInfo(clanTag, "Player"));
+
+		// Act
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert
+		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
+		await _userServiceMock.DidNotReceiveWithAnyArgs().GetExpectedNicknameAsync(default!);
+		await _userServiceMock.DidNotReceiveWithAnyArgs().ChangeMemberNickname(default!, default!);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_KeepsNickname_WhenNoWotbPlayerMatches()
+	{
+		// Arrange
+		RulesAcceptance rules = ArrangeRulesAcceptance("Unknown", new WotbPlayerNameInfo(string.Empty, "Unknown"));
+		_userServiceMock.GetExpectedNicknameAsync("Unknown").Returns((string?) null);
+
+		// Act
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert
+		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
+		await _userServiceMock.DidNotReceiveWithAnyArgs().ChangeMemberNickname(default!, default!);
+		_loggerMock.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.Contains("matches no WoTB player")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_LogsWarning_WhenNicknameChangeIsNotAllowed()
+	{
+		// Arrange
+		RulesAcceptance rules = ArrangeRulesAcceptance("Player", new WotbPlayerNameInfo(string.Empty, "Player"));
+		_userServiceMock.GetExpectedNicknameAsync("Player").Returns("[] Player");
+		UnauthorizedAccessException ex = new();
+		_userServiceMock.ChangeMemberNickname(rules.Member, "[] Player").Returns<bool>(_ => throw ex);
+
+		// Act
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert
+		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
+		_loggerMock.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.Contains("Not allowed to change the nickname")),
+			ex,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	private sealed record RulesAcceptance(IDiscordMessage Message, IDiscordUser User, IDiscordEmoji Emoji, IDiscordMember Member, IDiscordRole MustReadRulesRole, IDiscordRole MembersRole);
+
+	private RulesAcceptance ArrangeRulesAcceptance(string nickname, WotbPlayerNameInfo nameInfo)
+	{
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
 
 		IDiscordRole membersRole = Substitute.For<IDiscordRole>();
 		_guildMock.GetRole(_options.Value.RoleIds.Members).Returns(membersRole);
@@ -705,9 +781,10 @@ public class MessageEventHandlerTests
 
 		IDiscordMember member = Substitute.For<IDiscordMember>();
 		member.Roles.Returns([mustReadRulesRole]);
-		member.DisplayName.Returns("Player");
-		member.Username.Returns("Player");
+		member.DisplayName.Returns(nickname);
+		member.Username.Returns("DiscordUser");
 		_guildMock.GetMemberAsync(user.Id).Returns(member);
+		_userServiceMock.GetWotbPlayerNameFromDisplayName(nickname).Returns(nameInfo);
 
 		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
 		emoji.GetDiscordName().Returns(":ok:");
@@ -715,13 +792,7 @@ public class MessageEventHandlerTests
 		IDiscordMessage message = Substitute.For<IDiscordMessage>();
 		message.GetReactionsAsync(emoji).Returns([user]);
 
-		// Act
-		await _handler.HandleMessageReactionAdded(message, _guildMock, _rulesChannelMock, user, emoji);
-
-		// Assert
-		await member.Received(1).RevokeRoleAsync(mustReadRulesRole);
-		await member.Received(1).GrantRoleAsync(membersRole);
-		await _userServiceMock.Received(1).ChangeMemberNickname(member, "[] Player");
+		return new RulesAcceptance(message, user, emoji, member, mustReadRulesRole, membersRole);
 	}
 
 	[TestMethod]

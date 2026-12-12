@@ -375,32 +375,10 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 								if (hadRulesNotReadrole || member.Roles == null || member.Roles.Any())
 								{
-									if (member.DisplayName.Split(']').Length > 1)
-									{
-										if (member.DisplayName.Split(']').Length > 2)
-										{
-											string[] splitted = member.DisplayName.Split(']');
-											string tempName = splitted[^1].Trim(' ');
-											await _userService.ChangeMemberNickname(member, "[] " + tempName);
-
-										}
-										else if (member.DisplayName.Contains("[NLBE]"))
-										{
-											await _userService.ChangeMemberNickname(member, "[] " + member.DisplayName.Replace("[NLBE]", string.Empty).Trim(' '));
-										}
-										else if (member.DisplayName.Contains("[NLBE2]"))
-										{
-											await _userService.ChangeMemberNickname(member, "[] " + member.DisplayName.Replace("[NLBE2]", string.Empty).Trim(' '));
-										}
-									}
-									else
-									{
-										await _userService.ChangeMemberNickname(member, "[] " + member.Username);
-									}
-
 									await member.GrantRoleAsync(membersRole);
 									await generalChannel.SendMessageAsync($"{user.Mention}, welkom op de NLBE discord server. Good luck, have fun!");
 									_logger.LogInformation("Gave {Username} the Members role and welcomed them in {ChannelName}.", member.Username, generalChannel.Name);
+									await SetNicknameWhenClanTagIsMissingAsync(member);
 								}
 								else
 								{
@@ -424,6 +402,38 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				}
 			}
 		}, channelId: channel.Id, userId: user.Id, username: user.Username, messageId: message.Id);
+	}
+
+	/// <summary>
+	/// Gives a member who accepted the rules a nickname that follows the server rules, when theirs has no clan tag. A nickname with a
+	/// clan tag (set at registration) is kept: <see cref="GuildMemberEventHandler"/> corrects its tag from the clan role.
+	/// </summary>
+	private async Task SetNicknameWhenClanTagIsMissingAsync(IDiscordMember member)
+	{
+		WotbPlayerNameInfo nameInfo = _userService.GetWotbPlayerNameFromDisplayName(member.DisplayName);
+
+		if (!string.IsNullOrEmpty(nameInfo.ClanTag))
+		{
+			_logger.LogDebug("Nickname {Nickname} of {Username} has a clan tag; left unchanged.", member.DisplayName, member.Username);
+			return;
+		}
+
+		string? expectedNickname = await _userService.GetExpectedNicknameAsync(nameInfo.PlayerName);
+
+		if (expectedNickname == null)
+		{
+			_logger.LogInformation("Nickname {Nickname} of {Username} has no clan tag and matches no WoTB player; left for the daily nickname check.", member.DisplayName, member.Username);
+			return;
+		}
+
+		try
+		{
+			await _userService.ChangeMemberNickname(member, expectedNickname);
+		}
+		catch (UnauthorizedAccessException ex)
+		{
+			_logger.LogWarning(ex, "Not allowed to change the nickname of {Username} to {Nickname}.", member.Username, expectedNickname);
+		}
 	}
 
 	internal async Task HandleMessageReactionRemoved(IDiscordMessage message, IDiscordGuild guild, IDiscordChannel channel, IDiscordUser user, IDiscordEmoji emoji)
