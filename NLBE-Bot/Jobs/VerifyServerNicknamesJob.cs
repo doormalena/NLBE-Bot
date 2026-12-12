@@ -22,6 +22,11 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 								 IBotState botState,
 								 ILogger<VerifyServerNicknamesJob> logger) : IJob<VerifyServerNicknamesJob>
 {
+	/// <summary>
+	/// Signs the private message when the bot's own member is not known in the guild.
+	/// </summary>
+	internal const string DefaultBotName = "NLBE-Bot";
+
 	private readonly IUserService _userService = userService ?? throw new ArgumentNullException(nameof(userService));
 	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
 	private readonly IAccountsRepository _accountRepository = accountRepository ?? throw new ArgumentNullException(nameof(accountRepository));
@@ -179,7 +184,8 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 
 	private async Task<bool> SendPrivateMessageToUpdateNickname(IDiscordMember member, IDiscordGuild guild)
 	{
-		string message = "Hallo,\n\nVoor iedere gebruiker in de NLBE discord server wordt gecontroleerd of de ingestelde bijnaam overeenkomt met je WoTB spelersnaam.\nHelaas is dit voor jou niet het geval.\nWil je dit aanpassen?\nVoor meer informatie, zie het #regels kanaal.\n\nAlvast bedankt!\n- [NLBE] sjtubbers#4241";
+		string botName = guild.CurrentMember?.DisplayName ?? DefaultBotName;
+		string message = $"Hallo,\n\nVoor iedere gebruiker in de NLBE discord server wordt gecontroleerd of de ingestelde bijnaam overeenkomt met je WoTB spelersnaam.\nHelaas is dit voor jou niet het geval.\nWil je dit aanpassen?\nVoor meer informatie, zie het #regels kanaal.\n\nAlvast bedankt!\n- {botName}";
 		return await _messageService.SendPrivateMessage(member, guild.Name, message) != null;
 	}
 

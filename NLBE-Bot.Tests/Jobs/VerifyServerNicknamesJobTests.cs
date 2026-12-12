@@ -340,6 +340,53 @@ public class VerifyServerNicknamesJobTests
 	}
 
 	[TestMethod]
+	public async Task Execute_SignsPrivateMessageWithBotNickname_WhenBotMemberIsKnown()
+	{
+		// Arrange.
+		IDiscordMember botMember = Substitute.For<IDiscordMember>();
+		botMember.DisplayName.Returns("[NLBE] NLBE-Bot");
+		_guildMock!.CurrentMember.Returns(botMember);
+		IDiscordMember member = ArrangeMemberWithoutMatchingPlayer();
+
+		// Act.
+		await _job!.Execute(_guildMock, DateTime.Today);
+
+		// Assert.
+		await _messageServcieMock!.Received(1).SendPrivateMessage(member, _guildMock.Name, Arg.Is<string>(s => s.EndsWith("\n- [NLBE] NLBE-Bot")));
+	}
+
+	[TestMethod]
+	public async Task Execute_SignsPrivateMessageWithDefaultBotName_WhenBotMemberIsUnknown()
+	{
+		// Arrange.
+		_guildMock!.CurrentMember.Returns((IDiscordMember?) null);
+		IDiscordMember member = ArrangeMemberWithoutMatchingPlayer();
+
+		// Act.
+		await _job!.Execute(_guildMock, DateTime.Today);
+
+		// Assert.
+		await _messageServcieMock!.Received(1).SendPrivateMessage(member, _guildMock.Name, Arg.Is<string>(s => s.EndsWith("\n- " + VerifyServerNicknamesJob.DefaultBotName)));
+	}
+
+	private IDiscordMember ArrangeMemberWithoutMatchingPlayer()
+	{
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(Substitute.For<IDiscordChannel>());
+		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
+		_guildMock.GetRole(Arg.Any<ulong>()).Returns(memberRole);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.IsBot.Returns(false);
+		member.Roles.Returns([memberRole]);
+		member.DisplayName.Returns("[TAG] Unknown");
+		_guildMock.GetAllMembersAsync().Returns([member]);
+
+		_userServiceMock!.GetWotbPlayerNameFromDisplayName(member.DisplayName).Returns(new WotbPlayerNameInfo("[TAG]", "Unknown"));
+		_accountsRepositoryMock!.SearchByNameAsync(SearchType.Exact, "Unknown", 1).Returns([]);
+		return member;
+	}
+
+	[TestMethod]
 	public async Task Execute_Skips_Member_WhenIsBotOrNoRolesOrMissingRole()
 	{
 		// Arrange
