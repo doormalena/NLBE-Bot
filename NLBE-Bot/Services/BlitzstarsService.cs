@@ -41,7 +41,7 @@ internal class BlitzstarsService(IAccountsRepository accountsRepository,
 
 		if (histories == null)
 		{
-			_logger.LogInformation("Blitzstars has no tank history for account {AccountId}, so it has 0 battles in the last 90 days.", accountId);
+			_logger.LogInformation("Blitzstars has no tank history for the account, so it has 0 battles in the last 90 days.");
 			return 0;
 		}
 
