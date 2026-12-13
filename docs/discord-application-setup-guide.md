@@ -138,7 +138,8 @@ If channel permission overrides are used, make sure the bot keeps these permissi
 | `Welcome` | View, Send, Read Message History, Manage Messages |
 | `Rules` | View, Read Message History, Manage Messages |
 | `General`, `OldMembers` | View, Send, Embed Links |
-| `ReplayResults`, `MasteryReplays` | View, Send, Embed Links, Add Reactions, Manage Messages |
+| `ReplayResults` | View, Send, Embed Links, Add Reactions, Manage Messages |
+| `MasteryReplays` | View, Send, Embed Links, Add Reactions, Manage Messages, Read Message History (to restore the Hall of Fame in `nlbe migratehof`) |
 | `HallOfFame` | View, Send, Embed Links, Read Message History, Manage Messages (to delete the messages of a previous bot in `nlbe migratehof`) |
 | `Maps` | View, Read Message History |
 | `BotTest` | View, Send, Embed Links |
@@ -158,6 +159,11 @@ Discord only lets a bot edit messages it posted itself. When a new bot applicati
 
 1. Set `NLBEBot:BotUserId` to the user ID of the new bot (the bot logs an error on startup when it differs).
 2. Run `nlbe migratehof` once. It reposts the Hall of Fame tier messages as the new bot, in the same order, and deletes the old ones. Until then, replays are not added to the Hall of Fame.
+3. Only when the repost succeeded, the same command restores the Hall of Fame from the `MasteryReplays` channel, since the new bot joined the server, oldest first:
+   - Results of the bot that report a Hall of Fame position (`Positie in HOF` or `Hall of Fame position`) but never reached the Hall of Fame, for example because the bot couldn't edit the old tier messages, are added.
+   - Replay uploads of NLBE members that the bot never finished (no 👍, 👎 or ❌ from the bot, for example because it was offline or hung) are checked as if they were just uploaded. The result is posted as a reply to the upload.
+   - The usual rules apply: a replay that is in the Hall of Fame is skipped, and a tank with three entries only takes a replay with more damage than its lowest entry. Running the command again is therefore safe.
+   - The bot replies with what it restored; every entry is logged at `Information`.
 
 ### Direct messages
 

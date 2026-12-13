@@ -1879,7 +1879,8 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("MigrateHOF")]
 	[Aliases("migreerhof")]
-	[Description("Plaatst de Hall Of Fame berichten opnieuw als deze bot, zodat ze weer aangepast kunnen worden. Nodig nadat de bot vervangen is.")]
+	[Description("Plaatst de Hall Of Fame berichten opnieuw als deze bot, zodat ze weer aangepast kunnen worden. Nodig nadat de bot vervangen is. " +
+				 "Daarna worden de resultaten met een HOF-positie die niet in de HOF staan toegevoegd, en worden gemiste replays alsnog gecontroleerd.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task MigrateHof(CommandContext ctx)
 	{
@@ -1892,19 +1893,35 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
+			// The Hall of Fame can only be restored once this bot can edit all tier messages. When reposting them fails, the
+			// exception ends the command before the restore.
 			int? reposted = await _hallOfFameService.MigrateHOFMessages(ctx.Guild);
 
 			if (reposted == null)
 			{
 				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofChannelNotFound);
+				await _messageService.ConfirmCommandExecuted(ctx.Message);
+				return;
 			}
-			else if (reposted == 0)
+
+			string migrated = reposted == 0
+				? "**Alle Hall Of Fame berichten zijn al van deze bot.**"
+				: $"**{reposted} Hall Of Fame bericht(en) opnieuw geplaatst!**";
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, migrated);
+
+			HofRestoreResult? restored = await _hallOfFameService.RestoreMissingEntries(ctx.Guild);
+
+			if (restored == null)
 			{
-				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Alle Hall Of Fame berichten zijn al van deze bot.**");
+				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, "**De Hall Of Fame kon niet hersteld worden: het mastery-replays kanaal of de bot zelf is niet gevonden.**");
 			}
 			else
 			{
-				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, $"**{reposted} Hall Of Fame bericht(en) opnieuw geplaatst!**");
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name,
+					$"**Hall Of Fame hersteld!**\n" +
+					$"Resultaten met een HOF-positie: {restored.Restored} toegevoegd, {restored.AlreadyPresent} stonden er al in, {restored.NotGoodEnough} niet meer goed genoeg.\n" +
+					$"Gemiste replays: {restored.UploadsProcessed} gecontroleerd, {restored.UploadsSkipped} overgeslagen (geen NLBE-lid meer).\n" +
+					$"Mislukt: {restored.Failed} (zie het log).");
 			}
 
 			await _messageService.ConfirmCommandExecuted(ctx.Message);

@@ -368,6 +368,12 @@ internal class DiscordChannelWrapper(DiscordChannel channel) : IDiscordChannel
 		return [.. rawMessages.Select(m => (IDiscordMessage) new DiscordMessageWrapper(m))];
 	}
 
+	public async Task<IReadOnlyList<IDiscordMessage>> GetMessagesBeforeAsync(ulong before, int limit = 100)
+	{
+		IReadOnlyList<DiscordMessage> rawMessages = await _channel.GetMessagesBeforeAsync(before, limit);
+		return [.. rawMessages.Select(m => (IDiscordMessage) new DiscordMessageWrapper(m))];
+	}
+
 	public async Task<IDiscordInteractivityResult<IDiscordMessage>> GetNextMessageAsync(IDiscordUser user, TimeSpan timeoutOverride)
 	{
 		InteractivityResult<DiscordMessage> result = await _channel.GetNextMessageAsync(user.Inner, timeoutOverride);

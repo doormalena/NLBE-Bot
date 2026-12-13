@@ -221,6 +221,10 @@ internal interface IDiscordUser
 internal interface IDiscordChannel
 {
 	public Task<IReadOnlyList<IDiscordMessage>> GetMessagesAsync(int limit = 100);
+	/// <summary>
+	/// The messages posted before the given message, newest first.
+	/// </summary>
+	public Task<IReadOnlyList<IDiscordMessage>> GetMessagesBeforeAsync(ulong before, int limit = 100);
 	public Task<IDiscordInteractivityResult<IDiscordMessage>> GetNextMessageAsync(IDiscordUser user, TimeSpan timeoutOverride);
 	public Task DeleteMessageAsync(IDiscordMessage message);
 	public Task<IDiscordMessage> GetMessageAsync(ulong id);

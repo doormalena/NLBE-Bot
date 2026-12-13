@@ -186,28 +186,11 @@ public class MessageEventHandlerTests
 		_guildMock.GetRole(_options.Value.RoleIds.Nlbe).Returns(guildNlbeRole);
 		_guildMock.GetRole(_options.Value.RoleIds.Nlbe2).Returns(guildNlbe2Role);
 
-		Tuple<string, IDiscordMessage?> hofResult = new("ok", null);
-		_hallOfFameServiceMock.Handle(
-			Arg.Any<string>(),
-			replayAttachment,
-			channel,
-			_guildMock,
-			member,
-			message).Returns(hofResult);
-
 		// Act
 		await _handler.HandleMessageCreated(_guildMock, channel, message, author);
 
 		// Assert
-		await _hallOfFameServiceMock.Received(1).Handle(
-			Arg.Any<string>(),
-			replayAttachment,
-			channel,
-			_guildMock,
-			member,
-			message);
-		await _messageServiceMock.Received(1).ConfirmCommandExecuting(message);
-		await _hallOfFameServiceMock.Received(1).HofAfterUpload(hofResult, message);
+		await _hallOfFameServiceMock.Received(1).ProcessUpload(_guildMock, channel, message, member, TimeSpan.FromSeconds(_options.Value.HofWaitTimeInSeconds));
 	}
 
 	[TestMethod]

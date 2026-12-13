@@ -124,7 +124,8 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 			(nameof(channels.Welcome), channels.Welcome, Permissions.AccessChannels | Permissions.SendMessages | Permissions.ReadMessageHistory | Permissions.ManageMessages, true),
 			(nameof(channels.Rules), channels.Rules, Permissions.AccessChannels | Permissions.ReadMessageHistory | Permissions.ManageMessages, true),
 			(nameof(channels.ReplayResults), channels.ReplayResults, replays, true),
-			(nameof(channels.MasteryReplays), channels.MasteryReplays, replays, true),
+			// Read Message History is needed to restore the Hall of Fame from the channel in MigrateHOF.
+			(nameof(channels.MasteryReplays), channels.MasteryReplays, replays | Permissions.ReadMessageHistory, true),
 			// Manage Messages is needed to delete the messages of a previous bot in MigrateHOF.
 			(nameof(channels.HallOfFame), channels.HallOfFame, ShowEmbeds | Permissions.ReadMessageHistory | Permissions.ManageMessages, true),
 			(nameof(channels.Polls), channels.Polls, polls, features.Polls),

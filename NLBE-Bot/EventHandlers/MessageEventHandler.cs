@@ -179,19 +179,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	/// </summary>
 	private async Task ProcessMasteryReplay(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member)
 	{
-		IDiscordAttachment? replayAttachment = message.Attachments
-			.FirstOrDefault(a => a.FileName.EndsWith(".wotbreplay", StringComparison.OrdinalIgnoreCase));
-
-		if (replayAttachment == null)
-		{
-			return;
-		}
-
-		_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; checking it for the Hall of Fame.", replayAttachment.FileName, member.Username, channel.Name);
-		await _messageService.ConfirmCommandExecuting(message);
-		Tuple<string, IDiscordMessage?> returnedTuple = await _hallOfFameService.Handle(string.Empty, replayAttachment, channel, guild, member, message);
-		_logger.LogInformation("Hall of Fame check of replay {FileName} finished: {Result}", replayAttachment.FileName, string.IsNullOrEmpty(returnedTuple.Item1) ? "no message" : returnedTuple.Item1);
-		await _hallOfFameService.HofAfterUpload(returnedTuple, message);
+		await _hallOfFameService.ProcessUpload(guild, channel, message, member, TimeSpan.FromSeconds(_options.HofWaitTimeInSeconds));
 	}
 
 	/// <summary>

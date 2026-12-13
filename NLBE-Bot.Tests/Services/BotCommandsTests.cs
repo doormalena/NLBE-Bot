@@ -10,6 +10,7 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using NSubstitute.Extensions;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
@@ -868,6 +869,70 @@ public class BotCommandsTests
 
 		// Assert.
 		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", "**Hall Of Fame kanaal kon niet gevonden worden!**");
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().RestoreMissingEntries(default!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+	}
+
+	[TestMethod]
+	public async Task HandleMigrateHof_RestoresTheHallOfFame_AfterTheMigration()
+	{
+		// Arrange.
+		SetCommand("MigrateHOF", DiscordAdminRoleId);
+		_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!).Returns(3);
+		_hallOfFameServiceMock!.RestoreMissingEntries(_guildMock!).Returns(new HofRestoreResult
+		{
+			Restored = 2,
+			AlreadyPresent = 4,
+			NotGoodEnough = 1,
+			Failed = 0,
+			UploadsProcessed = 5,
+			UploadsSkipped = 6
+		});
+
+		// Act.
+		await _commands!.HandleMigrateHof(_ctxMock!);
+
+		// Assert.
+		Received.InOrder(() =>
+		{
+			_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!);
+			_hallOfFameServiceMock!.RestoreMissingEntries(_guildMock!);
+		});
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s =>
+			s!.Contains("2 toegevoegd, 4 stonden er al in, 1 niet meer goed genoeg") &&
+			s.Contains("5 gecontroleerd, 6 overgeslagen") &&
+			s.Contains("Mislukt: 0")));
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+	}
+
+	[TestMethod]
+	public async Task HandleMigrateHof_SaysSomethingWentWrong_WhenTheRestoreCannotStart()
+	{
+		// Arrange.
+		SetCommand("MigrateHOF", DiscordAdminRoleId);
+		_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!).Returns(0);
+		_hallOfFameServiceMock!.RestoreMissingEntries(_guildMock!).Returns((HofRestoreResult?) null);
+
+		// Act.
+		await _commands!.HandleMigrateHof(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("niet hersteld worden")));
+	}
+
+	[TestMethod]
+	public async Task HandleMigrateHof_DoesNotRestore_WhenTheMigrationFails()
+	{
+		// Arrange.
+		SetCommand("MigrateHOF", DiscordAdminRoleId);
+		_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!).ThrowsAsync(new InvalidOperationException("boom"));
+
+		// Act.
+		Func<Task> act = () => _commands!.HandleMigrateHof(_ctxMock!);
+
+		// Assert.
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(act);
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().RestoreMissingEntries(default!);
 	}
 
 	[TestMethod]

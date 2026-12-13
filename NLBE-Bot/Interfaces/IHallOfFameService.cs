@@ -25,6 +25,27 @@ internal interface IHallOfFameService
 	/// <returns>The number of reposted messages, 0 when there was nothing to migrate, or null when the channel is missing.</returns>
 	public Task<int?> MigrateHOFMessages(IDiscordGuild guild);
 
-	public Task HofAfterUpload(Tuple<string, IDiscordMessage?> returnedTuple, IDiscordMessage uploadMessage);
+	/// <summary>
+	/// Restores the Hall of Fame from the mastery replays channel, since the bot joined the server: adds the entries of the
+	/// bot's results that report a Hall of Fame position but never reached it, and checks the replay uploads the bot never
+	/// finished. The usual rules apply: a replay that is in the Hall of Fame is skipped, and a full tank only takes a replay
+	/// with more damage than its lowest entry. Run it after <see cref="MigrateHOFMessages"/>.
+	/// </summary>
+	/// <returns>What was restored, or null when the mastery replays channel or the bot's own member is missing.</returns>
+	public Task<HofRestoreResult?> RestoreMissingEntries(IDiscordGuild guild);
 
+	/// <summary>
+	/// Offers an entry to the Hall of Fame of its tank.
+	/// </summary>
+	/// <param name="replayId">The WotInspector ID of the replay, to recognize it in the Hall of Fame.</param>
+	public Task<HofEntryResult> AddEntry(IDiscordGuild guild, TankHof entry, string replayId);
+
+	/// <summary>
+	/// Checks a replay uploaded by a clan member for the Hall of Fame and reacts on the upload when done.
+	/// </summary>
+	/// <param name="shortenAfter">How long the full result stays before it is shortened.</param>
+	/// <returns><c>false</c> when the message has no replay.</returns>
+	public Task<bool> ProcessUpload(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member, TimeSpan shortenAfter);
+
+	public Task HofAfterUpload(Tuple<string, IDiscordMessage?> returnedTuple, IDiscordMessage uploadMessage, TimeSpan? shortenAfter = null);
 }

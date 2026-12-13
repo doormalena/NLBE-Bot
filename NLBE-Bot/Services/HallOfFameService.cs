@@ -139,35 +139,93 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**De tank van de replay kon niet gevonden worden!**"));
 		}
 
-		IDiscordMessage? message = await GetHOFMessage(guild, vehicle.Tier, vehicle.Name);
+		HofEntryResult result = await AddEntry(guild, InitializeTankHof(battle, vehicle), battle.Id);
+
+		switch (result.Status)
+		{
+			case HofEntryStatus.AlreadyPresent:
+				_logger.LogInformation("Replay {BattleId} of {PlayerName} is already in the Hall of Fame.", battle.Id, battle.PlayerName);
+				return await SayReplayAlreadyAdded(guild, battle, channel);
+
+			case HofEntryStatus.NotGoodEnough:
+				_logger.LogInformation("Replay {BattleId} of {PlayerName} not added to the Hall of Fame: {Damage} damage in the {VehicleName} does not beat the lowest entry ({LowestDamage}).",
+					battle.Id, battle.PlayerName, battle.DamageMade, vehicle.Name, result.LowestDamage);
+				string description = await _replayService.GetDescriptionForReplay(guild, battle, 0);
+				return ToResult(await _messageService.SayReplayNotWorthy(channel, battle, description, lastCreatedDiscordMessage));
+
+			case HofEntryStatus.Added:
+				_logger.LogInformation("Replay {BattleId} of {PlayerName} added to the Hall of Fame of the {VehicleName}: position {Position} with {Damage} damage.",
+					battle.Id, battle.PlayerName, vehicle.Name, result.Position, battle.DamageMade);
+				string extraDescription = await _replayService.GetDescriptionForReplay(guild, battle, result.Position);
+				return ToResult(await _messageService.SayReplayIsWorthy(channel, battle, extraDescription, result.Position, lastCreatedDiscordMessage));
+
+			case HofEntryStatus.EditFailed:
+				// The reason was logged; the result must not report a position that is not in the Hall of Fame.
+				return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**De Hall Of Fame kon niet aangepast worden!**"));
+
+			default:
+				_logger.LogWarning("No Hall of Fame message found or created for tier {Tier} ({VehicleName}); replay {BattleId} not added.", vehicle.Tier, vehicle.Name, battle.Id);
+				return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Het bericht van de tier van de replay kon niet gevonden worden!**"));
+		}
+	}
+
+	/// <summary>
+	/// Adds an entry to the Hall of Fame of its tank when the replay is not in it yet. A tank keeps at most
+	/// <see cref="Constants.HOF_AMOUNT_PER_TANK"/> entries: when it has them all, the entry replaces the lowest one, but only
+	/// with more damage. Used for new replays and to restore entries from earlier replay results.
+	/// </summary>
+	/// <param name="replayId">The WotInspector ID of the replay, to recognize it in the Hall of Fame.</param>
+	public async Task<HofEntryResult> AddEntry(IDiscordGuild guild, TankHof entry, string replayId)
+	{
+		IDiscordMessage? message = await GetHOFMessage(guild, entry.Tier, entry.Tank);
 
 		if (message == null)
 		{
-			_logger.LogWarning("No Hall of Fame message found or created for tier {Tier} ({VehicleName}); replay {BattleId} not added.", vehicle.Tier, vehicle.Name, battle.Id);
-			return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Het bericht van de tier van de replay kon niet gevonden worden!**"));
+			return new HofEntryResult(HofEntryStatus.NoTierMessage);
 		}
 
-		List<Tuple<string, List<TankHof>>>? tierHOF = ConvertHOFMessageToTupleListAsync(message, vehicle.Tier);
+		List<Tuple<string, List<TankHof>>> tierHOF = ConvertHOFMessageToTupleListAsync(message, entry.Tier) ?? [];
 
-		if (tierHOF == null)
+		if (ContainsReplay(tierHOF, replayId))
 		{
-			return ToResult(await AddReplayToMessage(guild, battle, vehicle, message, channel, [], lastCreatedDiscordMessage));
+			return new HofEntryResult(HofEntryStatus.AlreadyPresent);
 		}
 
-		if (ContainsReplay(tierHOF, battle))
+		Tuple<string, List<TankHof>>? tank = FindTank(tierHOF, entry.Tank);
+
+		if (tank == null)
 		{
-			_logger.LogInformation("Replay {BattleId} of {PlayerName} is already in the Hall of Fame.", battle.Id, battle.PlayerName);
-			return await SayReplayAlreadyAdded(guild, battle, channel);
+			tank = new Tuple<string, List<TankHof>>(entry.Tank, []);
+			tierHOF.Add(tank);
 		}
 
-		Tuple<string, List<TankHof>>? tank = FindTank(tierHOF, vehicle.Name);
+		bool isFull = tank.Item2.Count == Constants.HOF_AMOUNT_PER_TANK;
 
-		if (tank == null || tank.Item2.Count != Constants.HOF_AMOUNT_PER_TANK)
+		if (isFull)
 		{
-			return ToResult(await AddReplayToMessage(guild, battle, vehicle, message, channel, tierHOF, lastCreatedDiscordMessage));
+			int lowestDamage = tank.Item2.Min(hof => hof.Damage);
+
+			if (lowestDamage >= entry.Damage)
+			{
+				return new HofEntryResult(HofEntryStatus.NotGoodEnough, LowestDamage: lowestDamage);
+			}
 		}
 
-		return await ReplaceLowestEntryIfBetter(guild, battle, vehicle, message, channel, tierHOF, lastCreatedDiscordMessage);
+		tank.Item2.Add(entry);
+		List<TankHof> sortedEntries = SortByDamageDescending(tank.Item2);
+
+		if (isFull)
+		{
+			sortedEntries.RemoveAt(sortedEntries.Count - 1);
+		}
+
+		tank.Item2.Clear();
+		tank.Item2.AddRange(sortedEntries);
+		int position = UpdatePlaces(tank.Item2, entry.Link);
+
+		return await TryEditHOFMessage(message, tierHOF)
+			? new HofEntryResult(HofEntryStatus.Added, position)
+			: new HofEntryResult(HofEntryStatus.EditFailed);
 	}
 
 	private static Tuple<string, List<TankHof>>? FindTank(List<Tuple<string, List<TankHof>>> tierHOF, string vehicleName)
@@ -175,9 +233,9 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return tierHOF.Find(tank => string.Equals(tank.Item1, vehicleName, StringComparison.OrdinalIgnoreCase));
 	}
 
-	private static bool ContainsReplay(List<Tuple<string, List<TankHof>>> tierHOF, WotInspectorBattle battle)
+	private static bool ContainsReplay(List<Tuple<string, List<TankHof>>> tierHOF, string replayId)
 	{
-		return tierHOF.Any(tank => tank.Item2.Any(hof => GetReplayId(hof.Link) == battle.Id));
+		return tierHOF.Any(tank => tank.Item2.Any(hof => GetReplayId(hof.Link) == replayId));
 	}
 
 	/// <summary>
@@ -203,76 +261,16 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	}
 
 	/// <summary>
-	/// Replaces the lowest of the full list of entries of the vehicle when the battle has more damage.
+	/// Numbers the (sorted) entries and returns the position of the entry with the given link, or 0 when it is not one of them.
 	/// </summary>
-	private async Task<Tuple<string, IDiscordMessage?>> ReplaceLowestEntryIfBetter(IDiscordGuild guild, WotInspectorBattle battle, WotbVehicle vehicle,
-																				  IDiscordMessage message, IDiscordChannel channel,
-																				  List<Tuple<string, List<TankHof>>> tierHOF,
-																				  IDiscordMessage lastCreatedDiscordMessage)
-	{
-		List<TankHof> tankEntries = FindTank(tierHOF, vehicle.Name)!.Item2;
-
-		if (tankEntries[^1].Damage >= battle.DamageMade)
-		{
-			_logger.LogInformation("Replay {BattleId} of {PlayerName} not added to the Hall of Fame: {Damage} damage in the {VehicleName} does not beat the lowest entry ({LowestDamage}).",
-				battle.Id, battle.PlayerName, battle.DamageMade, vehicle.Name, tankEntries[^1].Damage);
-			string description = await _replayService.GetDescriptionForReplay(guild, battle, 0);
-			IDiscordMessage notWorthyMessage = await _messageService.SayReplayNotWorthy(channel, battle, description, lastCreatedDiscordMessage);
-			return ToResult(notWorthyMessage);
-		}
-
-		tankEntries.Add(InitializeTankHof(battle, vehicle));
-		List<TankHof> sortedEntries = SortByDamageDescending(tankEntries);
-		sortedEntries.RemoveAt(sortedEntries.Count - 1);
-		tankEntries.Clear();
-		tankEntries.AddRange(sortedEntries);
-
-		int position = UpdatePlaces(tankEntries, battle);
-		await EditHOFMessage(message, tierHOF);
-		_logger.LogInformation("Replay {BattleId} of {PlayerName} replaced the lowest Hall of Fame entry of the {VehicleName}: position {Position} with {Damage} damage.",
-			battle.Id, battle.PlayerName, vehicle.Name, position, battle.DamageMade);
-
-		string extraDescription = await _replayService.GetDescriptionForReplay(guild, battle, position);
-		IDiscordMessage worthyMessage = await _messageService.SayReplayIsWorthy(channel, battle, extraDescription, position, lastCreatedDiscordMessage);
-		return ToResult(worthyMessage);
-	}
-
-	private async Task<IDiscordMessage?> AddReplayToMessage(IDiscordGuild guild, WotInspectorBattle battle, WotbVehicle vehicle, IDiscordMessage message,
-															IDiscordChannel channel, List<Tuple<string, List<TankHof>>> tierHOF,
-															IDiscordMessage lastCreatedDiscordMessage)
-	{
-		int position = 1;
-		Tuple<string, List<TankHof>>? tank = FindTank(tierHOF, vehicle.Name);
-
-		if (tank == null)
-		{
-			tierHOF.Add(new Tuple<string, List<TankHof>>(vehicle.Name, [InitializeTankHof(battle, vehicle)]));
-		}
-		else
-		{
-			tank.Item2.Add(InitializeTankHof(battle, vehicle));
-			position = UpdatePlaces(SortByDamageDescending(tank.Item2), battle);
-		}
-
-		await EditHOFMessage(message, tierHOF);
-		_logger.LogInformation("Replay {BattleId} of {PlayerName} added to the Hall of Fame of the {VehicleName}: position {Position} with {Damage} damage.",
-			battle.Id, battle.PlayerName, vehicle.Name, position, battle.DamageMade);
-
-		string extraDescription = await _replayService.GetDescriptionForReplay(guild, battle, position);
-		return await _messageService.SayReplayIsWorthy(channel, battle, extraDescription, position, lastCreatedDiscordMessage);
-	}
-
-	/// <summary>
-	/// Numbers the (sorted) entries and returns the position of the given battle, or 0 when it is not one of them.
-	/// </summary>
-	private static int UpdatePlaces(List<TankHof> sortedEntries, WotInspectorBattle battle)
+	private static int UpdatePlaces(List<TankHof> sortedEntries, string link)
 	{
 		for (int i = 0; i < sortedEntries.Count; i++)
 		{
 			sortedEntries[i].Place = (short) (i + 1);
 		}
 
-		return sortedEntries.FindIndex(entry => entry.Link.Equals(battle.DetailsUrl)) + 1;
+		return sortedEntries.FindIndex(entry => entry.Link.Equals(link)) + 1;
 	}
 
 	/// <summary>
@@ -407,6 +405,12 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	public async Task EditHOFMessage(IDiscordMessage message, List<Tuple<string, List<TankHof>>> tierHOF)
 	{
+		await TryEditHOFMessage(message, tierHOF);
+	}
+
+	/// <returns><c>false</c> when the message could not be edited; the error is logged and the message gets the maintenance reaction.</returns>
+	private async Task<bool> TryEditHOFMessage(IDiscordMessage message, List<Tuple<string, List<TankHof>>> tierHOF)
+	{
 		try
 		{
 			DiscordEmbedBuilder newDiscEmbedBuilder = new()
@@ -441,6 +445,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 			IDiscordEmbed embed = new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
 			await message.ModifyAsync(embed);
+			return true;
 		}
 		catch (Exception ex) when (ex is UnauthorizedException or UnauthorizedAccessException)
 		{
@@ -452,6 +457,8 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			_logger.LogError(ex, "Error while editing Hall of Fame message {MessageId}; marked it with the maintenance reaction.", message.Id);
 			await message.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.MAINTENANCE_REACTION)!);
 		}
+
+		return false;
 	}
 
 	public async Task<List<Tuple<string, List<TankHof>>>> GetTankHofsPerPlayer(IDiscordGuild guild)
@@ -568,6 +575,163 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return hofMessages.Count;
 	}
 
+	public async Task<HofRestoreResult?> RestoreMissingEntries(IDiscordGuild guild)
+	{
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.MasteryReplays), _logger, "Mastery Replays channel", out IDiscordChannel masteryReplaysChannel) ||
+			Guard.ReturnIfNull(guild.CurrentMember, _logger, "bot's own server member", out IDiscordMember botMember))
+		{
+			return null;
+		}
+
+		// The bot only posted results and missed uploads since it joined the server; before that, another bot handled them.
+		DateTimeOffset since = botMember.JoinedAt;
+		List<IDiscordMessage> messages = await ReadMessagesSince(masteryReplaysChannel, since);
+		_logger.LogInformation("Restoring the Hall of Fame from {MessageCount} message(s) in {ChannelName} since {Since:yyyy-MM-dd}.", messages.Count, masteryReplaysChannel.Name, since);
+
+		HofRestoreResult result = new();
+		HashSet<string> handledReactions = GetHandledUploadReactions();
+
+		foreach (IDiscordMessage message in messages)
+		{
+			try
+			{
+				if (IsOwnMessage(message))
+				{
+					await RestoreResult(guild, message, result);
+				}
+				else if (IsMissedUpload(message, handledReactions))
+				{
+					await ProcessMissedUpload(guild, masteryReplaysChannel, message, result);
+				}
+			}
+			catch (Exception ex)
+			{
+				result.Failed++;
+				_logger.LogError(ex, "Error while restoring the Hall of Fame from message {MessageId}.", message.Id);
+			}
+		}
+
+		_logger.LogInformation("Hall of Fame restored: {Restored} result(s) added, {AlreadyPresent} already present, {NotGoodEnough} no longer good enough, {Failed} failed; {UploadsProcessed} missed upload(s) checked, {UploadsSkipped} skipped.",
+			result.Restored, result.AlreadyPresent, result.NotGoodEnough, result.Failed, result.UploadsProcessed, result.UploadsSkipped);
+		return result;
+	}
+
+	/// <summary>
+	/// Reads the channel history in pages, back to the given moment.
+	/// </summary>
+	/// <returns>The messages posted since then, oldest first.</returns>
+	private static async Task<List<IDiscordMessage>> ReadMessagesSince(IDiscordChannel channel, DateTimeOffset since)
+	{
+		List<IDiscordMessage> messages = [];
+		IReadOnlyList<IDiscordMessage> page = await channel.GetMessagesAsync(HofMessageHistoryLimit) ?? [];
+
+		while (page.Count > 0)
+		{
+			messages.AddRange(page.Where(message => message.CreationTimestamp >= since));
+			IDiscordMessage oldest = page[^1];
+
+			if (page.Count < HofMessageHistoryLimit || oldest.CreationTimestamp < since)
+			{
+				break;
+			}
+
+			page = await channel.GetMessagesBeforeAsync(oldest.Id, HofMessageHistoryLimit) ?? [];
+		}
+
+		return [.. messages.OrderBy(message => message.CreationTimestamp)];
+	}
+
+	/// <summary>
+	/// Adds the entry of a result that reports a Hall of Fame position to the Hall of Fame, when it is not in it.
+	/// </summary>
+	private async Task RestoreResult(IDiscordGuild guild, IDiscordMessage message, HofRestoreResult result)
+	{
+		ParsedReplayResult? parsed = (message.Embeds ?? [])
+			.Select(embed => ReplayResultParser.Parse(embed.Description, GetTierFromEmoji))
+			.FirstOrDefault(parsedResult => parsedResult != null);
+
+		if (parsed == null)
+		{
+			return; // Not a result with a Hall of Fame position.
+		}
+
+		if (parsed.Entry == null)
+		{
+			result.Failed++;
+			_logger.LogWarning("Result {MessageId} reports Hall of Fame position {Position}, but its link, player, tank, tier or damage could not be read.", message.Id, parsed.Position);
+			return;
+		}
+
+		TankHof entry = parsed.Entry;
+		HofEntryResult entryResult = await AddEntry(guild, entry, GetReplayId(entry.Link));
+
+		switch (entryResult.Status)
+		{
+			case HofEntryStatus.Added:
+				result.Restored++;
+				_logger.LogInformation("Restored the Hall of Fame entry of {PlayerName} in the {VehicleName} ({Damage} damage) from result {MessageId}: position {Position}.",
+					entry.Speler, entry.Tank, entry.Damage, message.Id, entryResult.Position);
+				break;
+			case HofEntryStatus.AlreadyPresent:
+				result.AlreadyPresent++;
+				_logger.LogDebug("Result {MessageId} of {PlayerName} is already in the Hall of Fame.", message.Id, entry.Speler);
+				break;
+			case HofEntryStatus.NotGoodEnough:
+				result.NotGoodEnough++;
+				_logger.LogInformation("Result {MessageId} of {PlayerName} in the {VehicleName} not restored: {Damage} damage no longer beats the lowest entry ({LowestDamage}).",
+					message.Id, entry.Speler, entry.Tank, entry.Damage, entryResult.LowestDamage);
+				break;
+			default:
+				result.Failed++;
+				_logger.LogWarning("Result {MessageId} of {PlayerName} in the {VehicleName} not restored: {Status}.", message.Id, entry.Speler, entry.Tank, entryResult.Status);
+				break;
+		}
+	}
+
+	private int GetTierFromEmoji(string emoji)
+	{
+		return Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(emoji));
+	}
+
+	/// <summary>
+	/// The reactions the bot leaves on an upload once it is done with it (see <see cref="HofAfterUpload"/>).
+	/// </summary>
+	private HashSet<string> GetHandledUploadReactions()
+	{
+		return [.. new[] { ":thumbsup:", ":thumbsdown:", Constants.ERROR_REACTION }
+			.Select(name => _discordMessageUtils.GetDiscordEmoji(name)?.Name)
+			.OfType<string>()];
+	}
+
+	/// <summary>
+	/// A replay upload by a member that the bot never finished, for example because it was offline or hung: it has
+	/// none of the reactions the bot leaves when done. Uploads that only have the in-progress reaction count too.
+	/// </summary>
+	private static bool IsMissedUpload(IDiscordMessage message, HashSet<string> handledReactions)
+	{
+		return message.Author?.IsBot == false &&
+			   message.Attachments?.Any(IsReplayAttachment) == true &&
+			   !(message.Reactions ?? []).Any(reaction => handledReactions.Contains(reaction.Emoji.Name));
+	}
+
+	private async Task ProcessMissedUpload(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, HofRestoreResult result)
+	{
+		IDiscordMember? member = await guild.GetMemberAsync(message.Author.Id);
+
+		// Compare IDs: the wrappers are created on every access, so two wrappers of the same role are different objects.
+		if (member == null || !member.Roles.Any(role => role.Id == _options.RoleIds.Nlbe || role.Id == _options.RoleIds.Nlbe2))
+		{
+			result.UploadsSkipped++;
+			_logger.LogInformation("Missed replay upload {MessageId} of {Username} skipped: the author is no longer an NLBE member.", message.Id, message.Author.Username);
+			return;
+		}
+
+		_logger.LogInformation("Checking missed replay upload {MessageId} of {Username} from {Posted:yyyy-MM-dd HH:mm} for the Hall of Fame.", message.Id, member.Username, message.CreationTimestamp);
+		// The upload is old, so the full result does not need to stay for the player to read it.
+		await ProcessUpload(guild, channel, message, member, TimeSpan.Zero);
+		result.UploadsProcessed++;
+	}
+
 	private static bool IsHOFMessage(IDiscordMessage message)
 	{
 		return message.Embeds != null && message.Embeds.Count > 0 && message.Embeds[0].Title?.StartsWith(TierTitlePrefix, StringComparison.Ordinal) == true;
@@ -589,10 +753,39 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	}
 
 	/// <summary>
+	/// Checks a replay uploaded by a clan member for the Hall of Fame: posts the result as a reply to the upload and
+	/// reacts on the upload when done.
+	/// </summary>
+	/// <param name="shortenAfter">How long the full result stays before it is shortened.</param>
+	/// <returns><c>false</c> when the message has no replay.</returns>
+	public async Task<bool> ProcessUpload(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member, TimeSpan shortenAfter)
+	{
+		IDiscordAttachment? replayAttachment = message.Attachments?.FirstOrDefault(IsReplayAttachment);
+
+		if (replayAttachment == null)
+		{
+			return false;
+		}
+
+		_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; checking it for the Hall of Fame.", replayAttachment.FileName, member.Username, channel.Name);
+		await _messageService.ConfirmCommandExecuting(message);
+		Tuple<string, IDiscordMessage?> returnedTuple = await Handle(string.Empty, replayAttachment, channel, guild, member, message);
+		_logger.LogInformation("Hall of Fame check of replay {FileName} finished: {Result}", replayAttachment.FileName, string.IsNullOrEmpty(returnedTuple.Item1) ? "no message" : returnedTuple.Item1);
+		await HofAfterUpload(returnedTuple, message, shortenAfter);
+		return true;
+	}
+
+	private static bool IsReplayAttachment(IDiscordAttachment attachment)
+	{
+		return attachment.FileName?.EndsWith(".wotbreplay", StringComparison.OrdinalIgnoreCase) == true;
+	}
+
+	/// <summary>
 	/// Replaces the in-progress reaction on the uploaded replay with a thumbs up or down, and after a while shortens
 	/// the result message. A result with text, or without a result message, means the replay was not processed.
 	/// </summary>
-	public async Task HofAfterUpload(Tuple<string, IDiscordMessage?> returnedTuple, IDiscordMessage uploadMessage)
+	/// <param name="shortenAfter">How long the full result stays; <c>null</c> for <see cref="BotOptions.HofWaitTimeInSeconds"/>.</param>
+	public async Task HofAfterUpload(Tuple<string, IDiscordMessage?> returnedTuple, IDiscordMessage uploadMessage, TimeSpan? shortenAfter = null)
 	{
 		await uploadMessage.DeleteReactionsEmojiAsync(_discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!);
 		IDiscordMessage? resultMessage = returnedTuple.Item2;
@@ -608,7 +801,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		await uploadMessage.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(reaction)!);
 
 		// Give the player time to read the whole result before it is shortened.
-		await Task.Delay(TimeSpan.FromSeconds(_options.HofWaitTimeInSeconds));
+		await Task.Delay(shortenAfter ?? TimeSpan.FromSeconds(_options.HofWaitTimeInSeconds));
 
 		try
 		{

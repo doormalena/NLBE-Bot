@@ -25,6 +25,10 @@ public class HallOfFameServiceTests
 	private const ulong OtherBotUserId = 999;
 	private const ulong MasteryReplaysChannelId = 200;
 	private const ulong BotTestChannelId = 300;
+	private const ulong NlbeRoleId = 401;
+	private const ulong Nlbe2RoleId = 402;
+	private const ulong UploaderId = 555;
+	private static readonly DateTimeOffset BotJoinedAt = new(2026, 8, 1, 0, 0, 0, TimeSpan.Zero);
 	private const int VehicleId = 4242;
 	private const long NlbeClanId = 865;
 	private const long ProtagonistAccountId = 581820416;
@@ -69,6 +73,11 @@ public class HallOfFameServiceTests
 				HallOfFame = HallOfFameChannelId,
 				MasteryReplays = MasteryReplaysChannelId,
 				BotTest = BotTestChannelId
+			},
+			RoleIds = new()
+			{
+				Nlbe = NlbeRoleId,
+				Nlbe2 = Nlbe2RoleId
 			},
 			HofWaitTimeInSeconds = 0
 		});
@@ -902,7 +911,426 @@ public class HallOfFameServiceTests
 		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, _mapServiceMock, _replayServiceMock, null!));
 	}
 
+	#region Handle: editing fails / ProcessUpload
+
+	[TestMethod]
+	public async Task Handle_SaysSomethingWentWrong_WhenTheHallOfFameCannotBeEdited()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", 5000));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 4000)]));
+		tierMessage.ModifyAsync(Arg.Any<IDiscordEmbed>()).ThrowsAsync(new InvalidOperationException("boom"));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", Arg.Is<string>(s => s!.Contains("kon niet aangepast worden")));
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().SayReplayIsWorthy(default!, default!, default!, default, default!);
+	}
+
+	[TestMethod]
+	public async Task ProcessUpload_ReturnsFalse_WhenTheMessageHasNoReplay()
+	{
+		// Arrange.
+		IDiscordAttachment image = Substitute.For<IDiscordAttachment>();
+		image.FileName.Returns("screenshot.png");
+		_uploadMessageMock.Attachments.Returns([image]);
+
+		// Act.
+		bool processed = await _service.ProcessUpload(_guildMock, _masteryReplaysChannelMock, _uploadMessageMock, _memberMock, TimeSpan.Zero);
+
+		// Assert.
+		Assert.IsFalse(processed);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().ConfirmCommandExecuting(default!);
+	}
+
+	[TestMethod]
+	public async Task ProcessUpload_ChecksTheReplayAndReacts_WhenTheMessageHasAReplay()
+	{
+		// Arrange.
+		_attachmentMock.FileName.Returns("battle.WOTBREPLAY");
+		_uploadMessageMock.Attachments.Returns([_attachmentMock]);
+		ArrangeReplay(CreateBattle("new", 5000));
+		ArrangeHallOfFame(CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 4000)])));
+
+		// Act.
+		bool processed = await _service.ProcessUpload(_guildMock, _masteryReplaysChannelMock, _uploadMessageMock, _memberMock, TimeSpan.Zero);
+
+		// Assert.
+		Assert.IsTrue(processed);
+		await _messageServiceMock.Received(1).ConfirmCommandExecuting(_uploadMessageMock);
+		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), Arg.Any<string>(), 1, _uploadMessageMock);
+		await _uploadMessageMock.Received().CreateReactionAsync(Arg.Any<IDiscordEmoji>());
+	}
+
+	#endregion
+
+	#region RestoreMissingEntries
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_ReturnsNull_WhenTheMasteryReplaysChannelIsMissing()
+	{
+		// Arrange.
+		_guildMock.GetChannel(MasteryReplaysChannelId).Returns((IDiscordChannel?) null);
+		ArrangeBotMember();
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.IsNull(result);
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_ReturnsNull_WhenTheBotsMemberIsMissing()
+	{
+		// Arrange.
+		_guildMock.CurrentMember.Returns((IDiscordMember?) null);
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.IsNull(result);
+		await _masteryReplaysChannelMock.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_AddsResultsWithAPosition_ThatAreNotInTheHallOfFame()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 4000)]));
+		ArrangeHallOfFame(tierMessage);
+		ArrangeMasteryReplays(CreateResult(ResultDescription("r1", 5000, 1), BotJoinedAt.AddDays(1)));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.IsNotNull(result);
+		Assert.AreEqual(1, result.Restored);
+		List<TankHof> entries = ReadModifiedHallOfFame(tierMessage, 8).Single().Item2;
+		CollectionAssert.AreEqual(new[] { "Carol", "Alice" }, entries.Select(entry => entry.Speler).ToArray());
+		Assert.AreEqual(ReplayBaseUrl + "r1", entries[0].Link);
+		Assert.AreEqual(5000, entries[0].Damage);
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_ReadsTheTierEmoji_OfTheReleasedFormat()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1);
+		ArrangeHallOfFame(tierMessage);
+		string tierAsUnicode = _discordMessageUtils.GetDiscordEmoji(":eight:")!.ToString();
+		ArrangeMasteryReplays(CreateResult(ResultDescription("r1", 5000, 1).Replace("Tier: :eight:", "Tier: " + tierAsUnicode), BotJoinedAt.AddDays(1)));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, result!.Restored);
+		Assert.AreEqual("Tiger II", ReadModifiedHallOfFame(tierMessage, 8).Single().Item1);
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_SkipsResults_ThatAreAlreadyInTheHallOfFame()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Carol", "r1", 5000)]));
+		ArrangeHallOfFame(tierMessage);
+		ArrangeMasteryReplays(CreateResult(ResultDescription("r1", 5000, 1), BotJoinedAt.AddDays(1)));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, result!.AlreadyPresent);
+		Assert.AreEqual(0, result.Restored);
+		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_DoesNotRestore_WhenTheResultNoLongerBeatsTheLowestEntry()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 6000), Entry("Bob", "b", 5500), Entry("Dave", "d", 5000)]));
+		ArrangeHallOfFame(tierMessage);
+		ArrangeMasteryReplays(CreateResult(ResultDescription("r1", 5000, 3), BotJoinedAt.AddDays(1)));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, result!.NotGoodEnough);
+		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_ReplacesTheLowestEntry_WhenTheResultBeatsIt()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 6000), Entry("Bob", "b", 5500), Entry("Dave", "d", 5000)]));
+		ArrangeHallOfFame(tierMessage);
+		ArrangeMasteryReplays(CreateResult(ResultDescription("r1", 5800, 2), BotJoinedAt.AddDays(1)));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, result!.Restored);
+		CollectionAssert.AreEqual(new[] { "Alice", "Carol", "Bob" }, ReadModifiedHallOfFame(tierMessage, 8).Single().Item2.Select(entry => entry.Speler).ToArray());
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_CountsAFailure_WhenTheResultCannotBeRead()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		ArrangeMasteryReplays(CreateResult(ResultDescription("r1", 5000, 1).Replace("Tank: **Tiger II**", string.Empty), BotJoinedAt.AddDays(1)));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, result!.Failed);
+		AssertHallOfFameUnchanged();
+		_loggerMock.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(v => v.ToString()!.Contains("could not be read")), null, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_CountsAFailure_WhenTheTierMessagesAreNotOwn()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1);
+		SetAuthor(tierMessage, OtherBotUserId);
+		ArrangeHallOfFame(tierMessage);
+		ArrangeMasteryReplays(CreateResult(ResultDescription("r1", 5000, 1), BotJoinedAt.AddDays(1)));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, result!.Failed);
+		Assert.AreEqual(0, result.Restored);
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_IgnoresResults_OfOtherBotsOrFromBeforeTheBotJoined()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage otherBotResult = CreateResult(ResultDescription("r1", 5000, 1), BotJoinedAt.AddDays(1), OtherBotUserId);
+		otherBotResult.Author.IsBot.Returns(true);
+		IDiscordMessage olderResult = CreateResult(ResultDescription("r2", 5000, 1), BotJoinedAt.AddDays(-1));
+		IDiscordMessage resultWithoutPosition = CreateResult(ResultDescription("r3", 5000, 1).Replace("Positie in HOF: **1**", string.Empty), BotJoinedAt.AddDays(2));
+		ArrangeMasteryReplays(resultWithoutPosition, otherBotResult, olderResult);
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(0, result!.Restored + result.Failed + result.UploadsProcessed);
+		AssertHallOfFameUnchanged();
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_ReadsTheHistoryInPages_BackToWhenTheBotJoined()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1);
+		ArrangeHallOfFame(tierMessage);
+
+		IDiscordMessage[] firstPage = [.. Enumerable.Range(0, 100).Select(i => CreateResult("Chat", BotJoinedAt.AddDays(10).AddMinutes(-i), id: 1000UL - (ulong) i))];
+		_masteryReplaysChannelMock.GetMessagesAsync(100).Returns(firstPage);
+		IDiscordMessage result = CreateResult(ResultDescription("r1", 5000, 1), BotJoinedAt.AddDays(1));
+		IDiscordMessage beforeJoining = CreateResult(ResultDescription("r2", 6000, 1), BotJoinedAt.AddDays(-1));
+		_masteryReplaysChannelMock.GetMessagesBeforeAsync(901, 100).Returns([result, beforeJoining]);
+
+		// Act.
+		HofRestoreResult? restored = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, restored!.Restored);
+		await _masteryReplaysChannelMock.Received(1).GetMessagesBeforeAsync(901, 100);
+		Assert.AreEqual(ReplayBaseUrl + "r1", ReadModifiedHallOfFame(tierMessage, 8).Single().Item2.Single().Link);
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_ContinuesWithTheNextMessage_WhenAMessageFails()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1);
+		ArrangeHallOfFame(tierMessage);
+		InvalidOperationException exception = new("boom");
+		IDiscordMessage broken = CreateResult("Chat", BotJoinedAt.AddDays(1));
+		broken.Embeds.Returns(_ => throw exception);
+		ArrangeMasteryReplays(CreateResult(ResultDescription("r1", 5000, 1), BotJoinedAt.AddDays(2)), broken);
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, result!.Failed);
+		Assert.AreEqual(1, result.Restored);
+		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), exception, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	[DataRow(NlbeRoleId)]
+	[DataRow(Nlbe2RoleId)]
+	public async Task RestoreMissingEntries_ChecksUploadsTheBotNeverFinished(ulong roleId)
+	{
+		// Arrange.
+		ArrangeBotMember();
+		ArrangeUploader(roleId);
+		IDiscordMessage upload = CreateUpload(BotJoinedAt.AddDays(1), Constants.IN_PROGRESS_REACTION);
+		ArrangeMasteryReplays(upload);
+		ArrangeReplay(CreateBattle("u1", 5000));
+		ArrangeHallOfFame(CreateTierMessage(8, 1));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, result!.UploadsProcessed);
+		await _messageServiceMock.Received(1).ConfirmCommandExecuting(upload);
+		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), Arg.Any<string>(), 1, upload);
+		await _replayServiceMock.Received(1).GetReplayInfo(Arg.Any<string>(), _attachmentMock);
+	}
+
+	[TestMethod]
+	[DataRow(":thumbsup:")]
+	[DataRow(":thumbsdown:")]
+	[DataRow(Constants.ERROR_REACTION)]
+	public async Task RestoreMissingEntries_SkipsUploads_TheBotFinished(string reaction)
+	{
+		// Arrange.
+		ArrangeBotMember();
+		ArrangeUploader(NlbeRoleId);
+		ArrangeMasteryReplays(CreateUpload(BotJoinedAt.AddDays(1), reaction));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(0, result!.UploadsProcessed + result.UploadsSkipped);
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!);
+	}
+
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	public async Task RestoreMissingEntries_SkipsMissedUploads_OfAuthorsWhoAreNoLongerNlbeMembers(bool isStillOnTheServer)
+	{
+		// Arrange.
+		ArrangeBotMember();
+
+		if (isStillOnTheServer)
+		{
+			ArrangeUploader(999);
+		}
+		else
+		{
+			_guildMock.GetMemberAsync(UploaderId).Returns((IDiscordMember?) null);
+		}
+
+		ArrangeMasteryReplays(CreateUpload(BotJoinedAt.AddDays(1)));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, result!.UploadsSkipped);
+		Assert.AreEqual(0, result.UploadsProcessed);
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!);
+	}
+
+	#endregion
+
 	#region Helpers
+
+	private void ArrangeBotMember()
+	{
+		IDiscordMember bot = Substitute.For<IDiscordMember>();
+		bot.JoinedAt.Returns(BotJoinedAt);
+		_guildMock.CurrentMember.Returns(bot);
+	}
+
+	/// <param name="messagesNewestFirst">The messages in the order Discord returns them: newest first.</param>
+	private void ArrangeMasteryReplays(params IDiscordMessage[] messagesNewestFirst)
+	{
+		_masteryReplaysChannelMock.GetMessagesAsync(100).Returns(messagesNewestFirst);
+	}
+
+	private IDiscordMember ArrangeUploader(ulong roleId)
+	{
+		IDiscordRole role = Substitute.For<IDiscordRole>();
+		role.Id.Returns(roleId);
+		IDiscordMember uploader = Substitute.For<IDiscordMember>();
+		uploader.Username.Returns("uploader");
+		uploader.Roles.Returns([role]);
+		_guildMock.GetMemberAsync(UploaderId).Returns(uploader);
+		return uploader;
+	}
+
+	/// <summary>
+	/// A replay result in the format of the released bot.
+	/// </summary>
+	private static string ResultDescription(string replayId, int damage, int position)
+	{
+		return $"Link: [Tiger II, train]({ReplayBaseUrl}{replayId})\n" +
+			   "Speler: **Carol**\n" +
+			   "Clan: **NLBE**\n" +
+			   "Tank: **Tiger II**\n" +
+			   "Tier: :eight:\n" +
+			   $"Damage: **{damage}**\n" +
+			   $"Positie in HOF: **{position}**";
+	}
+
+	private IDiscordMessage CreateResult(string description, DateTimeOffset posted, ulong authorId = 0, ulong id = 1)
+	{
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.Id.Returns(id);
+		SetAuthor(message, authorId == 0 ? _options.Value.BotUserId : authorId);
+		message.CreationTimestamp.Returns(posted);
+		message.Embeds.Returns([CreateEmbed("Resultaat", description)]);
+		message.Attachments.Returns([]);
+		message.Reactions.Returns([]);
+		return message;
+	}
+
+	private IDiscordMessage CreateUpload(DateTimeOffset posted, params string[] reactions)
+	{
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		SetAuthor(message, UploaderId);
+		message.CreationTimestamp.Returns(posted);
+		message.Embeds.Returns([]);
+		_attachmentMock.FileName.Returns("battle.wotbreplay");
+		message.Attachments.Returns([_attachmentMock]);
+		// Built first: a substitute must not be configured while another one's Returns is being set up.
+		List<IDiscordReaction> messageReactions = [];
+
+		foreach (string name in reactions)
+		{
+			IDiscordEmoji emoji = _discordMessageUtils.GetDiscordEmoji(name)!;
+			IDiscordReaction reaction = Substitute.For<IDiscordReaction>();
+			reaction.Emoji.Returns(emoji);
+			messageReactions.Add(reaction);
+		}
+
+		message.Reactions.Returns(messageReactions);
+		return message;
+	}
 
 	private Task<Tuple<string, IDiscordMessage?>> HandleAsync()
 	{
