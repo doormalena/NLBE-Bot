@@ -241,37 +241,57 @@ public class BotStateTests
 			// Act.
 			state.SetWaitingForModerator(42, true);
 			state.LastMissedUploadsCheck = new DateTimeOffset(2026, 12, 13, 20, 0, 0, TimeSpan.Zero);
-			string json = string.Empty;
+			BotState loaded = new(tempFile, autoSave: false);
 
-			for (int attempt = 0; attempt < 50 && !json.Contains("2026-12-13"); attempt++)
+			// The saves run in the background; wait until the last one is written.
+			for (int attempt = 0; attempt < 100 && (loaded.LastMissedUploadsCheck == null || loaded.MembersWaitingForModerator.Count == 0); attempt++)
 			{
 				await Task.Delay(20, TestContext.CancellationToken);
-				json = await ReadSharedAsync(tempFile);
+				loaded = await TryLoadAsync(tempFile);
 			}
 
 			// Assert.
-			BotState loaded = new(tempFile, autoSave: false);
-			await loaded.LoadAsync();
 			CollectionAssert.AreEqual(new ulong[] { 42 }, loaded.MembersWaitingForModerator.ToArray());
 			Assert.AreEqual(new DateTimeOffset(2026, 12, 13, 20, 0, 0, TimeSpan.Zero), loaded.LastMissedUploadsCheck);
 		}
 		finally
 		{
-			File.Delete(tempFile);
+			await DeleteWhenSavedAsync(tempFile);
 		}
 	}
 
-	private async Task<string> ReadSharedAsync(string file)
+	private static async Task<BotState> TryLoadAsync(string file)
 	{
+		BotState state = new(file, autoSave: false);
+
 		try
 		{
-			using FileStream stream = new(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-			using StreamReader reader = new(stream);
-			return await reader.ReadToEndAsync(TestContext.CancellationToken);
+			await state.LoadAsync();
 		}
-		catch (IOException)
+		catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
 		{
-			return string.Empty; // Still being written.
+			// Still being written.
+		}
+
+		return state;
+	}
+
+	/// <summary>
+	/// Deletes the file once the background saves are done writing it.
+	/// </summary>
+	private async Task DeleteWhenSavedAsync(string file)
+	{
+		for (int attempt = 0; attempt < 50; attempt++)
+		{
+			try
+			{
+				File.Delete(file);
+				return;
+			}
+			catch (IOException)
+			{
+				await Task.Delay(20, TestContext.CancellationToken);
+			}
 		}
 	}
 

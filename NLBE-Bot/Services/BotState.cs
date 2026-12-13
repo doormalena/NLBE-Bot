@@ -14,6 +14,7 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 	private readonly string _stateFile = stateFile ?? throw new ArgumentNullException(nameof(stateFile));
 	private readonly bool _autoSave = autoSave;
 	private readonly Lock _lock = new();
+	private readonly SemaphoreSlim _saveLock = new(1, 1);
 	private BotStateData _data = new();
 
 	public bool IgnoreCommands
@@ -191,8 +192,24 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 
 	public async Task SaveAsync()
 	{
-		string json = JsonSerializer.Serialize(_data);
-		await File.WriteAllTextAsync(_stateFile, json);
+		// Saves run one at a time and each writes the state as it is then, so the last save always has the latest state.
+		await _saveLock.WaitAsync();
+
+		try
+		{
+			string json;
+
+			lock (_lock)
+			{
+				json = JsonSerializer.Serialize(_data);
+			}
+
+			await File.WriteAllTextAsync(_stateFile, json);
+		}
+		finally
+		{
+			_saveLock.Release();
+		}
 	}
 
 	public async Task LoadAsync()
