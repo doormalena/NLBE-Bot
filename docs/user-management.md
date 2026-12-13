@@ -145,7 +145,9 @@ flowchart TD
     each --> removeOk["Remove their reaction"]
     removeOk --> member{"Still a member?"}
     member -->|no| warn(["Warning: no longer a member"])
-    member -->|yes| revoke["Remove MustReadRules (if they have it)"]
+    member -->|yes| registering{"Still registering?<br/>(Noob role)"}
+    registering -->|yes| notYet(["Not given the Members role yet:<br/>registration asks for the rules afterwards"])
+    registering -->|no| revoke["Remove MustReadRules (if they have it)"]
     revoke --> already{"Already has the Members role<br/>and had no MustReadRules?"}
     already -->|yes| again(["Not welcomed again"])
     already -->|no| hasRoles{"Had MustReadRules,<br/>or has roles?"}
@@ -162,6 +164,8 @@ flowchart TD
 ```
 
 The tournament sign-up channel is checked first and on its own. A missing tournament channel never blocks accepting the rules.
+
+A member who reacts while still registering (with the `Noob` role) does not get the Members role: the reaction is removed, and once registration is done the bot asks them to accept the rules. This also covers a member who joined and reacted while the bot was offline, when the [catch-up](#catching-up-after-downtime) starts their registration and handles the reaction at the same time.
 
 Rules acceptance doesn't change a nickname that has a clan tag. Registration has already set it. When the roles change, the [member-updated flow](#member-updated) corrects the tag from the clan role, so a member of an NLBE clan who already has the clan role keeps `[NLBE]`. A nickname without a tag (for example when a moderator let the member in by hand) gets the nickname of the WoTB player with that exact name. The bot never falls back to the Discord username.
 

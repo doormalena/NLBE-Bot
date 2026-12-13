@@ -59,7 +59,8 @@ public class MessageEventHandlerTests
 				MustReadRules = 111UL,
 				Members = 222UL,
 				Nlbe = 333UL,
-				Nlbe2 = 334UL
+				Nlbe2 = 334UL,
+				Noob = 335UL
 			},
 			Features = new()
 			{
@@ -780,6 +781,30 @@ public class MessageEventHandlerTests
 			LogLevel.Information,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o.ToString()!.Contains("already a member; not welcomed again")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_DoesNotMakeAMember_WhileStillRegistering()
+	{
+		// Arrange.
+		RulesAcceptance rules = ArrangeRulesAcceptance("Player", new WotbPlayerNameInfo(string.Empty, "Player"));
+		IDiscordRole noobRole = Substitute.For<IDiscordRole>();
+		noobRole.Id.Returns(_options.Value.RoleIds.Noob);
+		rules.Member.Roles.Returns([noobRole]);
+
+		// Act.
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert.
+		await rules.Message.Received(1).DeleteReactionAsync(rules.Emoji, rules.User);
+		await rules.Member.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
+		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
+		_loggerMock.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.Contains("accepted the rules while still registering")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
 	}

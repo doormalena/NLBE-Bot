@@ -428,6 +428,11 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				{
 					_logger.LogWarning("Rules accepted by {Username}, who is no longer a member of the server.", userTmp.Username);
 				}
+				else if (member.Roles?.Any(role => role.Id.Equals(_options.RoleIds.Noob)) == true)
+				{
+					// The registration is not finished; when it is, the bot asks the member to accept the rules.
+					_logger.LogInformation("{Username} accepted the rules while still registering; the Members role is only given after the registration.", member.Username);
+				}
 				else
 				{
 					_logger.LogInformation("Member {Username} accepted the rules.", member.Username);
