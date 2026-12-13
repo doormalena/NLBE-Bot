@@ -98,9 +98,15 @@ public class BotTests
 
 		// Assert.
 		_loggerMock!.Received().Log(
-			LogLevel.Information,
+			LogLevel.Debug,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(v => v!.ToString()!.Contains("NLBE Bot was cancelled gracefully.")),
+			Arg.Any<OperationCanceledException>(),
+			Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.Received().Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString()!.Contains("NLBE Bot is stopped.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
 
@@ -121,10 +127,10 @@ public class BotTests
 		await _bot!.StartAsync(CancellationToken.None);
 		await _bot.StartedSignal!.Task.WaitAsync(Timeout, TestContext.CancellationToken);
 		// Completes when ExecuteAsync, including its finally block, has finished; the exception is rethrown so the host stops.
-		Exception thrown = await Assert.ThrowsExactlyAsync<Exception>(() => _bot!.ExecuteTask!.WaitAsync(Timeout, TestContext.CancellationToken));
+		InvalidOperationException thrown = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _bot!.ExecuteTask!.WaitAsync(Timeout, TestContext.CancellationToken));
 
 		// Assert.
-		Assert.AreSame(connectException, thrown);
+		Assert.AreSame(connectException, thrown.InnerException);
 		_loggerMock!.Received().Log(
 			LogLevel.Critical,
 			Arg.Any<EventId>(),

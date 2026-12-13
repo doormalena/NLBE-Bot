@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Exceptions;
 using WorldOfTanksBlitzApi.Interfaces;
+using WorldOfTanksBlitzApi.Tools;
 
 public class WotbConnection(HttpClient client,
 							ILogger<WotbConnection> _logger,
@@ -93,8 +94,8 @@ public class WotbConnection(HttpClient client,
 		}
 		catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
 		{
-			_logger.LogWarning(ex, "WotB API {RelativeUrl} could not be reached after {ElapsedMs:F0} ms.", relativeUrl.Split('?')[0], Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-			throw;
+			string message = $"WotB API {relativeUrl.Split('?')[0]} could not be reached after {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms.";
+			throw ConnectionFailure.WithContext(ex, message);
 		}
 	}
 

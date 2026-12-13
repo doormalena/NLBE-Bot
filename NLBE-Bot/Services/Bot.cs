@@ -78,14 +78,16 @@ internal class Bot(IDiscordClient discordClient,
 
 			await Task.Delay(-1, stoppingToken);
 		}
-		catch (OperationCanceledException)
+		catch (OperationCanceledException ex)
 		{
-			_logger.LogInformation("NLBE Bot was cancelled gracefully.");
+			// The Information line "NLBE Bot is stopped." follows below.
+			_logger.LogDebug(ex, "NLBE Bot was cancelled gracefully.");
 		}
 		catch (Exception ex)
 		{
 			_logger.LogCritical(ex, "NLBE Bot experienced an unrecoverable exception; the bot is offline and the host stops.");
-			throw; // Stops the host (after disconnecting below), so the Windows service recovery can restart it.
+			// Stops the host (after disconnecting below), so the Windows service recovery can restart it.
+			throw new InvalidOperationException("NLBE Bot stopped after an unrecoverable exception while connecting to or running on Discord.", ex);
 		}
 		finally
 		{

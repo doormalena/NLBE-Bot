@@ -125,7 +125,7 @@ public class ProgramTests
 	}
 
 	[TestMethod]
-	public void Run_LogsFatalErrorToTheLogFileAndRethrows_WhenTheHostFails()
+	public void Run_LogsFatalErrorToTheLogFileAndReturnsOne_WhenTheHostFails()
 	{
 		// Arrange.
 		string logRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
@@ -134,15 +134,15 @@ public class ProgramTests
 		try
 		{
 			// Act.
-			InvalidOperationException thrown = Assert.ThrowsExactly<InvalidOperationException>(() => Program.Run(() => throw exception, logRoot));
+			int exitCode = Program.Run(() => throw exception, logRoot);
 
 			// Assert.
-			Assert.AreSame(exception, thrown);
+			Assert.AreEqual(1, exitCode);
 			string logFile = Directory.GetFiles(Path.Combine(logRoot, Program.LogDirectory), "nlbe-bot-*.log").Single();
 			string content = File.ReadAllText(logFile);
-			StringAssert.Contains(content, "[FTL]");
-			StringAssert.Contains(content, "NLBE Bot stopped because of an unrecoverable error.");
-			StringAssert.Contains(content, "Host could not be built.");
+			Assert.Contains("[FTL]", content);
+			Assert.Contains("NLBE Bot stopped because of an unrecoverable error.", content);
+			Assert.Contains("Host could not be built.", content);
 		}
 		finally
 		{

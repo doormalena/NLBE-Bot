@@ -1561,7 +1561,7 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SayNoResults(_channelMock!, "**Gebruiker met ID `404` kon niet gevonden worden!**");
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SaySomethingWentWrong(default!, default!, default!);
-		VerifyLogged(LogLevel.Debug, "Discord reported no user with ID 404");
+		_loggerMock!.Received(1).Log(LogLevel.Debug, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()! == "Discord reported no user with ID 404."), Arg.Any<NotFoundException>(), Arg.Any<Func<object, Exception?, string>>());
 		VerifyLogged(LogLevel.Information, "User not shown: no Discord user with ID 404.");
 	}
 

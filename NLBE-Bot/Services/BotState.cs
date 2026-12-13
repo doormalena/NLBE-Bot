@@ -230,8 +230,8 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 		}
 		catch (JsonException ex)
 		{
-			_logger.LogError(ex, "Bot state file {StateFile} is corrupt; fix or remove it before starting the bot.", _stateFile);
-			throw;
+			// Startup fails on this; Program.Run writes it to the log file.
+			throw new InvalidDataException($"Bot state file {_stateFile} is corrupt; fix or remove it before starting the bot.", ex);
 		}
 
 		if (data == null)

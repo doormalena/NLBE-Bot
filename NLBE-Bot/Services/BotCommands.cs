@@ -1385,7 +1385,7 @@ internal class BotCommands(IDiscordClient discordClient,
 					}
 					catch (NotFoundException ex)
 					{
-						_logger.LogDebug("Discord reported no user with ID {Id}: {Reason}", tempID, ex.Message); // Reported as not found below.
+						_logger.LogDebug(ex, "Discord reported no user with ID {Id}.", tempID); // Reported as not found below.
 					}
 					catch (Exception ex)
 					{
@@ -1588,7 +1588,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				Fields = usersFound ? deflist : []
 			};
 			await _messageService.CreateEmbed(ctx.Channel, embedOptions);
-			_logger.LogInformation("User list shown: {MatchCount} of {MemberCount} members match {SearchTerm} (option {Option}).", amountOfMembers, members.Count, conditie, searchTerm);
+			_logger.LogInformation("User list shown: {MatchCount} of {MemberCount} members match {Condition} (option {Option}).", amountOfMembers, members.Count, conditie, searchTerm);
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
 		});
 	}

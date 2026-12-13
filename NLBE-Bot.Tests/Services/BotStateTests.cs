@@ -433,7 +433,7 @@ public class BotStateTests
 	}
 
 	[TestMethod]
-	public async Task LoadAsync_LogsErrorAndThrows_WhenJsonIsCorrupt()
+	public async Task LoadAsync_ThrowsWithTheFileName_WhenJsonIsCorrupt()
 	{
 		// Arrange.
 		string tempFile = Path.GetTempFileName();
@@ -443,15 +443,11 @@ public class BotStateTests
 		try
 		{
 			// Act.
-			System.Text.Json.JsonException ex = await Assert.ThrowsAsync<System.Text.Json.JsonException>(state.LoadAsync);
+			InvalidDataException ex = await Assert.ThrowsExactlyAsync<InvalidDataException>(state.LoadAsync);
 
 			// Assert.
-			_loggerMock.Received(1).Log(
-				LogLevel.Error,
-				Arg.Any<EventId>(),
-				Arg.Is<object>(v => v!.ToString()!.StartsWith($"Bot state file {tempFile} is corrupt")),
-				ex,
-				Arg.Any<Func<object, Exception?, string>>());
+			Assert.StartsWith($"Bot state file {tempFile} is corrupt", ex.Message);
+			Assert.IsInstanceOfType<System.Text.Json.JsonException>(ex.InnerException);
 		}
 		finally
 		{

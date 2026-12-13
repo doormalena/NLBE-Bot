@@ -268,8 +268,7 @@ public class WotInspectorConnectionTests
 		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
 
 		// Assert.
-		Assert.AreSame(failure, ex);
-		VerifyNotReachedLogged(failure);
+		VerifyNotReached(failure, ex);
 	}
 
 	[TestMethod]
@@ -283,17 +282,13 @@ public class WotInspectorConnectionTests
 		TaskCanceledException ex = await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
 
 		// Assert.
-		Assert.AreSame(timeout, ex);
-		VerifyNotReachedLogged(timeout);
+		VerifyNotReached(timeout, ex);
 	}
 
-	private void VerifyNotReachedLogged(Exception exception)
+	private static void VerifyNotReached(Exception original, Exception thrown)
 	{
-		_loggerMock!.Received(1).Log(
-			LogLevel.Warning,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.StartsWith("WotInspector replay/upload could not be reached for replay file.wotbreplay after ") && o.ToString()!.EndsWith(" ms.")),
-			exception,
-			Arg.Any<Func<object, Exception?, string>>());
+		Assert.AreSame(original, thrown.InnerException);
+		Assert.StartsWith("WotInspector replay/upload could not be reached for replay file.wotbreplay after ", thrown.Message);
+		Assert.EndsWith(" ms.", thrown.Message);
 	}
 }

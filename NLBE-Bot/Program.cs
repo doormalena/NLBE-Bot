@@ -34,27 +34,29 @@ public static class Program
 	internal const string LogDirectory = "logs";
 
 	[ExcludeFromCodeCoverage(Justification = "Entry point; Run is tested.")]
-	public static void Main(string[] args)
+	public static int Main(string[] args)
 	{
-		Run(() => CreateHostBuilder(args).Build(), AppContext.BaseDirectory);
+		return Run(() => CreateHostBuilder(args).Build(), AppContext.BaseDirectory);
 	}
 
 	/// <summary>
-	/// Builds and runs the host. A failure to build or start it is written to the log file before it is rethrown,
-	/// because the host's own logging may not exist yet.
+	/// Builds and runs the host. A failure to build or start it is written to the log file, because the host's own logging
+	/// may not exist yet.
 	/// </summary>
-	internal static void Run(Func<IHost> buildHost, string logRootPath)
+	/// <returns>The exit code: 0 when the host stopped normally, 1 after a failure (so a Windows service stop counts as failed).</returns>
+	internal static int Run(Func<IHost> buildHost, string logRootPath)
 	{
 		try
 		{
 			using IHost host = buildHost();
 			host.Run();
+			return 0;
 		}
 		catch (Exception ex)
 		{
 			using Serilog.Core.Logger fileLogger = CreateFileLogger(logRootPath);
 			fileLogger.Fatal(ex, "NLBE Bot stopped because of an unrecoverable error.");
-			throw;
+			return 1;
 		}
 	}
 

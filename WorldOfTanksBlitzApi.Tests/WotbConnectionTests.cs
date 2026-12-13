@@ -607,8 +607,7 @@ public class WotbConnectionTests
 		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _connection!.PostAsync(RelativeUrl + "?search=secret", []));
 
 		// Assert.
-		Assert.AreSame(failure, ex);
-		VerifyNotReachedLogged(failure);
+		VerifyNotReached(failure, ex);
 	}
 
 	[TestMethod]
@@ -622,17 +621,13 @@ public class WotbConnectionTests
 		TaskCanceledException ex = await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => _connection!.PostAsync(RelativeUrl, []));
 
 		// Assert.
-		Assert.AreSame(timeout, ex);
-		VerifyNotReachedLogged(timeout);
+		VerifyNotReached(timeout, ex);
 	}
 
-	private void VerifyNotReachedLogged(Exception exception)
+	private static void VerifyNotReached(Exception original, Exception thrown)
 	{
-		_loggerMock!.Received(1).Log(
-			LogLevel.Warning,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.StartsWith("WotB API endpoint could not be reached after ") && o.ToString()!.EndsWith(" ms.")),
-			exception,
-			Arg.Any<Func<object, Exception?, string>>());
+		Assert.AreSame(original, thrown.InnerException);
+		Assert.StartsWith("WotB API endpoint could not be reached after ", thrown.Message);
+		Assert.EndsWith(" ms.", thrown.Message);
 	}
 }

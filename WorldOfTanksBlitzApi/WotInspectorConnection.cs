@@ -11,6 +11,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Exceptions;
 using WorldOfTanksBlitzApi.Interfaces;
+using WorldOfTanksBlitzApi.Tools;
 
 public class WotInspectorConnection(HttpClient client,
 									ILogger<WotInspectorConnection> _logger,
@@ -97,8 +98,8 @@ public class WotInspectorConnection(HttpClient client,
 		}
 		catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
 		{
-			_logger.LogWarning(ex, "WotInspector {RelativeUrl} could not be reached for replay {FileName} after {ElapsedMs:F0} ms.", relativeUrl.Split('?')[0], fileName, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-			throw;
+			string message = $"WotInspector {relativeUrl.Split('?')[0]} could not be reached for replay {fileName} after {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms.";
+			throw ConnectionFailure.WithContext(ex, message);
 		}
 	}
 
