@@ -143,6 +143,10 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 				_logger.LogInformation("Nickname {Nickname} of {Username} does not follow the server rules; correcting it.", member.DisplayName, member.Username);
 				await _userService.ChangeMemberNickname(member, editedName);
 			}
+			else
+			{
+				_logger.LogDebug("Nickname {Nickname} of {Username} already follows the server rules; nothing to change.", member.DisplayName, member.Username);
+			}
 		}, userId: member.Id, username: member.Username);
 	}
 

@@ -360,6 +360,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 							{
 								_logger.LogInformation("Member {Username} accepted the rules.", member.Username);
 								bool hadRulesNotReadrole = false;
+								bool wasMember = member.Roles?.Any(role => role.Id.Equals(_options.RoleIds.Members)) == true;
 
 								if (member.Roles != null)
 								{
@@ -373,10 +374,15 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 									}
 								}
 
-								if (hadRulesNotReadrole || member.Roles == null || member.Roles.Any())
+								if (wasMember && !hadRulesNotReadrole)
+								{
+									// An existing member reacting again is not welcomed again.
+									_logger.LogInformation("{Username} is already a member; not welcomed again.", member.Username);
+								}
+								else if (hadRulesNotReadrole || member.Roles == null || member.Roles.Any())
 								{
 									await member.GrantRoleAsync(membersRole);
-									await generalChannel.SendMessageAsync($"{user.Mention}, welkom op de NLBE discord server. Good luck, have fun!");
+									await generalChannel.SendMessageAsync($"{member.Mention}, welkom op de NLBE discord server. Good luck, have fun!");
 									_logger.LogInformation("Gave {Username} the Members role and welcomed them in {ChannelName}.", member.Username, generalChannel.Name);
 									await SetNicknameWhenClanTagIsMissingAsync(member);
 								}

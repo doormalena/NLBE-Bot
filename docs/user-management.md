@@ -145,7 +145,9 @@ flowchart TD
     removeOk --> member{"Still a member?"}
     member -->|no| warn(["Warning: no longer a member"])
     member -->|yes| revoke["Remove MustReadRules (if they have it)"]
-    revoke --> hasRoles{"Had MustReadRules,<br/>or has roles?"}
+    revoke --> already{"Already has the Members role<br/>and had no MustReadRules?"}
+    already -->|yes| again(["Not welcomed again"])
+    already -->|no| hasRoles{"Had MustReadRules,<br/>or has roles?"}
     hasRoles -->|no| noMember(["Not given the Members role"])
     hasRoles -->|yes| grant["Give the Members role"]
     grant --> welcome["Welcome in the general channel"]
@@ -179,7 +181,7 @@ flowchart TD
     nlbeTag -->|yes| emptyTag["'[] PlayerName'"]
     nlbeTag -->|no| same["Unchanged<br/>(trailing spaces removed)"]
     setTag & emptyTag & same --> diff{"Name changed?"}
-    diff -->|no| done2(["Nothing to do"])
+    diff -->|no| done2(["Nothing to do (Debug)"])
     diff -->|yes| change(["UserService.ChangeMemberNickname<br/>(Information log)"])
 ```
 

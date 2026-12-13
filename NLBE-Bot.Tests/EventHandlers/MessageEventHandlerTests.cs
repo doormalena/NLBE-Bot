@@ -763,6 +763,44 @@ public class MessageEventHandlerTests
 			Arg.Any<Func<object, Exception?, string>>());
 	}
 
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_WelcomesMemberByMention_WhenRulesAccepted()
+	{
+		// Arrange.
+		RulesAcceptance rules = ArrangeRulesAcceptance("[] Player", new WotbPlayerNameInfo("[]", "Player"));
+		rules.Member.Mention.Returns("<@123>");
+
+		// Act.
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, Substitute.For<IDiscordUser>(), rules.Emoji);
+
+		// Assert.
+		await _generalChannelMock.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith("<@123>,")));
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_DoesNotWelcomeAgain_WhenAlreadyMember()
+	{
+		// Arrange.
+		RulesAcceptance rules = ArrangeRulesAcceptance("[] Player", new WotbPlayerNameInfo("[]", "Player"));
+		IDiscordRole existingMembersRole = Substitute.For<IDiscordRole>();
+		existingMembersRole.Id.Returns(_options.Value.RoleIds.Members);
+		rules.Member.Roles.Returns([existingMembersRole]);
+
+		// Act.
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert.
+		await rules.Message.Received(1).DeleteReactionAsync(rules.Emoji, rules.User);
+		await rules.Member.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
+		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
+		_loggerMock.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.Contains("already a member; not welcomed again")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
 	private sealed record RulesAcceptance(IDiscordMessage Message, IDiscordUser User, IDiscordEmoji Emoji, IDiscordMember Member, IDiscordRole MustReadRulesRole, IDiscordRole MembersRole);
 
 	private RulesAcceptance ArrangeRulesAcceptance(string nickname, WotbPlayerNameInfo nameInfo)
