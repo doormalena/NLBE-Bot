@@ -784,6 +784,116 @@ public class MessageEventHandlerTests
 			Arg.Any<Func<object, Exception?, string>>());
 	}
 
+	#region CatchUpRulesAcceptances / CatchUpUploads
+
+	private static readonly DateTimeOffset CatchUpStarted = new(2026, 12, 13, 20, 0, 0, TimeSpan.Zero);
+
+	[TestMethod]
+	public async Task CatchUpRulesAcceptances_AcceptsTheRules_WhenTheReactionWasMissed()
+	{
+		// Arrange.
+		RulesAcceptance rules = ArrangeRulesAcceptance("[] Player", new WotbPlayerNameInfo("[]", "Player"));
+		IDiscordReaction okReaction = Substitute.For<IDiscordReaction>();
+		okReaction.Emoji.Returns(rules.Emoji);
+		IDiscordEmoji otherEmoji = Substitute.For<IDiscordEmoji>();
+		otherEmoji.GetDiscordName().Returns(":thumbsup:");
+		IDiscordReaction otherReaction = Substitute.For<IDiscordReaction>();
+		otherReaction.Emoji.Returns(otherEmoji);
+		rules.Message.Reactions.Returns([otherReaction, okReaction]);
+		_rulesChannelMock.GetMessagesAsync(100).Returns([rules.Message]);
+
+		// Act.
+		await _handler.CatchUpRulesAcceptances(_guildMock);
+
+		// Assert.
+		await rules.Message.Received(1).DeleteReactionAsync(rules.Emoji, rules.User);
+		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
+		await _generalChannelMock.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("welkom op de NLBE discord server")));
+		await rules.Message.DidNotReceive().GetReactionsAsync(otherEmoji);
+		_loggerMock.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.Contains("for missed rules acceptances: 1 found")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task CatchUpRulesAcceptances_DoesNothing_WhenTheRulesChannelIsMissing()
+	{
+		// Arrange.
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		_guildMock.GetChannel(_options.Value.ChannelIds.Rules).Returns((IDiscordChannel?) null);
+
+		// Act.
+		await _handler.CatchUpRulesAcceptances(_guildMock);
+
+		// Assert.
+		await _rulesChannelMock.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
+	}
+
+	[TestMethod]
+	public async Task CatchUpUploads_ChecksSinceTheLastCheck_AndSavesWhenItStarted()
+	{
+		// Arrange.
+		IBotState botState = Substitute.For<IBotState>();
+		DateTimeOffset lastCheck = CatchUpStarted.AddDays(-2);
+		botState.LastMissedUploadsCheck.Returns(lastCheck);
+		_handler.Register(_discordClientMock, botState);
+		_hallOfFameServiceMock.ProcessMissedUploads(_guildMock, lastCheck, CatchUpStarted).Returns(new HofRestoreResult());
+
+		// Act.
+		await _handler.CatchUpUploads(_guildMock, CatchUpStarted);
+
+		// Assert.
+		await _hallOfFameServiceMock.Received(1).ProcessMissedUploads(_guildMock, lastCheck, CatchUpStarted);
+		botState.Received(1).LastMissedUploadsCheck = CatchUpStarted;
+	}
+
+	[TestMethod]
+	public async Task CatchUpUploads_ChecksSinceTheBotJoined_WhenItNeverCheckedBefore()
+	{
+		// Arrange.
+		IBotState botState = Substitute.For<IBotState>();
+		botState.LastMissedUploadsCheck.Returns((DateTimeOffset?) null);
+		_handler.Register(_discordClientMock, botState);
+		DateTimeOffset joined = CatchUpStarted.AddMonths(-4);
+		IDiscordMember bot = Substitute.For<IDiscordMember>();
+		bot.JoinedAt.Returns(joined);
+		_guildMock.CurrentMember.Returns(bot);
+
+		// Act.
+		await _handler.CatchUpUploads(_guildMock, CatchUpStarted);
+
+		// Assert.
+		await _hallOfFameServiceMock.Received(1).ProcessMissedUploads(_guildMock, joined, CatchUpStarted);
+		botState.DidNotReceive().LastMissedUploadsCheck = Arg.Any<DateTimeOffset?>();
+	}
+
+	[TestMethod]
+	public async Task CatchUpUploads_DoesNotCheck_WhenThereIsNoSavedPointAndNoBotMember()
+	{
+		// Arrange.
+		IBotState botState = Substitute.For<IBotState>();
+		botState.LastMissedUploadsCheck.Returns((DateTimeOffset?) null);
+		_handler.Register(_discordClientMock, botState);
+		_guildMock.CurrentMember.Returns((IDiscordMember?) null);
+
+		// Act.
+		await _handler.CatchUpUploads(_guildMock, CatchUpStarted);
+
+		// Assert.
+		await _hallOfFameServiceMock.DidNotReceiveWithAnyArgs().ProcessMissedUploads(default!, default, default);
+		_loggerMock.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.Contains("Missed replay uploads not checked")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	#endregion
+
 	private sealed record RulesAcceptance(IDiscordMessage Message, IDiscordUser User, IDiscordEmoji Emoji, IDiscordMember Member, IDiscordRole MustReadRulesRole, IDiscordRole MembersRole);
 
 	private RulesAcceptance ArrangeRulesAcceptance(string nickname, WotbPlayerNameInfo nameInfo)

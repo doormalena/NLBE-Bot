@@ -14,6 +14,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 internal class BotEventHandler(ICommandEventHandler commandHandler,
@@ -34,11 +35,12 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	private readonly ILogger<BotEventHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
 	private int _heartBeatCounter;
+	private int _catchUpRunning;
 
 	public override void Register(IDiscordClient client, IBotState botState)
 	{
 		_ = client ?? throw new ArgumentNullException(nameof(client));
-		_ = botState ?? throw new ArgumentNullException(nameof(botState));
+		_botState = botState ?? throw new ArgumentNullException(nameof(botState));
 
 		// Commands
 		ICommandsNextExtension commands = client.GetCommandsNext();
@@ -98,7 +100,39 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	private Task OnGuildAvailable(DiscordClient sender, GuildCreateEventArgs e)
 	{
 		_logger.LogInformation("Guild {GuildName} ({GuildId}) is available with {MemberCount} members.", e.Guild.Name, e.Guild.Id, e.Guild.MemberCount);
+		// Not awaited: the check reads channel history and members, which would hold up the other events.
+		_ = HandleGuildAvailable(new DiscordClientWrapper(sender), new DiscordGuildWrapper(e.Guild), DateTimeOffset.UtcNow);
 		return Task.CompletedTask;
+	}
+
+	/// <summary>
+	/// Catches up on what the bot missed while it was offline or hung, each time the server becomes available: on startup and
+	/// after a reconnect that starts a new session (after a resume, Discord sends the missed events itself).
+	/// </summary>
+	internal async Task HandleGuildAvailable(IDiscordClient discordClient, IDiscordGuild guild, DateTimeOffset now)
+	{
+		if (guild.Id != _options.ServerId)
+		{
+			return;
+		}
+
+		if (Interlocked.Exchange(ref _catchUpRunning, 1) == 1)
+		{
+			_logger.LogDebug("Catch-up of missed events skipped: the previous one is still running.");
+			return;
+		}
+
+		try
+		{
+			// Each part logs, and catches, its own errors.
+			await _guildMemberHandler.CatchUpRegistrations(discordClient, guild);
+			await _messageHandler.CatchUpRulesAcceptances(guild);
+			await _messageHandler.CatchUpUploads(guild, now);
+		}
+		finally
+		{
+			Interlocked.Exchange(ref _catchUpRunning, 0);
+		}
 	}
 
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]

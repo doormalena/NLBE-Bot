@@ -1357,6 +1357,113 @@ public class HallOfFameServiceTests
 
 	#endregion
 
+	#region ProcessMissedUploads
+
+	[TestMethod]
+	public async Task ProcessMissedUploads_ChecksTheUploadsTheBotNeverFinished_BeforeTheCheckStarted()
+	{
+		// Arrange.
+		ArrangeUploader(NlbeRoleId);
+		DateTimeOffset started = BotJoinedAt.AddDays(10);
+		IDiscordMessage missed = CreateUpload(BotJoinedAt.AddDays(5));
+		IDiscordMessage handledLive = CreateUpload(started.AddSeconds(1));
+		IDiscordMessage finished = CreateUpload(BotJoinedAt.AddDays(6), ":thumbsup:");
+		IDiscordMessage tooOld = CreateUpload(BotJoinedAt.AddDays(1));
+		ArrangeMasteryReplays(handledLive, finished, missed, tooOld);
+		ArrangeReplay(CreateBattle("u1", 5000));
+		ArrangeHallOfFame(CreateTierMessage(8, 1));
+
+		// Act.
+		HofRestoreResult? result = await _service.ProcessMissedUploads(_guildMock, BotJoinedAt.AddDays(2), started);
+
+		// Assert.
+		Assert.AreEqual(1, result!.UploadsProcessed);
+		await _messageServiceMock.Received(1).ConfirmCommandExecuting(missed);
+		await _messageServiceMock.Received(1).ConfirmCommandExecuting(Arg.Any<IDiscordMessage>());
+	}
+
+	[TestMethod]
+	public async Task ProcessMissedUploads_ChecksNothing_WhenTheHallOfFameIsNotMigrated()
+	{
+		// Arrange.
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1);
+		SetAuthor(tierMessage, OtherBotUserId);
+		ArrangeHallOfFame(tierMessage);
+		ArrangeMasteryReplays(CreateUpload(BotJoinedAt.AddDays(5)));
+
+		// Act.
+		HofRestoreResult? result = await _service.ProcessMissedUploads(_guildMock, BotJoinedAt, BotJoinedAt.AddDays(10));
+
+		// Assert.
+		Assert.IsNull(result);
+		await _masteryReplaysChannelMock.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
+		_loggerMock.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.Contains("Run nlbe migratehof first")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	public async Task ProcessMissedUploads_ChecksNothing_WhenAChannelIsMissing(bool masteryReplaysIsMissing)
+	{
+		// Arrange.
+		ulong missingChannelId = masteryReplaysIsMissing ? _options.Value.ChannelIds.MasteryReplays : HallOfFameChannelId;
+		_guildMock.GetChannel(missingChannelId).Returns((IDiscordChannel?) null);
+
+		// Act.
+		HofRestoreResult? result = await _service.ProcessMissedUploads(_guildMock, BotJoinedAt, BotJoinedAt.AddDays(10));
+
+		// Assert.
+		Assert.IsNull(result);
+		await _masteryReplaysChannelMock.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
+	}
+
+	[TestMethod]
+	public async Task ProcessMissedUploads_ContinuesWithTheNextUpload_WhenOneFails()
+	{
+		// Arrange.
+		ArrangeUploader(NlbeRoleId);
+		IDiscordMessage failing = CreateUpload(BotJoinedAt.AddDays(5));
+		IDiscordMessage next = CreateUpload(BotJoinedAt.AddDays(6));
+		ArrangeMasteryReplays(next, failing);
+		_messageServiceMock.ConfirmCommandExecuting(failing).Returns(Task.FromException(new InvalidOperationException("boom")));
+		ArrangeReplay(CreateBattle("u1", 5000));
+		ArrangeHallOfFame(CreateTierMessage(8, 1));
+
+		// Act.
+		HofRestoreResult? result = await _service.ProcessMissedUploads(_guildMock, BotJoinedAt, BotJoinedAt.AddDays(10));
+
+		// Assert.
+		Assert.AreEqual(1, result!.Failed);
+		await _messageServiceMock.Received(1).ConfirmCommandExecuting(next);
+	}
+
+	[TestMethod]
+	public async Task ProcessUpload_DoesNotCheckTheUploadAgain_WhileItIsBeingChecked()
+	{
+		// Arrange.
+		IDiscordMember uploader = ArrangeUploader(NlbeRoleId);
+		IDiscordMessage upload = CreateUpload(BotJoinedAt.AddDays(1));
+		TaskCompletionSource confirmed = new();
+		_messageServiceMock.ConfirmCommandExecuting(upload).Returns(confirmed.Task);
+		Task first = _service.ProcessUpload(_guildMock, _masteryReplaysChannelMock, upload, uploader, TimeSpan.Zero);
+
+		// Act.
+		bool result = await _service.ProcessUpload(_guildMock, _masteryReplaysChannelMock, upload, uploader, TimeSpan.Zero);
+		confirmed.SetResult();
+		await first;
+
+		// Assert.
+		Assert.IsTrue(result);
+		await _messageServiceMock.Received(1).ConfirmCommandExecuting(upload);
+	}
+
+	#endregion
+
 	#region Helpers
 
 	private void ArrangeBotMember()

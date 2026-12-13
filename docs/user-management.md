@@ -11,6 +11,7 @@ Every nickname follows the format `[CLAN] PlayerName`, where `CLAN` is the playe
 | [Member updated](#member-updated) | Discord `GuildMemberUpdated` | `GuildMemberEventHandler.HandleMemberUpdated` |
 | [Leave](#leave) | Discord `GuildMemberRemoved` | `GuildMemberEventHandler.HandleMemberRemoved` |
 | [Daily nickname check](#daily-nickname-check) | Discord heartbeat, once a day | `VerifyServerNicknamesJob.Execute` |
+| [Catching up after downtime](#catching-up-after-downtime) | Discord `GuildAvailable` (startup, reconnect) | `BotEventHandler.HandleGuildAvailable` |
 
 All of these are dropped when `IBotState.IgnoreEvents` is set (`nlbe ignore events`) or when the event comes from a server other than `NLBEBot:ServerId`. The daily check is the exception: jobs run on every heartbeat, regardless of `IgnoreEvents`.
 
@@ -122,7 +123,7 @@ sequenceDiagram
 Notes:
 
 - The bot can't verify that the member owns the account they name. Anyone can give any player name. That is why it never gives a clan role itself. Members of the NLBE clans are asked to request the role from a deputy.
-- A member who stops after 5 attempts keeps the `Noob` role until a moderator helps them.
+- A member who stops after 5 attempts, or gives no player name, keeps the `Noob` role until a moderator helps them. The bot remembers them (`IBotState.MembersWaitingForModerator`), so it does not ask them again when it catches up after downtime.
 
 ## Rules acceptance
 
@@ -283,6 +284,34 @@ flowchart TD
     mark -.->|exception| restore(["Restore the previous timestamp<br/>Error log → retry on the next heartbeat"])
 ```
 
+## Catching up after downtime
+
+While the bot is offline, restarting or hung, Discord does not keep its events for it. Each time the server becomes available (`GuildAvailable`: on startup, and after a reconnect that starts a new session), the bot catches up on what it missed. After a resumed session Discord sends the missed events itself, so nothing needs catching up then. The check runs in the background, so it doesn't hold up other events, and two checks never run at the same time. It is skipped when `IgnoreEvents` is set.
+
+```mermaid
+flowchart TD
+    start(["GuildAvailable for NLBEBot:ServerId"]) --> busy{"Previous check<br/>still running?"}
+    busy -->|yes| skip(["Skip (Debug)"])
+    busy -->|no| members["Read all members"]
+    members --> forget["Forget the members waiting for a moderator<br/>who no longer have Noob or left"]
+    forget --> pick{"For each member (not a bot)<br/>whose registration is not running"}
+    pick -->|no roles: joined while offline| join["Start the normal registration<br/>(Noob role, welcome, player name)"]
+    pick -->|Noob, not waiting for a moderator:<br/>registration interrupted| resume["Welcome channel: registration not finished,<br/>ask the player name again"]
+    pick -->|other| next["Nothing to do"]
+    join --> rules
+    resume --> rules
+    next --> rules["Rules channel: :ok: reactions that are still there<br/>→ normal rules acceptance"]
+    rules --> uploads["Mastery replays: uploads without 👍, 👎 or ❌<br/>since the last check → normal Hall of Fame check"]
+    uploads --> done(["Information log per part"])
+```
+
+Notes:
+
+- Registrations are started side by side and not awaited: each waits up to `NewPlayerWaitTimeInDays` for an answer, and a member who does not answer in time is removed from the server, as for a new member.
+- The bot removes the `:ok:` reaction once it has handled it, so an `:ok:` that is still on a rules message was missed.
+- Missed uploads are read from `IBotState.LastMissedUploadsCheck` (the first time: since the bot joined the server), up to the moment the check started; later uploads are handled as they come in. The moment is only saved when the check succeeded. While the Hall of Fame still has tier messages of another bot, the check is skipped with a warning to run `nlbe migratehof` first, so the uploads are checked after the migration.
+- Uploads that are being checked right now, and registrations that are running, are not started a second time.
+
 ## Configuration
 
 | Setting | Used by |
@@ -297,7 +326,7 @@ flowchart TD
 | `NLBEBot:RoleIds:Members` | Rules acceptance, daily nickname check |
 | `NLBEBot:RoleIds:Nlbe`, `Nlbe2` | Member updated (clan tag from the clan role) |
 | `NLBEBot:ClanIds` | Join (own clans: ask a deputy for the role) |
-| `NLBEBot:NewPlayerWaitTimeInDays` (default `1`) | Join (time to answer before the kick) |
+| `NLBEBot:NewPlayerWaitTimeInDays` (default `1`) | Join and catching up (time to answer before the kick) |
 
 `GuildMemberEventHandler.MaxRegistrationAttempts` (5) is a constant, not a setting.
 

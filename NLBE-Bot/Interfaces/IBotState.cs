@@ -2,6 +2,7 @@ namespace NLBE_Bot.Interfaces;
 
 using NLBE_Bot.Models;
 using System;
+using System.Collections.Generic;
 
 internal interface IBotState
 {
@@ -29,4 +30,22 @@ internal interface IBotState
 	{
 		get; set;
 	}
+
+	/// <summary>
+	/// When the mastery replays channel was last checked for uploads the bot missed; <c>null</c> before the first check.
+	/// </summary>
+	public DateTimeOffset? LastMissedUploadsCheck
+	{
+		get; set;
+	}
+
+	/// <summary>
+	/// The members whose registration stopped after too many attempts; a moderator helps them, so the bot does not ask them again.
+	/// </summary>
+	public IReadOnlyCollection<ulong> MembersWaitingForModerator
+	{
+		get;
+	}
+
+	public void SetWaitingForModerator(ulong memberId, bool isWaiting);
 }

@@ -1,6 +1,7 @@
 namespace NLBE_Bot.Models;
 
 using System;
+using System.Collections.Generic;
 
 internal class BotStateData
 {
@@ -28,4 +29,14 @@ internal class BotStateData
 	{
 		get; set;
 	}
+
+	public DateTimeOffset? LastMissedUploadsCheck
+	{
+		get; set;
+	}
+
+	public List<ulong> MembersWaitingForModerator
+	{
+		get; set;
+	} = [];
 }

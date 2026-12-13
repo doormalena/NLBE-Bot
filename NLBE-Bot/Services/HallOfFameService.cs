@@ -9,6 +9,7 @@ using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -39,6 +40,11 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 	private readonly IReplayService _replayService = replayService ?? throw new ArgumentNullException(nameof(replayService));
 	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
+
+	/// <summary>
+	/// The uploads being checked right now, by message ID.
+	/// </summary>
+	private readonly ConcurrentDictionary<ulong, byte> _uploadsInProgress = new();
 
 	public async Task<Tuple<string, IDiscordMessage?>> Handle(string title, IDiscordAttachment attachment, IDiscordChannel channel, IDiscordGuild guild, IDiscordMember member, IDiscordMessage lastCreatedDiscordMessage)
 	{
@@ -667,6 +673,51 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return result;
 	}
 
+	public async Task<HofRestoreResult?> ProcessMissedUploads(IDiscordGuild guild, DateTimeOffset since, DateTimeOffset until)
+	{
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.MasteryReplays), _logger, "Mastery Replays channel", out IDiscordChannel masteryReplaysChannel))
+		{
+			return null;
+		}
+
+		HofMigrationPreview? migration = await PreviewMigration(guild);
+
+		if (migration == null)
+		{
+			return null;
+		}
+
+		if (migration.ForeignMessages > 0)
+		{
+			// The bot can only edit its own messages, so the replays could not be added to the Hall of Fame.
+			_logger.LogWarning("Missed replay uploads not checked: {ForeignCount} Hall of Fame tier message(s) were posted by another bot. Run nlbe migratehof first.", migration.ForeignMessages);
+			return null;
+		}
+
+		List<IDiscordMessage> messages = await ReadMessagesSince(masteryReplaysChannel, since);
+		HofRestoreResult result = new();
+		HofSnapshot snapshot = new(false);
+		HashSet<string> handledReactions = GetHandledUploadReactions();
+
+		// Uploads posted after the check started are handled as they come in.
+		foreach (IDiscordMessage message in messages.Where(message => message.CreationTimestamp < until && IsMissedUpload(message, handledReactions)))
+		{
+			try
+			{
+				await ProcessMissedUpload(guild, masteryReplaysChannel, message, result, snapshot);
+			}
+			catch (Exception ex)
+			{
+				result.Failed++;
+				_logger.LogError(ex, "Error while checking missed replay upload {MessageId}.", message.Id);
+			}
+		}
+
+		_logger.LogInformation("Checked {MessageCount} message(s) in {ChannelName} since {Since:yyyy-MM-dd HH:mm} for missed replay uploads: {UploadsProcessed} checked, {UploadsSkipped} skipped, {Failed} failed.",
+			messages.Count, masteryReplaysChannel.Name, since, result.UploadsProcessed, result.UploadsSkipped, result.Failed);
+		return result;
+	}
+
 	/// <summary>
 	/// Reads the channel history in pages, back to the given moment.
 	/// </summary>
@@ -840,12 +891,26 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return false;
 		}
 
-		_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; checking it for the Hall of Fame.", replayAttachment.FileName, member.Username, channel.Name);
-		await _messageService.ConfirmCommandExecuting(message);
-		Tuple<string, IDiscordMessage?> returnedTuple = await Handle(string.Empty, replayAttachment, channel, guild, member, message);
-		_logger.LogInformation("Hall of Fame check of replay {FileName} finished: {Result}", replayAttachment.FileName, string.IsNullOrEmpty(returnedTuple.Item1) ? "no message" : returnedTuple.Item1);
-		await HofAfterUpload(returnedTuple, message, shortenAfter);
-		return true;
+		if (!_uploadsInProgress.TryAdd(message.Id, 0))
+		{
+			// For example a missed upload found after a reconnect, while the check that started before it is still running.
+			_logger.LogDebug("Replay {FileName} from {Username} is already being checked; not checked again.", replayAttachment.FileName, member.Username);
+			return true;
+		}
+
+		try
+		{
+			_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; checking it for the Hall of Fame.", replayAttachment.FileName, member.Username, channel.Name);
+			await _messageService.ConfirmCommandExecuting(message);
+			Tuple<string, IDiscordMessage?> returnedTuple = await Handle(string.Empty, replayAttachment, channel, guild, member, message);
+			_logger.LogInformation("Hall of Fame check of replay {FileName} finished: {Result}", replayAttachment.FileName, string.IsNullOrEmpty(returnedTuple.Item1) ? "no message" : returnedTuple.Item1);
+			await HofAfterUpload(returnedTuple, message, shortenAfter);
+			return true;
+		}
+		finally
+		{
+			_uploadsInProgress.TryRemove(message.Id, out _);
+		}
 	}
 
 	private static bool IsReplayAttachment(IDiscordAttachment attachment)

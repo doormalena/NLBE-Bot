@@ -199,6 +199,83 @@ public class BotStateTests
 	}
 
 	[TestMethod]
+	public void LastMissedUploadsCheck_GetSet_Works()
+	{
+		// Arrange.
+		BotState state = new(Path.GetTempFileName(), autoSave: false);
+		DateTimeOffset value = new(2026, 12, 13, 20, 0, 0, TimeSpan.Zero);
+
+		// Act.
+		state.LastMissedUploadsCheck = value;
+
+		// Assert.
+		Assert.AreEqual(value, state.LastMissedUploadsCheck);
+	}
+
+	[TestMethod]
+	public void SetWaitingForModerator_AddsAndRemovesTheMemberOnce()
+	{
+		// Arrange.
+		BotState state = new(Path.GetTempFileName(), autoSave: false);
+
+		// Act.
+		state.SetWaitingForModerator(1, true);
+		state.SetWaitingForModerator(1, true);
+		state.SetWaitingForModerator(2, true);
+		state.SetWaitingForModerator(2, false);
+		state.SetWaitingForModerator(3, false);
+
+		// Assert.
+		CollectionAssert.AreEqual(new ulong[] { 1 }, state.MembersWaitingForModerator.ToArray());
+	}
+
+	[TestMethod]
+	public async Task SetWaitingForModerator_SavesTheState_WhenAutoSaveIsOn()
+	{
+		// Arrange.
+		string tempFile = Path.GetTempFileName();
+		BotState state = new(tempFile);
+
+		try
+		{
+			// Act.
+			state.SetWaitingForModerator(42, true);
+			state.LastMissedUploadsCheck = new DateTimeOffset(2026, 12, 13, 20, 0, 0, TimeSpan.Zero);
+			string json = string.Empty;
+
+			for (int attempt = 0; attempt < 50 && !json.Contains("2026-12-13"); attempt++)
+			{
+				await Task.Delay(20, TestContext.CancellationToken);
+				json = await ReadSharedAsync(tempFile);
+			}
+
+			// Assert.
+			BotState loaded = new(tempFile, autoSave: false);
+			await loaded.LoadAsync();
+			CollectionAssert.AreEqual(new ulong[] { 42 }, loaded.MembersWaitingForModerator.ToArray());
+			Assert.AreEqual(new DateTimeOffset(2026, 12, 13, 20, 0, 0, TimeSpan.Zero), loaded.LastMissedUploadsCheck);
+		}
+		finally
+		{
+			File.Delete(tempFile);
+		}
+	}
+
+	private async Task<string> ReadSharedAsync(string file)
+	{
+		try
+		{
+			using FileStream stream = new(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+			using StreamReader reader = new(stream);
+			return await reader.ReadToEndAsync(TestContext.CancellationToken);
+		}
+		catch (IOException)
+		{
+			return string.Empty; // Still being written.
+		}
+	}
+
+	[TestMethod]
 	public void IgnoreCommands_IsThreadSafe()
 	{
 		BotState state = new();

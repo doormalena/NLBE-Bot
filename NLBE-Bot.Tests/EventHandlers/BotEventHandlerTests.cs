@@ -337,6 +337,59 @@ public class BotEventHandlerTests
 	}
 
 	[TestMethod]
+	public async Task HandleGuildAvailable_CatchesUpOnMissedEvents_OfTheConfiguredServer()
+	{
+		// Arrange.
+		DateTimeOffset now = new(2026, 12, 13, 20, 0, 0, TimeSpan.Zero);
+		_guildMock!.Id.Returns(1000000UL); // The configured server.
+
+		// Act.
+		await _handler!.HandleGuildAvailable(_discordClientMock!, _guildMock, now);
+
+		// Assert.
+		Received.InOrder(() =>
+		{
+			_guildMemberHandlerMock!.CatchUpRegistrations(_discordClientMock!, _guildMock);
+			_messageHandlerMock!.CatchUpRulesAcceptances(_guildMock);
+			_messageHandlerMock!.CatchUpUploads(_guildMock, now);
+		});
+	}
+
+	[TestMethod]
+	public async Task HandleGuildAvailable_DoesNothing_ForAnotherGuild()
+	{
+		// Arrange.
+		_guildMock!.Id.Returns(1UL);
+
+		// Act.
+		await _handler!.HandleGuildAvailable(_discordClientMock!, _guildMock, DateTimeOffset.UtcNow);
+
+		// Assert.
+		await _guildMemberHandlerMock!.DidNotReceiveWithAnyArgs().CatchUpRegistrations(default!, default!);
+		await _messageHandlerMock!.DidNotReceiveWithAnyArgs().CatchUpUploads(default!, default);
+	}
+
+	[TestMethod]
+	public async Task HandleGuildAvailable_SkipsTheCatchUp_WhileTheLastOneIsRunning()
+	{
+		// Arrange.
+		_guildMock!.Id.Returns(1000000UL); // The configured server.
+		TaskCompletionSource registrations = new();
+		_guildMemberHandlerMock!.CatchUpRegistrations(_discordClientMock!, _guildMock).Returns(registrations.Task);
+		Task running = _handler!.HandleGuildAvailable(_discordClientMock!, _guildMock, DateTimeOffset.UtcNow);
+
+		// Act.
+		await _handler.HandleGuildAvailable(_discordClientMock!, _guildMock, DateTimeOffset.UtcNow);
+		registrations.SetResult();
+		await running;
+		await _handler.HandleGuildAvailable(_discordClientMock!, _guildMock, DateTimeOffset.UtcNow);
+
+		// Assert.
+		await _guildMemberHandlerMock.Received(2).CatchUpRegistrations(_discordClientMock!, _guildMock);
+		await _messageHandlerMock!.Received(2).CatchUpUploads(_guildMock, Arg.Any<DateTimeOffset>());
+	}
+
+	[TestMethod]
 	public void HandleSocketErrored_LogsError()
 	{
 		// Arrange.

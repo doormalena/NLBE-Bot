@@ -165,6 +165,7 @@ Discord only lets a bot edit messages it posted itself. When a new bot applicati
    - The usual rules apply: a replay that is in the Hall of Fame is skipped, and a tank with three entries only takes a replay with more damage than its lowest entry. Running the command again is therefore safe.
    - The bot replies with what it restored; every entry is logged at `Information`.
    - The Hall of Fame channel is read once per run, not once per result, to stay within the Discord rate limits. It is read again after a missed upload was processed, since that may have changed the Hall of Fame.
+4. From then on, the bot checks replay uploads it missed by itself, on every startup and reconnect (see [Catching up after downtime](user-management.md#catching-up-after-downtime)). Until the migration, that check is skipped with a warning.
 
 ### Direct messages
 

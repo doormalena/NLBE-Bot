@@ -10,6 +10,7 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data;
 using System.Diagnostics.CodeAnalysis;
@@ -39,6 +40,11 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
 	private readonly IAccountsRepository _accountRepository = accountRepository ?? throw new ArgumentNullException(nameof(accountRepository));
 	private readonly IClansRepository _clanRepository = clanRepository ?? throw new ArgumentNullException(nameof(clanRepository));
+
+	/// <summary>
+	/// The members whose registration is running, by member ID.
+	/// </summary>
+	private readonly ConcurrentDictionary<ulong, byte> _registrationsInProgress = new();
 
 	public override void Register(IDiscordClient client, IBotState botState)
 	{
@@ -71,47 +77,120 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 	internal async Task HandleMemberAdded(IDiscordClient sender, IDiscordGuild guild, IDiscordMember member)
 	{
-		await ExecuteIfAllowedAsync("GuildMemberAdded", guild, async () =>
+		await ExecuteIfAllowedAsync("GuildMemberAdded", guild, () => RegisterAsync(sender, guild, member, resume: false), userId: member.Id, username: member.Username);
+	}
+
+	/// <summary>
+	/// The registrations resumed by the last <see cref="CatchUpRegistrations"/>; they can take days, so it does not wait for them.
+	/// </summary>
+	internal Task ResumedRegistrations
+	{
+		get; private set;
+	} = Task.CompletedTask;
+
+	/// <summary>
+	/// Registers the members whose registration was missed or interrupted while the bot was offline, hung or restarted: members
+	/// without any role joined while the bot was offline, and members with the Noob role whose registration is not running.
+	/// Members whose registration stopped after too many attempts wait for a moderator and are not asked again.
+	/// </summary>
+	public async Task CatchUpRegistrations(IDiscordClient client, IDiscordGuild guild)
+	{
+		await ExecuteIfAllowedAsync("Startup:MissedRegistrations", guild, async () =>
 		{
-			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Welcome), _logger, "Welcome channel", out IDiscordChannel welcomeChannel) ||
-				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Rules), _logger, "Rules channel", out IDiscordChannel rulesChannel) ||
-				Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.Noob), _logger, "Noob role", out IDiscordRole noobRole) ||
-				Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.MustReadRules), _logger, "MustReadRules role", out IDiscordRole rulesNotReadRole) ||
-				Guard.ReturnIfNull(await sender.GetUserAsync(member.Id), _logger, "User", out IDiscordUser user))
+			IReadOnlyCollection<IDiscordMember> members = await guild.GetAllMembersAsync();
+			HashSet<ulong> noobs = [.. members.Where(member => HasRole(member, _options.RoleIds.Noob)).Select(member => member.Id)];
+
+			// A member a moderator helped no longer has the Noob role, or left the server.
+			foreach (ulong memberId in _botState!.MembersWaitingForModerator.Where(memberId => !noobs.Contains(memberId)))
 			{
-				return;
+				_botState.SetWaitingForModerator(memberId, false);
 			}
 
-			_logger.LogInformation("Member {Username} joined the server; starting registration.", member.Username);
+			HashSet<ulong> waitingForModerator = [.. _botState.MembersWaitingForModerator];
+			List<IDiscordMember> missed = [.. members.Where(member => !member.IsBot &&
+																	!_registrationsInProgress.ContainsKey(member.Id) &&
+																	(!member.Roles.Any() || (noobs.Contains(member.Id) && !waitingForModerator.Contains(member.Id))))];
 
+			_logger.LogInformation("Checked {MemberCount} members for missed registrations: {Count} found, {WaitingCount} waiting for a moderator.", members.Count, missed.Count, waitingForModerator.Count);
+
+			// Started side by side: a registration waits days for an answer.
+			ResumedRegistrations = Task.WhenAll(missed.Select(member =>
+				ExecuteIfAllowedAsync("Startup:ResumeRegistration", guild, () => RegisterAsync(client, guild, member, resume: noobs.Contains(member.Id)), userId: member.Id, username: member.Username)));
+		});
+	}
+
+	/// <param name="resume">Whether the member already has the Noob role from an earlier, interrupted registration.</param>
+	private async Task RegisterAsync(IDiscordClient sender, IDiscordGuild guild, IDiscordMember member, bool resume)
+	{
+		if (!_registrationsInProgress.TryAdd(member.Id, 0))
+		{
+			_logger.LogDebug("The registration of {Username} is already running.", member.Username);
+			return;
+		}
+
+		try
+		{
+			await RegisterNewMemberAsync(sender, guild, member, resume);
+		}
+		finally
+		{
+			_registrationsInProgress.TryRemove(member.Id, out _);
+		}
+	}
+
+	private async Task RegisterNewMemberAsync(IDiscordClient sender, IDiscordGuild guild, IDiscordMember member, bool resume)
+	{
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Welcome), _logger, "Welcome channel", out IDiscordChannel welcomeChannel) ||
+			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Rules), _logger, "Rules channel", out IDiscordChannel rulesChannel) ||
+			Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.Noob), _logger, "Noob role", out IDiscordRole noobRole) ||
+			Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.MustReadRules), _logger, "MustReadRules role", out IDiscordRole rulesNotReadRole) ||
+			Guard.ReturnIfNull(await sender.GetUserAsync(member.Id), _logger, "User", out IDiscordUser user))
+		{
+			return;
+		}
+
+		if (resume)
+		{
+			_logger.LogInformation("Resuming the registration of {Username}: it was interrupted.", member.Username);
+			await welcomeChannel.SendMessageAsync($"{member.Mention} door een storing van de bot is je registratie niet afgerond. We proberen het opnieuw.");
+		}
+		else
+		{
+			_logger.LogInformation("Member {Username} joined the server; starting registration.", member.Username);
 			await member.GrantRoleAsync(noobRole);
 			_logger.LogDebug("Gave {Username} the Noob role.", member.Username);
 			await welcomeChannel.SendMessageAsync($"{member.Mention} welkom op de NLBE Discord-server! 👋\nBeantwoord eerst de vraag over je WoTB-spelersnaam en neem daarna even de tijd om de regels in {rulesChannel.Mention} goed door te lezen. Veel plezier!");
+		}
 
-			IReadOnlyList<WotbAccountListItem>? searchResults = await FindMatchingAccountsAsync(welcomeChannel, user, guild);
-			WotbAccountListItem? selectedAccount = searchResults == null ? null : await SelectAccountAsync(searchResults, welcomeChannel, user);
+		IReadOnlyList<WotbAccountListItem>? searchResults = await FindMatchingAccountsAsync(welcomeChannel, user, guild);
+		WotbAccountListItem? selectedAccount = searchResults == null ? null : await SelectAccountAsync(searchResults, welcomeChannel, user);
 
-			if (selectedAccount == null)
-			{
-				return; // The reason was logged; the member keeps the Noob role (or was removed for not answering).
-			}
+		if (selectedAccount == null)
+		{
+			return; // The reason was logged; the member keeps the Noob role (or was removed for not answering).
+		}
 
-			_logger.LogDebug("Member {Username} identified as WoTB player {PlayerName} ({AccountId}).", member.Username, selectedAccount.Nickname, selectedAccount.AccountId);
-			await ProcessAccountInfoAsync(selectedAccount, member);
+		_logger.LogDebug("Member {Username} identified as WoTB player {PlayerName} ({AccountId}).", member.Username, selectedAccount.Nickname, selectedAccount.AccountId);
+		await ProcessAccountInfoAsync(selectedAccount, member);
 
-			await member.SendMessageAsync("We zijn er bijna!\nNeem nog even een moment om de regels in **#regels** door te nemen, dan ben je helemaal klaar ✅.");
-			await member.RevokeRoleAsync(noobRole);
-			await member.GrantRoleAsync(rulesNotReadRole);
-			_logger.LogInformation("Registration of {Username} finished: Noob role replaced by MustReadRules; waiting for the rules to be accepted.", member.Username);
+		await member.SendMessageAsync("We zijn er bijna!\nNeem nog even een moment om de regels in **#regels** door te nemen, dan ben je helemaal klaar ✅.");
+		await member.RevokeRoleAsync(noobRole);
+		await member.GrantRoleAsync(rulesNotReadRole);
+		_logger.LogInformation("Registration of {Username} finished: Noob role replaced by MustReadRules; waiting for the rules to be accepted.", member.Username);
 
-			// Note: we do not remove the MustReadRules role here. When the user reacts on the rules message (see MessageEventHandler.HandleMessageReactionAdded):
-			// - The MustReadRules role will be removed.
-			// - The member will get the Members role.
-			// - The username will be updated (if needed).
-			// - The user will be welcomed in the general channel.
+		// Note: we do not remove the MustReadRules role here. When the user reacts on the rules message (see MessageEventHandler.HandleMessageReactionAdded):
+		// - The MustReadRules role will be removed.
+		// - The member will get the Members role.
+		// - The username will be updated (if needed).
+		// - The user will be welcomed in the general channel.
 
-			await _channelService.CleanChannelAsync(welcomeChannel, member);
-		}, userId: member.Id, username: member.Username);
+		await _channelService.CleanChannelAsync(welcomeChannel, member);
+	}
+
+	private static bool HasRole(IDiscordMember member, ulong roleId)
+	{
+		// Compare IDs: the wrappers are created on every access, so two wrappers of the same role are different objects.
+		return member.Roles.Any(role => role.Id == roleId);
 	}
 
 	/// <summary>
@@ -235,6 +314,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			if (string.IsNullOrWhiteSpace(playerName))
 			{
 				_logger.LogInformation("Registration of {Username} stopped: no player name given.", user.Username);
+				_botState!.SetWaitingForModerator(user.Id, true);
 				return null;
 			}
 
@@ -325,6 +405,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	private async Task StopRegistrationAsync(IDiscordChannel channel, IDiscordUser user, string reason)
 	{
 		_logger.LogWarning("Registration of {Username} stopped after {MaxAttempts} attempts: {Reason}. They keep the Noob role until a moderator helps them.", user.Username, MaxRegistrationAttempts, reason);
+		_botState!.SetWaitingForModerator(user.Id, true);
 		await channel.SendMessageAsync($"{user.Mention} Het is niet gelukt om je WoTB-account te vinden. Een moderator helpt je zo snel mogelijk verder.");
 	}
 	private async Task<WotbAccountListItem?> SelectAccountAsync(IReadOnlyList<WotbAccountListItem> accounts, IDiscordChannel channel, IDiscordUser user)

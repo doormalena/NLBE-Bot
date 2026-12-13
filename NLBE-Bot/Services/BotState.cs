@@ -3,6 +3,7 @@ namespace NLBE_Bot.Services;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
@@ -123,6 +124,68 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 					Task.Run(() => SaveAsync());
 				}
 			}
+		}
+	}
+
+	public DateTimeOffset? LastMissedUploadsCheck
+	{
+		get
+		{
+			lock (_lock)
+			{
+				return _data.LastMissedUploadsCheck;
+			}
+		}
+		set
+		{
+			lock (_lock)
+			{
+				_data.LastMissedUploadsCheck = value;
+				SaveIfEnabled();
+			}
+		}
+	}
+
+	public IReadOnlyCollection<ulong> MembersWaitingForModerator
+	{
+		get
+		{
+			lock (_lock)
+			{
+				return [.. _data.MembersWaitingForModerator];
+			}
+		}
+	}
+
+	public void SetWaitingForModerator(ulong memberId, bool isWaiting)
+	{
+		lock (_lock)
+		{
+			bool isListed = _data.MembersWaitingForModerator.Contains(memberId);
+
+			if (isWaiting == isListed)
+			{
+				return;
+			}
+
+			if (isWaiting)
+			{
+				_data.MembersWaitingForModerator.Add(memberId);
+			}
+			else
+			{
+				_data.MembersWaitingForModerator.Remove(memberId);
+			}
+
+			SaveIfEnabled();
+		}
+	}
+
+	private void SaveIfEnabled()
+	{
+		if (_autoSave)
+		{
+			Task.Run(() => SaveAsync());
 		}
 	}
 

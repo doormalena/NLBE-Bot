@@ -42,6 +42,15 @@ internal interface IHallOfFameService
 	public Task<HofRestoreResult?> RestoreMissingEntries(IDiscordGuild guild, bool preview = false);
 
 	/// <summary>
+	/// Checks the replay uploads in the mastery replays channel that the bot never finished, for example because it was offline
+	/// or hung. Skipped while the Hall of Fame still has tier messages of another bot (see <see cref="MigrateHOFMessages"/>).
+	/// </summary>
+	/// <param name="since">From when to read the channel.</param>
+	/// <param name="until">Uploads posted from then on are handled as they come in.</param>
+	/// <returns>What was checked, or null when nothing was checked.</returns>
+	public Task<HofRestoreResult?> ProcessMissedUploads(IDiscordGuild guild, DateTimeOffset since, DateTimeOffset until);
+
+	/// <summary>
 	/// Offers an entry to the Hall of Fame of its tank.
 	/// </summary>
 	/// <param name="replayId">The WotInspector ID of the replay, to recognize it in the Hall of Fame.</param>

@@ -29,6 +29,7 @@ public class GuildMemberEventHandlerTests
 	private IAccountsRepository? _accountsRepository;
 	private IClansRepository? _clansRepository;
 	private GuildMemberEventHandler? _handler;
+	private IBotState? _botStateMock;
 
 	[TestInitialize]
 	public void Setup()
@@ -526,7 +527,8 @@ public class GuildMemberEventHandlerTests
 		user.Username.Returns("Tester");
 		_discordClientMock!.GetUserAsync(member.Id).Returns(Task.FromResult(user));
 
-		_handler!.Register(_discordClientMock, Substitute.For<IBotState>());
+		_botStateMock = Substitute.For<IBotState>();
+		_handler!.Register(_discordClientMock, _botStateMock);
 		return (guild, welcomeChannel, member, user, mustReadRulesRole);
 	}
 
@@ -942,6 +944,166 @@ public class GuildMemberEventHandlerTests
 			embed.Fields.Any(f => f.Name == "Rollen:" && f.Value == "Contributor, Reader")
 		));
 	}
+
+	#region CatchUpRegistrations
+
+	private const ulong OtherRoleId = 777;
+
+	[TestMethod]
+	public async Task HandleMemberAdded_RemembersTheMemberWaitsForAModerator_WhenTheRegistrationStops()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, _) = ArrangeRegistration();
+		user.Id.Returns(1000UL);
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>("Unknown"));
+		_accountsRepository!.SearchByNameAsync(SearchType.StartsWith, "Unknown").Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>([]));
+
+		// Act.
+		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
+
+		// Assert.
+		_botStateMock!.Received(1).SetWaitingForModerator(1000UL, true);
+	}
+
+	[TestMethod]
+	public async Task CatchUpRegistrations_RegistersMembersWithoutRoles_AndResumesInterruptedRegistrations()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember joinedWhileOffline, IDiscordUser user, _) = ArrangeRegistration();
+		IDiscordMember interrupted = CreateMember(1001, "Interrupted", _options!.Value.RoleIds.Noob);
+		IDiscordUser interruptedUser = Substitute.For<IDiscordUser>();
+		_discordClientMock!.GetUserAsync(interrupted.Id).Returns(Task.FromResult(interruptedUser));
+		joinedWhileOffline.Roles.Returns([]);
+		IDiscordMember member = CreateMember(1002, "Member", OtherRoleId);
+		IDiscordMember bot = CreateMember(1003, "Bot", true);
+		guild.GetAllMembersAsync().Returns([joinedWhileOffline, interrupted, member, bot]);
+		_botStateMock!.MembersWaitingForModerator.Returns([]);
+		_messageServiceMock!.AskQuestion(welcomeChannel, Arg.Any<IDiscordUser>(), Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>(string.Empty));
+
+		// Act.
+		await _handler!.CatchUpRegistrations(_discordClientMock, guild);
+		await _handler.ResumedRegistrations;
+
+		// Assert.
+		await _messageServiceMock.Received(1).AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>());
+		await _messageServiceMock.Received(1).AskQuestion(welcomeChannel, interruptedUser, Arg.Any<string>(), Arg.Any<TimeSpan>());
+		await _messageServiceMock.Received(2).AskQuestion(welcomeChannel, Arg.Any<IDiscordUser>(), Arg.Any<string>(), Arg.Any<TimeSpan>());
+		await joinedWhileOffline.Received(1).GrantRoleAsync(Arg.Any<IDiscordRole>());
+		await interrupted.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
+		await welcomeChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("welkom op de NLBE Discord-server")));
+		await welcomeChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("door een storing van de bot is je registratie niet afgerond")));
+	}
+
+	[TestMethod]
+	public async Task CatchUpRegistrations_DoesNotAskAgain_WhenTheMemberWaitsForAModerator()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, _, _, _) = ArrangeRegistration();
+		IDiscordMember waiting = CreateMember(1001, "Waiting", _options!.Value.RoleIds.Noob);
+		guild.GetAllMembersAsync().Returns([waiting]);
+		_botStateMock!.MembersWaitingForModerator.Returns([1001UL]);
+
+		// Act.
+		await _handler!.CatchUpRegistrations(_discordClientMock!, guild);
+		await _handler.ResumedRegistrations;
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().AskQuestion(default!, default!, default!, default);
+		await welcomeChannel.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
+		_botStateMock.DidNotReceiveWithAnyArgs().SetWaitingForModerator(default, default);
+	}
+
+	[TestMethod]
+	public async Task CatchUpRegistrations_ForgetsMembersWaitingForAModerator_WhenTheyWereHelpedOrLeft()
+	{
+		// Arrange.
+		(IDiscordGuild guild, _, _, _, _) = ArrangeRegistration();
+		IDiscordMember helped = CreateMember(1001, "Helped", OtherRoleId);
+		guild.GetAllMembersAsync().Returns([helped]);
+		_botStateMock!.MembersWaitingForModerator.Returns([1001UL, 1002UL]);
+
+		// Act.
+		await _handler!.CatchUpRegistrations(_discordClientMock!, guild);
+
+		// Assert.
+		_botStateMock.Received(1).SetWaitingForModerator(1001UL, false);
+		_botStateMock.Received(1).SetWaitingForModerator(1002UL, false);
+	}
+
+	[TestMethod]
+	public async Task HandleMemberAdded_DoesNotRegisterTwice_WhenTheRegistrationIsRunning()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, _) = ArrangeRegistration();
+		TaskCompletionSource<string?> answer = new();
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(answer.Task);
+		Task running = _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
+
+		// Act.
+		await _handler.HandleMemberAdded(_discordClientMock!, guild, member);
+		answer.SetResult(string.Empty);
+		await running;
+
+		// Assert.
+		await welcomeChannel.Received(1).SendMessageAsync(Arg.Any<string>());
+		_loggerMock!.Received(1).Log(
+			LogLevel.Debug,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("The registration of Tester is already running.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task CatchUpRegistrations_DoesNotStartASecondRegistration_WhenOneIsRunning()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, _) = ArrangeRegistration();
+		IDiscordRole noobRole = Substitute.For<IDiscordRole>();
+		noobRole.Id.Returns(_options!.Value.RoleIds.Noob);
+		member.Roles.Returns([noobRole]);
+		guild.GetAllMembersAsync().Returns([member]);
+		_botStateMock!.MembersWaitingForModerator.Returns([]);
+		TaskCompletionSource<string?> answer = new();
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(answer.Task);
+		Task running = _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
+
+		// Act.
+		await _handler.CatchUpRegistrations(_discordClientMock!, guild);
+		answer.SetResult(string.Empty);
+		await running;
+		await _handler.ResumedRegistrations;
+
+		// Assert.
+		await _messageServiceMock.Received(1).AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>());
+	}
+
+	private static IDiscordMember CreateMember(ulong id, string username, params ulong[] roleIds)
+	{
+		return CreateMember(id, username, false, roleIds);
+	}
+
+	private static IDiscordMember CreateMember(ulong id, string username, bool isBot, params ulong[] roleIds)
+	{
+		// Built first: a substitute must not be configured while another one's Returns is being set up.
+		List<IDiscordRole> roles = [];
+
+		foreach (ulong roleId in roleIds)
+		{
+			IDiscordRole role = Substitute.For<IDiscordRole>();
+			role.Id.Returns(roleId);
+			roles.Add(role);
+		}
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Id.Returns(id);
+		member.Username.Returns(username);
+		member.IsBot.Returns(isBot);
+		member.Roles.Returns(roles);
+		return member;
+	}
+
+	#endregion
 
 	[TestMethod]
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
