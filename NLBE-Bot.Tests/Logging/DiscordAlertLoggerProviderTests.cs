@@ -88,6 +88,32 @@ public class DiscordAlertLoggerProviderTests
 	}
 
 	[TestMethod]
+	public void Log_DoesNotQueue_WhenDSharpPlusRetriesARateLimitedRequest()
+	{
+		// Arrange.
+		ILogger logger = _provider!.CreateLogger("DSharpPlus.BaseDiscordClient");
+
+		// Act.
+		logger.LogError(DSharpPlus.LoggerEvents.RatelimitHit, "Ratelimit hit, requeueing request to {Url}", "https://discord.com/api/v10/channels/1/messages");
+
+		// Assert.
+		Assert.IsFalse(_queue!.Reader.TryRead(out _));
+	}
+
+	[TestMethod]
+	public void Log_QueuesOtherDSharpPlusErrors()
+	{
+		// Arrange.
+		ILogger logger = _provider!.CreateLogger("DSharpPlus.BaseDiscordClient");
+
+		// Act.
+		logger.LogError(DSharpPlus.LoggerEvents.WebSocketReceiveFailure, "Socket error.");
+
+		// Assert.
+		Assert.IsTrue(_queue!.Reader.TryRead(out _));
+	}
+
+	[TestMethod]
 	public void Log_DoesNotQueue_ForOwnCategory()
 	{
 		// Arrange.

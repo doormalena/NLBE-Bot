@@ -1,5 +1,6 @@
 namespace NLBE_Bot.Logging;
 
+using DSharpPlus;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
@@ -48,6 +49,15 @@ internal sealed class DiscordAlertLoggerProvider(AlertQueue queue, IOptionsMonit
 			   !category.StartsWith(OwnNamespace, StringComparison.Ordinal);
 	}
 
+	/// <summary>
+	/// DSharpPlus logs a rate-limited request as an error, but waits and sends it again by itself: nothing to act on, so it
+	/// is only written to the log, not alerted.
+	/// </summary>
+	internal static bool IsRetriedRequest(string category, EventId eventId)
+	{
+		return eventId == LoggerEvents.RatelimitHit && category.StartsWith("DSharpPlus", StringComparison.Ordinal);
+	}
+
 	internal void Enqueue(string category, LogLevel level, string message, string template, Exception? exception)
 	{
 		string? eventName = null;
@@ -91,7 +101,7 @@ internal sealed class DiscordAlertLoggerProvider(AlertQueue queue, IOptionsMonit
 
 		public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
 		{
-			if (!IsEnabled(logLevel))
+			if (!IsEnabled(logLevel) || IsRetriedRequest(category, eventId))
 			{
 				return;
 			}
