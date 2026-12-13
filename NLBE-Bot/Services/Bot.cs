@@ -40,7 +40,10 @@ internal class Bot(IDiscordClient discordClient,
 
 	protected override async Task ExecuteAsync(CancellationToken stoppingToken)
 	{
-		_logger.LogInformation("NLBE Bot is starting.");
+		_logger.LogInformation("NLBE Bot {Version} is starting.", Constants.Version);
+		FeaturesOptions features = _options.Features;
+		_logger.LogInformation("Features: Polls={Polls}, ReactionTools={ReactionTools}, Tournaments={Tournaments}, WeeklyEvent={WeeklyEvent}.",
+			features.Polls, features.ReactionTools, features.Tournaments, features.WeeklyEvent);
 		StartedSignal?.TrySetResult(true);
 
 		string ipAddress = await _publicIpAddress.GetPublicIpAddressAsync();
@@ -75,13 +78,14 @@ internal class Bot(IDiscordClient discordClient,
 
 			await Task.Delay(-1, stoppingToken);
 		}
-		catch (OperationCanceledException ex)
+		catch (OperationCanceledException)
 		{
-			_logger.LogInformation(ex, "NLBE Bot was cancelled gracefully.");
+			_logger.LogInformation("NLBE Bot was cancelled gracefully.");
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "NLBE Bot experienced an unrecoverable exception.");
+			_logger.LogCritical(ex, "NLBE Bot experienced an unrecoverable exception; the bot is offline and the host stops.");
+			throw; // Stops the host (after disconnecting below), so the Windows service recovery can restart it.
 		}
 		finally
 		{

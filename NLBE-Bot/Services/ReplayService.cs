@@ -48,7 +48,8 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Error while getting weekly event description for replay.");
+			// The replay is still shown without its weekly event score, so this is not an error.
+			_logger.LogWarning(ex, "Could not check replay {BattleId} of {PlayerName} for the weekly event; it is shown without its weekly event score.", battle.Id, battle.PlayerName);
 		}
 
 		string replayInfo = await GetSomeReplayInfoAsText(battle, position);
@@ -66,11 +67,25 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		StringBuilder sb = new();
 
 		if (Guard.ReturnIfNull(battle, _logger, "battle data of the replay", out battle) ||
-			Guard.ReturnIfNull(battle.ProtagonistPlayerData, _logger, "protagonist's player data", out WotInspectorPlayerData protagonistPlayerData) ||
-			Guard.ReturnIfNull(await _vehiclesRepository.GetByIdAsync(battle.VehicleDescr), _logger, "vehicle information", out WotbVehicle vehicle) ||
-			Guard.ReturnIfNull(await _clanRepository.GetAccountClanInfoAsync(battle.Protagonist), _logger, "account's clan information", out WotbAccountClanInfo accountClanInfo))
+			Guard.ReturnIfNull(battle.ProtagonistPlayerData, _logger, "protagonist's player data", out WotInspectorPlayerData protagonistPlayerData))
 		{
 			return string.Empty;
+		}
+
+		WotbVehicle? vehicle = await _vehiclesRepository.GetByIdAsync(battle.VehicleDescr);
+
+		if (vehicle == null)
+		{
+			_logger.LogWarning("Vehicle {VehicleId} of replay {BattleId} of {PlayerName} not found; the replay details are not shown.", battle.VehicleDescr, battle.Id, battle.PlayerName);
+			return string.Empty;
+		}
+
+		WotbAccountClanInfo? accountClanInfo = await _clanRepository.GetAccountClanInfoAsync(battle.Protagonist);
+
+		if (accountClanInfo == null)
+		{
+			// The WotB API returns no clan information for a player who never joined a clan.
+			_logger.LogDebug("No clan information for account {AccountId} ({PlayerName}) of replay {BattleId}; shown without a clan.", battle.Protagonist, battle.PlayerName, battle.Id);
 		}
 
 		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
@@ -79,7 +94,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		string linkText = GetLinkText(battle, vehicle, map).AdaptToChat().Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
 		sb.AppendLine(GetInfoInFormat("Link", "[" + linkText + "](" + battle.DetailsUrl + ")", false));
 		sb.AppendLine(GetInfoInFormat("Player", battle.PlayerName.AdaptToChat()));
-		sb.AppendLine(GetInfoInFormat("Clan", accountClanInfo?.Clan.Tag ?? string.Empty));
+		sb.AppendLine(GetInfoInFormat("Clan", accountClanInfo?.Clan?.Tag ?? string.Empty));
 		sb.AppendLine(GetInfoInFormat("Vehicle", vehicle.Name));
 		sb.AppendLine(GetInfoInFormat("Tier", Emoj.GetName(vehicle.Tier), false));
 		sb.AppendLine(GetInfoInFormat("Damage", battle.DamageMade.ToString()));

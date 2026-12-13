@@ -1,19 +1,23 @@
 namespace NLBE_Bot.Tests.Services;
 
+using Microsoft.Extensions.Logging;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
+using NSubstitute;
 
 [TestClass]
 public class BotStateTests
 {
 	public TestContext TestContext { get; set; } = null!;
 
+	private readonly ILogger<BotState> _loggerMock = Substitute.For<ILogger<BotState>>();
+
 	[TestMethod]
 	public async Task SaveAsync_CreatesFileWithCorrectContent()
 	{
 		// Arrange.		
 		string tempFile = Path.GetTempFileName(); // Use a unique file for testing.
-		BotState state = new(tempFile, autoSave: false)
+		BotState state = new(_loggerMock, tempFile, autoSave: false)
 		{
 			IgnoreCommands = true,
 			IgnoreEvents = true,
@@ -55,7 +59,7 @@ public class BotStateTests
         }
         """;
 		await File.WriteAllTextAsync(tempFile, json, TestContext.CancellationToken);
-		BotState state = new(tempFile);
+		BotState state = new(_loggerMock, tempFile);
 
 
 		try
@@ -83,7 +87,7 @@ public class BotStateTests
 	{
 		// Arrange.
 		string tempFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
-		BotState state = new(tempFile)
+		BotState state = new(_loggerMock, tempFile)
 		{
 			IgnoreCommands = false,
 			IgnoreEvents = false,
@@ -109,7 +113,7 @@ public class BotStateTests
 		// Arrange.
 		string tempFile = Path.GetTempFileName();
 		await File.WriteAllTextAsync(tempFile, "", TestContext.CancellationToken);
-		BotState state = new(tempFile);
+		BotState state = new(_loggerMock, tempFile);
 
 		try
 		{
@@ -132,7 +136,7 @@ public class BotStateTests
 	[TestMethod]
 	public void IgnoreCommands_GetSet_Works()
 	{
-		BotState state = new()
+		BotState state = new(_loggerMock)
 		{
 			IgnoreCommands = true
 		};
@@ -145,7 +149,7 @@ public class BotStateTests
 	[TestMethod]
 	public void IgnoreEvents_GetSet_Works()
 	{
-		BotState state = new()
+		BotState state = new(_loggerMock)
 		{
 			IgnoreEvents = true
 		};
@@ -163,7 +167,7 @@ public class BotStateTests
 			UserId = 123UL,
 			LastEventDate = DateTime.UtcNow
 		};
-		BotState state = new()
+		BotState state = new(_loggerMock)
 		{
 			WeeklyEventWinner = weeklyEventWinner
 		};
@@ -174,7 +178,7 @@ public class BotStateTests
 	public void LasTimeNamesWereUpdated_GetSet_Works()
 	{
 		DateTime now = DateTime.UtcNow;
-		BotState state = new()
+		BotState state = new(_loggerMock)
 		{
 			LasTimeServerNicknamesWereVerified = now
 		};
@@ -188,7 +192,7 @@ public class BotStateTests
 	public void LastWeeklyWinnerAnnouncement_GetSet_Works()
 	{
 		DateTime now = DateTime.UtcNow;
-		BotState state = new()
+		BotState state = new(_loggerMock)
 		{
 			LastWeeklyWinnerAnnouncement = now
 		};
@@ -202,7 +206,7 @@ public class BotStateTests
 	public void LastMissedUploadsCheck_GetSet_Works()
 	{
 		// Arrange.
-		BotState state = new(Path.GetTempFileName(), autoSave: false);
+		BotState state = new(_loggerMock, Path.GetTempFileName(), autoSave: false);
 		DateTimeOffset value = new(2026, 12, 13, 20, 0, 0, TimeSpan.Zero);
 
 		// Act.
@@ -216,7 +220,7 @@ public class BotStateTests
 	public void SetWaitingForModerator_AddsAndRemovesTheMemberOnce()
 	{
 		// Arrange.
-		BotState state = new(Path.GetTempFileName(), autoSave: false);
+		BotState state = new(_loggerMock, Path.GetTempFileName(), autoSave: false);
 
 		// Act.
 		state.SetWaitingForModerator(1, true);
@@ -226,7 +230,7 @@ public class BotStateTests
 		state.SetWaitingForModerator(3, false);
 
 		// Assert.
-		CollectionAssert.AreEqual(new ulong[] { 1 }, state.MembersWaitingForModerator.ToArray());
+		CollectionAssert.AreEqual(new ulong[] { 1 }, state.GetMembersWaitingForModerator().ToArray());
 	}
 
 	[TestMethod]
@@ -234,24 +238,24 @@ public class BotStateTests
 	{
 		// Arrange.
 		string tempFile = Path.GetTempFileName();
-		BotState state = new(tempFile);
+		BotState state = new(_loggerMock, tempFile);
 
 		try
 		{
 			// Act.
 			state.SetWaitingForModerator(42, true);
 			state.LastMissedUploadsCheck = new DateTimeOffset(2026, 12, 13, 20, 0, 0, TimeSpan.Zero);
-			BotState loaded = new(tempFile, autoSave: false);
+			BotState loaded = new(_loggerMock, tempFile, autoSave: false);
 
 			// The saves run in the background; wait until the last one is written.
-			for (int attempt = 0; attempt < 100 && (loaded.LastMissedUploadsCheck == null || loaded.MembersWaitingForModerator.Count == 0); attempt++)
+			for (int attempt = 0; attempt < 100 && (loaded.LastMissedUploadsCheck == null || loaded.GetMembersWaitingForModerator().Count == 0); attempt++)
 			{
 				await Task.Delay(20, TestContext.CancellationToken);
 				loaded = await TryLoadAsync(tempFile);
 			}
 
 			// Assert.
-			CollectionAssert.AreEqual(new ulong[] { 42 }, loaded.MembersWaitingForModerator.ToArray());
+			CollectionAssert.AreEqual(new ulong[] { 42 }, loaded.GetMembersWaitingForModerator().ToArray());
 			Assert.AreEqual(new DateTimeOffset(2026, 12, 13, 20, 0, 0, TimeSpan.Zero), loaded.LastMissedUploadsCheck);
 		}
 		finally
@@ -260,9 +264,9 @@ public class BotStateTests
 		}
 	}
 
-	private static async Task<BotState> TryLoadAsync(string file)
+	private async Task<BotState> TryLoadAsync(string file)
 	{
-		BotState state = new(file, autoSave: false);
+		BotState state = new(_loggerMock, file, autoSave: false);
 
 		try
 		{
@@ -298,7 +302,7 @@ public class BotStateTests
 	[TestMethod]
 	public void IgnoreCommands_IsThreadSafe()
 	{
-		BotState state = new();
+		BotState state = new(_loggerMock);
 		int exceptions = 0;
 
 		Parallel.For(0, 10000, i =>
@@ -326,7 +330,7 @@ public class BotStateTests
 	[TestMethod]
 	public void WeeklyEventWinner_IsThreadSafe()
 	{
-		BotState state = new();
+		BotState state = new(_loggerMock);
 		int exceptions = 0;
 		WeeklyEventWinner winner = new()
 		{
@@ -354,5 +358,123 @@ public class BotStateTests
 		});
 
 		Assert.AreEqual(0, exceptions, "No exceptions should be thrown during concurrent access.");
+	}
+
+	[TestMethod]
+	public async Task LoadAsync_LogsSummary_WhenStateIsLoaded()
+	{
+		// Arrange.
+		string tempFile = Path.GetTempFileName();
+		await File.WriteAllTextAsync(tempFile, """{ "IgnoreEvents": true, "IgnoreCommands": false, "MembersWaitingForModerator": [1, 2] }""", TestContext.CancellationToken);
+		BotState state = new(_loggerMock, tempFile, autoSave: false);
+
+		try
+		{
+			// Act.
+			await state.LoadAsync();
+
+			// Assert.
+			_loggerMock.Received(1).Log(
+				LogLevel.Information,
+				Arg.Any<EventId>(),
+				Arg.Is<object>(v => v!.ToString()! == $"Bot state loaded from {tempFile}: IgnoreEvents=True, IgnoreCommands=False, members waiting for a moderator: 2."),
+				null,
+				Arg.Any<Func<object, Exception?, string>>());
+		}
+		finally
+		{
+			File.Delete(tempFile);
+		}
+	}
+
+	[TestMethod]
+	public async Task LoadAsync_LogsDefaultState_WhenFileDoesNotExist()
+	{
+		// Arrange.
+		string tempFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+		BotState state = new(_loggerMock, tempFile, autoSave: false);
+
+		// Act.
+		await state.LoadAsync();
+
+		// Assert.
+		_loggerMock.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString()! == $"Bot state file {tempFile} not found; starting with the default state."),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task LoadAsync_LogsDefaultState_WhenFileIsEmpty()
+	{
+		// Arrange.
+		string tempFile = Path.GetTempFileName();
+		BotState state = new(_loggerMock, tempFile, autoSave: false);
+
+		try
+		{
+			// Act.
+			await state.LoadAsync();
+
+			// Assert.
+			_loggerMock.Received(1).Log(
+				LogLevel.Information,
+				Arg.Any<EventId>(),
+				Arg.Is<object>(v => v!.ToString()! == $"Bot state file {tempFile} is empty; starting with the default state."),
+				null,
+				Arg.Any<Func<object, Exception?, string>>());
+		}
+		finally
+		{
+			File.Delete(tempFile);
+		}
+	}
+
+	[TestMethod]
+	public async Task LoadAsync_LogsErrorAndThrows_WhenJsonIsCorrupt()
+	{
+		// Arrange.
+		string tempFile = Path.GetTempFileName();
+		await File.WriteAllTextAsync(tempFile, "{ \"IgnoreEvents\": ", TestContext.CancellationToken);
+		BotState state = new(_loggerMock, tempFile, autoSave: false);
+
+		try
+		{
+			// Act.
+			System.Text.Json.JsonException ex = await Assert.ThrowsAsync<System.Text.Json.JsonException>(state.LoadAsync);
+
+			// Assert.
+			_loggerMock.Received(1).Log(
+				LogLevel.Error,
+				Arg.Any<EventId>(),
+				Arg.Is<object>(v => v!.ToString()!.StartsWith($"Bot state file {tempFile} is corrupt")),
+				ex,
+				Arg.Any<Func<object, Exception?, string>>());
+		}
+		finally
+		{
+			File.Delete(tempFile);
+		}
+	}
+
+	[TestMethod]
+	public async Task SaveInBackgroundAsync_LogsError_WhenTheStateCannotBeSaved()
+	{
+		// Arrange.
+		string stateFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "botstate.json"); // The folder does not exist.
+		BotState state = new(_loggerMock, stateFile, autoSave: false);
+
+		// Act.
+		await state.SaveInBackgroundAsync();
+
+		// Assert.
+		_loggerMock.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString()! == $"Bot state could not be saved to {stateFile}."),
+			Arg.Any<DirectoryNotFoundException>(),
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 }

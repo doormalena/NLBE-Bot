@@ -23,6 +23,7 @@ internal class MapService(IOptions<BotOptions> options, ILogger<MapService> logg
 
 		if (maps == null)
 		{
+			_logger.LogWarning("The map data could not be loaded; replays are shown without map images.");
 			return [];
 		}
 

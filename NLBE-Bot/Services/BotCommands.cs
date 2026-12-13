@@ -238,6 +238,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			}
 			else
 			{
+				_logger.LogInformation("Tournaments not shown: {ArgumentCount} values given, at most 1 allowed.", optioneel_nummer.Length);
 				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Je mag maar 1 extra waarde meegeven.**");
 			}
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
@@ -772,6 +773,7 @@ internal class BotCommands(IDiscordClient discordClient,
 							}
 							if (!goodOption)
 							{
+								_logger.LogWarning("Deputy poll not posted: the WoTB account found for {PlayerName} has no nickname.", speler_naam);
 								await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Kon de speler niet vinden.**");
 							}
 						}
@@ -842,6 +844,11 @@ internal class BotCommands(IDiscordClient discordClient,
 			else
 			{
 				MapInfo? map = maps.Values.FirstOrDefault(x => x.Name.Equals(sbMap.ToString(), StringComparison.OrdinalIgnoreCase));
+				if (map == null)
+				{
+					_logger.LogInformation("Map {MapName} not found.", sbMap.ToString());
+				}
+
 				EmbedOptions embedOptions = map == null
 					? new()
 					{
@@ -878,6 +885,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
 			IEnumerable<IDiscordChannel> channels = ctx.Guild.Channels.Values;
+			bool channelFound = false;
 
 			foreach (IDiscordChannel channel in channels)
 			{
@@ -886,7 +894,13 @@ internal class BotCommands(IDiscordClient discordClient,
 					continue;
 				}
 
+				channelFound = true;
 				IReadOnlyList<IDiscordMessage> xMessages = await channel.GetMessagesAsync(hoeveelste_bericht);
+
+				if (xMessages.Count < hoeveelste_bericht)
+				{
+					_logger.LogInformation("Reaction not added: {ChannelName} has only {MessageCount} message(s), message {MessageNumber} requested.", naam_van_kanaal, xMessages.Count, hoeveelste_bericht);
+				}
 
 				for (int i = 0; i < xMessages.Count; i++)
 				{
@@ -922,6 +936,11 @@ internal class BotCommands(IDiscordClient discordClient,
 							$"**De emoji({emoji}) geen bestaande emoji!**");
 					}
 				}
+			}
+
+			if (!channelFound)
+			{
+				_logger.LogInformation("Reaction not added: channel {ChannelName} not found.", naam_van_kanaal);
 			}
 
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
@@ -999,10 +1018,14 @@ internal class BotCommands(IDiscordClient discordClient,
 							}
 							catch (Exception ex)
 							{
-								_logger.LogError(ex, "Error while loading messages from channel {ChannelName}.", channel.Name);
+								_logger.LogWarning(ex, "Could not load the messages of {ChannelName} to update the tournament log.", channel.Name);
 							}
 
-							if (messages.Count == hoeveelste + 1)
+							if (messages.Count != hoeveelste + 1)
+							{
+								_logger.LogInformation("Tournament log not updated: message {MessageNumber} not found in {ChannelName}.", hoeveelste + 1, channel.Name);
+							}
+							else
 							{
 								IDiscordMessage theMessage = messages[hoeveelste];
 								if (theMessage != null)
@@ -1074,6 +1097,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			}
 			else
 			{
+				_logger.LogInformation("Reaction not removed: {MessageNumber} is not a valid message number.", hoeveelste_bericht);
 				if (goodNumber)
 				{
 					await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Dat getal is te klein, het moet groter dan 0 zijn!**");
@@ -1258,11 +1282,13 @@ internal class BotCommands(IDiscordClient discordClient,
 
 				if (!commandFound)
 				{
+					_logger.LogInformation("Help not shown: command {CommandName} does not exist.", optioneel_commando[0]);
 					await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Kan info voor " + optioneel_commando[0] + " niet vinden omdat deze commando niet bestaat!**");
 				}
 			}
 			else
 			{
+				_logger.LogInformation("Help not shown: {ArgumentCount} values given, at most 1 allowed.", optioneel_commando.Length);
 				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Te veel parameters! Max 1 parameter!**");
 			}
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
@@ -1359,7 +1385,7 @@ internal class BotCommands(IDiscordClient discordClient,
 					}
 					catch (NotFoundException ex)
 					{
-						_logger.LogInformation(ex, "No Discord user has ID {Id}.", tempID); // Reported as not found below.
+						_logger.LogDebug("Discord reported no user with ID {Id}: {Reason}", tempID, ex.Message); // Reported as not found below.
 					}
 					catch (Exception ex)
 					{
@@ -1369,11 +1395,13 @@ internal class BotCommands(IDiscordClient discordClient,
 					}
 					if (!found && !error)
 					{
+						_logger.LogInformation("User not shown: no Discord user with ID {Id}.", tempID);
 						await _messageService.SayNoResults(ctx.Channel, "**Gebruiker met ID `" + conditie + "` kon niet gevonden worden!**");
 					}
 				}
 				else
 				{
+					_logger.LogInformation("User not shown: ID {Id} is not a number.", conditie);
 					await _messageService.SayMustBeNumber(ctx.Channel);
 				}
 			}
@@ -1418,15 +1446,18 @@ internal class BotCommands(IDiscordClient discordClient,
 								}
 								else if (number > foundMemberList.Count)
 								{
+									_logger.LogInformation("User not shown: choice {Choice} is not in the list of {MatchCount} users.", number, foundMemberList.Count);
 									await _messageService.SayNumberTooBig(ctx.Channel);
 								}
 								else if (1 > number)
 								{
+									_logger.LogInformation("User not shown: choice {Choice} is not in the list of {MatchCount} users.", number, foundMemberList.Count);
 									await _messageService.SayNumberTooSmall(ctx.Channel);
 								}
 							}
 							else
 							{
+								_logger.LogInformation("User not shown: choice {Choice} is not a number.", message.Result.Content);
 								await _messageService.SayMustBeNumber(ctx.Channel);
 							}
 						}
@@ -1454,25 +1485,30 @@ internal class BotCommands(IDiscordClient discordClient,
 								}
 								else
 								{
+									_logger.LogInformation("User not shown: the clicked emoji is not one of the {MatchCount} options.", foundMemberList.Count);
 									await ctx.Channel.SendMessageAsync("**Dat was geen van de optionele emoji's!**");
 								}
 							}
 							else if (reacted.Count > 1)
 							{
+								_logger.LogInformation("User not shown: {ReactionCount} emojis clicked instead of 1.", reacted.Count);
 								await ctx.Channel.SendMessageAsync("**Je mocht maar 1 reactie geven!**");
 							}
 							else
 							{
+								_logger.LogInformation("User not shown: no choice made from {MatchCount} matches for {SearchTerm}.", foundMemberList.Count, conditie);
 								await _messageService.SayNoResponse(ctx.Channel);
 							}
 						}
 						else
 						{
+							_logger.LogInformation("User not shown: no choice made from {MatchCount} matches for {SearchTerm}.", foundMemberList.Count, conditie);
 							await _messageService.SayNoResponse(ctx.Channel);
 						}
 					}
 					else
 					{
+						_logger.LogInformation("User not shown: too many matches ({MatchCount}) for {SearchTerm}.", foundMemberList.Count, conditie);
 						await _messageService.SayBeMoreSpecific(ctx.Channel);
 					}
 				}
@@ -1482,6 +1518,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				}
 				else if (foundMemberList.Count == 0)
 				{
+					_logger.LogInformation("User not shown: no match for {SearchTerm} among {MemberCount} members.", conditie, aantalGebruikers);
 					await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Gebruiker(**`" + conditie.Replace("\\", string.Empty) + "`**) kon niet gevonden worden! (In een lijst van " + aantalGebruikers + " gebruikers)**");
 				}
 			}
@@ -1518,6 +1555,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 			if (optionGiven && !IsValidUserListOption(searchTerm))
 			{
+				_logger.LogInformation("User list not shown: option {Option} does not exist.", searchTerm);
 				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Oei! De parameter waarop gezocht moet worden (`" + searchTerm + "`) bestaat niet!**");
 				await _messageService.ConfirmCommandExecuted(ctx.Message);
 				return;
@@ -1550,6 +1588,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				Fields = usersFound ? deflist : []
 			};
 			await _messageService.CreateEmbed(ctx.Channel, embedOptions);
+			_logger.LogInformation("User list shown: {MatchCount} of {MemberCount} members match {SearchTerm} (option {Option}).", amountOfMembers, members.Count, conditie, searchTerm);
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
 		});
 	}
@@ -1681,6 +1720,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			}
 			else
 			{
+				LogClanNotShown("Clan", name, clan);
 				await _messageService.SayNoResults(ctx.Channel, "Geen clan gevonden met deze naam");
 			}
 
@@ -1733,10 +1773,23 @@ internal class BotCommands(IDiscordClient discordClient,
 			}
 			else
 			{
+				LogClanNotShown("Clan members", conditie, clan);
 				await _messageService.SayNoResults(ctx.Channel, "Geen clan gevonden met deze naam");
 			}
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
 		});
+	}
+
+	private void LogClanNotShown(string what, string searchTerm, WotbClanListItem? clan)
+	{
+		if (clan == null)
+		{
+			_logger.LogInformation("{What} not shown: no clan found for {SearchTerm}.", what, searchTerm);
+		}
+		else
+		{
+			_logger.LogInformation("{What} not shown: the details of clan {ClanTag} ({ClanId}) could not be loaded.", what, clan.Tag, clan.ClanId);
+		}
 	}
 
 	[Command("PlayerInfo")]
@@ -1774,6 +1827,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	{
 		if (!long.TryParse(conditie, out long id))
 		{
+			_logger.LogInformation("Player info not shown: {Id} is not an ID.", conditie);
 			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Geef een ID!**");
 			return;
 		}
@@ -2262,6 +2316,11 @@ internal class BotCommands(IDiscordClient discordClient,
 					break;
 				}
 			}
+			if (!found)
+			{
+				_logger.LogInformation("Hall of Fame places not shown: {PlayerName} has no places.", name.Replace(Constants.UNDERSCORE_REPLACEMENT_CHAR, '_'));
+			}
+
 			EmbedOptions embedOptions = new()
 			{
 				Title = "Hall Of Fame plekken van " + name.Replace(Constants.UNDERSCORE_REPLACEMENT_CHAR, '_'),

@@ -119,18 +119,66 @@ public class ReplayServiceTests
 	}
 
 	[TestMethod]
-	public async Task GetDescriptionForReplay_ShouldLogError_WhenWeeklyEventFails()
+	public async Task GetDescriptionForReplay_LogsWarning_WhenWeeklyEventFails()
 	{
-		// Arrange.		
+		// Arrange.
+		Exception exception = new("Failed to get weekly event string");
 		_weeklyEventServiceMock!.GetStringForWeeklyEvent(_guildMock!, _battle!)
-			.Returns<Task<string>>(x => throw new Exception("Failed to get weekly event string"));
+			.Returns<Task<string>>(x => throw exception);
 
 		// Act.
 		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
 
 		// Assert.
 		Assert.Contains("Link:", result);
-		_loggerMock!.Received().LogError(Arg.Any<Exception>(), "Error while getting weekly event description for replay.");
+		VerifyWarning("Could not check replay ", exception);
+		_loggerMock!.DidNotReceive().Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task GetDescriptionForReplay_ReturnsNoDetailsAndLogsWarning_WhenTheVehicleIsUnknown()
+	{
+		// Arrange.
+		_weeklyEventServiceMock!.GetStringForWeeklyEvent(_guildMock!, _battle!).Returns(string.Empty);
+		_vehiclesRepositoryMock!.GetByIdAsync(_battle!.VehicleDescr).Returns((WotbVehicle?) null);
+
+		// Act.
+		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
+
+		// Assert.
+		Assert.AreEqual(string.Empty, result);
+		VerifyWarning("Vehicle 12345 of replay ", null);
+	}
+
+	[TestMethod]
+	public async Task GetDescriptionForReplay_ShowsTheDetailsWithoutAClan_WhenThePlayerIsNotInAClan()
+	{
+		// Arrange.
+		_weeklyEventServiceMock!.GetStringForWeeklyEvent(_guildMock!, _battle!).Returns(string.Empty);
+		_clansRepositoryMock!.GetAccountClanInfoAsync(_battle!.Protagonist).Returns((WotbAccountClanInfo?) null);
+
+		// Act.
+		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
+
+		// Assert.
+		Assert.Contains("Player", result);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Debug,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.StartsWith("No clan information for account 12345 ")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.DidNotReceive().Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	private void VerifyWarning(string start, Exception? exception)
+	{
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.StartsWith(start)),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]

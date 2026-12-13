@@ -917,6 +917,54 @@ public class MessageEventHandlerTests
 			Arg.Any<Func<object, Exception?, string>>());
 	}
 
+	[TestMethod]
+	public async Task CatchUpUploads_LogsWarning_WhenTheCheckDidNotComplete()
+	{
+		// Arrange.
+		IBotState botState = Substitute.For<IBotState>();
+		DateTimeOffset lastCheck = new(2026, 12, 11, 20, 0, 0, TimeSpan.Zero);
+		botState.LastMissedUploadsCheck.Returns(lastCheck);
+		_handler.Register(_discordClientMock, botState);
+		_hallOfFameServiceMock.ProcessMissedUploads(_guildMock, lastCheck, CatchUpStarted).Returns((HofRestoreResult?) null);
+
+		// Act.
+		await _handler.CatchUpUploads(_guildMock, CatchUpStarted);
+
+		// Assert.
+		botState.DidNotReceive().LastMissedUploadsCheck = Arg.Any<DateTimeOffset?>();
+		_loggerMock.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.Contains("did not complete; it is retried from 2026-12-11 20:00")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_LogsErrorAndAcceptsTheNextMember_WhenAcceptingTheRulesForAMemberFails()
+	{
+		// Arrange.
+		RulesAcceptance rules = ArrangeRulesAcceptance("[] Player", new WotbPlayerNameInfo("[]", "Player"));
+		IDiscordUser failingUser = Substitute.For<IDiscordUser>();
+		failingUser.Id.Returns(456UL);
+		failingUser.Username.Returns("FailingUser");
+		InvalidOperationException exception = new("role failed");
+		_guildMock.GetMemberAsync(failingUser.Id).Returns(Task.FromException<IDiscordMember?>(exception));
+		rules.Message.GetReactionsAsync(rules.Emoji).Returns([failingUser, rules.User]);
+
+		// Act.
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert.
+		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
+		_loggerMock.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.Contains("Could not accept the rules for FailingUser: they must react again, or a moderator must give them the Members role.")),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
 	#endregion
 
 	private sealed record RulesAcceptance(IDiscordMessage Message, IDiscordUser User, IDiscordEmoji Emoji, IDiscordMember Member, IDiscordRole MustReadRulesRole, IDiscordRole MembersRole);

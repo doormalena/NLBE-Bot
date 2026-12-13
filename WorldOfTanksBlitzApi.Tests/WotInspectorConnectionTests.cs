@@ -232,8 +232,68 @@ public class WotInspectorConnectionTests
 		_loggerMock!.Received(1).Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("not JSON for replay file.wotbreplay: 400")),
+			Arg.Is<object>(o => o!.ToString()! == "WotInspector returned a response that is not the expected JSON for replay file.wotbreplay: 400 <html>"),
 			Arg.Any<JsonException>(),
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task UploadReplayAsync_LogsWarningWithTruncatedContent_OnUnexpectedErrorJson()
+	{
+		// Arrange.
+		string body = "{\"detail\":\"" + new string('x', 300) + "\"}";
+		_mockHttp!.When($"{BaseUri}/{RelativeUrl}").Respond(HttpStatusCode.Forbidden, "application/json", body);
+		string expected = "WotInspector returned a response that is not the expected JSON for replay file.wotbreplay: 403 " + body[..200] + "…";
+
+		// Act.
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()! == expected),
+			Arg.Any<JsonException>(),
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task UploadReplayAsync_LogsWarningAndRethrows_WhenTheRequestFails()
+	{
+		// Arrange.
+		HttpRequestException failure = new("Connection refused");
+		_mockHttp!.When($"{BaseUri}/{RelativeUrl}").Throw(failure);
+
+		// Act.
+		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
+
+		// Assert.
+		Assert.AreSame(failure, ex);
+		VerifyNotReachedLogged(failure);
+	}
+
+	[TestMethod]
+	public async Task UploadReplayAsync_LogsWarningAndRethrows_WhenTheRequestTimesOut()
+	{
+		// Arrange.
+		TaskCanceledException timeout = new("The request timed out.");
+		_mockHttp!.When($"{BaseUri}/{RelativeUrl}").Throw(timeout);
+
+		// Act.
+		TaskCanceledException ex = await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
+
+		// Assert.
+		Assert.AreSame(timeout, ex);
+		VerifyNotReachedLogged(timeout);
+	}
+
+	private void VerifyNotReachedLogged(Exception exception)
+	{
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.StartsWith("WotInspector replay/upload could not be reached for replay file.wotbreplay after ") && o.ToString()!.EndsWith(" ms.")),
+			exception,
 			Arg.Any<Func<object, Exception?, string>>());
 	}
 }

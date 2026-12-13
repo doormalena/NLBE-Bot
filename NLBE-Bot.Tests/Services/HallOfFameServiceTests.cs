@@ -21,6 +21,9 @@ using WorldOfTanksBlitzApi.Models;
 [TestClass]
 public class HallOfFameServiceTests
 {
+	private static readonly string[] CarolAlice = ["Carol", "Alice"];
+	private static readonly string[] AliceCarolBob = ["Alice", "Carol", "Bob"];
+	private static readonly int[] DamageDescending = [5000, 4500, 4000];
 	private const ulong HallOfFameChannelId = 100;
 	private const ulong OtherBotUserId = 999;
 	private const ulong MasteryReplaysChannelId = 200;
@@ -173,6 +176,7 @@ public class HallOfFameServiceTests
 	{
 		// Arrange.
 		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), _attachmentMock).Returns((WotInspectorBattle?) null);
+		_attachmentMock.FileName.Returns("battle.wotbreplay");
 
 		// Act.
 		Tuple<string, IDiscordMessage?> result = await HandleAsync();
@@ -180,6 +184,12 @@ public class HallOfFameServiceTests
 		// Assert.
 		Assert.AreEqual("Replayobject was null.", result.Item1);
 		Assert.IsNull(result.Item2);
+		_loggerMock.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.StartsWith("Replay battle.wotbreplay of ") && o.ToString()!.EndsWith(" could not be read; Hall of Fame check skipped.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -1046,7 +1056,7 @@ public class HallOfFameServiceTests
 		Assert.IsNotNull(result);
 		Assert.AreEqual(1, result.Restored);
 		List<TankHof> entries = ReadModifiedHallOfFame(tierMessage, 8).Single().Item2;
-		CollectionAssert.AreEqual(new[] { "Carol", "Alice" }, entries.Select(entry => entry.Speler).ToArray());
+		CollectionAssert.AreEqual(CarolAlice, entries.Select(entry => entry.Speler).ToArray());
 		Assert.AreEqual(ReplayBaseUrl + "r1", entries[0].Link);
 		Assert.AreEqual(5000, entries[0].Damage);
 	}
@@ -1118,7 +1128,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, result!.Restored);
-		CollectionAssert.AreEqual(new[] { "Alice", "Carol", "Bob" }, ReadModifiedHallOfFame(tierMessage, 8).Single().Item2.Select(entry => entry.Speler).ToArray());
+		CollectionAssert.AreEqual(AliceCarolBob, ReadModifiedHallOfFame(tierMessage, 8).Single().Item2.Select(entry => entry.Speler).ToArray());
 	}
 
 	[TestMethod]
@@ -1282,7 +1292,7 @@ public class HallOfFameServiceTests
 		await _hallOfFameChannelMock.Received(1).GetMessagesAsync(100);
 		await tierMessage.Received(2).ModifyAsync(Arg.Any<IDiscordEmbed>());
 		List<TankHof> entries = ReadModifiedHallOfFame(tierMessage, 8).Single().Item2;
-		CollectionAssert.AreEqual(new[] { 5000, 4500, 4000 }, entries.Select(entry => entry.Damage).ToArray());
+		CollectionAssert.AreEqual(DamageDescending, entries.Select(entry => entry.Damage).ToArray());
 	}
 
 	[TestMethod]

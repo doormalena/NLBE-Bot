@@ -64,7 +64,14 @@ public class BotTests
 		_loggerMock!.Received().Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v!.ToString()!.Contains("NLBE Bot is starting.")),
+			Arg.Is<object>(v => v!.ToString()! == $"NLBE Bot {Constants.Version} is starting."),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+
+		_loggerMock!.Received().Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString()! == "Features: Polls=False, ReactionTools=False, Tournaments=False, WeeklyEvent=False."),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
 
@@ -94,32 +101,35 @@ public class BotTests
 			LogLevel.Information,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(v => v!.ToString()!.Contains("NLBE Bot was cancelled gracefully.")),
-			Arg.Any<OperationCanceledException>(),
+			null,
 			Arg.Any<Func<object, Exception?, string>>());
 
 		await _discordClientMock.Received(1).DisconnectAsync();
 	}
 
 	[TestMethod]
-	public async Task ExecuteAsync_HandlesDisconnectException()
+	public async Task ExecuteAsync_LogsCriticalAndRethrows_WhenUnrecoverableExceptionAndDisconnectFails()
 	{
 		// Arrange.
+		Exception connectException = new("Connect failed");
 		_discordClientMock!.ConnectAsync(Arg.Any<DiscordActivity>(), Arg.Any<UserStatus>())
-						.Returns(x => throw new Exception());
+						.Returns(x => throw connectException);
 		_discordClientMock!.DisconnectAsync()
 						.Returns(x => throw new InvalidOperationException());
 
 		// Act.
 		await _bot!.StartAsync(CancellationToken.None);
 		await _bot.StartedSignal!.Task.WaitAsync(Timeout, TestContext.CancellationToken);
-		await _bot!.ExecuteTask!.WaitAsync(Timeout, TestContext.CancellationToken); // Completes when ExecuteAsync, including its finally block, has finished.
+		// Completes when ExecuteAsync, including its finally block, has finished; the exception is rethrown so the host stops.
+		Exception thrown = await Assert.ThrowsExactlyAsync<Exception>(() => _bot!.ExecuteTask!.WaitAsync(Timeout, TestContext.CancellationToken));
 
 		// Assert.
+		Assert.AreSame(connectException, thrown);
 		_loggerMock!.Received().Log(
-			LogLevel.Error,
+			LogLevel.Critical,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v!.ToString()!.Contains("NLBE Bot experienced an unrecoverable exception.")),
-			Arg.Any<Exception>(),
+			Arg.Is<object>(v => v!.ToString()!.Contains("NLBE Bot experienced an unrecoverable exception; the bot is offline")),
+			connectException,
 			Arg.Any<Func<object, Exception?, string>>());
 
 		_loggerMock!.Received().Log(

@@ -327,6 +327,7 @@ public class TournamentServiceTests
 		// Arrange.
 		IDiscordChannel channel = SetupTeamChannels();
 		_signUpChannelMock!.GetMessagesAsync(3).Returns([Substitute.For<IDiscordMessage>()]);
+		_signUpChannelMock.Name.Returns("sign-up");
 
 		// Act.
 		List<Tier>? result = await _service!.ReadTeams(channel, _memberMock!, "NLBE", ["3"]);
@@ -334,6 +335,7 @@ public class TournamentServiceTests
 		// Assert.
 		Assert.IsNull(result);
 		await _messageServiceMock!.Received(1).SendMessage(channel, _memberMock!, "NLBE", "**Dit bericht kon niet gevonden worden!**");
+		_loggerMock!.Received(1).Log(LogLevel.Information, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString() == "Tournament sign-up message 3 not found in sign-up; no teams read."), null, Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -389,6 +391,27 @@ public class TournamentServiceTests
 		Assert.AreEqual(tier8, result[1].TierNummer);
 		Assert.AreEqual("Org", result[1].Organisator);
 		CollectionAssert.AreEqual(new List<Tuple<ulong, string>> { new(111, "**Alice**"), new(222, "**Bob**") }, result[1].Deelnemers);
+	}
+
+	[TestMethod]
+	public async Task ReadTeams_ReturnsNoTeamsAndLogsDebug_WhenTheLogHasNoEntriesOfTheSignUpDay()
+	{
+		// Arrange.
+		IDiscordChannel channel = SetupTeamChannels();
+		DateTimeOffset postedAt = new(2026, 5, 1, 20, 0, 0, TimeSpan.Zero);
+		IDiscordMessage signUpMessage = CreateMessage(BotUserId, postedAt, string.Empty);
+		_signUpChannelMock!.GetMessagesAsync(1).Returns([signUpMessage]);
+		IReadOnlyList<IDiscordMessage> logMessages = [];
+		_logChannelMock!.GetMessagesAsync(100).Returns(logMessages);
+		_discordMessageUtilsMock!.SortMessages(logMessages).Returns([]);
+
+		// Act.
+		List<Tier>? result = await _service!.ReadTeams(channel, _memberMock!, "NLBE", []);
+
+		// Assert.
+		Assert.IsNotNull(result);
+		Assert.IsEmpty(result);
+		_loggerMock!.Received(1).Log(LogLevel.Debug, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString()!.StartsWith("The log channel has no entries from ")), null, Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]

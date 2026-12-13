@@ -101,12 +101,12 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			HashSet<ulong> noobs = [.. members.Where(member => HasRole(member, _options.RoleIds.Noob)).Select(member => member.Id)];
 
 			// A member a moderator helped no longer has the Noob role, or left the server.
-			foreach (ulong memberId in _botState!.MembersWaitingForModerator.Where(memberId => !noobs.Contains(memberId)))
+			foreach (ulong memberId in _botState!.GetMembersWaitingForModerator().Where(memberId => !noobs.Contains(memberId)))
 			{
 				_botState.SetWaitingForModerator(memberId, false);
 			}
 
-			HashSet<ulong> waitingForModerator = [.. _botState.MembersWaitingForModerator];
+			HashSet<ulong> waitingForModerator = [.. _botState.GetMembersWaitingForModerator()];
 			List<IDiscordMember> missed = [.. members.Where(member => !member.IsBot &&
 																	!_registrationsInProgress.ContainsKey(member.Id) &&
 																	(!member.Roles.Any() || (noobs.Contains(member.Id) && !waitingForModerator.Contains(member.Id))))];
@@ -146,6 +146,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.MustReadRules), _logger, "MustReadRules role", out IDiscordRole rulesNotReadRole) ||
 			Guard.ReturnIfNull(await sender.GetUserAsync(member.Id), _logger, "User", out IDiscordUser user))
 		{
+			_logger.LogError("Registration of {Username} not started: a required channel, role or the Discord user is missing. A moderator must register them by hand.", member.Username);
 			return;
 		}
 
@@ -173,10 +174,11 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		_logger.LogDebug("Member {Username} identified as WoTB player {PlayerName} ({AccountId}).", member.Username, selectedAccount.Nickname, selectedAccount.AccountId);
 		await ProcessAccountInfoAsync(selectedAccount, member);
 
-		await member.SendMessageAsync("We zijn er bijna!\nNeem nog even een moment om de regels in **#regels** door te nemen, dan ben je helemaal klaar ✅.");
+		await TrySendPrivateMessageAsync(member, "We zijn er bijna!\nNeem nog even een moment om de regels in **#regels** door te nemen, dan ben je helemaal klaar ✅.");
 		await member.RevokeRoleAsync(noobRole);
 		await member.GrantRoleAsync(rulesNotReadRole);
-		_logger.LogInformation("Registration of {Username} finished: Noob role replaced by MustReadRules; waiting for the rules to be accepted.", member.Username);
+		_logger.LogInformation("Registration of {Username} finished as WoTB player {PlayerName} ({AccountId}): Noob role replaced by MustReadRules; waiting for the rules to be accepted.",
+			member.Username, selectedAccount.Nickname, selectedAccount.AccountId);
 
 		// Note: we do not remove the MustReadRules role here. When the user reacts on the rules message (see MessageEventHandler.HandleMessageReactionAdded):
 		// - The MustReadRules role will be removed.
@@ -185,6 +187,22 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		// - The user will be welcomed in the general channel.
 
 		await _channelService.CleanChannelAsync(welcomeChannel, member);
+	}
+
+	/// <summary>
+	/// Sends a private message that the registration does not depend on. Members can block private messages from server members,
+	/// so a failure is logged and the registration continues.
+	/// </summary>
+	private async Task TrySendPrivateMessageAsync(IDiscordMember member, string message)
+	{
+		try
+		{
+			await member.SendMessageAsync(message);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not send a private message to {Username} (they may block private messages from server members); the registration continues without it.", member.Username);
+		}
 	}
 
 	private static bool HasRole(IDiscordMember member, ulong roleId)
@@ -220,7 +238,16 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			if (!string.IsNullOrEmpty(editedName) && !editedName.Equals(member.DisplayName, StringComparison.Ordinal))
 			{
 				_logger.LogInformation("Nickname {Nickname} of {Username} does not follow the server rules; correcting it.", member.DisplayName, member.Username);
-				await _userService.ChangeMemberNickname(member, editedName);
+
+				try
+				{
+					await _userService.ChangeMemberNickname(member, editedName);
+				}
+				catch (UnauthorizedAccessException ex)
+				{
+					// Members ranked above the bot, and the server owner, can't be renamed by the bot.
+					_logger.LogWarning(ex, "Not allowed to change the nickname of {Username} to {Nickname}: their role is above the bot's role or they own the server.", member.Username, editedName);
+				}
 			}
 			else
 			{
@@ -233,17 +260,18 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	{
 		await ExecuteIfAllowedAsync("GuildMemberRemoved", guild, async () =>
 		{
+			IReadOnlyDictionary<ulong, IDiscordRole> serverRoles = guild.Roles;
+			IEnumerable<IDiscordRole> roles = member.Roles;
+			string roleList = GetCommaSeperatedRoleList(serverRoles, roles);
+
+			// Logged before the channel checks, so a departure is always logged.
+			_logger.LogInformation("Member {Username} ({Nickname}) left the server. Roles: {Roles}.", member.Username, member.DisplayName, roleList);
+
 			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.OldMembers), _logger, "Old Members channel", out IDiscordChannel oudLedenChannel) ||
 				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Welcome), _logger, "Welcome channel", out IDiscordChannel welcomeChannel))
 			{
 				return;
 			}
-
-			IReadOnlyDictionary<ulong, IDiscordRole> serverRoles = guild.Roles;
-			IEnumerable<IDiscordRole> roles = member.Roles;
-			string roleList = GetCommaSeperatedRoleList(serverRoles, roles);
-
-			_logger.LogInformation("Member {Username} ({Nickname}) left the server. Roles: {Roles}.", member.Username, member.DisplayName, roleList);
 
 			if (roles.Any(role => role.Id.Equals(_options.RoleIds.Noob)))
 			{
@@ -457,19 +485,20 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		string clanTag = string.Empty;
 		WotbAccountClanInfo? clanInfo = await _clanRepository.GetAccountClanInfoAsync(account.AccountId);
 
-		if (clanInfo != null)
+		if (clanInfo == null)
 		{
-			if (clanInfo.ClanId.HasValue && _options.ClanIds.Contains(clanInfo.ClanId.Value))
-			{
-				// The bot cannot verify that the member owns this WoTB account (anyone can give any player name), so a deputy
-				// checks it before giving the clan role.
-				_logger.LogInformation("{Username} is in clan {ClanTag}; asked to request the clan role from a deputy.", member.Username, clanInfo.Clan.Tag);
-				await member.SendMessageAsync("Indien je echt van **" + clanInfo.Clan.Tag + "** bent dan moet je even vragen of iemand jouw de **" + clanInfo.Clan.Tag + "** rol wilt geven.");
-			}
-			else if (clanInfo.Clan != null && clanInfo.Clan.Tag != null)
-			{
-				clanTag = clanInfo.Clan.Tag;
-			}
+			_logger.LogDebug("No clan information for WoTB player {PlayerName} ({AccountId}); the nickname of {Username} is set without a clan tag.", account.Nickname, account.AccountId, member.Username);
+		}
+		else if (clanInfo.ClanId.HasValue && _options.ClanIds.Contains(clanInfo.ClanId.Value))
+		{
+			// The bot cannot verify that the member owns this WoTB account (anyone can give any player name), so a deputy
+			// checks it before giving the clan role.
+			_logger.LogInformation("{Username} is in clan {ClanTag}; asked to request the clan role from a deputy.", member.Username, clanInfo.Clan.Tag);
+			await TrySendPrivateMessageAsync(member, "Indien je echt van **" + clanInfo.Clan.Tag + "** bent dan moet je even vragen of iemand jouw de **" + clanInfo.Clan.Tag + "** rol wilt geven.");
+		}
+		else if (clanInfo.Clan != null && clanInfo.Clan.Tag != null)
+		{
+			clanTag = clanInfo.Clan.Tag;
 		}
 
 		await _userService.ChangeMemberNickname(member, UserService.FormatNickname(clanTag, account.Nickname));

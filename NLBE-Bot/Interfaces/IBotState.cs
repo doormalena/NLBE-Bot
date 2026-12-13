@@ -42,10 +42,8 @@ internal interface IBotState
 	/// <summary>
 	/// The members whose registration stopped after too many attempts; a moderator helps them, so the bot does not ask them again.
 	/// </summary>
-	public IReadOnlyCollection<ulong> MembersWaitingForModerator
-	{
-		get;
-	}
+	/// <returns>A copy of the list, so it can be enumerated while it changes.</returns>
+	public IReadOnlyCollection<ulong> GetMembersWaitingForModerator();
 
 	public void SetWaitingForModerator(ulong memberId, bool isWaiting);
 }

@@ -379,7 +379,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				}
 			}
 
-			_logger.LogInformation("Checked {MessageCount} message(s) in {ChannelName} for missed rules acceptances: {Count} found.", messages.Count, rulesChannel.Name, accepted);
+			_logger.LogInformation("Checked {MessageCount} message(s) in {ChannelName} for missed rules acceptances: {AcceptedCount} found.", messages.Count, rulesChannel.Name, accepted);
 		}, channelId: _options.ChannelIds.Rules);
 	}
 
@@ -406,6 +406,11 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 			{
 				_botState.LastMissedUploadsCheck = now;
 			}
+			else
+			{
+				// The Hall of Fame service logged why; the moment is not saved, so the same period is checked again.
+				_logger.LogWarning("The check for missed replay uploads did not complete; it is retried from {Since:yyyy-MM-dd HH:mm} on the next start or reconnect.", since.Value);
+			}
 		}, channelId: _options.ChannelIds.MasteryReplays);
 	}
 
@@ -415,63 +420,87 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	/// <returns>How many members (not bots) reacted.</returns>
 	private async Task<int> AcceptRulesAsync(IDiscordMessage message, IDiscordEmoji emoji, IDiscordGuild guild, IDiscordChannel generalChannel, IDiscordRole membersRole)
 	{
-		IReadOnlyList<IDiscordUser> users = await message.GetReactionsAsync(emoji);
+		IReadOnlyList<IDiscordUser> users = [.. (await message.GetReactionsAsync(emoji)).Where(user => !user.IsBot)];
 
-		foreach (IDiscordUser userTmp in users)
+		foreach (IDiscordUser user in users)
 		{
-			if (!userTmp.IsBot)
+			try
 			{
-				await message.DeleteReactionAsync(emoji, userTmp);
-				IDiscordMember? member = await guild.GetMemberAsync(userTmp.Id);
-
-				if (member == null)
-				{
-					_logger.LogWarning("Rules accepted by {Username}, who is no longer a member of the server.", userTmp.Username);
-				}
-				else if (member.Roles?.Any(role => role.Id.Equals(_options.RoleIds.Noob)) == true)
-				{
-					// The registration is not finished; when it is, the bot asks the member to accept the rules.
-					_logger.LogInformation("{Username} accepted the rules while still registering; the Members role is only given after the registration.", member.Username);
-				}
-				else
-				{
-					_logger.LogInformation("Member {Username} accepted the rules.", member.Username);
-					bool hadRulesNotReadrole = false;
-					bool wasMember = member.Roles?.Any(role => role.Id.Equals(_options.RoleIds.Members)) == true;
-
-					if (member.Roles != null)
-					{
-						foreach (IDiscordRole memberRole in from IDiscordRole memberRole in member.Roles
-															where memberRole.Id.Equals(_options.RoleIds.MustReadRules)
-															select memberRole)
-						{
-							hadRulesNotReadrole = true;
-							await member.RevokeRoleAsync(memberRole);
-							_logger.LogInformation("Removed the MustReadRules role from {Username}.", member.Username);
-						}
-					}
-
-					if (wasMember && !hadRulesNotReadrole)
-					{
-						// An existing member reacting again is not welcomed again.
-						_logger.LogInformation("{Username} is already a member; not welcomed again.", member.Username);
-					}
-					else if (hadRulesNotReadrole || member.Roles == null || member.Roles.Any())
-					{
-						await member.GrantRoleAsync(membersRole);
-						await generalChannel.SendMessageAsync($"{member.Mention}, welkom op de NLBE discord server. Good luck, have fun!");
-						_logger.LogInformation("Gave {Username} the Members role and welcomed them in {ChannelName}.", member.Username, generalChannel.Name);
-						await SetNicknameWhenClanTagIsMissingAsync(member);
-					}
-					else
-					{
-						_logger.LogInformation("{Username} has no roles; the Members role was not given.", member.Username);
-					}
-				}
+				await AcceptRulesForUserAsync(message, emoji, guild, user, generalChannel, membersRole);
+			}
+			catch (Exception ex)
+			{
+				// The reaction may already be removed, so the acceptance is not caught up later.
+				_logger.LogError(ex, "Could not accept the rules for {Username}: they must react again, or a moderator must give them the Members role.", user.Username);
 			}
 		}
 
-		return users.Count(userTmp => !userTmp.IsBot);
+		return users.Count;
+	}
+
+	/// <summary>
+	/// Removes the reaction of one user and accepts the rules for them when they are a member who finished registration.
+	/// </summary>
+	private async Task AcceptRulesForUserAsync(IDiscordMessage message, IDiscordEmoji emoji, IDiscordGuild guild, IDiscordUser user, IDiscordChannel generalChannel, IDiscordRole membersRole)
+	{
+		await message.DeleteReactionAsync(emoji, user);
+		IDiscordMember? member = await guild.GetMemberAsync(user.Id);
+
+		if (member == null)
+		{
+			_logger.LogWarning("Rules accepted by {Username}, who is no longer a member of the server.", user.Username);
+		}
+		else if (member.Roles?.Any(role => role.Id.Equals(_options.RoleIds.Noob)) == true)
+		{
+			// The registration is not finished; when it is, the bot asks the member to accept the rules.
+			_logger.LogInformation("{Username} accepted the rules while still registering; the Members role is only given after the registration.", member.Username);
+		}
+		else
+		{
+			await AcceptRulesForMemberAsync(member, generalChannel, membersRole);
+		}
+	}
+
+	/// <summary>
+	/// Removes the MustReadRules role from a member who accepted the rules, and makes them a member unless they already were one.
+	/// </summary>
+	private async Task AcceptRulesForMemberAsync(IDiscordMember member, IDiscordChannel generalChannel, IDiscordRole membersRole)
+	{
+		_logger.LogInformation("Member {Username} accepted the rules.", member.Username);
+		bool wasMember = member.Roles?.Any(role => role.Id.Equals(_options.RoleIds.Members)) == true;
+		bool hadRulesNotReadrole = await RevokeMustReadRulesRoleAsync(member);
+
+		if (wasMember && !hadRulesNotReadrole)
+		{
+			// An existing member reacting again is not welcomed again.
+			_logger.LogInformation("{Username} is already a member; not welcomed again.", member.Username);
+		}
+		else if (hadRulesNotReadrole || member.Roles == null || member.Roles.Any())
+		{
+			await member.GrantRoleAsync(membersRole);
+			await generalChannel.SendMessageAsync($"{member.Mention}, welkom op de NLBE discord server. Good luck, have fun!");
+			_logger.LogInformation("Gave {Username} the Members role and welcomed them in {ChannelName}.", member.Username, generalChannel.Name);
+			await SetNicknameWhenClanTagIsMissingAsync(member);
+		}
+		else
+		{
+			_logger.LogInformation("{Username} has no roles; the Members role was not given.", member.Username);
+		}
+	}
+
+	/// <returns>Whether the member had the MustReadRules role.</returns>
+	private async Task<bool> RevokeMustReadRulesRoleAsync(IDiscordMember member)
+	{
+		bool hadRole = false;
+
+		foreach (IDiscordRole role in (member.Roles ?? []).Where(role => role.Id.Equals(_options.RoleIds.MustReadRules)))
+		{
+			hadRole = true;
+			await member.RevokeRoleAsync(role);
+			_logger.LogInformation("Removed the MustReadRules role from {Username}.", member.Username);
+		}
+
+		return hadRole;
 	}
 
 	/// <summary>

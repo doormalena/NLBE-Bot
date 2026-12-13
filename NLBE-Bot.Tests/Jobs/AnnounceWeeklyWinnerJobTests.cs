@@ -191,7 +191,14 @@ public class AnnounceWeeklyWinnerJobTests
 		_loggerMock!.Received().Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Bot Test channel is missing")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Bot Test channel is missing; the action is skipped. Check its configured ID.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>()
+		);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Weekly winner not announced: the Bot Test channel 1234 is missing. It is not retried this week.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -216,7 +223,7 @@ public class AnnounceWeeklyWinnerJobTests
 		_loggerMock!.Received(1).Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("there is no weekly event")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("there is no weekly event in the weekly event channel. It is not retried this week.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
 	}

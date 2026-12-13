@@ -20,6 +20,8 @@ public class WotInspectorConnection(HttpClient client,
 	private readonly ILogger<WotInspectorConnection> _logger = _logger ?? throw new ArgumentNullException(nameof(_logger));
 	private readonly string _baseUri = baseUri ?? throw new ArgumentNullException(nameof(baseUri));
 
+	private const int MaxLoggedContentLength = 200;
+
 	public async Task<string> UploadReplayAsync(string relativeUrl, string fileName, byte[] fileContent, string title)
 	{
 		string url = _baseUri.TrimEnd(Path.AltDirectorySeparatorChar) + Path.AltDirectorySeparatorChar + relativeUrl.TrimStart(Path.AltDirectorySeparatorChar);
@@ -40,7 +42,7 @@ public class WotInspectorConnection(HttpClient client,
 		_logger.LogDebug("Uploading replay {FileName} ({Size} bytes) to WotInspector at {Url}.", fileName, fileContent.Length, url);
 
 		long started = Stopwatch.GetTimestamp();
-		using HttpResponseMessage response = await _httpClient.PostAsync(url, form);
+		using HttpResponseMessage response = await SendAsync(url, form, relativeUrl, fileName, started);
 		double elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
 		if ((int) response.StatusCode >= 500)
@@ -79,8 +81,29 @@ public class WotInspectorConnection(HttpClient client,
 		}
 		catch (JsonException ex)
 		{
-			_logger.LogWarning(ex, "WotInspector returned a response that is not JSON for replay {FileName}: {StatusCode}.", fileName, (int) response.StatusCode);
+			_logger.LogWarning(ex, "WotInspector returned a response that is not the expected JSON for replay {FileName}: {StatusCode} {Content}", fileName, (int) response.StatusCode, Truncate(content));
 			throw new InvalidOperationException("Failed to parse API response.", ex);
 		}
+	}
+
+	/// <summary>
+	/// Uploads the form; a network failure or time-out is logged with the endpoint, the file and how long it took, and rethrown unchanged.
+	/// </summary>
+	private async Task<HttpResponseMessage> SendAsync(string url, MultipartFormDataContent form, string relativeUrl, string fileName, long started)
+	{
+		try
+		{
+			return await _httpClient.PostAsync(url, form);
+		}
+		catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+		{
+			_logger.LogWarning(ex, "WotInspector {RelativeUrl} could not be reached for replay {FileName} after {ElapsedMs:F0} ms.", relativeUrl.Split('?')[0], fileName, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+			throw;
+		}
+	}
+
+	private static string Truncate(string content)
+	{
+		return content.Length <= MaxLoggedContentLength ? content : content[..MaxLoggedContentLength] + "…";
 	}
 }

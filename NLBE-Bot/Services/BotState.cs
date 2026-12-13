@@ -1,5 +1,6 @@
 namespace NLBE_Bot.Services;
 
+using Microsoft.Extensions.Logging;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
@@ -9,8 +10,9 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-internal class BotState(string stateFile = "botstate.json", bool autoSave = true) : IBotState
+internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.json", bool autoSave = true) : IBotState
 {
+	private readonly ILogger<BotState> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly string _stateFile = stateFile ?? throw new ArgumentNullException(nameof(stateFile));
 	private readonly bool _autoSave = autoSave;
 	private readonly Lock _lock = new();
@@ -31,10 +33,7 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 			lock (_lock)
 			{
 				_data.IgnoreCommands = value;
-				if (_autoSave)
-				{
-					Task.Run(() => SaveAsync());
-				}
+				SaveIfEnabled();
 			}
 		}
 	}
@@ -53,10 +52,7 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 			lock (_lock)
 			{
 				_data.IgnoreEvents = value;
-				if (_autoSave)
-				{
-					Task.Run(() => SaveAsync());
-				}
+				SaveIfEnabled();
 			}
 		}
 	}
@@ -76,10 +72,7 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 			lock (_lock)
 			{
 				_data.WeeklyEventWinner = value;
-				if (_autoSave)
-				{
-					Task.Run(() => SaveAsync());
-				}
+				SaveIfEnabled();
 			}
 		}
 	}
@@ -98,10 +91,7 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 			lock (_lock)
 			{
 				_data.LasTimeServerNicknamesWereVerified = value;
-				if (_autoSave)
-				{
-					Task.Run(() => SaveAsync());
-				}
+				SaveIfEnabled();
 			}
 		}
 	}
@@ -120,10 +110,7 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 			lock (_lock)
 			{
 				_data.LastWeeklyWinnerAnnouncement = value;
-				if (_autoSave)
-				{
-					Task.Run(() => SaveAsync());
-				}
+				SaveIfEnabled();
 			}
 		}
 	}
@@ -147,14 +134,11 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 		}
 	}
 
-	public IReadOnlyCollection<ulong> MembersWaitingForModerator
+	public IReadOnlyCollection<ulong> GetMembersWaitingForModerator()
 	{
-		get
+		lock (_lock)
 		{
-			lock (_lock)
-			{
-				return [.. _data.MembersWaitingForModerator];
-			}
+			return [.. _data.MembersWaitingForModerator];
 		}
 	}
 
@@ -186,7 +170,22 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 	{
 		if (_autoSave)
 		{
-			Task.Run(() => SaveAsync());
+			Task.Run(SaveInBackgroundAsync);
+		}
+	}
+
+	/// <summary>
+	/// Saves the state in the background. Nobody awaits it, so a failure is logged here instead of being lost.
+	/// </summary>
+	internal async Task SaveInBackgroundAsync()
+	{
+		try
+		{
+			await SaveAsync();
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Bot state could not be saved to {StateFile}.", _stateFile);
 		}
 	}
 
@@ -216,23 +215,33 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 	{
 		if (!File.Exists(_stateFile))
 		{
+			_logger.LogInformation("Bot state file {StateFile} not found; starting with the default state.", _stateFile);
 			return;
 		}
 
 		using FileStream stream = new(_stateFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 		using StreamReader reader = new(stream);
 		string json = await reader.ReadToEndAsync();
+		BotStateData? data;
 
-		if (string.IsNullOrWhiteSpace(json))
+		try
 		{
+			data = string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<BotStateData>(json);
+		}
+		catch (JsonException ex)
+		{
+			_logger.LogError(ex, "Bot state file {StateFile} is corrupt; fix or remove it before starting the bot.", _stateFile);
+			throw;
+		}
+
+		if (data == null)
+		{
+			_logger.LogInformation("Bot state file {StateFile} is empty; starting with the default state.", _stateFile);
 			return;
 		}
 
-		BotStateData? data = JsonSerializer.Deserialize<BotStateData>(json);
-
-		if (data != null)
-		{
-			_data = data;
-		}
+		_data = data;
+		_logger.LogInformation("Bot state loaded from {StateFile}: IgnoreEvents={IgnoreEvents}, IgnoreCommands={IgnoreCommands}, members waiting for a moderator: {WaitingCount}.",
+			_stateFile, data.IgnoreEvents, data.IgnoreCommands, data.MembersWaitingForModerator.Count);
 	}
 }

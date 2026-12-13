@@ -188,6 +188,22 @@ public class BotCommandsTests
 		// Assert.
 		await _clanServiceMock.DidNotReceiveWithAnyArgs().ShowClanInfo(default!, default!);
 		await _messageServiceMock!.Received(1).SayNoResults(_channelMock!, "Geen clan gevonden met deze naam");
+		VerifyLogged(LogLevel.Information, "Clan not shown: the details of clan  (42) could not be loaded.");
+	}
+
+	[TestMethod]
+	public async Task HandleClan_SaysNoResults_WhenNoClanIsFound()
+	{
+		// Arrange.
+		SetCommand("Clan");
+		_clanServiceMock!.SearchForClan(_channelMock!, _memberMock!, "TestGuild", "XYZ", false, Arg.Any<IDiscordUser>()).Returns((WotbClanListItem?) null);
+
+		// Act.
+		await _commands!.HandleClan(_ctxMock!, "XYZ");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SayNoResults(_channelMock!, "Geen clan gevonden met deze naam");
+		VerifyLogged(LogLevel.Information, "Clan not shown: no clan found for XYZ.");
 	}
 
 	[TestMethod]
@@ -297,6 +313,7 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received().CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(e =>
 			e!.Title!.Contains("kon niet gevonden worden")));
+		VerifyLogged(LogLevel.Information, "Map UnknownMap not found.");
 	}
 
 	[TestMethod]
@@ -629,6 +646,123 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
+	[DataRow("0")]
+	[DataRow("one")]
+	public async Task HandleRemoveResponse_LogsInvalidNumber_WhenMessageNumberIsNotPositive(string messageNumber)
+	{
+		// Arrange.
+		SetCommand("RemoveReaction", DeputyRoleId);
+		SetupChannel(502, (o, id) => o.Log = id);
+
+		// Act.
+		await _commands!.HandleRemoveResponse(_ctxMock!, "polls", messageNumber, ":tada:");
+
+		// Assert.
+		VerifyLogged(LogLevel.Information, $"Reaction not removed: {messageNumber} is not a valid message number.");
+	}
+
+	[TestMethod]
+	public async Task HandleRemoveResponse_LogsWarning_WhenTournamentSignUpMessagesCannotBeReloaded()
+	{
+		// Arrange.
+		SetCommand("RemoveReaction", DeputyRoleId);
+		SetupChannel(502, (o, id) => o.Log = id);
+		_options!.Value.ChannelIds.TournamentSignUp = 900;
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.GetReactionsAsync(Arg.Any<IDiscordEmoji>()).Returns([]);
+		IDiscordChannel signUpChannel = Substitute.For<IDiscordChannel>();
+		signUpChannel.Name.Returns("toernooi-aanmelden");
+		signUpChannel.Id.Returns(900UL);
+		InvalidOperationException ex = new("Discord is down");
+		signUpChannel.GetMessagesAsync(Arg.Any<int>()).Returns(_ => [message], _ => throw ex);
+		_guildMock!.Channels.Returns(new Dictionary<ulong, IDiscordChannel> { { 900, signUpChannel } });
+
+		// Act.
+		await _commands!.HandleRemoveResponse(_ctxMock!, "toernooi-aanmelden", "1", ":tada:");
+
+		// Assert.
+		await message.Received(1).DeleteReactionsEmojiAsync(Arg.Any<IDiscordEmoji>());
+		_loggerMock!.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()! == "Could not load the messages of toernooi-aanmelden to update the tournament log."), ex, Arg.Any<Func<object, Exception?, string>>());
+		VerifyLogged(LogLevel.Information, "Tournament log not updated: message 1 not found in toernooi-aanmelden.");
+	}
+
+	[TestMethod]
+	public async Task HandleRespond_LogsChannelNotFound_WhenNoChannelHasTheName()
+	{
+		// Arrange.
+		SetCommand("React", DeputyRoleId);
+		SetupNamedChannel("polls", 900, Substitute.For<IDiscordMessage>());
+
+		// Act.
+		await _commands!.HandleRespond(_ctxMock!, "unknown", 1, ":tada:");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		VerifyLogged(LogLevel.Information, "Reaction not added: channel unknown not found.");
+	}
+
+	[TestMethod]
+	public async Task HandleRespond_LogsTooFewMessages_WhenTheChannelHasFewerMessages()
+	{
+		// Arrange.
+		SetCommand("React", DeputyRoleId);
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		SetupNamedChannel("polls", 900, message);
+
+		// Act.
+		await _commands!.HandleRespond(_ctxMock!, "polls", 3, ":tada:");
+
+		// Assert.
+		await message.DidNotReceiveWithAnyArgs().CreateReactionAsync(default!);
+		VerifyLogged(LogLevel.Information, "Reaction not added: polls has only 1 message(s), message 3 requested.");
+	}
+
+	[TestMethod]
+	public async Task HandleTournaments_LogsAndExplains_WhenMoreThanOneValueIsGiven()
+	{
+		// Arrange.
+		SetCommand("Tournaments", TournamentDirectorsRoleId);
+
+		// Act.
+		await _commands!.HandleTournaments(_ctxMock!, "1", "2");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Je mag maar 1 extra waarde meegeven.**");
+		VerifyLogged(LogLevel.Information, "Tournaments not shown: 2 values given, at most 1 allowed.");
+	}
+
+	[TestMethod]
+	public async Task HandleHelp_LogsAndExplains_WhenTheCommandDoesNotExist()
+	{
+		// Arrange.
+		SetCommand("Help");
+		ICommandsNextExtension commandsNext = Substitute.For<ICommandsNextExtension>();
+		commandsNext.RegisteredCommands.Returns(new Dictionary<string, IDiscordCommand>());
+		_ctxMock!.CommandsNext.Returns(commandsNext);
+
+		// Act.
+		await _commands!.HandleHelp(_ctxMock!, "unknown");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Kan info voor unknown niet vinden omdat deze commando niet bestaat!**");
+		VerifyLogged(LogLevel.Information, "Help not shown: command unknown does not exist.");
+	}
+
+	[TestMethod]
+	public async Task HandleHelp_LogsAndExplains_WhenMoreThanOneValueIsGiven()
+	{
+		// Arrange.
+		SetCommand("Help");
+
+		// Act.
+		await _commands!.HandleHelp(_ctxMock!, "map", "list");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Te veel parameters! Max 1 parameter!**");
+		VerifyLogged(LogLevel.Information, "Help not shown: 2 values given, at most 1 allowed.");
+	}
+
+	[TestMethod]
 	public async Task HandleWeekly_CreatesEventWithGivenTank_WhenTankIsGiven()
 	{
 		// Arrange.
@@ -700,6 +834,7 @@ public class BotCommandsTests
 
 		// Assert.
 		await _messageServiceMock!.Received(1).SayNoResults(_channelMock!, "Geen clan gevonden met deze naam");
+		VerifyLogged(LogLevel.Information, "Clan members not shown: no clan found for XYZ.");
 	}
 
 	[TestMethod]
@@ -745,6 +880,7 @@ public class BotCommandsTests
 
 		// Assert.
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geef een ID!**");
+		VerifyLogged(LogLevel.Information, "Player info not shown: abc is not an ID.");
 	}
 
 	private IDiscordChannel SetupChannel(ulong id, Action<ChannelIdsOptions, ulong> configure)
@@ -838,6 +974,28 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(e =>
 			e!.Description == "Deze speler heeft nog geen plekken in de Hall Of Fame gehaald." &&
 			e.Fields.Count == 0));
+		VerifyLogged(LogLevel.Information, "Hall of Fame places not shown: Unknown has no places.");
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_LogsWarningAndSaysPlayerNotFound_WhenTheAccountHasNoNickname()
+	{
+		// Arrange.
+		SetCommand("Deputypoll", DeputyRoleId);
+		SetupChannel(601, (o, id) => o.Deputies = id);
+		SetupChannel(602, (o, id) => o.BotTest = id);
+		IDiscordChannel pollsChannel = SetupChannel(603, (o, id) => o.DeputiesPolls = id);
+		_channelMock!.Id.Returns(601UL);
+		_userServiceMock!.SearchPlayer(_channelMock, _memberMock!, Arg.Any<IDiscordUser>(), "TestGuild", "Ghost").Returns(new WotbAccountInfo { AccountId = 1, Nickname = string.Empty });
+		SetupReply("ja");
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "inactief", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock, _memberMock!, "TestGuild", "**Kon de speler niet vinden.**");
+		await _messageServiceMock!.DidNotReceive().CreateEmbed(pollsChannel, Arg.Any<EmbedOptions>());
+		VerifyLoggedWarning("Deputy poll not posted: the WoTB account found for Ghost has no nickname.");
 	}
 
 	[TestMethod]
@@ -1403,6 +1561,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SayNoResults(_channelMock!, "**Gebruiker met ID `404` kon niet gevonden worden!**");
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SaySomethingWentWrong(default!, default!, default!);
+		VerifyLogged(LogLevel.Debug, "Discord reported no user with ID 404");
+		VerifyLogged(LogLevel.Information, "User not shown: no Discord user with ID 404.");
 	}
 
 	[TestMethod]
@@ -1434,6 +1594,7 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SayMustBeNumber(_channelMock!);
 		await _discordClientMock!.DidNotReceiveWithAnyArgs().GetUserAsync(default);
+		VerifyLogged(LogLevel.Information, "User not shown: ID abc is not a number.");
 	}
 
 	[TestMethod]
@@ -1479,6 +1640,7 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "TestGuild", "**Gebruiker(**`carl`**) kon niet gevonden worden! (In een lijst van 2 gebruikers)**");
 		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
+		VerifyLogged(LogLevel.Information, "User not shown: no match for carl among 2 members.");
 	}
 
 	[TestMethod]
@@ -1499,10 +1661,10 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
-	[DataRow("3", "SayNumberTooBig")]
-	[DataRow("0", "SayNumberTooSmall")]
-	[DataRow("twee", "SayMustBeNumber")]
-	public async Task HandlePlayer_ExplainsInvalidChoice_WhenReplyIsNotAListedNumber(string reply, string expectedMessage)
+	[DataRow("3", "SayNumberTooBig", "User not shown: choice 3 is not in the list of 2 users.")]
+	[DataRow("0", "SayNumberTooSmall", "User not shown: choice 0 is not in the list of 2 users.")]
+	[DataRow("twee", "SayMustBeNumber", "User not shown: choice twee is not a number.")]
+	public async Task HandlePlayer_ExplainsInvalidChoice_WhenReplyIsNotAListedNumber(string reply, string expectedMessage, string expectedLog)
 	{
 		// Arrange.
 		SetCommand("user");
@@ -1515,6 +1677,7 @@ public class BotCommandsTests
 		// Assert.
 		Assert.AreEqual(1, _messageServiceMock!.ReceivedCalls().Count(call => call.GetMethodInfo().Name == expectedMessage));
 		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
+		VerifyLogged(LogLevel.Information, expectedLog);
 	}
 
 	[TestMethod]
@@ -1548,6 +1711,7 @@ public class BotCommandsTests
 		// Assert.
 		await _channelMock!.Received(1).SendMessageAsync("**Je mocht maar 1 reactie geven!**");
 		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
+		VerifyLogged(LogLevel.Information, "User not shown: 2 emojis clicked instead of 1.");
 	}
 
 	[TestMethod]
@@ -1563,6 +1727,7 @@ public class BotCommandsTests
 
 		// Assert.
 		await _channelMock!.Received(1).SendMessageAsync("**Dat was geen van de optionele emoji's!**");
+		VerifyLogged(LogLevel.Information, "User not shown: the clicked emoji is not one of the 2 options.");
 	}
 
 	[TestMethod]
@@ -1579,6 +1744,24 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SayNoResponse(_channelMock!);
 		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
+		VerifyLogged(LogLevel.Information, "User not shown: no choice made from 2 matches for bob.");
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_SaysNoResponse_WhenTheReplyTimesOutAndTheListWasNotPosted()
+	{
+		// Arrange.
+		SetCommand("user");
+		SetServerMembers(CreateServerMember("Bob", "0001", "Bob"), CreateServerMember("Bobby", "0002", "Bobby"));
+		SetupInteractivity(timedOut: true, reply: null);
+		_messageServiceMock!.SayMultipleResults(_channelMock!, Arg.Any<string>()).Returns((IDiscordMessage?) null);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "bob");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SayNoResponse(_channelMock!);
+		VerifyLogged(LogLevel.Information, "User not shown: no choice made from 2 matches for bob.");
 	}
 
 	[TestMethod]
@@ -1594,6 +1777,7 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SayBeMoreSpecific(_channelMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayMultipleResults(default!, default!);
+		VerifyLogged(LogLevel.Information, "User not shown: too many matches (60) for player.");
 	}
 
 	#endregion
@@ -1674,6 +1858,7 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "TestGuild", "**Oei! De parameter waarop gezocht moet worden (`" + option + "`) bestaat niet!**");
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		VerifyLogged(LogLevel.Information, "User list not shown: option " + option + " does not exist.");
 	}
 
 	[TestMethod]
@@ -1796,6 +1981,7 @@ public class BotCommandsTests
 			o.Title == "Gebruikerslijst [TestGuild: 1] (Gevonden: 0) (Gesorteerd: alfabetisch)" &&
 			o.Description == "Geen gebruikers gevonden die voldoen aan de zoekterm!" &&
 			o.Fields!.Count == 0));
+		VerifyLogged(LogLevel.Information, "User list shown: 0 of 1 members match xyz (option ud).");
 	}
 
 	[TestMethod]

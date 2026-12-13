@@ -1,5 +1,6 @@
 namespace NLBE_Bot.Services;
 
+using Microsoft.Extensions.Logging;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
@@ -13,10 +14,12 @@ using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
 internal class ClanService(IMessageService messageService,
-						   IClansRepository clanRepository) : IClanService
+						   IClansRepository clanRepository,
+						   ILogger<ClanService> logger) : IClanService
 {
 	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
 	private readonly IClansRepository _clanRepository = clanRepository ?? throw new ArgumentNullException(nameof(clanRepository));
+	private readonly ILogger<ClanService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
 	public async Task ShowClanInfo(IDiscordChannel channel, WotbClanInfo clan)
 	{
@@ -108,9 +111,12 @@ internal class ClanService(IMessageService messageService,
 				{
 					return clanList[index];
 				}
+
+				_logger.LogInformation("Clan search for {SearchTerm} ended without a clan: no clan was chosen from {Count} matching tags.", name, clanList.Count);
 			}
 			else
 			{
+				_logger.LogInformation("Clan search for {SearchTerm} ended without a clan: {Count} matching tags are too many to choose from.", name, clanList.Count);
 				await _messageService.SayBeMoreSpecific(channel);
 			}
 		}
@@ -120,6 +126,7 @@ internal class ClanService(IMessageService messageService,
 		}
 		else if (clanList.Count == 0)
 		{
+			_logger.LogInformation("Clan search for {SearchTerm} found no clan with that tag among {Count} result(s).", name, aantalClans);
 			await _messageService.SendMessage(channel, member, guildName, "**Clan(" + name + ") is niet gevonden! (In een lijst van " + aantalClans + " clans)**");
 		}
 

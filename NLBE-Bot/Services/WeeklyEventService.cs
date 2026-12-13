@@ -1,5 +1,6 @@
 namespace NLBE_Bot.Services;
 
+using DSharpPlus.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
@@ -44,9 +45,11 @@ internal class WeeklyEventService(IUserService userService,
 		}
 
 		bool userNotFound = true;
+		bool privateMessageSent = false;
+		string? winnerUsername = null;
 		IReadOnlyCollection<IDiscordMember> members = await guild.GetAllMembersAsync();
 
-		if (weeklyEventItemMostDMG.Player != null)
+		if (!string.IsNullOrEmpty(weeklyEventItemMostDMG.Player))
 		{
 			string weeklyEventItemMostDMGPlayer = weeklyEventItemMostDMG.Player
 				.Replace("\\", string.Empty)
@@ -66,6 +69,7 @@ internal class WeeklyEventService(IUserService userService,
 					if (x == weeklyEventItemMostDMGPlayer)
 					{
 						userNotFound = false;
+						winnerUsername = member.Username;
 						_logger.LogInformation("Weekly event winner {PlayerName} matched to server member {Username}.", weeklyEventItemMostDMG.Player, member.Username);
 
 						_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = member.Id, LastEventDate = DateTime.Now };
@@ -77,6 +81,7 @@ internal class WeeklyEventService(IUserService userService,
 														  "Je kan je keuze maken door enkel de naam van de tank naar mij te sturen. Indien ik de tank niet kan vinden dan zal ik je voorthelpen.\n" +
 														  "De enige voorwaarde is wel dat je niet een recent gekozen tank opnieuw kiest."
 														  + "\n\nSucces met je keuze!");
+							privateMessageSent = true;
 						}
 						catch (Exception ex)
 						{
@@ -110,14 +115,18 @@ internal class WeeklyEventService(IUserService userService,
 			string message = "Een weekly event winnaar was niet gevonden. Je zal handmatig een nieuw weekly event moeten aanmaken middels het `weekly` commando.";
 			await botTestChannel.SendMessageAsync(message);
 
-			_logger.LogWarning("No server member matches weekly event winner {PlayerName}; start the next weekly event manually with the weekly command.", weeklyEventItemMostDMG.Player);
+			// Without participants there is no winner to match; that outcome is already logged above.
+			if (!string.IsNullOrEmpty(weeklyEventItemMostDMG.Player))
+			{
+				_logger.LogWarning("No server member matches weekly event winner {PlayerName}; start the next weekly event manually with the weekly command.", weeklyEventItemMostDMG.Player);
+			}
 		}
 		else
 		{
 			string message = "Weekly event winnaar gevonden!";
 			await botTestChannel.SendMessageAsync(message);
 
-			_logger.LogInformation("Weekly event winner found and notified.");
+			_logger.LogInformation("Weekly event winner {Username} found; private message asking for the next tank sent: {PrivateMessageSent}.", winnerUsername, privateMessageSent);
 		}
 	}
 
@@ -272,16 +281,13 @@ internal class WeeklyEventService(IUserService userService,
 				_logger.LogWarning("The weekly event channel has no messages; no weekly event loaded.");
 			}
 		}
+		catch (NotFoundException ex)
+		{
+			_logger.LogWarning(ex, "The last message in the weekly event channel was not found; no weekly event loaded.");
+		}
 		catch (Exception ex)
 		{
-			if (ex.Message != "Not found: 404")
-			{
-				_logger.LogError(ex, "Error while reading the weekly event from the last message in the weekly event channel.");
-			}
-			else
-			{
-				_logger.LogWarning(ex, "The last message in the weekly event channel was not found; no weekly event loaded.");
-			}
+			_logger.LogError(ex, "Error while reading the weekly event from the last message in the weekly event channel.");
 		}
 	}
 
@@ -321,7 +327,7 @@ internal class WeeklyEventService(IUserService userService,
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Could not post the new weekly event with tank {TankName}.", tank);
+			_logger.LogError(ex, "Could not post the new weekly event with tank {TankName} in {ChannelName}; the event was not started. Start it with the weekly command.", tank, weeklyEventChannel.Name);
 		}
 	}
 }

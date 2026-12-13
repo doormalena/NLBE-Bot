@@ -209,7 +209,7 @@ public class BlitzstarsServiceTests
 		_loggerMock!.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Blitzstars has no tank history")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Blitzstars has no tank history for account 123,")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
 	}

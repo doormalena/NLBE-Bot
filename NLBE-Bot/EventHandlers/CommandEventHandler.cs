@@ -1,6 +1,7 @@
 namespace NLBE_Bot.EventHandlers;
 
 using DSharpPlus.CommandsNext;
+using DSharpPlus.CommandsNext.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot;
@@ -58,17 +59,47 @@ internal class CommandEventHandler(ILogger<CommandEventHandler> logger,
 		}
 		else if (command != null)
 		{
-			IDiscordEmoji inProgressEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!;
-			IDiscordEmoji errorEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.ERROR_REACTION)!;
+			if (IsUserError(exception))
+			{
+				// Missing or invalid arguments, or failed checks: a mistake by the user, not by the bot.
+				_logger.LogInformation("Command {CommandName} not executed: {Reason} Message: {Content}", command.Name, exception.Message, context.Message?.Content);
+			}
+			else
+			{
+				_logger.LogError(exception, "Error with command {CommandName}.", command.Name);
+			}
 
-			await context.DeleteInProgressReactionAsync(inProgressEmoji);
-			await context.AddErrorReactionAsync(errorEmoji);
-			_logger.LogError(exception, "Error with command {CommandName}.", command.Name);
+			await MarkCommandAsFailedAsync(context, command);
 		}
 		else
 		{
 			// CommandsNext reports unknown commands and invalid arguments here, without a command.
 			_logger.LogInformation("Command not executed: {Reason} Message: {Content}", exception.Message, context.Message?.Content);
+		}
+	}
+
+	/// <summary>
+	/// CommandsNext raises a plain <see cref="ArgumentException"/> when the arguments are missing or cannot be converted
+	/// (e.g. "Could not find a suitable overload for the command.") and a <see cref="ChecksFailedException"/> when a check fails.
+	/// </summary>
+	private static bool IsUserError(Exception exception)
+	{
+		return exception.GetType() == typeof(ArgumentException) || exception is ChecksFailedException;
+	}
+
+	private async Task MarkCommandAsFailedAsync(IDiscordCommandContext context, IDiscordCommand command)
+	{
+		try
+		{
+			IDiscordEmoji inProgressEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!;
+			IDiscordEmoji errorEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.ERROR_REACTION)!;
+
+			await context.DeleteInProgressReactionAsync(inProgressEmoji);
+			await context.AddErrorReactionAsync(errorEmoji);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not mark command {CommandName} as failed on message {MessageId}.", command.Name, context.Message?.Id);
 		}
 	}
 

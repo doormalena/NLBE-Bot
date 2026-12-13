@@ -18,6 +18,7 @@ using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using Serilog;
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
@@ -32,9 +33,29 @@ public static class Program
 {
 	internal const string LogDirectory = "logs";
 
+	[ExcludeFromCodeCoverage(Justification = "Entry point; Run is tested.")]
 	public static void Main(string[] args)
 	{
-		CreateHostBuilder(args).Build().Run();
+		Run(() => CreateHostBuilder(args).Build(), AppContext.BaseDirectory);
+	}
+
+	/// <summary>
+	/// Builds and runs the host. A failure to build or start it is written to the log file before it is rethrown,
+	/// because the host's own logging may not exist yet.
+	/// </summary>
+	internal static void Run(Func<IHost> buildHost, string logRootPath)
+	{
+		try
+		{
+			using IHost host = buildHost();
+			host.Run();
+		}
+		catch (Exception ex)
+		{
+			using Serilog.Core.Logger fileLogger = CreateFileLogger(logRootPath);
+			fileLogger.Fatal(ex, "NLBE Bot stopped because of an unrecoverable error.");
+			throw;
+		}
 	}
 
 	internal static IHostBuilder CreateHostBuilder(string[] args)
@@ -102,7 +123,7 @@ public static class Program
 				{
 					// Store the state next to the application: a Windows service runs with C:\Windows\System32 as working directory.
 					string stateFile = Path.Combine(hostContext.HostingEnvironment.ContentRootPath, "botstate.json");
-					BotState botState = new(stateFile);
+					BotState botState = new(provider.GetRequiredService<ILogger<BotState>>(), stateFile);
 					Task.Run(() => botState.LoadAsync()).GetAwaiter().GetResult(); // Synchronously load state at startup.
 					return botState;
 				});
@@ -147,7 +168,7 @@ public static class Program
 	/// Daily rolling log files next to the app. Which levels are written is decided by the <c>Logging:LogLevel</c>
 	/// configuration (reloaded without restart), so the Serilog minimum level is left at its lowest.
 	/// </summary>
-	internal static Serilog.ILogger CreateFileLogger(string contentRootPath)
+	internal static Serilog.Core.Logger CreateFileLogger(string contentRootPath)
 	{
 		return new LoggerConfiguration()
 			.MinimumLevel.Verbose()

@@ -114,7 +114,14 @@ public class BotEventHandlerTests
 		_loggerMock!.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
-			Arg.Any<object>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Left guild 1234.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>()
+		);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("is ready to process events")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -353,6 +360,35 @@ public class BotEventHandlerTests
 			_messageHandlerMock!.CatchUpRulesAcceptances(_guildMock);
 			_messageHandlerMock!.CatchUpUploads(_guildMock, now);
 		});
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Catch-up of missed events finished")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleGuildAvailable_LogsErrorAndReleasesTheCatchUp_WhenAPartThrows()
+	{
+		// Arrange.
+		_guildMock!.Id.Returns(1000000UL); // The configured server.
+		InvalidOperationException exception = new("catch-up failed");
+		_messageHandlerMock!.CatchUpRulesAcceptances(_guildMock).Returns(Task.FromException(exception), Task.CompletedTask);
+
+		// Act.
+		await _handler!.HandleGuildAvailable(_discordClientMock!, _guildMock, DateTimeOffset.UtcNow);
+		await _handler.HandleGuildAvailable(_discordClientMock!, _guildMock, DateTimeOffset.UtcNow);
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Catch-up of missed events failed")),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
+		await _guildMemberHandlerMock!.Received(2).CatchUpRegistrations(_discordClientMock!, _guildMock);
+		await _messageHandlerMock.Received(1).CatchUpUploads(_guildMock, Arg.Any<DateTimeOffset>());
 	}
 
 	[TestMethod]
@@ -367,6 +403,12 @@ public class BotEventHandlerTests
 		// Assert.
 		await _guildMemberHandlerMock!.DidNotReceiveWithAnyArgs().CatchUpRegistrations(default!, default!);
 		await _messageHandlerMock!.DidNotReceiveWithAnyArgs().CatchUpUploads(default!, default);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Debug,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Catch-up of missed events skipped for guild 1")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]

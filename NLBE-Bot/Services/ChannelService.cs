@@ -35,13 +35,18 @@ internal class ChannelService(ILogger<ChannelService> logger, IOptions<BotOption
 		// Note: 100 is the max page limit, normally this amount should be sufficient.
 		IReadOnlyList<IDiscordMessage> messages = await channel.GetMessagesAsync(100);
 
+		int deleted = 0;
+
 		foreach (IDiscordMessage message in messages)
 		{
 			if (!message.Pinned && shouldDelete(message))
 			{
 				_logger.LogDebug("Deleting message {MessageId} in channel {ChannelId}", message.Id, channel.Id);
 				await channel.DeleteMessageAsync(message);
+				deleted++;
 			}
 		}
+
+		_logger.LogInformation("Deleted {Count} message(s) in channel {ChannelName}.", deleted, channel.Name);
 	}
 }

@@ -32,6 +32,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	private const int MaxFieldsPerEmbed = 15;
 	private const int HofMessageHistoryLimit = 100;
 	private const string TierTitlePrefix = "Tier ";
+	private const string HallOfFameChannelName = "Hall Of Fame channel";
 
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 	private readonly ILogger<HallOfFameService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -63,6 +64,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 		if (replayInfo == null)
 		{
+			_logger.LogWarning("Replay {FileName} of {Username} could not be read; Hall of Fame check skipped.", attachment.FileName, member.Username);
 			return new Tuple<string, IDiscordMessage?>("Replayobject was null.", null);
 		}
 
@@ -315,7 +317,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	private async Task<IDiscordMessage?> GetHOFMessage(IDiscordGuild guild, int tier, string vehicle, HofSnapshot snapshot)
 	{
-		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, HallOfFameChannelName, out IDiscordChannel hallOfFameChannel))
 		{
 			return null;
 		}
@@ -507,7 +509,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	{
 		List<Tuple<string, List<TankHof>>> players = [];
 
-		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, HallOfFameChannelName, out IDiscordChannel hallOfFameChannel))
 		{
 			return players;
 		}
@@ -584,7 +586,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	public async Task<HofMigrationPreview?> PreviewMigration(IDiscordGuild guild)
 	{
-		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, HallOfFameChannelName, out IDiscordChannel hallOfFameChannel))
 		{
 			return null;
 		}
@@ -596,7 +598,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	public async Task<int?> MigrateHOFMessages(IDiscordGuild guild)
 	{
-		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, HallOfFameChannelName, out IDiscordChannel hallOfFameChannel))
 		{
 			return null;
 		}

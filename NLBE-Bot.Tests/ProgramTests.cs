@@ -123,4 +123,30 @@ public class ProgramTests
 			Environment.SetEnvironmentVariable(variable, null);
 		}
 	}
+
+	[TestMethod]
+	public void Run_LogsFatalErrorToTheLogFileAndRethrows_WhenTheHostFails()
+	{
+		// Arrange.
+		string logRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+		InvalidOperationException exception = new("Host could not be built.");
+
+		try
+		{
+			// Act.
+			InvalidOperationException thrown = Assert.ThrowsExactly<InvalidOperationException>(() => Program.Run(() => throw exception, logRoot));
+
+			// Assert.
+			Assert.AreSame(exception, thrown);
+			string logFile = Directory.GetFiles(Path.Combine(logRoot, Program.LogDirectory), "nlbe-bot-*.log").Single();
+			string content = File.ReadAllText(logFile);
+			StringAssert.Contains(content, "[FTL]");
+			StringAssert.Contains(content, "NLBE Bot stopped because of an unrecoverable error.");
+			StringAssert.Contains(content, "Host could not be built.");
+		}
+		finally
+		{
+			Directory.Delete(logRoot, true);
+		}
+	}
 }

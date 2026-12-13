@@ -556,4 +556,83 @@ public class WotbConnectionTests
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
 	}
+
+	[TestMethod]
+	[DataRow("{ \"status\": \"error\" }", DisplayName = "No error object")]
+	[DataRow("{ \"status\": \"error\", \"error\": \"REQUEST_LIMIT_EXCEEDED\" }", DisplayName = "Error is not an object")]
+	[DataRow("{ \"status\": \"error\", \"error\": { \"message\": \"SOMETHING\" } }", DisplayName = "No error code")]
+	[DataRow("{ \"status\": \"error\", \"error\": { \"code\": \"407\" } }", DisplayName = "Error code is not a number")]
+	[DataRow("{ \"status\": \"error\", \"error\": { \"code\": 4.5 } }", DisplayName = "Error code is not an integer")]
+	public async Task PostAsync_LogsWarningAndThrowsInvalidOperationException_WhenTheErrorHasNoCode(string errorJson)
+	{
+		// Arrange.
+		_mockHttp!.When(HttpMethod.Post, $"{BaseUri}/{RelativeUrl}").Respond("application/json", errorJson);
+
+		// Act.
+		InvalidOperationException ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _connection!.PostAsync(RelativeUrl, []));
+
+		// Assert.
+		Assert.AreEqual("API error without an error code.", ex.Message);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()! == "WotB API endpoint returned status error without an error code."),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	[DataRow("{ \"status\": \"error\", \"error\": { \"code\": 500 } }", DisplayName = "No message")]
+	[DataRow("{ \"status\": \"error\", \"error\": { \"code\": 500, \"message\": 1 } }", DisplayName = "Message is not a string")]
+	public async Task PostAsync_ThrowsInvalidOperationException_WhenTheErrorHasNoMessage(string errorJson)
+	{
+		// Arrange.
+		_mockHttp!.When(HttpMethod.Post, $"{BaseUri}/{RelativeUrl}").Respond("application/json", errorJson);
+
+		// Act.
+		InvalidOperationException ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _connection!.PostAsync(RelativeUrl, []));
+
+		// Assert.
+		Assert.AreEqual("API error 500: ", ex.Message);
+	}
+
+	[TestMethod]
+	public async Task PostAsync_LogsWarningWithoutQueryAndRethrows_WhenTheRequestFails()
+	{
+		// Arrange.
+		HttpRequestException failure = new("Connection refused");
+		_mockHttp!.When(HttpMethod.Post, $"{BaseUri}/{RelativeUrl}").Throw(failure);
+
+		// Act.
+		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _connection!.PostAsync(RelativeUrl + "?search=secret", []));
+
+		// Assert.
+		Assert.AreSame(failure, ex);
+		VerifyNotReachedLogged(failure);
+	}
+
+	[TestMethod]
+	public async Task PostAsync_LogsWarningAndRethrows_WhenTheRequestTimesOut()
+	{
+		// Arrange.
+		TaskCanceledException timeout = new("The request timed out.");
+		_mockHttp!.When(HttpMethod.Post, $"{BaseUri}/{RelativeUrl}").Throw(timeout);
+
+		// Act.
+		TaskCanceledException ex = await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => _connection!.PostAsync(RelativeUrl, []));
+
+		// Assert.
+		Assert.AreSame(timeout, ex);
+		VerifyNotReachedLogged(timeout);
+	}
+
+	private void VerifyNotReachedLogged(Exception exception)
+	{
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.StartsWith("WotB API endpoint could not be reached after ") && o.ToString()!.EndsWith(" ms.")),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
 }

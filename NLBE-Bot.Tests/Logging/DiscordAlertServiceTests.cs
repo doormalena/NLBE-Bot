@@ -10,6 +10,7 @@ using NSubstitute;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 [TestClass]
@@ -24,6 +25,7 @@ public class DiscordAlertServiceTests
 	private IDiscordChannel? _botTestChannelMock;
 	private AlertsOptions? _alertsOptions;
 	private ILogger<DiscordAlertService>? _loggerMock;
+	private AlertQueue? _queue;
 	private DiscordAlertService? _service;
 
 	[TestInitialize]
@@ -43,7 +45,8 @@ public class DiscordAlertServiceTests
 		alertsMonitor.CurrentValue.Returns(_ => _alertsOptions);
 
 		_loggerMock = Substitute.For<ILogger<DiscordAlertService>>();
-		_service = new DiscordAlertService(new AlertQueue(), _discordClientMock, botOptions, alertsMonitor, _loggerMock);
+		_queue = new AlertQueue();
+		_service = new DiscordAlertService(_queue, _discordClientMock, botOptions, alertsMonitor, _loggerMock);
 	}
 
 	[TestMethod]
@@ -111,6 +114,64 @@ public class DiscordAlertServiceTests
 
 		// Assert.
 		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e!.Description.StartsWith("2 melding(en)")));
+	}
+
+	[TestMethod]
+	public async Task ProcessNextAsync_PostsTheNextAlert_WhenOneIsQueued()
+	{
+		// Arrange.
+		_queue!.TryEnqueue(AlertThrottleTests.CreateAlert("Failed."));
+
+		// Act.
+		await _service!.ProcessNextAsync(TimeSpan.FromMinutes(1), CancellationToken.None);
+
+		// Assert.
+		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	public async Task ProcessNextAsync_PostsSummary_WhenNoAlertArrivesInTime()
+	{
+		// Arrange.
+		Alert alert = AlertThrottleTests.CreateAlert("Failed.");
+		await _service!.ProcessAsync(alert, Now);
+		await _service.ProcessAsync(alert, Now);
+
+		// Act.
+		await _service.ProcessNextAsync(TimeSpan.FromMilliseconds(1), CancellationToken.None);
+
+		// Assert.
+		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e!.Description.StartsWith("1 melding(en)")));
+	}
+
+	[TestMethod]
+	public async Task ProcessNextAsync_LogsErrorAndDoesNotThrow_WhenTheAlertCannotBeProcessed()
+	{
+		// Arrange.
+		// Discord rejects an embed field value over 1024 characters.
+		_queue!.TryEnqueue(AlertThrottleTests.CreateAlert("Failed.") with { CorrelationId = new string('x', 2000) });
+
+		// Act.
+		await _service!.ProcessNextAsync(TimeSpan.FromMinutes(1), CancellationToken.None);
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString()! == "Alert could not be processed and is dropped; alerting continues."),
+			Arg.Any<ArgumentException>(),
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task ProcessNextAsync_Throws_WhenTheBotIsStopping()
+	{
+		// Arrange.
+		using CancellationTokenSource stopping = new();
+		await stopping.CancelAsync();
+
+		// Act & Assert.
+		await Assert.ThrowsAsync<OperationCanceledException>(() => _service!.ProcessNextAsync(TimeSpan.FromMinutes(1), stopping.Token));
 	}
 
 	[TestMethod]

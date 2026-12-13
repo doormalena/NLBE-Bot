@@ -1,5 +1,6 @@
 namespace NLBE_Bot.Tests.Services;
 
+using DSharpPlus.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
@@ -10,6 +11,7 @@ using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
@@ -77,6 +79,25 @@ public class WeeklyEventServiceTests
 		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("**Winner**")));
 		await _botTestChannelMock!.Received(1).SendMessageAsync("Weekly event winnaar gevonden!");
 		_botStateMock!.Received(1).WeeklyEventWinner = Arg.Is<WeeklyEventWinner>(w => w.UserId == 10);
+		VerifyLogged(LogLevel.Information, "Weekly event winner Winner found; private message asking for the next tank sent: True.");
+	}
+
+	[TestMethod]
+	public async Task WeHaveAWinner_ReportsInBotTestChannelWithoutWarning_WhenThereWereNoParticipants()
+	{
+		// Arrange.
+		IDiscordMember other = Member(11, "Someone else");
+		_guildMock!.GetAllMembersAsync().Returns([other]);
+		WeeklyEventItem item = new(WeeklyEventType.Most_damage);
+
+		// Act.
+		await _service!.WeHaveAWinner(_guildMock, item, "Tiger I");
+
+		// Assert.
+		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("__niemand__")));
+		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("handmatig")));
+		VerifyLogged(LogLevel.Information, "Weekly event finished without participants.");
+		_loggerMock!.DidNotReceive().Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -128,6 +149,7 @@ public class WeeklyEventServiceTests
 		// Assert.
 		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("**Winner**")));
 		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("Could not send the private message")), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
+		VerifyLogged(LogLevel.Information, "Weekly event winner Winner found; private message asking for the next tank sent: False.");
 	}
 
 	[TestMethod]
@@ -175,19 +197,34 @@ public class WeeklyEventServiceTests
 	}
 
 	[TestMethod]
-	[DataRow("Not found: 404", LogLevel.Warning, DisplayName = "Message not found")]
-	[DataRow("Discord is down", LogLevel.Error, DisplayName = "Other error")]
-	public async Task ReadWeeklyEvent_LogsAndKeepsRunning_WhenLoadingMessagesFails(string error, LogLevel expectedLevel)
+	public async Task ReadWeeklyEvent_LogsErrorAndKeepsRunning_WhenLoadingMessagesFails()
 	{
 		// Arrange.
-		_weeklyEventChannelMock!.GetMessagesAsync(1).ThrowsAsync(new InvalidOperationException(error));
+		// Only the exception type counts, not a message that looks like a 404.
+		_weeklyEventChannelMock!.GetMessagesAsync(1).ThrowsAsync(new InvalidOperationException("Not found: 404"));
 
 		// Act.
 		await _service!.ReadWeeklyEvent(_guildMock!);
 
 		// Assert.
 		Assert.IsNull(_service.WeeklyEvent);
-		_loggerMock!.Received(1).Log(expectedLevel, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task ReadWeeklyEvent_LogsWarningAndKeepsRunning_WhenTheMessageIsNotFound()
+	{
+		// Arrange.
+		// DSharpPlus throws NotFoundException for a missing message; it has no public constructor.
+		NotFoundException notFound = (NotFoundException) RuntimeHelpers.GetUninitializedObject(typeof(NotFoundException));
+		_weeklyEventChannelMock!.GetMessagesAsync(1).ThrowsAsync(notFound);
+
+		// Act.
+		await _service!.ReadWeeklyEvent(_guildMock!);
+
+		// Assert.
+		Assert.IsNull(_service.WeeklyEvent);
+		_loggerMock!.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("was not found")), notFound, Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -220,12 +257,13 @@ public class WeeklyEventServiceTests
 	{
 		// Arrange.
 		_weeklyEventChannelMock!.SendMessageAsync(Arg.Any<IDiscordEmbed>()).ThrowsAsync(new InvalidOperationException("Discord is down"));
+		_weeklyEventChannelMock.Name.Returns("weekly-event");
 
 		// Act.
 		await _service!.CreateNewWeeklyEvent("Tiger I", _weeklyEventChannelMock);
 
 		// Assert.
-		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("Could not post the new weekly event")), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()! == "Could not post the new weekly event with tank Tiger I in weekly-event; the event was not started. Start it with the weekly command."), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]

@@ -66,6 +66,7 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 
 			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel bottestChannel))
 			{
+				_logger.LogWarning("Weekly winner not announced: the Bot Test channel {ChannelId} is missing. It is not retried this week.", _options.ChannelIds.BotTest);
 				return;
 			}
 
@@ -74,7 +75,7 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 
 			if (weeklyEvent == null)
 			{
-				_logger.LogWarning("Weekly winner not announced: there is no weekly event in the weekly event channel.");
+				_logger.LogWarning("Weekly winner not announced: there is no weekly event in the weekly event channel. It is not retried this week.");
 				return;
 			}
 

@@ -82,6 +82,17 @@ public class VerifyServerNicknamesJobTests
 			ex,
 			Arg.Any<Func<object, Exception?, string>>());
 		Assert.AreEqual(_botStateMock!.LasTimeServerNicknamesWereVerified, yesterday);
+		AssertFinishedNotLogged();
+	}
+
+	private void AssertFinishedNotLogged()
+	{
+		_loggerMock!.DidNotReceive().Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Daily nickname check finished")),
+			Arg.Any<Exception?>(),
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -110,10 +121,18 @@ public class VerifyServerNicknamesJobTests
 		_loggerMock!.Received().Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Bot Test channel is missing")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Bot Test channel is missing; the action is skipped. Check its configured ID.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Daily nickname check skipped until tomorrow: the Bot Test channel 1234 or the Members role 1234567890 is missing.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>()
+		);
+		AssertFinishedNotLogged();
 	}
 
 	[TestMethod]
@@ -131,7 +150,7 @@ public class VerifyServerNicknamesJobTests
 		_loggerMock!.Received().Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains($"Default member role with id `{_optionsMock!.Value.RoleIds.Members}` is missing")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Members role is missing; the action is skipped. Check its configured ID.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -167,6 +186,13 @@ public class VerifyServerNicknamesJobTests
 			LogLevel.Information,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("All nicknames have been reviewed; no changes were necessary")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>()
+		);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Daily nickname check finished")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -264,10 +290,10 @@ public class VerifyServerNicknamesJobTests
 			_guildMock.Name,
 			Arg.Is<string>(msg => msg!.Contains("komt niet overeen met een WoTB-spelersnaam"))
 		);
-		_loggerMock!.Received().Log(
-			LogLevel.Warning,
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("does not match any WoTB player name")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("does not match any WoTB player name; a private message asked them to correct it.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);

@@ -23,6 +23,8 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	/// </summary>
 	internal const string ChooseFromListInstruction = "Typ het nummer of de naam uit de lijst.";
 
+	private const string EmbedNotSentTemplate = "Could not send the embedded message {Title} to channel {ChannelName}.";
+
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 
 	public async Task<IDiscordMessage?> SendMessage(IDiscordChannel channel, IDiscordMember? member, string guildName, string message)
@@ -127,71 +129,47 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		await CreateEmbed(channel, embedOptions);
 	}
 
-	public async Task<IDiscordMessage?> SayMultipleResults(IDiscordChannel channel, string description)
+	public Task<IDiscordMessage?> SayMultipleResults(IDiscordChannel channel, string description)
 	{
-		try
-		{
-			IDiscordEmbed embed = CreateStandardEmbed("Meerdere resultaten gevonden", description.AdaptToChat(), DiscordColor.Red);
-			return await channel.SendMessageAsync(embed);
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Something went wrong while trying to send an embedded message.");
-		}
-
-		return null;
+		return SendStandardEmbedAsync(channel, "Meerdere resultaten gevonden", description.AdaptToChat());
 	}
 
 	public async Task SayNoResults(IDiscordChannel channel, string description)
 	{
-		try
-		{
-			IDiscordEmbed embed = CreateStandardEmbed("Geen resultaten gevonden", description.Replace('_', '▁'), DiscordColor.Red);
-			await channel.SendMessageAsync(embed);
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Something went wrong while trying to send an embedded message.");
-		}
+		await SendStandardEmbedAsync(channel, "Geen resultaten gevonden", description.Replace('_', '▁'));
 	}
 
 	public async Task SayTheUserIsNotAllowed(IDiscordChannel channel)
 	{
-		try
-		{
-			IDiscordEmbed embed = CreateStandardEmbed("Geen toegang", ":raised_back_of_hand: Je hebt onvoldoende rechten om dit commando uit te voeren!", DiscordColor.Red);
-			await channel.SendMessageAsync(embed);
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Something went wrong while trying to send an embedded message.");
-		}
+		await SendStandardEmbedAsync(channel, "Geen toegang", ":raised_back_of_hand: Je hebt onvoldoende rechten om dit commando uit te voeren!");
 	}
 
 	public async Task SayBotNotAuthorized(IDiscordChannel channel)
 	{
-		try
-		{
-			IDiscordEmbed embed = CreateStandardEmbed("Onvoldoende rechten", ":raised_back_of_hand: De bot heeft onvoldoende rechten om dit uit te voeren!", DiscordColor.Red);
-			await channel.SendMessageAsync(embed);
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Something went wrong while trying to send an embedded message.");
-		}
+		await SendStandardEmbedAsync(channel, "Onvoldoende rechten", ":raised_back_of_hand: De bot heeft onvoldoende rechten om dit uit te voeren!");
 	}
 
 	public async Task SayTooManyCharacters(IDiscordChannel channel)
 	{
+		await SendStandardEmbedAsync(channel, "Onvoldoende rechten", ":raised_back_of_hand: Er zaten te veel characters in het bericht dat de bot wilde verzenden!");
+	}
+
+	/// <summary>
+	/// Sends a red embed. A failure is logged with the title and the channel, so the Say* helpers can be told apart.
+	/// </summary>
+	private async Task<IDiscordMessage?> SendStandardEmbedAsync(IDiscordChannel channel, string title, string description)
+	{
 		try
 		{
-			IDiscordEmbed embed = CreateStandardEmbed("Onvoldoende rechten", ":raised_back_of_hand: Er zaten te veel characters in het bericht dat de bot wilde verzenden!", DiscordColor.Red);
-			await channel.SendMessageAsync(embed);
+			IDiscordEmbed embed = CreateStandardEmbed(title, description, DiscordColor.Red);
+			return await channel.SendMessageAsync(embed);
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Something went wrong while trying to send an embedded message.");
+			_logger.LogError(ex, EmbedNotSentTemplate, title, channel.Name);
 		}
+
+		return null;
 	}
 
 	public Task<IDiscordMessage> SayReplayNotWorthy(IDiscordChannel channel, WotInspectorBattle battle, string extraDescription, IDiscordMessage lastCreatedDiscordMessage)
@@ -210,91 +188,114 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 
 	public async Task<int> WaitForReply(IDiscordChannel channel, IDiscordUser user, string description, IReadOnlyList<string> names)
 	{
-		int count = names.Count;
 		IDiscordMessage? discMessage = await SayMultipleResults(channel, description + "\n" + ChooseFromListInstruction);
 		IDiscordInteractivityExtension interactivity = _discordClient.GetInteractivity();
 		// Compare IDs: the wrappers are created on every access, so they are never the same objects.
 		IDiscordInteractivityResult<IDiscordMessage> message = await interactivity.WaitForMessageAsync(x => x.Channel?.Id == channel.Id && x.Author?.Id == user.Id);
+		int choice;
+
 		if (!message.TimedOut)
 		{
-			string answer = message.Result.Content?.Trim() ?? string.Empty;
-
-			if (int.TryParse(answer, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number))
-			{
-				if (number > 0 && number <= count)
-				{
-					return number - 1;
-				}
-				else if (number > count)
-				{
-					await SayNumberTooBig(channel);
-				}
-				else if (1 > number)
-				{
-					await SayNumberTooSmall(channel);
-				}
-			}
-			else
-			{
-				int index = names.ToList().FindIndex(name => string.Equals(name, answer, StringComparison.OrdinalIgnoreCase));
-
-				if (index >= 0)
-				{
-					return index;
-				}
-
-				await channel.SendMessageAsync("**Dat staat niet in de lijst!** " + ChooseFromListInstruction);
-			}
+			choice = await ChooseFromAnswerAsync(channel, message.Result.Content?.Trim() ?? string.Empty, names);
 		}
 		else if (discMessage != null)
 		{
-			List<IDiscordEmoji> reacted = [];
-			for (int i = 1; i <= 10; i++)
-			{
-				IDiscordEmoji? emoji = _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(i));
-				if (emoji != null)
-				{
-					IReadOnlyList<IDiscordUser> users = await discMessage.GetReactionsAsync(emoji);
-					foreach (IDiscordUser tempUser in users)
-					{
-						if (tempUser.Id.Equals(user.Id))
-						{
-							reacted.Add(emoji);
-						}
-					}
-				}
-			}
-
-			_logger.LogDebug("Reacted count: {Count}", reacted.Count);
-
-			if (reacted.Count == 1)
-			{
-				int index = Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(reacted[0].Name));
-
-				_logger.LogDebug("Index: {Index}", index);
-
-				if (index > 0 && index <= count)
-				{
-					return index - 1;
-				}
-				else
-				{
-					await channel.SendMessageAsync("**Dat was geen van de optionele emoji's!**");
-				}
-			}
-			else if (reacted.Count > 1)
-			{
-				await channel.SendMessageAsync("**Je mocht maar 1 reactie geven!**");
-			}
-			else
-			{
-				await SayNoResponse(channel);
-			}
+			choice = await ChooseFromReactionsAsync(channel, user, discMessage, names.Count);
 		}
 		else
 		{
 			await SayNoResponse(channel);
+			choice = -1;
 		}
+
+		if (choice < 0)
+		{
+			_logger.LogInformation("{Username} made no valid choice from a list of {Count} option(s).", user.Username, names.Count);
+		}
+		else
+		{
+			_logger.LogDebug("{Username} chose option {Choice} of {Count}.", user.Username, choice + 1, names.Count);
+		}
+
+		return choice;
+	}
+
+	/// <summary>
+	/// Reads a typed answer: the number of an option, or its name.
+	/// </summary>
+	/// <returns>The zero-based index of the chosen option, or -1 when the answer is not in the list.</returns>
+	private async Task<int> ChooseFromAnswerAsync(IDiscordChannel channel, string answer, IReadOnlyList<string> names)
+	{
+		if (!int.TryParse(answer, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number))
+		{
+			int index = names.ToList().FindIndex(name => string.Equals(name, answer, StringComparison.OrdinalIgnoreCase));
+
+			if (index < 0)
+			{
+				await channel.SendMessageAsync("**Dat staat niet in de lijst!** " + ChooseFromListInstruction);
+			}
+
+			return index;
+		}
+
+		if (number > names.Count)
+		{
+			await SayNumberTooBig(channel);
+			return -1;
+		}
+
+		if (number < 1)
+		{
+			await SayNumberTooSmall(channel);
+			return -1;
+		}
+
+		return number - 1;
+	}
+
+	/// <summary>
+	/// Reads the choice from the number emoji the user reacted with on the list, used when they typed no answer in time.
+	/// </summary>
+	/// <returns>The zero-based index of the chosen option, or -1 without exactly one valid reaction.</returns>
+	private async Task<int> ChooseFromReactionsAsync(IDiscordChannel channel, IDiscordUser user, IDiscordMessage listMessage, int count)
+	{
+		List<IDiscordEmoji> reacted = [];
+
+		for (int i = 1; i <= 10; i++)
+		{
+			IDiscordEmoji? emoji = _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(i));
+
+			if (emoji != null)
+			{
+				IReadOnlyList<IDiscordUser> users = await listMessage.GetReactionsAsync(emoji);
+				reacted.AddRange(users.Where(reactingUser => reactingUser.Id.Equals(user.Id)).Select(_ => emoji));
+			}
+		}
+
+		_logger.LogDebug("Reacted count: {Count}", reacted.Count);
+
+		if (reacted.Count > 1)
+		{
+			await channel.SendMessageAsync("**Je mocht maar 1 reactie geven!**");
+			return -1;
+		}
+
+		if (reacted.Count == 0)
+		{
+			await SayNoResponse(channel);
+			return -1;
+		}
+
+		int index = Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(reacted[0].Name));
+
+		_logger.LogDebug("Index: {Index}", index);
+
+		if (index > 0 && index <= count)
+		{
+			return index - 1;
+		}
+
+		await channel.SendMessageAsync("**Dat was geen van de optionele emoji's!**");
 		return -1;
 	}
 
@@ -304,7 +305,14 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 
 		await channel.SendMessageAsync(question);
 		IDiscordInteractivityResult<IDiscordMessage> message = await channel.GetNextMessageAsync(user, timeout);
-		return message.TimedOut ? null : message.Result.Content;
+
+		if (message.TimedOut)
+		{
+			_logger.LogDebug("{Username} did not answer the question in channel {ChannelName} within {Timeout}.", user.Username, channel.Name, timeout);
+			return null;
+		}
+
+		return message.Result.Content;
 	}
 
 	public async Task ConfirmCommandExecuting(IDiscordMessage message)

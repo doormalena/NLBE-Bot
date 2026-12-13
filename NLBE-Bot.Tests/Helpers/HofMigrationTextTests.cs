@@ -38,15 +38,15 @@ public class HofMigrationTextTests
 		string result = HofMigrationText.Preview(new HofMigrationPreview(10, 10), restore, 5);
 
 		// Assert.
-		StringAssert.StartsWith(result, "**Voorbeeld van `nlbe migratehof`: er is nog niets aangepast.**");
-		StringAssert.Contains(result, "10 tier-bericht(en) worden opnieuw geplaatst door deze bot (10 van een andere bot)");
-		StringAssert.Contains(result, "**1 toevoegen**, 2 staan er al in, 3 niet meer goed genoeg, 4 onleesbaar.");
-		StringAssert.Contains(result, "- MARABUNTA\\_J4F: T34 (tier 5), 2242 dmg → plaats 1");
-		StringAssert.Contains(result, "**1 controleren**, 5 overslaan");
-		StringAssert.Contains(result, "- uploader, 08-12-2026");
-		StringAssert.Contains(result, "battle.wotbreplay");
-		StringAssert.Contains(result, "Gemiste replays worden opnieuw ingelezen");
-		StringAssert.EndsWith(result, "Typ **ja** binnen 5 minuten om dit uit te voeren.");
+		Assert.StartsWith("**Voorbeeld van `nlbe migratehof`: er is nog niets aangepast.**", result);
+		Assert.Contains("10 tier-bericht(en) worden opnieuw geplaatst door deze bot (10 van een andere bot)", result);
+		Assert.Contains("**1 toevoegen**, 2 staan er al in, 3 niet meer goed genoeg, 4 onleesbaar.", result);
+		Assert.Contains("- MARABUNTA\\_J4F: T34 (tier 5), 2242 dmg → plaats 1", result);
+		Assert.Contains("**1 controleren**, 5 overslaan", result);
+		Assert.Contains("- uploader, 08-12-2026", result);
+		Assert.Contains("battle.wotbreplay", result);
+		Assert.Contains("Gemiste replays worden opnieuw ingelezen", result);
+		Assert.EndsWith("Typ **ja** binnen 5 minuten om dit uit te voeren.", result);
 	}
 
 	[TestMethod]
@@ -56,7 +56,7 @@ public class HofMigrationTextTests
 		string result = HofMigrationText.Preview(new HofMigrationPreview(10, 0), new HofRestoreResult { Restored = 1 }, 5);
 
 		// Assert.
-		StringAssert.Contains(result, "alle tier-berichten zijn al van deze bot");
+		Assert.Contains("alle tier-berichten zijn al van deze bot", result);
 		Assert.DoesNotContain("opnieuw ingelezen", result);
 	}
 
@@ -75,9 +75,9 @@ public class HofMigrationTextTests
 		string result = HofMigrationText.Preview(new HofMigrationPreview(10, 0), restore, 5);
 
 		// Assert.
-		StringAssert.Contains(result, "- Player10:");
+		Assert.Contains("- Player10:", result);
 		Assert.DoesNotContain("- Player11:", result);
-		StringAssert.Contains(result, "- … en 2 meer.");
+		Assert.Contains("- … en 2 meer.", result);
 	}
 
 	[TestMethod]
@@ -96,8 +96,8 @@ public class HofMigrationTextTests
 
 		// Assert.
 		Assert.IsLessThanOrEqualTo(HofMigrationText.MaxMessageLength, result.Length);
-		StringAssert.Contains(result, "\n…\n");
-		StringAssert.EndsWith(result, "Typ **ja** binnen 5 minuten om dit uit te voeren.");
+		Assert.Contains("\n…\n", result);
+		Assert.EndsWith("Typ **ja** binnen 5 minuten om dit uit te voeren.", result);
 	}
 
 	[TestMethod]

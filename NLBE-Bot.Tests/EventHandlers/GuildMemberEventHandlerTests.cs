@@ -147,6 +147,12 @@ public class GuildMemberEventHandlerTests
 		// Assert.
 		guild.Received().GetChannel(Arg.Any<ulong>());
 		await member.DidNotReceive().GrantRoleAsync(Arg.Any<IDiscordRole>());
+		_loggerMock!.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("not started: a required channel, role or the Discord user is missing")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -237,6 +243,51 @@ public class GuildMemberEventHandlerTests
 		await member.Received().GrantRoleAsync(rulesNotReadRole);
 		await member.Received().RevokeRoleAsync(noobRole);
 		await _userServiceMock.Received().ChangeMemberNickname(member, Arg.Is<string>(name => name!.Contains(accountInfo.Nickname)));
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Registration of Tester finished as WoTB player WargamingUser (12345)")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleMemberAdded_FinishesRegistration_WhenPrivateMessagesCannotBeSent()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, IDiscordRole mustReadRulesRole) = ArrangeRegistration();
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>("Player"));
+		WotbAccountListItem account = new()
+		{
+			Nickname = "Player",
+			AccountId = 42
+		};
+		_accountsRepository!.SearchByNameAsync(SearchType.StartsWith, "Player").Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>([account]));
+		_clansRepository!.GetAccountClanInfoAsync(account.AccountId).Returns(Task.FromResult<WotbAccountClanInfo?>(new WotbAccountClanInfo
+		{
+			ClanId = NlbeClanId,
+			Clan = new WotbClanInfo
+			{
+				ClanId = NlbeClanId,
+				Tag = "NLBE"
+			}
+		}));
+		InvalidOperationException exception = new("Cannot send messages to this user");
+		member.SendMessageAsync(Arg.Any<string>()).Returns(Task.FromException<IDiscordMessage>(exception));
+
+		// Act.
+		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
+
+		// Assert.
+		await member.Received(2).SendMessageAsync(Arg.Any<string>());
+		await member.Received(1).GrantRoleAsync(mustReadRulesRole);
+		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, member);
+		_loggerMock!.Received(2).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Could not send a private message to Tester")),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -326,6 +377,12 @@ public class GuildMemberEventHandlerTests
 		// Assert.
 		await _messageServiceMock.Received(2).AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()); // Verify AskQuestion was called twice (first fail, then retry)
 		await _userServiceMock.Received().ChangeMemberNickname(member, Arg.Is<string>(s => s!.Contains(accountInfo.Nickname))); // Verify that the nickname was updated after successful second attempt
+		_loggerMock!.Received(1).Log(
+			LogLevel.Debug,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("No clan information for WoTB player SecondTry (12345); the nickname of Tester is set without a clan tag.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -751,6 +808,41 @@ public class GuildMemberEventHandlerTests
 	}
 
 	[TestMethod]
+	public async Task HandleMemberUpdated_LogsWarning_WhenTheNicknameChangeIsNotAllowed()
+	{
+		// Arrange.
+		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
+		guild.Id.Returns(_options!.Value.ServerId);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns([Substitute.For<IDiscordRole>()]);
+		member.DisplayName.Returns("Player");
+		member.Username.Returns("Owner");
+
+		_userServiceMock!.GetNicknameMatchingClanRole(member).Returns("[] Player");
+		UnauthorizedAccessException exception = new();
+		_userServiceMock.ChangeMemberNickname(member, "[] Player").Returns<bool>(_ => throw exception);
+		_handler!.Register(_discordClientMock!, Substitute.For<IBotState>());
+
+		// Act.
+		await _handler.HandleMemberUpdated(guild, member, "Player");
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Not allowed to change the nickname of Owner to [] Player")),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.DidNotReceive().Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Any<object>(),
+			Arg.Any<Exception?>(),
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
 	public async Task HandleMemberUpdated_ShouldSkip_WhenMemberIsNoob()
 	{
 		// Arrange.
@@ -856,6 +948,7 @@ public class GuildMemberEventHandlerTests
 		guild.GetChannel(_options!.Value.ChannelIds.OldMembers).Returns((IDiscordChannel?) null);
 
 		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Username.Returns("Leaver");
 
 		IBotState botState = Substitute.For<IBotState>();
 		botState.IgnoreEvents.Returns(false);
@@ -868,10 +961,18 @@ public class GuildMemberEventHandlerTests
 		_loggerMock!.Received().Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Old Members channel is missing")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Old Members channel is missing; the action is skipped. Check its configured ID.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Member Leaver") && o.ToString()!.Contains("left the server")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>()
+		);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!);
 	}
 
 	[TestMethod]
@@ -977,7 +1078,7 @@ public class GuildMemberEventHandlerTests
 		IDiscordMember member = CreateMember(1002, "Member", OtherRoleId);
 		IDiscordMember bot = CreateMember(1003, "Bot", true);
 		guild.GetAllMembersAsync().Returns([joinedWhileOffline, interrupted, member, bot]);
-		_botStateMock!.MembersWaitingForModerator.Returns([]);
+		_botStateMock!.GetMembersWaitingForModerator().Returns([]);
 		_messageServiceMock!.AskQuestion(welcomeChannel, Arg.Any<IDiscordUser>(), Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>(string.Empty));
 
 		// Act.
@@ -1001,7 +1102,7 @@ public class GuildMemberEventHandlerTests
 		(IDiscordGuild guild, IDiscordChannel welcomeChannel, _, _, _) = ArrangeRegistration();
 		IDiscordMember waiting = CreateMember(1001, "Waiting", _options!.Value.RoleIds.Noob);
 		guild.GetAllMembersAsync().Returns([waiting]);
-		_botStateMock!.MembersWaitingForModerator.Returns([1001UL]);
+		_botStateMock!.GetMembersWaitingForModerator().Returns([1001UL]);
 
 		// Act.
 		await _handler!.CatchUpRegistrations(_discordClientMock!, guild);
@@ -1020,7 +1121,7 @@ public class GuildMemberEventHandlerTests
 		(IDiscordGuild guild, _, _, _, _) = ArrangeRegistration();
 		IDiscordMember helped = CreateMember(1001, "Helped", OtherRoleId);
 		guild.GetAllMembersAsync().Returns([helped]);
-		_botStateMock!.MembersWaitingForModerator.Returns([1001UL, 1002UL]);
+		_botStateMock!.GetMembersWaitingForModerator().Returns([1001UL, 1002UL]);
 
 		// Act.
 		await _handler!.CatchUpRegistrations(_discordClientMock!, guild);
@@ -1063,7 +1164,7 @@ public class GuildMemberEventHandlerTests
 		noobRole.Id.Returns(_options!.Value.RoleIds.Noob);
 		member.Roles.Returns([noobRole]);
 		guild.GetAllMembersAsync().Returns([member]);
-		_botStateMock!.MembersWaitingForModerator.Returns([]);
+		_botStateMock!.GetMembersWaitingForModerator().Returns([]);
 		TaskCompletionSource<string?> answer = new();
 		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(answer.Task);
 		Task running = _handler!.HandleMemberAdded(_discordClientMock!, guild, member);

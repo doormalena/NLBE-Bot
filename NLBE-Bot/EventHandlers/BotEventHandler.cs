@@ -113,6 +113,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	{
 		if (guild.Id != _options.ServerId)
 		{
+			_logger.LogDebug("Catch-up of missed events skipped for guild {GuildId}: it is not the configured server.", guild.Id);
 			return;
 		}
 
@@ -124,10 +125,16 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 
 		try
 		{
-			// Each part logs, and catches, its own errors.
+			// Each part logs, and catches, its own errors. Resumed registrations are not awaited: they wait days for an answer.
 			await _guildMemberHandler.CatchUpRegistrations(discordClient, guild);
 			await _messageHandler.CatchUpRulesAcceptances(guild);
 			await _messageHandler.CatchUpUploads(guild, now);
+			_logger.LogInformation("Catch-up of missed events finished: registrations, rules acceptances and replay uploads checked.");
+		}
+		catch (Exception ex)
+		{
+			// The catch-up runs in the background, so an error would otherwise go unnoticed.
+			_logger.LogError(ex, "Catch-up of missed events failed; it runs again on the next start or reconnect.");
 		}
 		finally
 		{
@@ -264,6 +271,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 				{
 					_logger.LogWarning("Bot is not configured to handle guild {GuildId}. Leaving the guild.", guild.Key);
 					await guild.Value.LeaveAsync();
+					_logger.LogInformation("Left guild {GuildId}.", guild.Key);
 				}
 			}
 		}

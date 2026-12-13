@@ -537,16 +537,25 @@ internal class UserService(ILogger<UserService> logger,
 			if (index >= 0 && searchResults.Count >= 1)
 			{
 				WotbAccountInfo? account = await _accountRepository.GetByIdAsync(searchResults[index].AccountId);
+
+				if (account == null)
+				{
+					_logger.LogWarning("Player {PlayerName} ({AccountId}) was found by name, but their account details could not be loaded.", searchResults[index].Nickname, searchResults[index].AccountId);
+				}
+
 				await ShowMemberInfo(channel, account);
 				return account;
 			}
 			else
 			{
+				// With more than one result, WaitForReply already logged that no valid choice was made.
+				_logger.LogInformation("Player search for {SearchTerm} ended without a player: {Count} result(s), chosen index {Choice}.", naam, searchResults.Count, index);
 				await _messageService.SendMessage(channel, member, guildName, "**Gebruiker (**`" + naam + "`**) kon niet gevonden worden!**");
 			}
 		}
 		else
 		{
+			_logger.LogInformation("Player search for {SearchTerm} ended without a player: the search returned nothing.", naam);
 			await _messageService.SendMessage(channel, member, guildName, "**Gebruiker (**`" + naam.AdaptToChat() + "`**) kon niet gevonden worden!**");
 		}
 

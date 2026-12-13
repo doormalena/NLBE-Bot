@@ -40,7 +40,7 @@ public class WotbConnection(HttpClient client,
 		{
 			// The application ID is sent in the form, so the URL can be logged.
 			long started = Stopwatch.GetTimestamp();
-			using HttpResponseMessage response = await _httpClient.PostAsync(url, form);
+			using HttpResponseMessage response = await SendAsync(url, form, relativeUrl, started);
 			double elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
 			if ((int) response.StatusCode >= 500)
@@ -82,6 +82,22 @@ public class WotbConnection(HttpClient client,
 		throw new TimeoutException("Max retries exceeded due to rate limiting.");
 	}
 
+	/// <summary>
+	/// Posts the form; a network failure or time-out is logged with the endpoint and how long it took, and rethrown unchanged.
+	/// </summary>
+	private async Task<HttpResponseMessage> SendAsync(string url, MultipartFormDataContent form, string relativeUrl, long started)
+	{
+		try
+		{
+			return await _httpClient.PostAsync(url, form);
+		}
+		catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+		{
+			_logger.LogWarning(ex, "WotB API {RelativeUrl} could not be reached after {ElapsedMs:F0} ms.", relativeUrl.Split('?')[0], Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+			throw;
+		}
+	}
+
 	private static string Truncate(string content)
 	{
 		return content.Length <= MaxLoggedContentLength ? content : content[..MaxLoggedContentLength] + "…";
@@ -89,9 +105,18 @@ public class WotbConnection(HttpClient client,
 
 	private async Task<bool> HandleApiError(int attempt, JsonElement root, string relativeUrl)
 	{
-		JsonElement error = root.GetProperty("error");
-		int errorCode = error.GetProperty("code").GetInt32();
-		string? message = error.GetProperty("message").GetString();
+		if (!root.TryGetProperty("error", out JsonElement error) || error.ValueKind != JsonValueKind.Object ||
+			!error.TryGetProperty("code", out JsonElement codeElement) || codeElement.ValueKind != JsonValueKind.Number ||
+			!codeElement.TryGetInt32(out int errorCode))
+		{
+			// The response is not logged: Wargaming errors can echo the application ID.
+			_logger.LogWarning("WotB API {RelativeUrl} returned status error without an error code.", relativeUrl);
+			throw new InvalidOperationException("API error without an error code.");
+		}
+
+		string? message = error.TryGetProperty("message", out JsonElement messageElement) && messageElement.ValueKind == JsonValueKind.String
+			? messageElement.GetString()
+			: null;
 
 		if (errorCode == 407)
 		{

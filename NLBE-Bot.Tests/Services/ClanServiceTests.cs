@@ -1,5 +1,6 @@
 namespace NLBE_Bot.Tests.Services;
 
+using Microsoft.Extensions.Logging;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
@@ -16,6 +17,7 @@ public class ClanServiceTests
 
 	private IMessageService? _messageServiceMock;
 	private IClansRepository? _clansRepositoryMock;
+	private ILogger<ClanService>? _loggerMock;
 	private IDiscordChannel? _channelMock;
 	private IDiscordMember? _memberMock;
 	private IDiscordUser? _userMock;
@@ -26,18 +28,20 @@ public class ClanServiceTests
 	{
 		_messageServiceMock = Substitute.For<IMessageService>();
 		_clansRepositoryMock = Substitute.For<IClansRepository>();
+		_loggerMock = Substitute.For<ILogger<ClanService>>();
 		_channelMock = Substitute.For<IDiscordChannel>();
 		_memberMock = Substitute.For<IDiscordMember>();
 		_userMock = Substitute.For<IDiscordUser>();
-		_clanService = new ClanService(_messageServiceMock, _clansRepositoryMock);
+		_clanService = new ClanService(_messageServiceMock, _clansRepositoryMock, _loggerMock);
 	}
 
 	[TestMethod]
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsExactly<ArgumentNullException>(() => new ClanService(null!, _clansRepositoryMock!));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new ClanService(_messageServiceMock!, null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ClanService(null!, _clansRepositoryMock!, _loggerMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ClanService(_messageServiceMock!, null!, _loggerMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ClanService(_messageServiceMock!, _clansRepositoryMock!, null!));
 	}
 
 	#region ShowClanInfo
@@ -182,6 +186,7 @@ public class ClanServiceTests
 		// Assert.
 		Assert.IsNull(result);
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, GuildName, "**Clan(NLB) is niet gevonden! (In een lijst van 2 clans)**");
+		VerifyLogged("Clan search for NLB found no clan with that tag among 2 result(s).");
 	}
 
 	[TestMethod]
@@ -250,6 +255,7 @@ public class ClanServiceTests
 		Assert.IsNull(result);
 		await _messageServiceMock.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
 		await _messageServiceMock.DidNotReceiveWithAnyArgs().SayBeMoreSpecific(default!);
+		VerifyLogged("Clan search for NLBE ended without a clan: no clan was chosen from 2 matching tags.");
 	}
 
 	[TestMethod]
@@ -281,6 +287,7 @@ public class ClanServiceTests
 		// Assert.
 		Assert.IsNull(result);
 		await _messageServiceMock!.Received(1).SayBeMoreSpecific(_channelMock!);
+		VerifyLogged("Clan search for NLBE ended without a clan: 9 matching tags are too many to choose from.");
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().WaitForReply(default!, default!, default!, default!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
 	}
@@ -317,6 +324,11 @@ public class ClanServiceTests
 	}
 
 	#endregion
+
+	private void VerifyLogged(string message)
+	{
+		_loggerMock!.Received(1).Log(LogLevel.Information, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString() == message), null, Arg.Any<Func<object, Exception?, string>>());
+	}
 
 	private void SetupSearchResult(string name, bool loadMembers, params WotbClanListItem[] clans)
 	{

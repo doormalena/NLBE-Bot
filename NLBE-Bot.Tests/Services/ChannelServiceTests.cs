@@ -99,6 +99,7 @@ public class ChannelServiceTests
 		channelMock.GetMessagesAsync(100).Returns(Task.FromResult<IReadOnlyList<IDiscordMessage>>(
 		   [unpinnedMessage, pinnedMessage]
 		 ));
+		channelMock.Name.Returns("welkom");
 
 		// Act.
 		await _channelService!.CleanChannelAsync(channelMock);
@@ -106,6 +107,12 @@ public class ChannelServiceTests
 		// Assert.
 		await channelMock.Received(1).DeleteMessageAsync(unpinnedMessage);
 		await channelMock.DidNotReceive().DeleteMessageAsync(pinnedMessage);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString() == "Deleted 1 message(s) in channel welkom."),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]

@@ -41,25 +41,39 @@ internal sealed class DiscordAlertService(AlertQueue queue,
 		{
 			while (!stoppingToken.IsCancellationRequested)
 			{
-				using CancellationTokenSource summaryTimeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-				summaryTimeout.CancelAfter(SummaryInterval);
-
-				try
-				{
-					Alert alert = await _queue.Reader.ReadAsync(summaryTimeout.Token);
-					await WaitUntilConnectedAsync(stoppingToken);
-					await ProcessAsync(alert, DateTimeOffset.Now);
-				}
-				catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
-				{
-					// No alert for a while: report alerts that were held back, if any.
-					await PostSummaryAsync();
-				}
+				await ProcessNextAsync(SummaryInterval, stoppingToken);
 			}
 		}
 		catch (OperationCanceledException)
 		{
 			// The bot is stopping.
+		}
+	}
+
+	/// <summary>
+	/// Posts the next alert, or a summary of held back alerts when none arrives within <paramref name="summaryInterval"/>.
+	/// Only throws when the bot is stopping: a failing BackgroundService would stop the whole host, and with it the bot.
+	/// </summary>
+	internal async Task ProcessNextAsync(TimeSpan summaryInterval, CancellationToken stoppingToken)
+	{
+		using CancellationTokenSource summaryTimeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+		summaryTimeout.CancelAfter(summaryInterval);
+
+		try
+		{
+			Alert alert = await _queue.Reader.ReadAsync(summaryTimeout.Token);
+			await WaitUntilConnectedAsync(stoppingToken);
+			await ProcessAsync(alert, DateTimeOffset.Now);
+		}
+		catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
+		{
+			// No alert for a while: report alerts that were held back, if any.
+			await PostSummaryAsync();
+		}
+		catch (Exception ex) when (ex is not OperationCanceledException)
+		{
+			// Logged from the NLBE_Bot.Logging namespace, so this is never alerted itself.
+			_logger.LogError(ex, "Alert could not be processed and is dropped; alerting continues.");
 		}
 	}
 

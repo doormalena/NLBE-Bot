@@ -21,6 +21,7 @@ using WorldOfTanksBlitzApi.Models;
 public class UserServiceTests
 {
 	private static readonly string[] AllAccountFieldNames = ["Gebruikersnaam", "Clan", "Rol", "Clan gejoined op", "SpelerID", "Rating (WR)", "Winrate", "Gem. damage", "Battles"];
+	private static readonly string[] EscapedChoiceNames = ["Test_one", "TestTwo"];
 	private static readonly string[] SixPlayerNames = ["Anna", "Bob", "Carl", "Dirk", "Eva", "Fred"];
 	private static readonly string[] SixMemberNames = ["Anna#0001", "Bob#0002", "Carl#0003", "Dirk#0004", "Eva#0005", "Fred#0006"];
 	private static readonly string[] FirstColumnMemberNames = ["Anna#0001", "Bob#0002"];
@@ -829,6 +830,43 @@ public class UserServiceTests
 
 		// Assert.
 		Assert.IsNull(result);
+		_loggerMock!.Received(1).Log(LogLevel.Information, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString() == "Player search for NonExistentPlayer ended without a player: 0 result(s), chosen index 0."), null, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task SearchPlayer_SaysNotFoundAndLogs_WhenTheSearchReturnsNothing()
+	{
+		// Arrange.
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		_accountsRepositoryMock!.SearchByNameAsync(SearchType.StartsWith, "Test", 20)
+			.Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>(null!));
+
+		// Act.
+		WotbAccountInfo? result = await _userService!.SearchPlayer(_channelMock!, _memberMock!, user, "Guild", "Test");
+
+		// Assert.
+		Assert.IsNull(result);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "Guild", "**Gebruiker (**`Test`**) kon niet gevonden worden!**");
+		_loggerMock!.Received(1).Log(LogLevel.Information, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString() == "Player search for Test ended without a player: the search returned nothing."), null, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task SearchPlayer_LogsWarning_WhenTheAccountOfTheFoundPlayerCannotBeLoaded()
+	{
+		// Arrange.
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		_accountsRepositoryMock!.SearchByNameAsync(SearchType.StartsWith, "Test", 20).Returns(
+		[
+			new WotbAccountListItem { AccountId = 1, Nickname = "TestOne" }
+		]);
+		_accountsRepositoryMock.GetByIdAsync(1).Returns((WotbAccountInfo?) null);
+
+		// Act.
+		WotbAccountInfo? result = await _userService!.SearchPlayer(_channelMock!, _memberMock!, user, "Guild", "Test");
+
+		// Assert.
+		Assert.IsNull(result);
+		_loggerMock!.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString() == "Player TestOne (1) was found by name, but their account details could not be loaded."), null, Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -887,7 +925,7 @@ public class UserServiceTests
 
 		// Assert.
 		Assert.AreSame(chosen, result);
-		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, user, "1. Test\\_one" + Environment.NewLine + "2. TestTwo" + Environment.NewLine, Arg.Is<IReadOnlyList<string>>(names => names.SequenceEqual(new[] { "Test_one", "TestTwo" })));
+		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, user, "1. Test\\_one" + Environment.NewLine + "2. TestTwo" + Environment.NewLine, Arg.Is<IReadOnlyList<string>>(names => names.SequenceEqual(EscapedChoiceNames)));
 		await _messageServiceMock.Received(1).CreateEmbed(_channelMock!, Arg.Any<EmbedOptions>());
 	}
 
@@ -910,6 +948,7 @@ public class UserServiceTests
 		Assert.IsNull(result);
 		await _messageServiceMock.Received(1).SendMessage(_channelMock!, _memberMock, "Guild", "**Gebruiker (**`Test`**) kon niet gevonden worden!**");
 		await _accountsRepositoryMock.DidNotReceiveWithAnyArgs().GetByIdAsync(default);
+		_loggerMock!.Received(1).Log(LogLevel.Information, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString() == "Player search for Test ended without a player: 2 result(s), chosen index -1."), null, Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	#endregion

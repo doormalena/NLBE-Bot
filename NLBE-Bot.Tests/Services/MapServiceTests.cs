@@ -93,6 +93,12 @@ public class MapServiceTests
 
 		// Assert.
 		Assert.IsEmpty(result);
+		_loggerMock.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString() == "The map data could not be loaded; replays are shown without map images."),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]

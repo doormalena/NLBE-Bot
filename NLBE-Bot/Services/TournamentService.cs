@@ -328,6 +328,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		IDiscordMessage? theMessage = await GetSignUpMessage(tournamentSignUpChannel, hoeveelste.Value);
 		if (theMessage == null)
 		{
+			_logger.LogInformation("Tournament sign-up message {Number} not found in {ChannelName}; no teams read.", hoeveelste.Value + 1, tournamentSignUpChannel.Name);
 			await _messageService.SendMessage(channel, member, guildName, "**Dit bericht kon niet gevonden worden!**");
 			return null;
 		}
@@ -407,6 +408,10 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			{
 				AddLogEntry(tiers, logMessage.Content.Split(Constants.LOG_SPLIT_CHAR));
 			}
+		}
+		else
+		{
+			_logger.LogDebug("The log channel has no entries from {SignUpDate}, the day of the tournament sign-up message.", signUpDate);
 		}
 
 		tiers = EditWhenRedundance(tiers);

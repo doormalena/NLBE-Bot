@@ -81,11 +81,19 @@ public class MessageServiceTests
 		resultMock.TimedOut.Returns(true);
 		_channelMock!.GetNextMessageAsync(_userMock!, Arg.Any<TimeSpan>()).Returns(Task.FromResult(resultMock));
 
+		_userMock!.Username.Returns("Player");
+
 		// Act.
 		string? answer = await _service!.AskQuestion(_channelMock!, _userMock!, "Q", TimeSpan.FromDays(2));
 
 		// Assert.
 		Assert.IsNull(answer);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Debug,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString()!.StartsWith("Player did not answer the question")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -109,16 +117,8 @@ public class MessageServiceTests
 		_channelMock!.SendMessageAsync("msg")
 			   .Returns<Task<IDiscordMessage>>(_ => throw new Exception("unauthorized"));
 
-		// Create partial substitute so we can verify calls to public methods
-		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
-			_discordClientMock!,
-			_loggerMock!,
-			_discordMessageUtilsMock!,
-			_mapServiceMock!
-		);
-
 		// Act.
-		IDiscordMessage? result = await serviceSub.SendMessage(_channelMock!, _memberMock!, "GuildName", "msg");
+		IDiscordMessage? result = await _service!.SendMessage(_channelMock!, _memberMock!, "GuildName", "msg");
 
 		// Assert.
 		Assert.IsNull(result);
@@ -128,9 +128,9 @@ public class MessageServiceTests
 			Arg.Is<object>(v => v!.ToString()!.Contains("Could not send message to channel")),
 			Arg.Any<Exception>(),
 			Arg.Any<Func<object, Exception?, string>>());
-		await serviceSub.Received(1).SayBotNotAuthorized(_channelMock!);
-		await serviceSub.Received(1).SendPrivateMessage(_memberMock!, "GuildName", "msg");
-		await serviceSub.DidNotReceiveWithAnyArgs().SayTooManyCharacters(default!);
+		await _channelMock.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains("De bot heeft onvoldoende rechten")));
+		await _channelMock.DidNotReceive().SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains("te veel characters")));
+		await _memberMock!.Received(1).SendMessageAsync("msg");
 	}
 
 	[TestMethod]
@@ -140,16 +140,8 @@ public class MessageServiceTests
 		_channelMock!.SendMessageAsync("msg")
 			   .Returns<Task<IDiscordMessage>>(_ => throw new Exception("Some other error"));
 
-		// Create partial mock of MessageService so we can verify calls to public methods
-		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
-			_discordClientMock!,
-			_loggerMock!,
-			_discordMessageUtilsMock!,
-			_mapServiceMock!
-		);
-
 		// Act.
-		IDiscordMessage? result = await serviceSub.SendMessage(_channelMock!, _memberMock!, "GuildName", "msg");
+		IDiscordMessage? result = await _service!.SendMessage(_channelMock!, _memberMock!, "GuildName", "msg");
 
 		// Assert.
 		Assert.IsNull(result);
@@ -159,9 +151,9 @@ public class MessageServiceTests
 			Arg.Is<object>(v => v!.ToString()!.Contains("Could not send message to channel")),
 			Arg.Any<Exception>(),
 			Arg.Any<Func<object, Exception?, string>>());
-		await serviceSub.Received(1).SayTooManyCharacters(_channelMock!);
-		await serviceSub.Received(1).SendPrivateMessage(_memberMock!, "GuildName", "msg");
-		await serviceSub.DidNotReceiveWithAnyArgs().SayBotNotAuthorized(default!);
+		await _channelMock.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains("te veel characters")));
+		await _channelMock.DidNotReceive().SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains("De bot heeft onvoldoende rechten")));
+		await _memberMock!.Received(1).SendMessageAsync("msg");
 	}
 
 	[TestMethod]
@@ -263,6 +255,7 @@ public class MessageServiceTests
 		// Arrange.
 		_channelMock!.SendMessageAsync(Arg.Any<IDiscordEmbed>())
 			   .Returns<Task<IDiscordMessage>>(_ => throw new Exception("fail"));
+		_channelMock.Name.Returns("bot-test");
 
 		// Act.
 		await _service!.SayTooManyCharacters(_channelMock!);
@@ -271,7 +264,7 @@ public class MessageServiceTests
 		_loggerMock!.Received(1).Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v!.ToString()!.Contains("Something went wrong while trying to send an embedded message")),
+			Arg.Is<object>(v => v!.ToString()! == "Could not send the embedded message Onvoldoende rechten to channel bot-test."),
 			Arg.Any<Exception>(),
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -312,7 +305,7 @@ public class MessageServiceTests
 		_loggerMock!.Received(1).Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v!.ToString()!.Contains("Something went wrong while trying to send an embedded message")),
+			Arg.Is<object>(v => v!.ToString()!.Contains("Could not send the embedded message")),
 			Arg.Any<Exception>(),
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -398,7 +391,7 @@ public class MessageServiceTests
 		_loggerMock!.Received(1).Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v!.ToString()!.Contains("Something went wrong while trying to send an embedded message")),
+			Arg.Is<object>(v => v!.ToString()!.Contains("Could not send the embedded message")),
 			Arg.Any<Exception>(),
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -440,7 +433,7 @@ public class MessageServiceTests
 		_loggerMock!.Received(1).Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v!.ToString()!.Contains("Something went wrong while trying to send an embedded message")),
+			Arg.Is<object>(v => v!.ToString()!.Contains("Could not send the embedded message")),
 			Arg.Any<Exception>(),
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -484,7 +477,7 @@ public class MessageServiceTests
 		_loggerMock!.Received(1).Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v!.ToString()!.Contains("Something went wrong while trying to send an embedded message")),
+			Arg.Is<object>(v => v!.ToString()!.Contains("Could not send the embedded message")),
 			Arg.Any<Exception>(),
 			Arg.Any<Func<object, Exception?, string>>()
 		);

@@ -38,9 +38,10 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		_logger.LogInformation("Daily nickname check started.");
 		long started = System.Diagnostics.Stopwatch.GetTimestamp();
 
-		await VerifyServerNicknames(guild, now);
-
-		_logger.LogInformation("Daily nickname check finished in {ElapsedSeconds:F1} s.", System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds);
+		if (await VerifyServerNicknames(guild, now))
+		{
+			_logger.LogInformation("Daily nickname check finished in {ElapsedSeconds:F1} s.", System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds);
+		}
 	}
 
 	private static bool ShouldVerifyServerNicknames(DateTime now, DateTime? lastUpdate)
@@ -49,7 +50,8 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		return !lastUpdate.HasValue || lastUpdate.Value.Date != now.Date;
 	}
 
-	private async Task VerifyServerNicknames(IDiscordGuild guild, DateTime now)
+	/// <returns>Whether the check ran to the end.</returns>
+	private async Task<bool> VerifyServerNicknames(IDiscordGuild guild, DateTime now)
 	{
 		DateTime? lastSuccessfull = _botState.LasTimeServerNicknamesWereVerified; // Temporary store the last successful verification time.
 
@@ -58,9 +60,10 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			_botState.LasTimeServerNicknamesWereVerified = now; // Update the last successful verification time to now to prevent multiple executions in parallel.
 
 			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel bottestChannel) ||
-				Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.Members), _logger, $"Default member role with id `{_options.RoleIds.Members}`", out IDiscordRole memberRole))
+				Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.Members), _logger, "Members role", out IDiscordRole memberRole))
 			{
-				return;
+				_logger.LogWarning("Daily nickname check skipped until tomorrow: the Bot Test channel {ChannelId} or the Members role {RoleId} is missing.", _options.ChannelIds.BotTest, _options.RoleIds.Members);
+				return false;
 			}
 
 			IReadOnlyCollection<IDiscordMember> members = await guild.GetAllMembersAsync();
@@ -75,11 +78,13 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			}
 
 			await NotifyNicknameIssues(bottestChannel, guild, invalidPlayerMatches, invalidPlayerClanMatches);
+			return true;
 		}
 		catch (Exception ex)
 		{
 			_botState.LasTimeServerNicknamesWereVerified = lastSuccessfull; // Reset the last successful verification time to the last known good state.
 			_logger.LogError(ex, "An error occurred while verifying all server nicknames; the check will be retried.");
+			return false;
 		}
 	}
 
@@ -152,7 +157,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			if (sent)
 			{
 				privateMessagesSent++;
-				_logger.LogWarning("Nickname {Nickname} of {Username} does not match any WoTB player name; a private message asked them to correct it.", memberNotFound.DisplayName, memberNotFound.Username);
+				_logger.LogInformation("Nickname {Nickname} of {Username} does not match any WoTB player name; a private message asked them to correct it.", memberNotFound.DisplayName, memberNotFound.Username);
 				await _messageService.SendMessage(bottestChannel, null, guild.Name, $"De gebruikersbijnaam **{memberNotFound.DisplayName}** van **{memberNotFound.Username}** komt niet overeen met een WoTB-spelersnaam. Er is een privébericht verstuurd met het verzoek tot correctie.");
 			}
 			else
