@@ -1,11 +1,14 @@
 namespace NLBE_Bot.Models;
 
+using System;
+using System.Collections.Generic;
+
 /// <summary>
-/// The outcome of restoring the Hall of Fame from the mastery replays channel.
+/// The outcome of restoring the Hall of Fame from the mastery replays channel, or of its preview.
 /// </summary>
 internal sealed class HofRestoreResult
 {
-	/// <summary>Results with a Hall of Fame position that were added to the Hall of Fame.</summary>
+	/// <summary>Results with a Hall of Fame position that were (or, in a preview, would be) added to the Hall of Fame.</summary>
 	public int Restored
 	{
 		get; set;
@@ -29,7 +32,7 @@ internal sealed class HofRestoreResult
 		get; set;
 	}
 
-	/// <summary>Replay uploads the bot never finished, now checked for the Hall of Fame.</summary>
+	/// <summary>Replay uploads the bot never finished, checked (or, in a preview, to check) for the Hall of Fame.</summary>
 	public int UploadsProcessed
 	{
 		get; set;
@@ -40,4 +43,25 @@ internal sealed class HofRestoreResult
 	{
 		get; set;
 	}
+
+	/// <summary>The entries counted in <see cref="Restored"/>, oldest first.</summary>
+	public List<HofRestoredEntry> RestoredEntries
+	{
+		get;
+	} = [];
+
+	/// <summary>The uploads counted in <see cref="UploadsProcessed"/>, oldest first.</summary>
+	public List<HofMissedUpload> MissedUploads
+	{
+		get;
+	} = [];
 }
+
+/// <param name="Position">The position of the entry for its tank when it was added.</param>
+internal sealed record HofRestoredEntry(TankHof Entry, int Position);
+
+internal sealed record HofMissedUpload(string Username, DateTimeOffset Posted, string FileName);
+
+/// <param name="TierMessages">The tier messages in the Hall of Fame channel.</param>
+/// <param name="ForeignMessages">The tier messages another bot posted; when there are any, all tier messages are reposted.</param>
+internal sealed record HofMigrationPreview(int TierMessages, int ForeignMessages);

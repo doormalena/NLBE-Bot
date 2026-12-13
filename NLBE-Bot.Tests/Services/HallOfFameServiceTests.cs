@@ -576,6 +576,39 @@ public class HallOfFameServiceTests
 	#region MigrateHOFMessages
 
 	[TestMethod]
+	public async Task PreviewMigration_CountsTheTierMessages_AndThoseOfAnotherBot()
+	{
+		// Arrange.
+		IDiscordMessage tier10 = CreateTierMessage(10, 1);
+		IDiscordMessage tier9 = CreateTierMessage(9, 2);
+		IDiscordMessage other = Substitute.For<IDiscordMessage>();
+		other.Embeds.Returns([]);
+		SetAuthor(tier10, OtherBotUserId);
+		ArrangeHallOfFame(other, tier9, tier10);
+
+		// Act.
+		HofMigrationPreview? result = await _service.PreviewMigration(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(new HofMigrationPreview(2, 1), result);
+		await tier10.DidNotReceive().DeleteAsync();
+		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+	}
+
+	[TestMethod]
+	public async Task PreviewMigration_ReturnsNull_WhenTheChannelIsMissing()
+	{
+		// Arrange.
+		_guildMock.GetChannel(HallOfFameChannelId).Returns((IDiscordChannel?) null);
+
+		// Act.
+		HofMigrationPreview? result = await _service.PreviewMigration(_guildMock);
+
+		// Assert.
+		Assert.IsNull(result);
+	}
+
+	[TestMethod]
 	public async Task MigrateHOFMessages_RepostsAllTierMessagesOldestFirst_AndDeletesTheOldOnes()
 	{
 		// Arrange.
@@ -1186,6 +1219,73 @@ public class HallOfFameServiceTests
 	}
 
 	[TestMethod]
+	public async Task RestoreMissingEntries_ChangesNothing_InAPreview()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		ArrangeUploader(NlbeRoleId);
+		// In a preview the tier messages may still be of the old bot: the migration reposts them first.
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 4000)]));
+		SetAuthor(tierMessage, OtherBotUserId);
+		ArrangeHallOfFame(tierMessage);
+		IDiscordMessage upload = CreateUpload(BotJoinedAt.AddDays(2));
+		ArrangeMasteryReplays(upload, CreateResult(ResultDescription("r1", 5000, 1), BotJoinedAt.AddDays(1)));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock, preview: true);
+
+		// Assert.
+		Assert.AreEqual(1, result!.Restored);
+		HofRestoredEntry restored = result.RestoredEntries.Single();
+		Assert.AreEqual("Carol", restored.Entry.Speler);
+		Assert.AreEqual(1, restored.Position);
+		Assert.AreEqual(1, result.UploadsProcessed);
+		Assert.AreEqual("battle.wotbreplay", result.MissedUploads.Single().FileName);
+		await tierMessage.DidNotReceiveWithAnyArgs().ModifyAsync(default(IDiscordEmbed)!);
+		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().ConfirmCommandExecuting(default!);
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_CountsAnEntryForANewTierMessage_InAPreview()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		ArrangeHallOfFame();
+		ArrangeMasteryReplays(CreateResult(ResultDescription("r1", 5000, 1), BotJoinedAt.AddDays(1)));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock, preview: true);
+
+		// Assert.
+		Assert.AreEqual(1, result!.Restored);
+		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_ReadsTheHallOfFameOnce_ForSeveralResults()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 4000)]));
+		ArrangeHallOfFame(tierMessage);
+		ArrangeMasteryReplays(
+			CreateResult(ResultDescription("r2", 4500, 2), BotJoinedAt.AddDays(2), id: 2),
+			CreateResult(ResultDescription("r1", 5000, 1), BotJoinedAt.AddDays(1), id: 1));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(2, result!.Restored);
+		await _hallOfFameChannelMock.Received(1).GetMessagesAsync(100);
+		await tierMessage.Received(2).ModifyAsync(Arg.Any<IDiscordEmbed>());
+		List<TankHof> entries = ReadModifiedHallOfFame(tierMessage, 8).Single().Item2;
+		CollectionAssert.AreEqual(new[] { 5000, 4500, 4000 }, entries.Select(entry => entry.Damage).ToArray());
+	}
+
+	[TestMethod]
 	[DataRow(NlbeRoleId)]
 	[DataRow(Nlbe2RoleId)]
 	public async Task RestoreMissingEntries_ChecksUploadsTheBotNeverFinished(ulong roleId)
@@ -1431,10 +1531,13 @@ public class HallOfFameServiceTests
 		return new DiscordEmbedWrapper(new DiscordEmbedBuilder { Title = title, Description = description }.Build());
 	}
 
+	/// <summary>
+	/// The embed of the last edit of the message.
+	/// </summary>
 	private static IDiscordEmbed GetModifiedEmbed(IDiscordMessage message)
 	{
 		return (IDiscordEmbed) message.ReceivedCalls()
-			.Single(call => call.GetMethodInfo().Name == nameof(IDiscordMessage.ModifyAsync) && call.GetArguments().Length == 1)
+			.Last(call => call.GetMethodInfo().Name == nameof(IDiscordMessage.ModifyAsync) && call.GetArguments().Length == 1)
 			.GetArguments()[0]!;
 	}
 

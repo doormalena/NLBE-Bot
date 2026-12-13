@@ -38,6 +38,8 @@ internal class BotCommands(IDiscordClient discordClient,
 						   IWeeklyEventService weeklyEventHandler) : BaseCommandModule
 {
 	private const string HofChannelNotFound = "**Hall Of Fame kanaal kon niet gevonden worden!**";
+	private const string HofRestoreNotPossible = "**De Hall Of Fame kon niet hersteld worden: het mastery-replays kanaal of de bot zelf is niet gevonden.**";
+	private const int HofConfirmationTimeoutInMinutes = 5;
 	private const int MAX_NAME_LENGTH_IN_WOTB = 25;
 	private const int MAX_TANK_NAME_LENGTH_IN_WOTB = 14;
 
@@ -1880,7 +1882,8 @@ internal class BotCommands(IDiscordClient discordClient,
 	[Command("MigrateHOF")]
 	[Aliases("migreerhof")]
 	[Description("Plaatst de Hall Of Fame berichten opnieuw als deze bot, zodat ze weer aangepast kunnen worden. Nodig nadat de bot vervangen is. " +
-				 "Daarna worden de resultaten met een HOF-positie die niet in de HOF staan toegevoegd, en worden gemiste replays alsnog gecontroleerd.")]
+				 "Daarna worden de resultaten met een HOF-positie die niet in de HOF staan toegevoegd, en worden gemiste replays alsnog gecontroleerd. " +
+				 "Toont eerst een voorbeeld; pas na het antwoord 'ja' wordt er iets aangepast.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task MigrateHof(CommandContext ctx)
 	{
@@ -1893,39 +1896,85 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
-			// The Hall of Fame can only be restored once this bot can edit all tier messages. When reposting them fails, the
-			// exception ends the command before the restore.
-			int? reposted = await _hallOfFameService.MigrateHOFMessages(ctx.Guild);
-
-			if (reposted == null)
+			if (await ConfirmHofMigration(ctx, caller))
 			{
-				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofChannelNotFound);
-				await _messageService.ConfirmCommandExecuted(ctx.Message);
-				return;
-			}
-
-			string migrated = reposted == 0
-				? "**Alle Hall Of Fame berichten zijn al van deze bot.**"
-				: $"**{reposted} Hall Of Fame bericht(en) opnieuw geplaatst!**";
-			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, migrated);
-
-			HofRestoreResult? restored = await _hallOfFameService.RestoreMissingEntries(ctx.Guild);
-
-			if (restored == null)
-			{
-				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, "**De Hall Of Fame kon niet hersteld worden: het mastery-replays kanaal of de bot zelf is niet gevonden.**");
-			}
-			else
-			{
-				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name,
-					$"**Hall Of Fame hersteld!**\n" +
-					$"Resultaten met een HOF-positie: {restored.Restored} toegevoegd, {restored.AlreadyPresent} stonden er al in, {restored.NotGoodEnough} niet meer goed genoeg.\n" +
-					$"Gemiste replays: {restored.UploadsProcessed} gecontroleerd, {restored.UploadsSkipped} overgeslagen (geen NLBE-lid meer).\n" +
-					$"Mislukt: {restored.Failed} (zie het log).");
+				await MigrateAndRestoreHof(ctx, caller);
 			}
 
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
 		});
+	}
+
+	/// <summary>
+	/// Shows what <c>nlbe migratehof</c> would change, without changing anything, and waits for the caller to confirm it.
+	/// </summary>
+	/// <returns><c>true</c> when the caller confirmed; <c>false</c> when there is nothing to do, or it was not confirmed in time.</returns>
+	private async Task<bool> ConfirmHofMigration(IDiscordCommandContext ctx, IDiscordMember caller)
+	{
+		HofMigrationPreview? migration = await _hallOfFameService.PreviewMigration(ctx.Guild);
+
+		if (migration == null)
+		{
+			await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofChannelNotFound);
+			return false;
+		}
+
+		HofRestoreResult? restore = await _hallOfFameService.RestoreMissingEntries(ctx.Guild, preview: true);
+
+		if (restore == null)
+		{
+			await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofRestoreNotPossible);
+			return false;
+		}
+
+		if (!HofMigrationText.HasChanges(migration, restore))
+		{
+			_logger.LogInformation("Hall of Fame migration not needed: nothing to repost or restore.");
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Er is niets te migreren of te herstellen: de Hall Of Fame is bijgewerkt.**");
+			return false;
+		}
+
+		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, HofMigrationText.Preview(migration, restore, HofConfirmationTimeoutInMinutes));
+		IDiscordInteractivityResult<IDiscordMessage> reply = await ctx.Channel.GetNextMessageAsync(ctx.User, TimeSpan.FromMinutes(HofConfirmationTimeoutInMinutes));
+
+		if (reply.TimedOut || !string.Equals(reply.Result?.Content?.Trim(), HofMigrationText.ConfirmationWord, StringComparison.OrdinalIgnoreCase))
+		{
+			_logger.LogInformation("Hall of Fame migration cancelled: {Username} did not confirm the preview.", caller.Username);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Geannuleerd: er is niets aangepast.**");
+			return false;
+		}
+
+		_logger.LogInformation("Hall of Fame migration confirmed by {Username}.", caller.Username);
+		return true;
+	}
+
+	private async Task MigrateAndRestoreHof(IDiscordCommandContext ctx, IDiscordMember caller)
+	{
+		// The Hall of Fame can only be restored once this bot can edit all tier messages. When reposting them fails, the
+		// exception ends the command before the restore.
+		int? reposted = await _hallOfFameService.MigrateHOFMessages(ctx.Guild);
+
+		if (reposted == null)
+		{
+			await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofChannelNotFound);
+			return;
+		}
+
+		string migrated = reposted == 0
+			? "**Alle Hall Of Fame berichten zijn al van deze bot.**"
+			: $"**{reposted} Hall Of Fame bericht(en) opnieuw geplaatst!**";
+		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, migrated);
+
+		HofRestoreResult? restored = await _hallOfFameService.RestoreMissingEntries(ctx.Guild);
+
+		if (restored == null)
+		{
+			await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofRestoreNotPossible);
+		}
+		else
+		{
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, HofMigrationText.Summary(restored));
+		}
 	}
 
 	[Command("RemovePlayerHOF")]

@@ -158,12 +158,13 @@ After connecting, the bot checks the configured channels and roles against the t
 Discord only lets a bot edit messages it posted itself. When a new bot application replaces the old one:
 
 1. Set `NLBEBot:BotUserId` to the user ID of the new bot (the bot logs an error on startup when it differs).
-2. Run `nlbe migratehof` once. It reposts the Hall of Fame tier messages as the new bot, in the same order, and deletes the old ones. Until then, replays are not added to the Hall of Fame.
+2. Run `nlbe migratehof` once. It first posts a preview of what it would change: how many tier messages are reposted, which results would be added to the Hall of Fame (player, tank, damage and position) and which missed uploads would be checked. Nothing is changed until the caller answers `ja` within 5 minutes; any other answer, or none, cancels it. When there is nothing to migrate or restore, the command says so and stops. After the confirmation it reposts the Hall of Fame tier messages as the new bot, in the same order, and deletes the old ones. Until then, replays are not added to the Hall of Fame.
 3. Only when the repost succeeded, the same command restores the Hall of Fame from the `MasteryReplays` channel, since the new bot joined the server, oldest first:
    - Results of the bot that report a Hall of Fame position (`Positie in HOF` or `Hall of Fame position`) but never reached the Hall of Fame, for example because the bot couldn't edit the old tier messages, are added.
    - Replay uploads of NLBE members that the bot never finished (no 👍, 👎 or ❌ from the bot, for example because it was offline or hung) are checked as if they were just uploaded. The result is posted as a reply to the upload.
    - The usual rules apply: a replay that is in the Hall of Fame is skipped, and a tank with three entries only takes a replay with more damage than its lowest entry. Running the command again is therefore safe.
    - The bot replies with what it restored; every entry is logged at `Information`.
+   - The Hall of Fame channel is read once per run, not once per result, to stay within the Discord rate limits. It is read again after a missed upload was processed, since that may have changed the Hall of Fame.
 
 ### Direct messages
 

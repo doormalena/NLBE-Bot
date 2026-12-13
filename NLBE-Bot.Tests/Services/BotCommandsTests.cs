@@ -843,11 +843,14 @@ public class BotCommandsTests
 	[TestMethod]
 	[DataRow(3, "**3 Hall Of Fame bericht(en) opnieuw geplaatst!**")]
 	[DataRow(0, "**Alle Hall Of Fame berichten zijn al van deze bot.**")]
-	public async Task HandleMigrateHof_ReportsTheResult_WhenTheChannelExists(int reposted, string expectedMessage)
+	public async Task HandleMigrateHof_ReportsTheResult_WhenConfirmed(int reposted, string expectedMessage)
 	{
 		// Arrange.
 		SetCommand("MigrateHOF", DiscordAdminRoleId);
+		ArrangeHofMigrationPreview(foreignMessages: 4, restored: 1, uploads: 0);
+		ArrangeConfirmation("ja");
 		_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!).Returns(reposted);
+		_hallOfFameServiceMock!.RestoreMissingEntries(_guildMock!, false).Returns(new HofRestoreResult());
 
 		// Act.
 		await _commands!.HandleMigrateHof(_ctxMock!);
@@ -862,24 +865,27 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("MigrateHOF", AdministratorRoleId);
-		_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!).Returns((int?) null);
+		_hallOfFameServiceMock!.PreviewMigration(_guildMock!).Returns((HofMigrationPreview?) null);
 
 		// Act.
 		await _commands!.HandleMigrateHof(_ctxMock!);
 
 		// Assert.
 		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", "**Hall Of Fame kanaal kon niet gevonden worden!**");
-		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().RestoreMissingEntries(default!);
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().MigrateHOFMessages(default!);
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().RestoreMissingEntries(default!, default);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 	}
 
 	[TestMethod]
-	public async Task HandleMigrateHof_RestoresTheHallOfFame_AfterTheMigration()
+	public async Task HandleMigrateHof_PostsAPreview_AndRestoresAfterTheMigration_WhenConfirmed()
 	{
 		// Arrange.
 		SetCommand("MigrateHOF", DiscordAdminRoleId);
+		ArrangeHofMigrationPreview(foreignMessages: 4, restored: 2, uploads: 5);
+		ArrangeConfirmation(" JA ");
 		_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!).Returns(3);
-		_hallOfFameServiceMock!.RestoreMissingEntries(_guildMock!).Returns(new HofRestoreResult
+		_hallOfFameServiceMock!.RestoreMissingEntries(_guildMock!, false).Returns(new HofRestoreResult
 		{
 			Restored = 2,
 			AlreadyPresent = 4,
@@ -895,29 +901,92 @@ public class BotCommandsTests
 		// Assert.
 		Received.InOrder(() =>
 		{
+			_hallOfFameServiceMock!.PreviewMigration(_guildMock!);
+			_hallOfFameServiceMock!.RestoreMissingEntries(_guildMock!, true);
+			_channelMock!.GetNextMessageAsync(_ctxMock!.User, TimeSpan.FromMinutes(5));
 			_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!);
-			_hallOfFameServiceMock!.RestoreMissingEntries(_guildMock!);
+			_hallOfFameServiceMock!.RestoreMissingEntries(_guildMock!, false);
 		});
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s =>
+			s!.Contains("Voorbeeld") && s.Contains("Typ **ja** binnen 5 minuten")));
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s =>
 			s!.Contains("2 toegevoegd, 4 stonden er al in, 1 niet meer goed genoeg") &&
 			s.Contains("5 gecontroleerd, 6 overgeslagen") &&
 			s.Contains("Mislukt: 0")));
+	}
+
+	[TestMethod]
+	[DataRow("nee", false)]
+	[DataRow(null, false)]
+	[DataRow("ja", true)]
+	public async Task HandleMigrateHof_ChangesNothing_WhenNotConfirmedInTime(string? reply, bool timedOut)
+	{
+		// Arrange.
+		SetCommand("MigrateHOF", DiscordAdminRoleId);
+		ArrangeHofMigrationPreview(foreignMessages: 4, restored: 1, uploads: 1);
+		ArrangeConfirmation(reply, timedOut);
+
+		// Act.
+		await _commands!.HandleMigrateHof(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geannuleerd: er is niets aangepast.**");
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().MigrateHOFMessages(default!);
+		await _hallOfFameServiceMock!.DidNotReceive().RestoreMissingEntries(_guildMock!, false);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 	}
 
 	[TestMethod]
-	public async Task HandleMigrateHof_SaysSomethingWentWrong_WhenTheRestoreCannotStart()
+	public async Task HandleMigrateHof_DoesNotAskForConfirmation_WhenThereIsNothingToDo()
 	{
 		// Arrange.
 		SetCommand("MigrateHOF", DiscordAdminRoleId);
-		_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!).Returns(0);
-		_hallOfFameServiceMock!.RestoreMissingEntries(_guildMock!).Returns((HofRestoreResult?) null);
+		ArrangeHofMigrationPreview(foreignMessages: 0, restored: 0, uploads: 0);
+
+		// Act.
+		await _commands!.HandleMigrateHof(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("niets te migreren of te herstellen")));
+		await _channelMock!.DidNotReceiveWithAnyArgs().GetNextMessageAsync(default!, default);
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().MigrateHOFMessages(default!);
+	}
+
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	public async Task HandleMigrateHof_SaysSomethingWentWrong_WhenTheRestoreCannotStart(bool inThePreview)
+	{
+		// Arrange.
+		SetCommand("MigrateHOF", DiscordAdminRoleId);
+		ArrangeHofMigrationPreview(foreignMessages: 4, restored: 0, uploads: 0);
+		ArrangeConfirmation("ja");
+		_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!).Returns(4);
+		_hallOfFameServiceMock!.RestoreMissingEntries(_guildMock!, inThePreview).Returns((HofRestoreResult?) null);
 
 		// Act.
 		await _commands!.HandleMigrateHof(_ctxMock!);
 
 		// Assert.
 		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("niet hersteld worden")));
+		await _hallOfFameServiceMock!.Received(inThePreview ? 0 : 1).MigrateHOFMessages(_guildMock!);
+	}
+
+	[TestMethod]
+	public async Task HandleMigrateHof_SaysSomethingWentWrong_WhenTheChannelDisappearsBeforeTheMigration()
+	{
+		// Arrange.
+		SetCommand("MigrateHOF", DiscordAdminRoleId);
+		ArrangeHofMigrationPreview(foreignMessages: 4, restored: 0, uploads: 0);
+		ArrangeConfirmation("ja");
+		_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!).Returns((int?) null);
+
+		// Act.
+		await _commands!.HandleMigrateHof(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", "**Hall Of Fame kanaal kon niet gevonden worden!**");
+		await _hallOfFameServiceMock!.DidNotReceive().RestoreMissingEntries(_guildMock!, false);
 	}
 
 	[TestMethod]
@@ -925,6 +994,8 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("MigrateHOF", DiscordAdminRoleId);
+		ArrangeHofMigrationPreview(foreignMessages: 4, restored: 0, uploads: 0);
+		ArrangeConfirmation("ja");
 		_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!).ThrowsAsync(new InvalidOperationException("boom"));
 
 		// Act.
@@ -932,7 +1003,29 @@ public class BotCommandsTests
 
 		// Assert.
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>(act);
-		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().RestoreMissingEntries(default!);
+		await _hallOfFameServiceMock!.DidNotReceive().RestoreMissingEntries(_guildMock!, false);
+	}
+
+	private void ArrangeHofMigrationPreview(int foreignMessages, int restored, int uploads)
+	{
+		_hallOfFameServiceMock!.PreviewMigration(_guildMock!).Returns(new HofMigrationPreview(4, foreignMessages));
+		_hallOfFameServiceMock!.RestoreMissingEntries(_guildMock!, true).Returns(new HofRestoreResult { Restored = restored, UploadsProcessed = uploads });
+	}
+
+	private void ArrangeConfirmation(string? reply, bool timedOut = false)
+	{
+		IDiscordMessage? replyMessage = null;
+
+		if (reply != null)
+		{
+			replyMessage = Substitute.For<IDiscordMessage>();
+			replyMessage.Content.Returns(reply);
+		}
+
+		IDiscordInteractivityResult<IDiscordMessage> result = Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
+		result.TimedOut.Returns(timedOut);
+		result.Result.Returns(replyMessage);
+		_channelMock!.GetNextMessageAsync(Arg.Any<IDiscordUser>(), Arg.Any<TimeSpan>()).Returns(result);
 	}
 
 	[TestMethod]
