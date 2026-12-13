@@ -878,7 +878,7 @@ public class UserServiceTests
 			new WotbAccountListItem { AccountId = 1, Nickname = "Test_one" },
 			new WotbAccountListItem { AccountId = 2, Nickname = "TestTwo" }
 		]);
-		_messageServiceMock!.WaitForReply(_channelMock!, user, Arg.Any<string>(), 2).Returns(1);
+		_messageServiceMock!.WaitForReply(_channelMock!, user, Arg.Any<string>(), Arg.Is<IReadOnlyList<string>>(names => names.Count == 2)).Returns(1);
 		WotbAccountInfo chosen = new() { AccountId = 2, Nickname = "TestTwo", Statistics = new() { All = new() { Battles = 10, Wins = 6, DamageDealt = 12000 } } };
 		_accountsRepositoryMock.GetByIdAsync(2).Returns(chosen);
 
@@ -887,7 +887,7 @@ public class UserServiceTests
 
 		// Assert.
 		Assert.AreSame(chosen, result);
-		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, user, "1. Test\\_one" + Environment.NewLine + "2. TestTwo" + Environment.NewLine, 2);
+		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, user, "1. Test\\_one" + Environment.NewLine + "2. TestTwo" + Environment.NewLine, Arg.Is<IReadOnlyList<string>>(names => names.SequenceEqual(new[] { "Test_one", "TestTwo" })));
 		await _messageServiceMock.Received(1).CreateEmbed(_channelMock!, Arg.Any<EmbedOptions>());
 	}
 
@@ -901,7 +901,7 @@ public class UserServiceTests
 			new WotbAccountListItem { AccountId = 1, Nickname = "TestOne" },
 			new WotbAccountListItem { AccountId = 2, Nickname = "TestTwo" }
 		]);
-		_messageServiceMock!.WaitForReply(_channelMock!, user, Arg.Any<string>(), 2).Returns(-1);
+		_messageServiceMock!.WaitForReply(_channelMock!, user, Arg.Any<string>(), Arg.Is<IReadOnlyList<string>>(names => names.Count == 2)).Returns(-1);
 
 		// Act.
 		WotbAccountInfo? result = await _userService!.SearchPlayer(_channelMock!, _memberMock!, user, "Guild", "Test");

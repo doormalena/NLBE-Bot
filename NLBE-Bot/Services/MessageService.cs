@@ -7,6 +7,7 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Models;
@@ -17,6 +18,11 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	private readonly IDiscordClient _discordClient = discordClient ?? throw new ArgumentNullException(nameof(discordClient));
 	private readonly ILogger<MessageService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IDiscordMessageUtils _discordMessageUtils = discordMessageUtils ?? throw new ArgumentNullException(nameof(discordMessageUtils));
+	/// <summary>
+	/// How to answer a list of choices (see <see cref="WaitForReply"/>).
+	/// </summary>
+	internal const string ChooseFromListInstruction = "Typ het nummer of de naam uit de lijst.";
+
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 
 	public async Task<IDiscordMessage?> SendMessage(IDiscordChannel channel, IDiscordMember? member, string guildName, string message)
@@ -202,26 +208,18 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		return SendReplayMessage(channel, battle, "Hoera! :trophy:", description, lastCreatedDiscordMessage);
 	}
 
-	public async Task<int> WaitForReply(IDiscordChannel channel, IDiscordUser user, string description, int count)
+	public async Task<int> WaitForReply(IDiscordChannel channel, IDiscordUser user, string description, IReadOnlyList<string> names)
 	{
-		IDiscordMessage? discMessage = await SayMultipleResults(channel, description);
+		int count = names.Count;
+		IDiscordMessage? discMessage = await SayMultipleResults(channel, description + "\n" + ChooseFromListInstruction);
 		IDiscordInteractivityExtension interactivity = _discordClient.GetInteractivity();
 		// Compare IDs: the wrappers are created on every access, so they are never the same objects.
 		IDiscordInteractivityResult<IDiscordMessage> message = await interactivity.WaitForMessageAsync(x => x.Channel?.Id == channel.Id && x.Author?.Id == user.Id);
 		if (!message.TimedOut)
 		{
-			bool isInt = false;
-			int number = -1;
-			try
-			{
-				number = Convert.ToInt32(message.Result.Content);
-				isInt = true;
-			}
-			catch
-			{
-				isInt = false;
-			}
-			if (isInt)
+			string answer = message.Result.Content?.Trim() ?? string.Empty;
+
+			if (int.TryParse(answer, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number))
 			{
 				if (number > 0 && number <= count)
 				{
@@ -238,7 +236,14 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			}
 			else
 			{
-				await SayMustBeNumber(channel);
+				int index = names.ToList().FindIndex(name => string.Equals(name, answer, StringComparison.OrdinalIgnoreCase));
+
+				if (index >= 0)
+				{
+					return index;
+				}
+
+				await channel.SendMessageAsync("**Dat staat niet in de lijst!** " + ChooseFromListInstruction);
 			}
 		}
 		else if (discMessage != null)

@@ -438,7 +438,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 		for (int attempt = 1; attempt <= MaxRegistrationAttempts; attempt++)
 		{
-			int selected = await _messageService.WaitForReply(channel, user, sb.ToString(), counter);
+			int selected = await _messageService.WaitForReply(channel, user, sb.ToString(), [.. accounts.Select(account => account.Nickname)]);
 
 			if (selected >= 0 && selected < accounts.Count)
 			{

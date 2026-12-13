@@ -903,6 +903,24 @@ public class MessageServiceTests
 		// Assert.
 		Assert.AreSame(expectedMessage, result);
 	}
+
+	[TestMethod]
+	public async Task WaitForReply_ExplainsHowToAnswer_BelowTheList()
+	{
+		// Arrange.
+		IDiscordInteractivityExtension interactivity = Substitute.For<IDiscordInteractivityExtension>();
+		IDiscordInteractivityResult<IDiscordMessage> result = Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
+		result.TimedOut.Returns(true);
+		interactivity.WaitForMessageAsync(Arg.Any<Func<IDiscordMessage, bool>>()).Returns(Task.FromResult(result));
+		_discordClientMock!.GetInteractivity().Returns(interactivity);
+
+		// Act.
+		await _service!.WaitForReply(_channelMock!, _userMock!, "1. Player1\n", Names(1));
+
+		// Assert.
+		await _channelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(embed => embed.Description.EndsWith("Typ het nummer of de naam uit de lijst.")));
+	}
+
 	[TestMethod]
 	[DataRow(10UL, 20UL, true)]
 	[DataRow(11UL, 20UL, false)]
@@ -927,26 +945,27 @@ public class MessageServiceTests
 		_discordClientMock!.GetInteractivity().Returns(interactivity);
 
 		// Act.
-		await _service!.WaitForReply(_channelMock, _userMock, "desc", 2);
+		await _service!.WaitForReply(_channelMock, _userMock, "desc", Names(2));
 
 		// Assert.
 		Assert.IsNotNull(predicate);
 		Assert.AreEqual(expected, predicate(reply));
 	}
 
-
 	[TestMethod]
 	[DataRow("2", 5, 1, false, false, false, DisplayName = "Valid number in range")]
 	[DataRow("99", 5, -1, true, false, false, DisplayName = "Number too big")]
 	[DataRow("0", 5, -1, false, true, false, DisplayName = "Number too small")]
-	[DataRow("abc", 5, -1, false, false, true, DisplayName = "Not a number")]
+	[DataRow(" 3 ", 5, 2, false, false, false, DisplayName = "Valid number with spaces")]
+	[DataRow("player4", 5, 3, false, false, false, DisplayName = "Name from the list, ignoring case")]
+	[DataRow("abc", 5, -1, false, false, true, DisplayName = "Neither a number nor a name from the list")]
 	public async Task WaitForReply_ShouldHandleMessageInputScenarios(
 		string input,
 		int count,
 		int expectedResult,
 		bool expectTooBig,
 		bool expectTooSmall,
-		bool expectMustBeNumber)
+		bool expectNotInList)
 	{
 		// Arrange.
 		IDiscordMessage message = Substitute.For<IDiscordMessage>();
@@ -976,10 +995,9 @@ public class MessageServiceTests
 
 		serviceSub.WhenForAnyArgs(s => s.SayNumberTooBig(default!)).DoNotCallBase();
 		serviceSub.WhenForAnyArgs(s => s.SayNumberTooSmall(default!)).DoNotCallBase();
-		serviceSub.WhenForAnyArgs(s => s.SayMustBeNumber(default!)).DoNotCallBase();
 
 		// Act.
-		int resultIndex = await serviceSub.WaitForReply(_channelMock!, _userMock!, "desc", count);
+		int resultIndex = await serviceSub.WaitForReply(_channelMock!, _userMock!, "desc", Names(count));
 
 		// Assert.
 		Assert.AreEqual(expectedResult, resultIndex);
@@ -1002,14 +1020,7 @@ public class MessageServiceTests
 			await serviceSub.Received(0).SayNumberTooSmall(_channelMock!);
 		}
 
-		if (expectMustBeNumber)
-		{
-			await serviceSub.Received(1).SayMustBeNumber(_channelMock!);
-		}
-		else
-		{
-			await serviceSub.Received(0).SayMustBeNumber(_channelMock!);
-		}
+		await _channelMock!.Received(expectNotInList ? 1 : 0).SendMessageAsync("**Dat staat niet in de lijst!** " + MessageService.ChooseFromListInstruction);
 	}
 
 	[TestMethod]
@@ -1075,7 +1086,7 @@ public class MessageServiceTests
 		serviceSub.WhenForAnyArgs(s => s.SayNoResponse(default!)).DoNotCallBase();
 
 		// Act.
-		int resultIndex = await serviceSub.WaitForReply(_channelMock!, _userMock!, "desc", count);
+		int resultIndex = await serviceSub.WaitForReply(_channelMock!, _userMock!, "desc", Names(count));
 
 		// Assert.
 		Assert.AreEqual(expectedResult, resultIndex);
@@ -1095,4 +1106,8 @@ public class MessageServiceTests
 		}
 	}
 
+	private static List<string> Names(int count)
+	{
+		return [.. Enumerable.Range(1, count).Select(i => "Player" + i)];
+	}
 }

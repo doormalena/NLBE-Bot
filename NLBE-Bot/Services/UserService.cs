@@ -531,7 +531,7 @@ internal class UserService(ILogger<UserService> logger,
 					counter++;
 					sb.AppendLine(counter + ". " + account.Nickname.AdaptToChat());
 				}
-				index = await _messageService.WaitForReply(channel, user, sb.ToString(), searchResults.Count);
+				index = await _messageService.WaitForReply(channel, user, sb.ToString(), [.. searchResults.Select(account => account.Nickname)]);
 			}
 
 			if (index >= 0 && searchResults.Count >= 1)

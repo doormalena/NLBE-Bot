@@ -102,7 +102,8 @@ internal class ClanService(IMessageService messageService,
 			}
 			if (sbFound.Length < 1024)
 			{
-				int index = await _messageService.WaitForReply(channel, user, sbFound.ToString(), clanList.Count);
+				// The tags are the same, so the clan is chosen by its name.
+				int index = await _messageService.WaitForReply(channel, user, sbFound.ToString(), [.. clanList.Select(clan => clan.Name)]);
 				if (index >= 0)
 				{
 					return clanList[index];

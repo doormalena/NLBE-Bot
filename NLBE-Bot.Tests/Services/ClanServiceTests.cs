@@ -166,7 +166,7 @@ public class ClanServiceTests
 		// Assert.
 		Assert.AreSame(expected, result);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().WaitForReply(default!, default!, default!, default);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().WaitForReply(default!, default!, default!, default!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayBeMoreSpecific(default!);
 	}
 
@@ -207,7 +207,7 @@ public class ClanServiceTests
 		WotbClanListItem second = Clan("nlbe", 2, "Other clan");
 		second.MembersCount = 7;
 		SetupSearchResult("NLBE", false, first, Clan("NLBE2", 3), second);
-		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(0);
+		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>()).Returns(0);
 		string expected = "1. **NLBE** - Clan 1 (42 leden)" + Environment.NewLine
 						+ "2. **nlbe** - Other clan (7 leden)" + Environment.NewLine;
 
@@ -215,7 +215,7 @@ public class ClanServiceTests
 		await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!);
 
 		// Assert.
-		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, _userMock!, expected, 2);
+		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, _userMock!, expected, Arg.Is<IReadOnlyList<string>>(names => names.Count == 2));
 	}
 
 	[TestMethod]
@@ -226,7 +226,7 @@ public class ClanServiceTests
 		// Arrange.
 		WotbClanListItem[] clans = [Clan("NLBE", 1), Clan("NLBE", 2)];
 		SetupSearchResult("NLBE", false, clans);
-		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(index);
+		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>()).Returns(index);
 
 		// Act.
 		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!);
@@ -241,7 +241,7 @@ public class ClanServiceTests
 	{
 		// Arrange.
 		SetupSearchResult("NLBE", false, Clan("NLBE", 1), Clan("NLBE", 2));
-		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(-1);
+		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>()).Returns(-1);
 
 		// Act.
 		WotbClanListItem? result = await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!);
@@ -257,7 +257,7 @@ public class ClanServiceTests
 	{
 		// Arrange.
 		SetupSearchResult("NLBE", false, Clan("NLBE", 1), Clan("NLBE", 2));
-		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(2);
+		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>()).Returns(2);
 
 		// Act & Assert.
 		// The index is not range-checked; MessageService.WaitForReply guarantees -1 or 0..count-1.
@@ -281,7 +281,7 @@ public class ClanServiceTests
 		// Assert.
 		Assert.IsNull(result);
 		await _messageServiceMock!.Received(1).SayBeMoreSpecific(_channelMock!);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().WaitForReply(default!, default!, default!, default);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().WaitForReply(default!, default!, default!, default!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
 	}
 
@@ -293,13 +293,13 @@ public class ClanServiceTests
 		string longName = new('A', 90);
 		WotbClanListItem[] clans = [.. Enumerable.Range(1, 8).Select(i => Clan("NLBE", i, longName))];
 		SetupSearchResult("NLBE", false, clans);
-		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<int>()).Returns(-1);
+		_messageServiceMock!.WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>()).Returns(-1);
 
 		// Act.
 		await _clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!);
 
 		// Assert.
-		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), 8);
+		await _messageServiceMock.Received(1).WaitForReply(_channelMock!, _userMock!, Arg.Any<string>(), Arg.Is<IReadOnlyList<string>>(names => names.Count == 8));
 		await _messageServiceMock.DidNotReceiveWithAnyArgs().SayBeMoreSpecific(default!);
 	}
 

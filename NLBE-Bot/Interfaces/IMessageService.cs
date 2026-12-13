@@ -3,6 +3,7 @@ namespace NLBE_Bot.Interfaces;
 using DSharpPlus.Entities;
 using NLBE_Bot.Models;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Models;
 
@@ -38,7 +39,12 @@ internal interface IMessageService
 
 	public Task<IDiscordMessage> SayReplayIsWorthy(IDiscordChannel channel, WotInspectorBattle battle, string extraDescription, int position, IDiscordMessage lastCreatedDiscordMessage);
 
-	public Task<int> WaitForReply(IDiscordChannel channel, IDiscordUser user, string description, int count);
+	/// <summary>
+	/// Shows a numbered list of choices and waits for the user to answer with a number or a name from the list, or with a number reaction.
+	/// </summary>
+	/// <param name="names">The names in the list, in order; an answer matching one (ignoring case) chooses it.</param>
+	/// <returns>The index of the choice, or -1 when there was no valid answer.</returns>
+	public Task<int> WaitForReply(IDiscordChannel channel, IDiscordUser user, string description, IReadOnlyList<string> names);
 
 	/// <summary>
 	/// Asks the user a question in the channel and returns their answer, or <c>null</c> when they did not answer within <paramref name="timeout"/>.

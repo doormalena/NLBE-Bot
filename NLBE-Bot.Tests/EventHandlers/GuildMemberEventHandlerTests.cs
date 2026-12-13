@@ -191,7 +191,7 @@ public class GuildMemberEventHandlerTests
 		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>())
 			.Returns(Task.FromResult<string?>("WargamingUser"));
 
-		_messageServiceMock.WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<int>())
+		_messageServiceMock.WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>())
 			.Returns(Task.FromResult(0));
 
 		_userServiceMock!.ChangeMemberNickname(member, Arg.Any<string>()).Returns(Task.FromResult(true));
@@ -308,7 +308,7 @@ public class GuildMemberEventHandlerTests
 		_clansRepository!.GetAccountClanInfoAsync(accountInfo.AccountId)
 			.Returns(Task.FromResult<WotbAccountClanInfo?>(null));
 
-		_messageServiceMock.WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<int>())
+		_messageServiceMock.WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>())
 			.Returns(Task.FromResult(0));
 
 		_userServiceMock!.ChangeMemberNickname(member, Arg.Any<string>())
@@ -493,13 +493,13 @@ public class GuildMemberEventHandlerTests
 		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>("Player"));
 		_accountsRepository!.SearchByNameAsync(SearchType.StartsWith, "Player").Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>(
 			[new WotbAccountListItem { Nickname = "Player1", AccountId = 1 }, new WotbAccountListItem { Nickname = "Player2", AccountId = 2 }]));
-		_messageServiceMock.WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<int>()).Returns(Task.FromResult(-1));
+		_messageServiceMock.WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>()).Returns(Task.FromResult(-1));
 
 		// Act.
 		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
 
 		// Assert.
-		await _messageServiceMock.Received(GuildMemberEventHandler.MaxRegistrationAttempts).WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<int>());
+		await _messageServiceMock.Received(GuildMemberEventHandler.MaxRegistrationAttempts).WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>());
 		await welcomeChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("Een moderator helpt je")));
 		await member.DidNotReceive().GrantRoleAsync(mustReadRulesRole);
 	}
@@ -589,7 +589,7 @@ public class GuildMemberEventHandlerTests
 			.Returns(Task.FromResult<IReadOnlyList<WotbAccountListItem>>([account1, account2]));
 
 		// Simulate user selecting the second account
-		_messageServiceMock.WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<int>())
+		_messageServiceMock.WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>())
 			.Returns(Task.FromResult(1)); // 0-based index in handler
 
 		_accountsRepository.GetByIdAsync(account1.AccountId)
@@ -628,7 +628,7 @@ public class GuildMemberEventHandlerTests
 		await _handler.HandleMemberAdded(_discordClientMock, guild, member);
 
 		// Assert.		
-		await _messageServiceMock.Received(1).WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<int>()); // Verify that WaitForReply was called to let the user choose		
+		await _messageServiceMock.Received(1).WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>()); // Verify that WaitForReply was called to let the user choose		
 		await _userServiceMock.Received().ChangeMemberNickname(member, Arg.Is<string>(s => s!.Contains(account2.Nickname))); // Verify nickname was set to the chosen account
 	}
 
@@ -700,7 +700,7 @@ public class GuildMemberEventHandlerTests
 				}
 			}));
 
-		_messageServiceMock.WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<int>())
+		_messageServiceMock.WaitForReply(welcomeChannel, user, Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>())
 			.Returns(Task.FromResult(0));
 
 		_userServiceMock!.ChangeMemberNickname(member, Arg.Any<string>())
