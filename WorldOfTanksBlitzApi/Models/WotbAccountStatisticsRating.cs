@@ -2,6 +2,7 @@ namespace WorldOfTanksBlitzApi.Models;
 
 using System;
 using System.Text.Json.Serialization;
+using WorldOfTanksBlitzApi.Tools;
 
 public class WotbAccountStatisticsRating : WotbAccountStatisticsDetails
 {
@@ -30,6 +31,7 @@ public class WotbAccountStatisticsRating : WotbAccountStatisticsDetails
 	}
 
 	[JsonInclude, JsonPropertyName("recalibration_start_time")]
+	[JsonConverter(typeof(UnixTimestampConverter))]
 	public DateTime? RecalibrationStartTime
 	{
 		get; internal set;

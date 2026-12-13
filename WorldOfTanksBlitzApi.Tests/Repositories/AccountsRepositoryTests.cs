@@ -81,7 +81,8 @@ public class AccountsRepositoryTests
 						""rating"": {
 							""battles"": 200,
 							""wins"": 3500,
-							""damage_dealt"": 54957945
+							""damage_dealt"": 54957945,
+							""recalibration_start_time"": 1735266208
 						}
 					}
 				}
@@ -119,6 +120,7 @@ public class AccountsRepositoryTests
 		Assert.AreEqual(200, result.Statistics.Rating.Battles);
 		Assert.AreEqual(3500, result.Statistics.Rating.Wins);
 		Assert.AreEqual(54957945, result.Statistics.Rating.DamageDealt);
+		Assert.AreEqual(new DateTime(2024, 12, 27, 2, 23, 28, DateTimeKind.Utc), result.Statistics.Rating.RecalibrationStartTime);
 	}
 
 	[TestMethod]
