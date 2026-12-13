@@ -206,7 +206,8 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	{
 		IDiscordMessage? discMessage = await SayMultipleResults(channel, description);
 		IDiscordInteractivityExtension interactivity = _discordClient.GetInteractivity();
-		IDiscordInteractivityResult<IDiscordMessage> message = await interactivity.WaitForMessageAsync(x => x.Channel == channel && x.Author == user);
+		// Compare IDs: the wrappers are created on every access, so they are never the same objects.
+		IDiscordInteractivityResult<IDiscordMessage> message = await interactivity.WaitForMessageAsync(x => x.Channel?.Id == channel.Id && x.Author?.Id == user.Id);
 		if (!message.TimedOut)
 		{
 			bool isInt = false;

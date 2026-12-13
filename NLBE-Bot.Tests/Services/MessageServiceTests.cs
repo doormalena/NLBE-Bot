@@ -903,6 +903,37 @@ public class MessageServiceTests
 		// Assert.
 		Assert.AreSame(expectedMessage, result);
 	}
+	[TestMethod]
+	[DataRow(10UL, 20UL, true)]
+	[DataRow(11UL, 20UL, false)]
+	[DataRow(10UL, 21UL, false)]
+	public async Task WaitForReply_WaitsForAMessageOfTheUserInTheChannel_ComparedById(ulong channelId, ulong authorId, bool expected)
+	{
+		// Arrange.
+		_channelMock!.Id.Returns(10UL);
+		_userMock!.Id.Returns(20UL);
+		IDiscordChannel messageChannel = Substitute.For<IDiscordChannel>();
+		messageChannel.Id.Returns(channelId);
+		IDiscordUser messageAuthor = Substitute.For<IDiscordUser>();
+		messageAuthor.Id.Returns(authorId);
+		IDiscordMessage reply = Substitute.For<IDiscordMessage>();
+		reply.Channel.Returns(messageChannel);
+		reply.Author.Returns(messageAuthor);
+		Func<IDiscordMessage, bool>? predicate = null;
+		IDiscordInteractivityExtension interactivity = Substitute.For<IDiscordInteractivityExtension>();
+		IDiscordInteractivityResult<IDiscordMessage> result = Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
+		result.TimedOut.Returns(true);
+		interactivity.WaitForMessageAsync(Arg.Do<Func<IDiscordMessage, bool>>(value => predicate = value)).Returns(Task.FromResult(result));
+		_discordClientMock!.GetInteractivity().Returns(interactivity);
+
+		// Act.
+		await _service!.WaitForReply(_channelMock, _userMock, "desc", 2);
+
+		// Assert.
+		Assert.IsNotNull(predicate);
+		Assert.AreEqual(expected, predicate(reply));
+	}
+
 
 	[TestMethod]
 	[DataRow("2", 5, 1, false, false, false, DisplayName = "Valid number in range")]
