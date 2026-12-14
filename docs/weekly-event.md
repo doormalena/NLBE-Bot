@@ -74,7 +74,7 @@ A replay counts for the event when all of these are true:
 3. The battle started after the start of the event and before its end (one week later).
 4. The event message could be read from the weekly event channel.
 
-Which player posted the replay does not matter: the bot does not check clan membership, and the name shown is the player name in the replay, not the Discord member. (The Hall of Fame is different: it only takes NLBE clan members.)
+Anyone who is a member of the server (the "Leden" role) can take part, also members who are not in the NLBE or NLBE2 clan. This is intended: the bot does not check clan membership, and the name shown is the player name in the replay, not the Discord member. (The Hall of Fame is different: it only takes NLBE clan members.)
 
 For each category, a score replaces the current best only when it is strictly higher. A replay that ties a score changes nothing. A replay can set several records at once. The result message then starts with a congratulation. For one category:
 
