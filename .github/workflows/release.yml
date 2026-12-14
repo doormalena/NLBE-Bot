@@ -1,6 +1,11 @@
-# Builds the release package for every push to main. After approval in the
-# "release" environment, the commit is tagged and a GitHub release with the
-# package is created. Pull requests only build the package, to check it.
+# Every push to main gets its own version: the package is built and the commit
+# is tagged v<version> straight away. After approval in the "release"
+# environment, a GitHub release with the package is created for that tag; a
+# run that isn't approved leaves the tag without a release. Pull requests only
+# build the package, to check it.
+#
+# There is no workflow-wide concurrency group: GitHub cancels a pending run
+# when a newer one queues, and that run's merge would then get no tag.
 
 name: Release
 permissions:
@@ -12,10 +17,6 @@ on:
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
-
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
 
 jobs:
   package:
@@ -43,10 +44,12 @@ jobs:
       id: gitversion
       uses: gittools/actions/gitversion/execute@220647997b450f3e9364b6cf6a357197f17d924b # v4.7.2
 
-    - name: "Check that the version is not released yet"
+    - name: "Check that the version is not taken by another commit"
+      # A re-run of a tagged commit finds its own tag, which is fine.
       run: |
-        if git rev-parse -q --verify "refs/tags/v$GitVersion_MajorMinorPatch" > /dev/null; then
-          echo "::error::Tag v$GitVersion_MajorMinorPatch already exists. Use a feat: or fix: commit to bump the version."
+        tagged=$(git rev-parse -q --verify "refs/tags/v$GitVersion_MajorMinorPatch^{commit}" || true)
+        if [ -n "$tagged" ] && [ "$tagged" != "$(git rev-parse HEAD)" ]; then
+          echo "::error::Tag v$GitVersion_MajorMinorPatch already exists on commit $tagged."
           exit 1
         fi
 
@@ -83,11 +86,41 @@ jobs:
         path: NLBE-Bot-*-win-x64.zip
         if-no-files-found: error
 
-  release:
+  tag:
     needs: package
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # Required reviewers on this environment must approve before the tag and release are created.
+    # One tag at a time. Two merges shortly after each other can still calculate the same version
+    # (the second run started before the first was tagged); the second then fails here, and re-running
+    # all its jobs gives it the next version.
+    concurrency:
+      group: tag-main
+      cancel-in-progress: false
+    permissions:
+      contents: write
+
+    steps:
+    - name: "Tag the commit"
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ needs.package.outputs.version }}
+      run: |
+        # A missing tag is a 404, whose error body gh prints to stdout: only use the output when the call succeeds.
+        tagged=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq .object.sha 2>/dev/null) || tagged=""
+        if [ "$tagged" = "$GITHUB_SHA" ]; then
+          echo "v$VERSION is already on this commit."
+        elif [ -n "$tagged" ]; then
+          echo "::error::Tag v$VERSION already exists on commit $tagged. Re-run all jobs of this run to calculate the next version."
+          exit 1
+        else
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA" > /dev/null
+          echo "Tagged $GITHUB_SHA as v$VERSION."
+        fi
+
+  release:
+    needs: [ package, tag ]
+    runs-on: ubuntu-latest
+    # Required reviewers on this environment must approve before the release is published.
     environment: release
     permissions:
       contents: write
@@ -97,13 +130,14 @@ jobs:
       with:
         name: release-package
 
-    - name: "Tag and create GitHub release"
+    - name: "Create GitHub release"
       env:
         GH_TOKEN: ${{ github.token }}
         VERSION: ${{ needs.package.outputs.version }}
+      # --verify-tag: publish the tag created for this commit, never create one here.
       run: >-
         gh release create "v$VERSION" NLBE-Bot-$VERSION-win-x64.zip
         --repo "$GITHUB_REPOSITORY"
-        --target "$GITHUB_SHA"
+        --verify-tag
         --title "v$VERSION"
         --generate-notes
