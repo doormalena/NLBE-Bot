@@ -680,29 +680,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		if (!string.IsNullOrEmpty(chosenTank))
 		{
 			//tank was chosen
-			_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}.", author.Username, chosenTank);
-			if (await _weeklyEventService.IsRecentWeeklyEventTankAsync(chosenTank, weeklyEventChannel))
-			{
-				_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}, which was one of the recent weekly events; asked for another tank.", author.Username, chosenTank);
-				await channel.SendMessageAsync("De **" + chosenTank + "** was de afgelopen weken al aan de beurt. Kies je een andere tank? \uD83D\uDE42");
-				return;
-			}
-
-			// The winner is cleared before posting: a second message cannot start a second event, and a failed post is left to a moderator instead of a random tank on top of it.
-			_botState.WeeklyEventWinner = null;
-			await channel.SendMessageAsync("Top keuze! \uD83C\uDF89 De **" + chosenTank + "** wordt de tank van het nieuwe wekelijkse event. Ik zet hem meteen klaar!");
-
-			if (!await _weeklyEventService.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel))
-			{
-				_logger.LogError("The weekly event with the tank {TankName}, chosen by winner {Username}, could not be posted; a moderator has to start it.", chosenTank, author.Username);
-				await channel.SendMessageAsync("Oeps, het is me niet gelukt om het event met de **" + chosenTank + "** te plaatsen. Geen zorgen, een moderator zet het voor je klaar!");
-
-				if (botTestChannel != null)
-				{
-					await botTestChannel.SendMessageAsync("Ik kon het wekelijkse event met de **" + chosenTank + "**, gekozen door " + author.Username + ", niet plaatsen. Start het met `" + Constants.Prefix + "weekly " + chosenTank + "`.");
-				}
-			}
-
+			await HandleChosenWeeklyEventTank(channel, author, weeklyEventChannel, botTestChannel, chosenTank);
 			return;
 		}
 
@@ -728,6 +706,32 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 			sb.AppendLine("```");
 			await channel.SendMessageAsync("Ik heb deze tanks gevonden. **Kopieer** de naam van de juiste tank en stuur hem naar me terug:");
 			await channel.SendMessageAsync(sb.ToString());
+		}
+	}
+
+	private async Task HandleChosenWeeklyEventTank(IDiscordChannel channel, IDiscordUser author, IDiscordChannel weeklyEventChannel, IDiscordChannel? botTestChannel, string chosenTank)
+	{
+		_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}.", author.Username, chosenTank);
+		if (await _weeklyEventService.IsRecentWeeklyEventTankAsync(chosenTank, weeklyEventChannel))
+		{
+			_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}, which was one of the recent weekly events; asked for another tank.", author.Username, chosenTank);
+			await channel.SendMessageAsync("De **" + chosenTank + "** was de afgelopen weken al aan de beurt. Kies je een andere tank? \uD83D\uDE42");
+			return;
+		}
+
+		// The winner is cleared before posting: a second message cannot start a second event, and a failed post is left to a moderator instead of a random tank on top of it.
+		_botState.WeeklyEventWinner = null;
+		await channel.SendMessageAsync("Top keuze! \uD83C\uDF89 De **" + chosenTank + "** wordt de tank van het nieuwe wekelijkse event. Ik zet hem meteen klaar!");
+
+		if (!await _weeklyEventService.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel))
+		{
+			_logger.LogError("The weekly event with the tank {TankName}, chosen by winner {Username}, could not be posted; a moderator has to start it.", chosenTank, author.Username);
+			await channel.SendMessageAsync("Oeps, het is me niet gelukt om het event met de **" + chosenTank + "** te plaatsen. Geen zorgen, een moderator zet het voor je klaar!");
+
+			if (botTestChannel != null)
+			{
+				await botTestChannel.SendMessageAsync("Ik kon het wekelijkse event met de **" + chosenTank + "**, gekozen door " + author.Username + ", niet plaatsen. Start het met `" + Constants.Prefix + "weekly " + chosenTank + "`.");
+			}
 		}
 	}
 }
