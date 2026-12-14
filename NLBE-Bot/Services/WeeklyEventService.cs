@@ -9,6 +9,7 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -29,9 +30,46 @@ internal class WeeklyEventService(IUserService userService,
 	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
 
 	/// <summary>
-	/// How long the winner has to choose the next tank before the bot picks one at random.
+	/// The local time of day (server time) at which the bot picks a random tank when the winner has not chosen.
 	/// </summary>
-	internal static readonly TimeSpan WinnerChoiceTime = TimeSpan.FromHours(24);
+	internal const int ChoiceDeadlineHour = 8;
+
+	/// <summary>
+	/// The minimum time the winner gets to choose before the deadline.
+	/// </summary>
+	internal static readonly TimeSpan MinimumChoiceTime = TimeSpan.FromHours(8);
+
+	private static readonly CultureInfo Dutch = CultureInfo.GetCultureInfo("nl-NL");
+
+	/// <summary>
+	/// The moment (local time) the bot picks a random tank for a winner who was asked at <paramref name="askedAt"/>:
+	/// the first 08:00 that is at least 8 hours after the winner was asked.
+	/// </summary>
+	internal static DateTime GetChoiceDeadline(DateTime askedAt)
+	{
+		DateTime asked = ToLocal(askedAt);
+		DateTime deadline = asked.Date.AddHours(ChoiceDeadlineHour);
+
+		while (deadline - asked < MinimumChoiceTime)
+		{
+			deadline = deadline.AddDays(1);
+		}
+
+		return deadline;
+	}
+
+	/// <summary>
+	/// Whether the winner, asked at <paramref name="askedAt"/>, has run out of time at <paramref name="now"/>.
+	/// </summary>
+	internal static bool IsChoiceTimeOver(DateTime askedAt, DateTime now)
+	{
+		return ToLocal(now) >= GetChoiceDeadline(askedAt);
+	}
+
+	private static DateTime ToLocal(DateTime value)
+	{
+		return value.Kind == DateTimeKind.Utc ? value.ToLocalTime() : value;
+	}
 
 	// The tanks of this many last weekly events are not picked at random.
 	private const int RecentEventsToSkip = 4;
@@ -119,12 +157,13 @@ internal class WeeklyEventService(IUserService userService,
 	{
 		try
 		{
+			DateTime now = DateTime.Now;
 			await winner.SendMessageAsync("Hoi " + winner.Mention + "! 🎉\n\n" +
 										  "Gefeliciteerd, je hebt het wekelijkse event met de **" + tank + "** gewonnen met maar liefst **" + weeklyEventItemMostDMG.Value + "** damage!\n" +
 										  "Als winnaar mag jij de tank voor het volgende wekelijkse event kiezen. Stuur me gewoon de naam van de tank. Kan ik hem niet vinden, dan help ik je op weg.\n" +
 										  "Kies wel een tank die de afgelopen weken nog niet aan de beurt was.\n\n" +
-										  "Je hebt " + (int) WinnerChoiceTime.TotalHours + " uur de tijd; daarna kies ik zelf een willekeurige tier 8- of tier 9-tank. Succes met kiezen!");
-			_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = winner.Id, LastEventDate = DateTime.Now };
+										  "Je hebt tot " + GetChoiceDeadline(now).ToString("dddd HH:mm", Dutch) + " de tijd; daarna kies ik zelf een willekeurige tier 8- of tier 9-tank. Succes met kiezen!");
+			_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = winner.Id, LastEventDate = now };
 			return true;
 		}
 		catch (Exception ex)
@@ -246,7 +285,7 @@ internal class WeeklyEventService(IUserService userService,
 
 			if (member != null)
 			{
-				await member.SendMessageAsync("Hoi! Je hebt binnen " + (int) WinnerChoiceTime.TotalHours + " uur geen tank gekozen, dus heb ik er zelf een uitgekozen: de **" + tank + "**. " +
+				await member.SendMessageAsync("Hoi! Je hebt niet op tijd een tank gekozen, dus heb ik er zelf een uitgekozen: de **" + tank + "**. " +
 											  "Geen zorgen, volgende keer beter! Veel plezier met het nieuwe event. 🎉");
 			}
 		}
@@ -260,7 +299,7 @@ internal class WeeklyEventService(IUserService userService,
 	{
 		return reason switch
 		{
-			RandomTankReason.WinnerDidNotChoose => "De winnaar heeft binnen " + (int) WinnerChoiceTime.TotalHours + " uur geen tank gekozen.",
+			RandomTankReason.WinnerDidNotChoose => "De winnaar heeft niet op tijd een tank gekozen.",
 			RandomTankReason.NoParticipants => "Vorige week heeft helaas niemand meegedaan aan het wekelijkse event.",
 			RandomTankReason.WinnerNotReachable => "De winnaar van vorige week kon ik helaas niet bereiken.",
 			_ => "Het wekelijkse event lag een tijdje stil, maar het is terug!"

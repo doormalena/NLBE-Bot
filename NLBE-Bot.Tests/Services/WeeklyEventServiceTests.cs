@@ -63,6 +63,53 @@ public class WeeklyEventServiceTests
 	}
 
 	[TestMethod]
+	[DataRow("2025-06-23 13:00", "2025-06-24 08:00")]
+	[DataRow("2025-06-23 14:00", "2025-06-24 08:00")]
+	[DataRow("2025-06-23 23:00", "2025-06-24 08:00")]
+	[DataRow("2025-06-24 00:30", "2025-06-25 08:00")]
+	[DataRow("2025-06-24 07:30", "2025-06-25 08:00")]
+	[DataRow("2025-06-24 00:00", "2025-06-24 08:00")]
+	[DataRow("2025-06-24 08:00", "2025-06-25 08:00")]
+	[DataRow("2025-06-23 23:59", "2025-06-24 08:00")]
+	public void GetChoiceDeadline_ReturnsFirstEightOClockAtLeastEightHoursLater_WhenAsked(string asked, string expected)
+	{
+		// Arrange.
+		DateTime askedAt = DateTime.SpecifyKind(DateTime.ParseExact(asked, "yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture), DateTimeKind.Local);
+
+		// Act.
+		DateTime deadline = WeeklyEventService.GetChoiceDeadline(askedAt);
+
+		// Assert.
+		Assert.AreEqual(DateTime.ParseExact(expected, "yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture), deadline);
+	}
+
+	[TestMethod]
+	public void GetChoiceDeadline_ConvertsToLocalTime_WhenAskedAtIsUtc()
+	{
+		// Arrange.
+		DateTime askedAt = new(2025, 6, 23, 12, 0, 0, DateTimeKind.Utc);
+
+		// Act.
+		DateTime deadline = WeeklyEventService.GetChoiceDeadline(askedAt);
+
+		// Assert.
+		Assert.AreEqual(8, deadline.Hour);
+		Assert.IsTrue(deadline - askedAt.ToLocalTime() >= TimeSpan.FromHours(8));
+		Assert.IsTrue(deadline - askedAt.ToLocalTime() < TimeSpan.FromHours(32));
+	}
+
+	[TestMethod]
+	public void IsChoiceTimeOver_ComparesWithTheDeadline_WhenCalled()
+	{
+		// Arrange.
+		DateTime askedAt = new(2025, 6, 23, 14, 0, 0, DateTimeKind.Local);
+
+		// Act and assert.
+		Assert.IsFalse(WeeklyEventService.IsChoiceTimeOver(askedAt, new DateTime(2025, 6, 24, 7, 59, 0, DateTimeKind.Local)));
+		Assert.IsTrue(WeeklyEventService.IsChoiceTimeOver(askedAt, new DateTime(2025, 6, 24, 8, 0, 0, DateTimeKind.Local)));
+	}
+
+	[TestMethod]
 	public async Task WeHaveAWinner_AsksWinnerToChooseAndAnnouncesWinner_WhenWinnerIsServerMember()
 	{
 		// Arrange.
@@ -76,7 +123,7 @@ public class WeeklyEventServiceTests
 
 		// Assert.
 		Assert.IsTrue(asked);
-		await winner.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("Gefeliciteerd") && s.Contains("**Tiger I**") && s.Contains("**1500**") && s.Contains("24 uur")));
+		await winner.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("Gefeliciteerd") && s.Contains("**Tiger I**") && s.Contains("**1500**") && s.Contains("Je hebt tot ") && s.Contains(" de tijd")));
 		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("**Winner**") && s.Contains("**Tiger I**") && s.Contains("De winnaar mag nu de tank")));
 		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("**Winner**")));
 		_botStateMock!.Received(1).WeeklyEventWinner = Arg.Is<WeeklyEventWinner>(w => w.UserId == 10);
@@ -230,8 +277,8 @@ public class WeeklyEventServiceTests
 
 		// Assert.
 		Assert.IsTrue(started);
-		await winner.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("geen tank gekozen") && s.Contains("**Tiger II**")));
-		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("binnen 24 uur geen tank gekozen")));
+		await winner.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("niet op tijd een tank gekozen") && s.Contains("**Tiger II**")));
+		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("niet op tijd een tank gekozen")));
 	}
 
 	[TestMethod]

@@ -50,7 +50,7 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 			return;
 		}
 
-		_logger.LogInformation("The weekly event winner did not choose a tank within {Hours} hours; the next tank is picked at random.", (int) WeeklyEventService.WinnerChoiceTime.TotalHours);
+		_logger.LogInformation("The weekly event winner did not choose a tank before {Deadline}; the next tank is picked at random.", WeeklyEventService.GetChoiceDeadline(_botState.WeeklyEventWinner!.LastEventDate));
 		await StartRandomWeeklyEvent(guild, RandomTankReason.WinnerDidNotChoose);
 	}
 
@@ -66,7 +66,7 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 	private static bool IsWinnerChoiceTimeOver(WeeklyEventWinner? winner, DateTime now)
 	{
 		return winner != null && winner.UserId != 0 &&
-			   now.ToUniversalTime() - winner.LastEventDate.ToUniversalTime() >= WeeklyEventService.WinnerChoiceTime;
+			   WeeklyEventService.IsChoiceTimeOver(winner.LastEventDate, now);
 	}
 
 	/// <summary>
