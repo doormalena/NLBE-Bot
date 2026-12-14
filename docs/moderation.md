@@ -1,0 +1,169 @@
+# Moderator guide
+
+This guide is for the people who look after the bot on the Discord server: stopping the bot temporarily, reading the alerts in the Bot Test channel, and following the daily log review. It describes the behavior as built today. For the member flows, see [User management](user-management.md); for the setup of the Discord application, see the [Discord application setup guide](discord-application-setup-guide.md).
+
+- [Stopping the bot: `nlbe ignore`](#stopping-the-bot-nlbe-ignore)
+- [Alerts in the Bot Test channel](#alerts-in-the-bot-test-channel)
+- [Common alerts and warnings](#common-alerts-and-warnings)
+- [Daily log review](#daily-log-review)
+
+## Stopping the bot: `nlbe ignore`
+
+`nlbe ignore` has two switches. Each one toggles: run the same command again to undo it.
+
+| Command | Effect |
+|---|---|
+| `nlbe ignore` | The bot ignores all commands except `nlbe ignore` itself. |
+| `nlbe ignore events` (also `event`) | The bot ignores Discord events (new members, reactions, messages, uploaded replays, ...). |
+
+Who may use it: members with the DiscordAdmin, Deputy, Administrator or TournamentDirectors role (`[RequireBotRoles]` on the `Ignore` command). Anyone else gets the answer "Geen toegang".
+
+The bot confirms with this message (the second form when the switch is turned off again):
+
+- `NLBE-Bot (v <version>) negeert nu de commando's!` / `... negeert nu de commando's niet meer!`
+- `NLBE-Bot (v <version>) negeert nu de events!` / `... negeert nu de events niet meer!`
+
+The change is logged at `Warning` ("Commands are now ignored by ..." or "Events are now ignored by ...").
+
+### What stops and what keeps working
+
+```mermaid
+flowchart TD
+    cmd(["A command"]) --> ign{"nlbe ignore<br/>(commands) is on?"}
+    ign -->|no| roles["Normal role check, then the command runs"]
+    ign -->|yes| isIgn{"Is it the ignore command?"}
+    isIgn -->|yes| roles
+    isIgn -->|no| quiet(["Dropped quietly: no reaction, no answer<br/>(Information log: 'ignored: commands are disabled')"])
+
+    ev(["A Discord event"]) --> ie{"nlbe ignore events<br/>is on?"}
+    ie -->|yes| dropped(["Dropped<br/>(Debug log: 'ignored: events are disabled')"])
+    ie -->|no| srv{"Configured server?"}
+    srv -->|no| dropped2(["Dropped"])
+    srv -->|yes| handler(["The handler runs"])
+```
+
+| | `nlbe ignore` (commands) | `nlbe ignore events` |
+|---|---|---|
+| Commands | Stopped, except `nlbe ignore`. The bot does not react or answer, so members may think it is dead. | Keep working. |
+| Member flows: welcome and registration, rules acceptance, member update, leave | Keep working. | Stopped. |
+| Replay uploads (results, Hall of Fame, weekly event scores), tournament sign-ups, other message and reaction handling | Keep working. | Stopped. |
+| Catching up after downtime (missed registrations, rules acceptances and uploads) | Keeps working. | Skipped, because it runs through the same event handling. |
+| Daily nickname check and the weekly winner announcement | Keep working. | **Keep working.** Jobs are triggered by Discord heartbeats and do not check the switch. |
+| Alerts in Bot Test | Keep working. | Keep working. |
+
+Notes:
+
+- Events that happen while events are ignored are lost. Discord does not keep them for the bot. When the bot catches up (on startup, or after a reconnect with a new session), it picks up missed registrations, rules acceptances and uploads, but turning events back on does not trigger that by itself.
+- Events from another server than `NLBEBot:ServerId` are always dropped.
+- Both switches are saved in `botstate.json` next to the bot (`IgnoreCommands`, `IgnoreEvents`). They **survive a restart of the service**, so a bot that was stopped by hand stays stopped until a moderator turns it on again. The startup log shows the state: "Bot state loaded from ...: IgnoreEvents=..., IgnoreCommands=...".
+- The ignore command is the only command that works while commands are ignored; otherwise there would be no way back.
+
+### How to undo it
+
+1. Post `nlbe ignore` (or `nlbe ignore events`) again in any channel the bot reads. The bot answers "... negeert nu de commando's niet meer!" (or "de events").
+2. If nobody with a permitted role can post the command, set `IgnoreCommands` and `IgnoreEvents` to `false` in `botstate.json` while the service is stopped, then start it again.
+
+## Alerts in the Bot Test channel
+
+The bot posts its errors as embeds in the Bot Test channel (or in `NLBEBot:Alerts:ChannelId` when that is set), so moderators see problems without reading the log files.
+
+```mermaid
+flowchart LR
+    code["Code logs an entry"] --> provider{"Level at or above<br/>Alerts:MinimumLevel<br/>(default Error)?"}
+    provider -->|no| log["Log file only"]
+    provider -->|yes| queue["Alert queue"]
+    queue --> conn{"Connected to Discord?"}
+    conn -->|no| keep["Kept for the summary<br/>after the reconnect"]
+    conn -->|yes| thr{"AlertThrottle:<br/>duplicate in the window,<br/>or too many per minute?"}
+    thr -->|yes| held["Held back and counted"]
+    thr -->|no| post["Embed in Bot Test"]
+    held -.-> sum["Later: 'Meldingen onderdrukt'<br/>or the footer of the next alert"]
+```
+
+What counts as an alert:
+
+- Only log entries at or above `NLBEBot:Alerts:MinimumLevel`. The default is `Error`, so by default **warnings are not posted**: they are only in the log file and the Windows Event Log. Set the level to `Warning` to also see warnings in Discord. The settings reload while the bot runs.
+- Nothing is alerted from the bot's own alerting code, or while an alert is being posted, so a failing alert can never cause an alert loop.
+- Errors that DSharpPlus recovers from itself (rate limits, a closed connection it reconnects) are not alerted. A close it does *not* recover from (for example code 4004 or 4014) is an error, and is alerted.
+- With `Alerts:Enabled` set to `false` nothing is posted at all.
+
+### An alert embed
+
+| Part | Content |
+|---|---|
+| Title | The level and the class that logged it, for example `❌ Fout in WotbConnection`. Levels: `🛑 Kritieke fout`, `❌ Fout` (red), `⚠️ Waarschuwing` (orange). |
+| Description | The log message, followed by the exception type and message in a code block when there is one. Cut off at 2000 characters. |
+| Gebeurtenis | The event, command or job that was running, for example `MessageCreated`, `Startup:PermissionCheck` or `Job:VerifyServerNicknames`. |
+| Correlatie-ID | Ties together all log lines of that one event, command or job. |
+| Logbestand | The log file of that day (`logs\nlbe-bot-yyyyMMdd.log` in the bot's folder). Search it for the correlation ID to see everything that happened around the alert. |
+| Footer | `N eerdere melding(en) onderdrukt.` when alerts were held back before this one. |
+
+### Throttling and duplicates
+
+`AlertThrottle` keeps the channel readable:
+
+- The same alert (same class, message template and exception type, so a different member or ID does not make it new) is posted at most once per `DuplicateWindowInMinutes` (default 15).
+- At most `MaxAlertsPerMinute` alerts are posted per minute (default 5).
+- Alerts that are held back are counted. The count appears in the footer of the next posted alert, or, when no alert follows within a minute, as a separate embed: **Meldingen onderdrukt** - "N melding(en) zijn niet geplaatst omdat ze herhaald werden of er te veel tegelijk waren. Zie de logbestanden voor de details."
+
+So a problem that keeps happening is shown once per 15 minutes; check the log file for how often.
+
+### Connection loss: "Verbinding met Discord hersteld"
+
+While the connection to Discord is lost, alerts cannot be posted. The bot keeps them (up to 50; beyond that they are only counted) and, once the connection is back, posts one summary:
+
+- Title **Verbinding met Discord hersteld** with "Tijdens het verbindingsverlies van HH:mm:ss tot HH:mm:ss (duration): N melding(en)." and one line per distinct alert (time, level, class, message, the number of repeats as `(3×)`, event and correlation ID). Lines that do not fit are replaced by "N melding(en) niet getoond; zie het logbestand."
+- A connection loss **without** alerts is reported (same title, no lines) only when it lasted at least `OutageThresholdInSeconds` (default 60). Shorter blips stay silent.
+- The summary is red when one of the alerts is an error, otherwise orange.
+- Alerts that could not be posted because Discord was unreachable (no network, Discord down) are handled the same way, under the title **Eerder niet geplaatste meldingen**, and retried every minute. An alert that posting again can never fix (no access to the channel, channel gone, rejected message) is dropped with a warning in the log: "Alert could not be posted in channel ... and is dropped."
+
+If the Bot Test channel itself is missing or the bot has no access, no alert can be posted. Check the log file for "Alert not posted" and "Alert could not be posted".
+
+## Common alerts and warnings
+
+Alerts (errors) show up in Bot Test. Warnings are in the log file and the Windows Event Log, and in Bot Test only when `Alerts:MinimumLevel` is `Warning`. The log texts are in English.
+
+| Level | Message (abbreviated) | Meaning | What to do |
+|---|---|---|---|
+| Error | `WotB API ... refused the request: INVALID_IP_ADDRESS` (also `INVALID_APPLICATION_ID`, `APPLICATION_IS_BLOCKED`). "Check the application ID and the allowed IP addresses of the Wargaming application." | Wargaming refuses the bot, so every lookup (registration, `nlbe user`, replays, clans) fails. | The startup log shows the public IP address ("Ensure the public IP address ... is allowed"). Add it in the Wargaming developer room, or fix the application ID (see [Secrets](../README.md#secrets)); restart the service after changing a secret. |
+| Warning | `Public IP address unknown; ensure the server's public IP address is allowed ...` | The bot could not look up its own IP address at startup. | Find the server's public IP address yourself and compare it with the Wargaming application. |
+| Warning | `WotB API ... is still rate limited after N attempts.` / `returned 5xx` | Wargaming is busy or down. | Usually passes by itself. Repeats: check the Wargaming status. |
+| Warning | `WotInspector rejected replay ...` / `returned ... for replay` | WotInspector could not read the replay. | Often a broken or too new replay. If it happens for every replay, WotInspector is probably down. |
+| Warning | `Permission check found N problem(s); see the warnings above ...`, preceded by lines such as `The bot is missing the server permission(s) ...`, `... is missing the permission(s) ... in channel ...`, `Channel ... of setting ... does not exist in the server`, `Role ... of setting ... does not exist in the server`, `Role ... is not below the bot's highest role` | The check at startup (after the server has been downloaded) found a missing permission, channel or role, or a role the bot cannot manage. Only channels of enabled features are checked. | Follow the warnings: give the bot's role the named permissions in that channel, fix the ID in `appsettings.Production.json`, or move the bot's role above the roles it manages. See [Required Discord permissions](discord-application-setup-guide.md#6-required-discord-permissions). Restart the service to run the check again. |
+| Error | `The permission check failed.` | The check itself crashed. | Look at the exception in the log. |
+| Error | `The configured server ... is not one of the N guild(s) the bot is in; no guild is left. Check NLBEBot:ServerId.` | `ServerId` matches no server of the bot (it then leaves none). | Fix `ServerId` (the server, not a channel). |
+| Error | `NLBEBot:BotUserId is ..., but the bot is logged in as user ...` | The configured bot user ID is not the bot of the token, so it does not recognise its own messages. | Fix `BotUserId`. |
+| Warning | `<Name> is missing; the action is skipped. Check its configured ID.` (for example "Bot Test channel", "Deputies channel") | A channel or role ID in the configuration does not exist, so that action is skipped. | Fix the ID, see the permission check warnings. |
+| Warning | `Daily nickname check skipped until tomorrow: the Deputies channel ... or the Members role ... is missing.` | The nickname check cannot report to the deputies. | Fix the Deputies channel or Members role ID. |
+| Error | `Socket closed unexpectedly ... DSharpPlus does not reconnect for this code: check the token, the gateway intents and the bot's settings in the Discord Developer Portal.` (for example code 4004 or 4014) | Discord refuses the connection: wrong token, or an intent that is not switched on. | Check the token and the intents, see the [setup guide](discord-application-setup-guide.md), then restart the service. The warning "Socket closed unexpectedly ... DSharpPlus reconnects" needs no action. |
+| Error | `Registration of <name> not started: a required channel, role or the Discord user is missing. A moderator must register them by hand.` | A member joined, but the welcome or rules channel or the Noob or MustReadRules role is missing from the configuration. | Fix the configuration and register the member by hand. |
+| Warning | `Registration of <name> stopped after 5 attempts ...` | The member could not be matched to a player. They keep the Noob role; the bot told them "Het is niet gelukt om je WoTB-account te vinden. Een moderator helpt je zo snel mogelijk verder." | See [Members waiting for a moderator](#members-waiting-for-a-moderator). |
+| Warning | `Could not kick <name>: check the Kick Members permission and the bot's role position. A moderator is asked to remove them.` | The bot could not remove a member who did not answer in time. | See [Members waiting for a moderator](#members-waiting-for-a-moderator). |
+| Warning | `Not allowed to change the nickname of <name>: their role is above the bot's role or they own the server.` (also in the daily check, which then asks the member by private message) | Discord does not let a bot edit members above its own role, or the owner. | Change the nickname by hand, or move the bot's role higher. |
+| Warning | `Could not post the departure of <name> in the OldMembers channel ...: the bot has no access.` | The old-members embed could not be posted. | Give the bot's role View Channel, Send Messages and Embed Links in that channel. |
+| Error | `Could not accept the rules for <name>: they must react again, or a moderator must give them the Members role.` | Giving the Members role failed. | Check the Manage Roles permission and the role position; give the role by hand. |
+| Error | `The Hall of Fame channel contains tier messages posted by another bot, which this bot can't edit. Run nlbe migratehof to repost them.` and `Hall of Fame message ... can't be edited because another bot posted it; run nlbe migratehof.` | The Hall of Fame messages were posted by an earlier bot application; a bot can only edit its own messages, so replays are not added. | Run `nlbe migratehof` (DiscordAdmin or Administrator), answer `ja` within 5 minutes. See [Replacing the bot application](discord-application-setup-guide.md#replacing-the-bot-application). |
+| Warning | `Missed replay uploads not checked: N Hall of Fame tier message(s) were posted by another bot. Run nlbe migratehof first.` | The catch-up of missed uploads is skipped for the same reason. | Same: run `nlbe migratehof`. |
+| Error | `Could not announce the weekly event winner in the General channel.` / `Could not post the new weekly event with tank ...; the event was not started. Start it with the weekly command.` | A weekly event step failed. | Check the permissions in the General and weekly event channels, then start the event with `nlbe weekly <tank>`. |
+| Warning | `Weekly winner not announced: the Bot Test channel ... is missing. It is not retried this week.` | The announcement needs the Bot Test channel. | Fix `ChannelIds:BotTest`; the winner is announced the next week at the earliest, so announce by hand. |
+| Error | `Unhandled error while handling <event>.`, `Error with command <name>.`, `<job> failed.` | A bug or an unexpected response. | Use the correlation ID to find the stack trace in the log. If it repeats, it is picked up by the [daily log review](#daily-log-review). |
+| Warning | `Alert could not be posted in channel ...` / `Alert not posted: channel ... not found.` | The alerting itself has a problem. | Fix `Alerts:ChannelId` or the BotTest channel, and give the bot access. |
+
+### Members waiting for a moderator
+
+A member who the bot cannot help any further is remembered in `botstate.json` and is not asked again, also not after a restart. Three cases need a moderator:
+
+1. **Registration failed after 5 attempts, or an empty answer.** The member keeps the Noob role and sees: "Het is niet gelukt om je WoTB-account te vinden. Een moderator helpt je zo snel mogelijk verder." Register them by hand: set the nickname to `[TAG] PlayerName` and swap the Noob role for the MustReadRules role.
+2. **No answer within `NewPlayerWaitTimeInDays` and the kick failed.** Bot Test gets a message that mentions the DiscordAdmin role: "**<name>** (lid sinds dd-MM-yyyy) heeft niet binnen N dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer het recht Kick Members en de positie van de rol van de bot). Verwijder dit lid handmatig." Remove the member, and fix the permission or the role position.
+3. **Found while catching up after downtime.** In the Deputies channel: "**N** leden hebben de registratie niet afgerond en wacht al langer dan N dag(en). De bot vraagt ze niet opnieuw; overweeg ze van de server te verwijderen:", followed by a line per member with the join date. Remove them, or register them by hand.
+
+Once the member has a role other than Noob (or has left), the bot forgets them at the next catch-up. See [User management](user-management.md) for the flows.
+
+## Daily log review
+
+The bot's log files are reviewed once a day, so that errors nobody noticed in Discord still get found.
+
+- `tools/log-review/Review-NlbeLogs.ps1` is a scheduled task (18:00) on a machine that can read the log folder. It builds a digest of the warnings and errors since its last run, grouped by message, with secrets masked.
+- Claude reads only the digest and the code, and opens a GitHub issue labelled `from-logs` for each new bug. It does not change code, and only opens an issue for a problem that no open issue covers.
+- The issues are the to-do list for the developers. A problem that is a configuration or permission issue (see the table above) is for the moderators to fix and normally does not need an issue.
+- The script's own help (`Get-Help .\tools\log-review\Review-NlbeLogs.ps1 -Full`) explains how to install the scheduled task; the folders are parameters, so nothing about the server is in the repository.

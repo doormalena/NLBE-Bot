@@ -14,6 +14,7 @@ A Discord bot for the NLBE World of Tanks Blitz community server. It runs as a W
 - [Installation](#installation)
 - [Configuration](#configuration)
 - [Logs and monitoring](#logs-and-monitoring)
+- [Documentation](#documentation)
 - [Development](#development)
 - [Releasing](#releasing)
 - [License](#license)
@@ -22,10 +23,11 @@ A Discord bot for the NLBE World of Tanks Blitz community server. It runs as a W
 
 - **Member management:** welcomes new members, links their Discord account to their in-game player, gives them the member role after they accept the rules, and checks every day that nicknames still match their World of Tanks Blitz player.
 - **Catching up after downtime:** on startup and after a reconnect, the bot registers members who joined while it was offline and resumes interrupted registrations without asking again, lists members who waited too long in the Bot Test channel, accepts the rules for members who reacted meanwhile, and checks replay uploads it missed (see [Catching up after downtime](docs/user-management.md#catching-up-after-downtime)).
-- **Replays and Hall of Fame:** posts the results of uploaded `.wotbreplay` files and keeps the Hall of Fame per tier up to date.
-- **Player and clan info:** `nlbe user`, `nlbe userlist`, `nlbe playerinfo`, `nlbe clan`, `nlbe clanmembers`.
-- **Other commands:** `nlbe map`, `nlbe bonuscode`. Run `nlbe help` in Discord for the full list.
-- **Optional features**, off by default: polls, reaction tools, tournaments and the weekly event (see [Feature switches](#feature-switches)).
+- **Replays and Hall of Fame:** posts the results of uploaded `.wotbreplay` files and keeps the Hall of Fame per tier up to date (see [Replays and the Hall of Fame](docs/replays-and-hall-of-fame.md)).
+- **Player and clan info:** `nlbe user`, `nlbe userlist`, `nlbe playerinfo`, `nlbe clan`, `nlbe clanmembers` (see the [command reference](docs/commands.md)).
+- **Other commands:** `nlbe map`, `nlbe bonuscode`. Run `nlbe help` in Discord, or see the [command reference](docs/commands.md), for the full list.
+- **Moderation:** `nlbe ignore` stops the bot's commands or events, and the Bot Test channel shows its errors (see the [moderator guide](docs/moderation.md)).
+- **Optional features**, off by default: polls, reaction tools, tournaments and the weekly event (see [Feature switches](#feature-switches), the [weekly event](docs/weekly-event.md) and [tournaments and polls](docs/tournaments-and-polls.md) guides).
 
 Commands have English names; the former Dutch names still work as aliases. The bot answers in Dutch.
 
@@ -52,7 +54,15 @@ Commands have English names; the former Dutch names still work as aliases. The b
 
 **Upgrading from a version before .NET 11:** install the [.NET 11 Runtime](https://dotnet.microsoft.com/download/dotnet/11.0) on the server before deploying, because the package is framework-dependent and will not start without it.
 
-To update, stop the service (`sc.exe stop "NLBE-Bot"`), back up the folder, extract the new release over it and start the service again. Keep your own changes to the configuration files, and keep `botstate.json`, which holds the bot's runtime state.
+To update:
+
+1. Stop the service: `sc.exe stop "NLBE-Bot"`.
+2. Back up the whole folder (for example copy it next to it with the date in the name). It holds `botstate.json` and the logs, which the package does not.
+3. Remove the files of the old version that the new one does not use. An older version can leave files behind, such as DLLs that moved into the .NET shared framework; they are not overwritten, and can make the bot fail to start or load the wrong version. The safe way is to extract the new release into an emptied folder, keeping only `botstate.json` and the `logs\` folder of the old one. Alternatively, compare the folder with the contents of the package and delete what is not in it.
+4. Extract the new release into the folder. The package contains `appsettings.json` and `appsettings.Production.json`, so **changes made to these files on the server are overwritten**. The production configuration is kept in the repository: `appsettings.Production.json` there is what is deployed, so make a change (an ID, a log level) in the repository and release it instead of on the server. If you must change something on the server temporarily (for example a log level), write it down and put it back after every update, or use an environment variable (see [Configuration](#configuration)), which is not overwritten.
+5. Start the service: `sc.exe start "NLBE-Bot"`, and check the log.
+
+Keep `botstate.json`: it holds the bot's runtime state, including whether commands or events are ignored. [#78](https://github.com/doormalena/NLBE-Bot/issues/78) will automate the deployment, so these manual steps are only needed until then.
 
 ## Configuration
 
@@ -142,7 +152,20 @@ A disabled feature ignores its Discord events, and its commands disappear from `
 
 Log levels are set under `Logging:LogLevel` and are picked up without a restart. For example, `"NLBE_Bot.Services.HallOfFameService": "Debug"` shows details for the Hall of Fame only.
 
-To stop all automatic behaviour without stopping the service, use `nlbe ignore events` in Discord.
+To stop the bot's reactions to Discord events without stopping the service, use `nlbe ignore events` in Discord (see the [moderator guide](docs/moderation.md#stopping-the-bot-nlbe-ignore)). The [moderator guide](docs/moderation.md#common-alerts-and-warnings) also explains the alerts in Bot Test.
+
+## Documentation
+
+| Guide | Contents |
+| --- | --- |
+| [Commands](docs/commands.md) | All commands with arguments, aliases and who may use them. |
+| [User management](docs/user-management.md) | Joining, registration, rules, leaving, the daily nickname check and catching up after downtime. |
+| [Weekly event](docs/weekly-event.md) | The weekly event: scores, the winner and the choice of the next tank. |
+| [Replays and the Hall of Fame](docs/replays-and-hall-of-fame.md) | What happens to a posted replay, why one is refused and the Hall of Fame commands. |
+| [Tournaments and polls](docs/tournaments-and-polls.md) | Tournament sign-ups, the deputy poll and the reaction tools. |
+| [Moderator guide](docs/moderation.md) | `nlbe ignore`, the alerts in Bot Test and the daily log review. |
+| [Discord application setup guide](docs/discord-application-setup-guide.md) | Creating the Discord application, its permissions and replacing the bot application. |
+| [Architecture](docs/architecture.md) | The design of the bot in diagrams. |
 
 ## Development
 
