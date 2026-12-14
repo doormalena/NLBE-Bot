@@ -181,11 +181,11 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 			case HofEntryStatus.EditFailed:
 				// The reason was logged; the result must not report a position that is not in the Hall of Fame.
-				return ToRetryableResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**De Hall Of Fame kon niet aangepast worden! De bot probeert het later nog een keer.**"));
+				return ToRetryableResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, $"**De Hall Of Fame kon niet aangepast worden!{GetRetryNote(lastCreatedDiscordMessage)}**"));
 
 			default:
 				_logger.LogWarning("No Hall of Fame message found or created for tier {Tier} ({VehicleName}); replay {BattleId} not added.", vehicle.Tier, vehicle.Name, battle.Id);
-				return ToRetryableResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Het bericht van de tier van de replay kon niet gevonden worden! De bot probeert het later nog een keer.**"));
+				return ToRetryableResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, $"**Het bericht van de tier van de replay kon niet gevonden worden!{GetRetryNote(lastCreatedDiscordMessage)}**"));
 		}
 	}
 
@@ -954,7 +954,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		{
 			IDiscordEmoji retryEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.RETRY_REACTION)!;
 
-			if (!(uploadMessage.Reactions ?? []).Any(reaction => reaction.Emoji.Name == retryEmoji.Name))
+			if (!HasRetryReaction(uploadMessage))
 			{
 				// The first failure: the next catch-up or restore checks the upload once more.
 				_logger.LogWarning("The Hall of Fame could not be changed for upload {MessageId}; marked it to be checked again.", uploadMessage.Id);
@@ -989,6 +989,23 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	{
 		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
 		return maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map) ? map.ImageUrl : null;
+	}
+
+	/// <summary>
+	/// What the member is told after a failed Hall of Fame change: the first time the bot tries again later, after that
+	/// (the upload has the retry reaction) the member has to act.
+	/// </summary>
+	private string GetRetryNote(IDiscordMessage upload)
+	{
+		return HasRetryReaction(upload)
+			? " Vraag een moderator om hulp of plaats de replay later opnieuw."
+			: " De bot probeert het later nog een keer.";
+	}
+
+	private bool HasRetryReaction(IDiscordMessage upload)
+	{
+		string? retryEmojiName = _discordMessageUtils.GetDiscordEmoji(Constants.RETRY_REACTION)?.Name;
+		return (upload.Reactions ?? []).Any(reaction => reaction.Emoji.Name == retryEmojiName);
 	}
 
 	/// <summary>

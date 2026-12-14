@@ -145,8 +145,8 @@ Other answers the bot can give while checking a replay:
 | Answer | When |
 |---|---|
 | `**Er ging iets mis bij het controleren van de HOF!**` followed by `**Dit is een speciale replay waardoor de gegevens niet fatsoenlijk ingelezen konden worden!**` | An unexpected error while checking the replay (logged at `Error`). |
-| `**De Hall Of Fame kon niet aangepast worden! De bot probeert het later nog een keer.**` | The tier message could not be edited. The upload gets 🔁 and is checked once more by the next catch-up or `nlbe migratehof`. The message gets the tool reaction as a maintenance mark. See [Replacing the bot application](#replacing-the-bot-application). |
-| `**Het bericht van de tier van de replay kon niet gevonden worden! De bot probeert het later nog een keer.**` | The upload gets 🔁, like above. No tier message was found or created, for example when the `HallOfFame` channel is missing, or when the channel holds tier messages of another bot (see below). |
+| `**De Hall Of Fame kon niet aangepast worden! De bot probeert het later nog een keer.**` (first failure) or `**De Hall Of Fame kon niet aangepast worden! Vraag een moderator om hulp of plaats de replay later opnieuw.**` (the upload already has 🔁) | The tier message could not be edited. The upload gets 🔁 and is checked once more by the next catch-up or `nlbe migratehof`. The message gets the tool reaction as a maintenance mark. See [Replacing the bot application](#replacing-the-bot-application). |
+| `**Het bericht van de tier van de replay kon niet gevonden worden! De bot probeert het later nog een keer.**` (or, when the upload already has 🔁, `... Vraag een moderator om hulp of plaats de replay later opnieuw.**`) | The upload gets 🔁, like above. No tier message was found or created, for example when the `HallOfFame` channel is missing, or when the channel holds tier messages of another bot (see below). |
 
 A replay that lacks the player data gets no answer in Discord, only a warning in the log and ❌.
 
