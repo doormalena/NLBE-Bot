@@ -84,18 +84,10 @@ public class BotCommandsTests
 			_discordClientMock,
 			_loggerMock,
 			_options,
-			_clanServiceMock,
-			_blitzstarsServiceMock,
 			_discordMessageUtilsMock,
 			_botStateMock,
-			_accountsRepositoryMock,
-			_clansRepositoryMock,
-			_userServiceMock,
-			_messageServiceMock,
-			_mapServiceMock,
-			_tournamentServiceMock,
-			_hallOfFameServiceMock,
-			_weeklyEventServiceMock
+			new BotCommandServices(_messageServiceMock, _userServiceMock, _clanServiceMock, _mapServiceMock, _tournamentServiceMock, _hallOfFameServiceMock, _weeklyEventServiceMock),
+			new WotbLookups(_accountsRepositoryMock, _clansRepositoryMock, _blitzstarsServiceMock)
 		);
 
 		// Mock Discord context
@@ -2149,4 +2141,654 @@ public class BotCommandsTests
 	{
 		return new($"https://replays/{player}/{tank}", player, tank, damage, tier);
 	}
+
+	#region Refactored commands
+
+	[TestMethod]
+	[DataRow("1", "1ste toernooi")]
+	[DataRow("2", "2de toernooi")]
+	public async Task HandleTournaments_ShowsRequestedTournament_WhenNumberIsValid(string number, string expectedTitle)
+	{
+		// Arrange.
+		SetCommand("Tournaments", TournamentDirectorsRoleId);
+		WotbTournamentInfo first = new() { Title = "First" };
+		WotbTournamentInfo second = new() { Title = "Second" };
+		_tournamentServiceMock!.InitialiseTournaments(true).Returns(Task.FromResult<List<WotbTournamentInfo>>([first, second]));
+
+		// Act.
+		await _commands!.HandleTournaments(_ctxMock!, number);
+
+		// Assert.
+		await _tournamentServiceMock.Received(1).ShowTournamentInfo(_channelMock!, number == "1" ? first : second, expectedTitle);
+	}
+
+	[TestMethod]
+	[DataRow("abc")]
+	[DataRow("0")]
+	public async Task HandleTournaments_ListsTournaments_WhenNoValidNumberIsGiven(string argument)
+	{
+		// Arrange.
+		SetCommand("Tournaments", TournamentDirectorsRoleId);
+		WotbTournamentInfo single = new() { Title = "Single", RegistrationStartAt = new DateTime(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc) };
+		single.Stages.Add(new WotbTournamentStage { MinTier = 8, MaxTier = 8 });
+		WotbTournamentInfo range = new() { Title = "Range" };
+		range.Stages.Add(new WotbTournamentStage { MinTier = 6, MaxTier = 7 });
+		range.Stages.Add(new WotbTournamentStage { MinTier = 9, MaxTier = 10 });
+		_tournamentServiceMock!.InitialiseTournaments(true).Returns(Task.FromResult<List<WotbTournamentInfo>>([single, range, new WotbTournamentInfo { Title = "Plain" }]));
+
+		// Act.
+		await _commands!.HandleTournaments(_ctxMock!, argument);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s =>
+			s.Contains("1: Single -> Tier: 8 -> Registraties: ") &&
+			s.Contains("2: Range -> Tiers: 6 - 10 -> Registraties: ? - ?") &&
+			s.Contains("3: Plain -> Registraties: ? - ?")));
+	}
+
+	[TestMethod]
+	public async Task HandleTournaments_SaysNoneCouldBeLoaded_WhenThereAreNoTournaments()
+	{
+		// Arrange.
+		SetCommand("Tournaments", TournamentDirectorsRoleId);
+		_tournamentServiceMock!.InitialiseTournaments(true).Returns(Task.FromResult<List<WotbTournamentInfo>>([]));
+
+		// Act.
+		await _commands!.HandleTournaments(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geen enkel toernooi kon ingeladen worden.**");
+	}
+
+	[TestMethod]
+	public async Task HandleTeams_UsesTheStoredName_WhenTheMemberCannotBeLoaded()
+	{
+		// Arrange.
+		SetCommand("Teams", NlbeRoleId);
+		Tier tier = new() { TierNummer = "8", Organisator = "Organizer" };
+		tier.AddDeelnemer("Stored name", 1);
+		List<Tier> tiers = [tier];
+		_guildMock!.GetMemberAsync(1).Returns<IDiscordMember?>(_ => throw new InvalidOperationException("Gone"));
+		_tournamentServiceMock!.ReadTeams(_channelMock!, _memberMock!, "TestGuild", Arg.Any<string[]>()).Returns(tiers);
+		_tournamentServiceMock!.GetIndividualParticipants(tiers, _guildMock).Returns([new(1, "Stored name")]);
+
+		// Act.
+		await _commands!.HandleTeams(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(o => o.Fields.Count == 1 && o.Fields[0].Value.Contains("1. Stored name")));
+	}
+
+	[TestMethod]
+	public async Task HandleTeams_LogsThatThereAreNoParticipants_WhenNoTierHasTeams()
+	{
+		// Arrange.
+		SetCommand("Teams", NlbeRoleId);
+		_tournamentServiceMock!.ReadTeams(_channelMock!, _memberMock!, "TestGuild", Arg.Any<string[]>()).Returns(new List<Tier>());
+
+		// Act.
+		await _commands!.HandleTeams(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!);
+		VerifyLogged(LogLevel.Information, "Teams: the tournament has no participants yet.");
+	}
+
+	[TestMethod]
+	public async Task HandleClanMembers_JoinsTheWordsAfterTheOption_WhenSeveralWordsAreGiven()
+	{
+		// Arrange.
+		SetCommand("Clanmembers");
+		_clanServiceMock!.SearchForClan(_channelMock!, _memberMock!, "TestGuild", "Some Clan", true, Arg.Any<IDiscordUser>()).Returns((WotbClanListItem?) null);
+
+		// Act.
+		await _commands!.HandleClanMembers(_ctxMock!, "-d", "Some", "Clan");
+
+		// Assert.
+		await _clanServiceMock.Received(1).SearchForClan(_channelMock!, _memberMock!, "TestGuild", "Some Clan", true, Arg.Any<IDiscordUser>());
+	}
+
+	[TestMethod]
+	public async Task HandleClanMembers_JoinsAllWords_WhenNoOptionIsGiven()
+	{
+		// Arrange.
+		SetCommand("Clanmembers");
+		_clanServiceMock!.SearchForClan(_channelMock!, _memberMock!, "TestGuild", "Some Clan", true, Arg.Any<IDiscordUser>()).Returns((WotbClanListItem?) null);
+
+		// Act.
+		await _commands!.HandleClanMembers(_ctxMock!, "Some", "Clan");
+
+		// Assert.
+		await _clanServiceMock.Received(1).SearchForClan(_channelMock!, _memberMock!, "TestGuild", "Some Clan", true, Arg.Any<IDiscordUser>());
+	}
+
+	[TestMethod]
+	public async Task HandleHelp_ListsEachAllowedCommandOnce_WhenNoCommandIsGiven()
+	{
+		// Arrange.
+		SetCommand("Help");
+		IDiscordCommand map = Substitute.For<IDiscordCommand>();
+		map.Name.Returns("Map");
+		IDiscordCommand teams = Substitute.For<IDiscordCommand>();
+		teams.Name.Returns("Teams");
+		ICommandsNextExtension commandsNext = Substitute.For<ICommandsNextExtension>();
+		commandsNext.RegisteredCommands.Returns(new Dictionary<string, IDiscordCommand> { { "map", map }, { "m", map }, { "teams", teams } });
+		_ctxMock!.CommandsNext.Returns(commandsNext);
+
+		// Act.
+		await _commands!.HandleHelp(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(o =>
+			o.Title == "Help" &&
+			o.Fields.Count == 1 &&
+			o.Fields[0].Name == "Commando's" &&
+			o.Fields[0].Value == "Map" + Environment.NewLine));
+	}
+
+	[TestMethod]
+	public async Task HandleHelp_ShowsArgumentsAliasesDescriptionAndExample_WhenTheCommandExists()
+	{
+		// Arrange.
+		SetCommand("Help");
+		IDiscordCommand command = Substitute.For<IDiscordCommand>();
+		command.Name.Returns("Tournament");
+		command.Overloads.Returns([CreateOverload("type", "optioneel_hoeveelste__start_vanaf_1")]);
+		command.Aliases.Returns(["to", "t"]);
+		command.Description.Returns("Maakt een toernooi.Bijvoorbeeld:`nlbe toernooi`");
+		ICommandsNextExtension commandsNext = Substitute.For<ICommandsNextExtension>();
+		commandsNext.RegisteredCommands.Returns(new Dictionary<string, IDiscordCommand> { { "tournament", command } });
+		_ctxMock!.CommandsNext.Returns(commandsNext);
+
+		// Act.
+		await _commands!.HandleHelp(_ctxMock!, "TOURNAMENT");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(o =>
+			o.Title == "Help voor `tournament`" &&
+			o.Fields.Count == 5 &&
+			o.Fields[0].Name == "Commando" && o.Fields[0].Value == "Tournament" &&
+			o.Fields[1].Name == "Argumenten" && o.Fields[1].Value == "(type) [OPTIONEEL hoeveelste] (start vanaf 1)" &&
+			o.Fields[2].Name == "Aliassen" && o.Fields[2].Value == "to, t" &&
+			o.Fields[3].Name == "Bijvoorbeeld" && o.Fields[3].Value == "`nlbe toernooi`" &&
+			o.Fields[4].Name == "Omschrijving" && o.Fields[4].Value == "Maakt een toernooi."));
+	}
+
+	[TestMethod]
+	public async Task HandleHelp_ShowsOnlyTheCommandName_WhenTheCommandHasNothingElse()
+	{
+		// Arrange.
+		SetCommand("Help");
+		IDiscordCommand command = Substitute.For<IDiscordCommand>();
+		command.Name.Returns("Ignore");
+		command.Overloads.Returns([CreateOverload()]);
+		command.Aliases.Returns(["i"]);
+		command.Description.Returns("Negeert commando's.");
+		ICommandsNextExtension commandsNext = Substitute.For<ICommandsNextExtension>();
+		commandsNext.RegisteredCommands.Returns(new Dictionary<string, IDiscordCommand> { { "ignore", command } });
+		_ctxMock!.CommandsNext.Returns(commandsNext);
+
+		// Act.
+		await _commands!.HandleHelp(_ctxMock!, "ignore");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(o =>
+			o.Fields.Count == 3 &&
+			o.Fields[1].Name == "Alias" && o.Fields[1].Value == "i" &&
+			o.Fields[2].Name == "Omschrijving" && o.Fields[2].Value == "Negeert commando's."));
+	}
+
+	private static DSharpPlus.CommandsNext.CommandOverload CreateOverload(params string[] argumentNames)
+	{
+		DSharpPlus.CommandsNext.CommandOverload overload = (DSharpPlus.CommandsNext.CommandOverload) System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(DSharpPlus.CommandsNext.CommandOverload));
+		List<DSharpPlus.CommandsNext.CommandArgument> arguments = [];
+
+		foreach (string name in argumentNames)
+		{
+			DSharpPlus.CommandsNext.CommandArgument argument = (DSharpPlus.CommandsNext.CommandArgument) System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(DSharpPlus.CommandsNext.CommandArgument));
+			typeof(DSharpPlus.CommandsNext.CommandArgument).GetProperty(nameof(DSharpPlus.CommandsNext.CommandArgument.Name))!.SetValue(argument, name);
+			arguments.Add(argument);
+		}
+
+		typeof(DSharpPlus.CommandsNext.CommandOverload).GetProperty(nameof(DSharpPlus.CommandsNext.CommandOverload.Arguments))!.SetValue(overload, arguments);
+		return overload;
+	}
+
+	#endregion
+
+	#region Deputy poll
+
+	private (IDiscordChannel Deputies, IDiscordChannel Polls) ArrangeDeputyPoll()
+	{
+		SetCommand("Deputypoll", DeputyRoleId);
+		IDiscordChannel deputies = SetupChannel(601, (o, id) => o.Deputies = id);
+		SetupChannel(602, (o, id) => o.BotTest = id);
+		IDiscordChannel polls = SetupChannel(603, (o, id) => o.DeputiesPolls = id);
+		_channelMock!.Id.Returns(601UL);
+		return (deputies, polls);
+	}
+
+	private void SetupRole(ulong id, string? mention)
+	{
+		IDiscordRole? role = null;
+
+		if (mention != null)
+		{
+			role = Substitute.For<IDiscordRole>();
+			role.Mention.Returns(mention);
+		}
+
+		_guildMock!.GetRole(id).Returns(role);
+	}
+
+	private void SetupConfirmedPlayer(string name, WotbAccountInfo account, params (bool TimedOut, string? Content)[] replies)
+	{
+		_userServiceMock!.SearchPlayer(_channelMock!, _memberMock!, Arg.Any<IDiscordUser>(), "TestGuild", name).Returns(account);
+		SetupReplies(replies);
+	}
+
+	private void SetupReplies(params (bool TimedOut, string? Content)[] replies)
+	{
+		List<IDiscordInteractivityResult<IDiscordMessage>> results = [];
+
+		foreach ((bool timedOut, string? content) in replies)
+		{
+			IDiscordMessage? reply = null;
+
+			if (content != null)
+			{
+				reply = Substitute.For<IDiscordMessage>();
+				reply.Content.Returns(content);
+			}
+
+			IDiscordInteractivityResult<IDiscordMessage> result = Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
+			result.TimedOut.Returns(timedOut);
+			result.Result.Returns(reply!);
+			results.Add(result);
+		}
+
+		IDiscordInteractivityExtension interactivity = Substitute.For<IDiscordInteractivityExtension>();
+		interactivity.WaitForMessageAsync(Arg.Any<Func<IDiscordMessage, bool>>()).Returns(results[0], [.. results.Skip(1)]);
+		IDiscordClient client = Substitute.For<IDiscordClient>();
+		client.GetInteractivity().Returns(interactivity);
+		_ctxMock!.Client.Returns(client);
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_PostsPollWithTheStatsOfThePlayer_WhenTheSubjectIsInactive()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		_options!.Value.RoleIds.DeputyNlbe = 701;
+		SetupRole(701, "<@&701>");
+		_memberMock!.DisplayName.Returns("Moderator");
+		WotbAccountInfo account = new() { AccountId = 1, Nickname = "Ghost", LastBattleTime = new DateTime(2026, 3, 4) };
+		SetupConfirmedPlayer("Ghost", account, (false, "JA"));
+		_clansRepositoryMock!.GetAccountClanInfoAsync(1).Returns(new WotbAccountClanInfo { AccountId = 1, JoinedAt = new DateTime(2025, 12, 24), Clan = new WotbClanInfo { Tag = "NLBE" } });
+		_blitzstarsServiceMock!.Get90DayBattles(1).Returns(12);
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "inactief", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o =>
+			o.Content == "<@&701>" &&
+			o.Title == "Poll" &&
+			o.Author.Name == "Moderator" &&
+			o.Emojis.Count == 3 &&
+			o.Description.StartsWith("**Ghost** van **NLBE** heeft zijn laatste battle gespeeld op 4-3-2026 en heeft de laatste 90 dagen **12** battles gespeeld.") &&
+			o.Description.Contains("Deze speler sloot zich op 24-12-2025 aan in de clan.")));
+		VerifyLogged(LogLevel.Information, "Deputy poll (inactief) about Ghost posted in");
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_PostsPollWithoutClan_WhenThePlayerHasNoClan()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
+		_clansRepositoryMock!.GetAccountClanInfoAsync(1).Returns((WotbAccountClanInfo?) null);
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "inactief", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Description.StartsWith("**Ghost** heeft zijn laatste battle")));
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_PostsPollForTheClanOfTheNewCandidate_WhenTheSubjectIsNew()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "nieuw", "Ghost", "Some", "Clan");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o =>
+			o.Description.Contains("nieuwe kandidaat voor **Some Clan** gemeld, **Ghost**.") &&
+			o.Description.Contains("[www.blitzstars.com/player/eu/Ghost](https://www.blitzstars.com/player/eu/Ghost)")));
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_AsksForTheClan_WhenTheSubjectIsNewAndNoClanIsGiven()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "nieuw", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceive().CreateEmbed(polls, Arg.Any<EmbedOptions>());
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Je moet de clan meegeven waarin de speler wilt joinen!**");
+		VerifyLogged(LogLevel.Information, "Deputy poll not posted: no clan given for the new candidate Ghost.");
+	}
+
+	[TestMethod]
+	[DataRow("nlbe", true, true, true, "<@&1>")]
+	[DataRow("nlbe", true, false, true, "@Deputy-NLBE")]
+	[DataRow("nlbe2", true, true, true, "<@&2>")]
+	[DataRow("nlbe2", true, false, false, "@Deputy-NLBE2")]
+	[DataRow("ALL", true, true, true, "<@&3>")]
+	[DataRow("all", false, true, true, "<@&1> <@&2>")]
+	[DataRow("all", false, true, false, "@Deputy")]
+	[DataRow("all", false, false, true, "@Deputy")]
+	public async Task HandleDeputyPoll_TagsTheRolesOfTheTag_WhenThePollIsPosted(string tag, bool deputyRole, bool nlbeRole, bool nlbe2Role, string expectedContent)
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		_options!.Value.RoleIds.DeputyNlbe = 701;
+		_options.Value.RoleIds.DeputyNlbe2 = 702;
+		SetupRole(701, nlbeRole ? "<@&1>" : null);
+		SetupRole(702, nlbe2Role ? "<@&2>" : null);
+		SetupRole(DeputyRoleId, deputyRole ? "<@&3>" : null);
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, tag, "overstap", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Content == expectedContent && o.Description.StartsWith("**Ghost** zou graag willen overstappen")));
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_SaysTheTagIsWrong_WhenTheTagIsUnknown()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nobody", "nieuw", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceive().CreateEmbed(polls, Arg.Any<EmbedOptions>());
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Je hebt een verkeerde `Tag` meegegeven.**");
+		VerifyLogged(LogLevel.Information, "Deputy poll not posted: unknown tag nobody.");
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_SaysTheSubjectIsWrong_WhenTheSubjectIsUnknown()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "other", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceive().CreateEmbed(polls, Arg.Any<EmbedOptions>());
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Je hebt een verkeerde `Wat` meegegeven.**");
+		VerifyLogged(LogLevel.Information, "Deputy poll not posted: unknown subject other.");
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_SaysWhereToUseTheCommand_WhenUsedOutsideTheDeputiesChannel()
+	{
+		// Arrange.
+		(IDiscordChannel deputies, IDiscordChannel polls) = ArrangeDeputyPoll();
+		deputies.Mention.Returns("#deputies");
+		_channelMock!.Id.Returns(999UL);
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "nieuw", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceive().CreateEmbed(polls, Arg.Any<EmbedOptions>());
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock, _memberMock!, "TestGuild", "**Je mag deze commando enkel vanuit #deputies uitvoeren!**");
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_PostsNothing_WhenTheCallerStops()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "stop"));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "nieuw", "Ghost", "Clan");
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceive().CreateEmbed(polls, Arg.Any<EmbedOptions>());
+		VerifyLogged(LogLevel.Information, "Deputy poll stopped by");
+	}
+
+	[TestMethod]
+	[DataRow(true, null)]
+	[DataRow(false, null)]
+	public async Task HandleDeputyPoll_SaysNoResponse_WhenTheConfirmationIsNotGiven(bool timedOut, string? content)
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (timedOut, content));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "nieuw", "Ghost", "Clan");
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceive().CreateEmbed(polls, Arg.Any<EmbedOptions>());
+		await _messageServiceMock!.Received(1).SayNoResponse(_channelMock!);
+		VerifyLogged(LogLevel.Information, "Deputy poll stopped: no confirmation of player Ghost given in time.");
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_PostsNothing_WhenNoPlayerIsFound()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		_userServiceMock!.SearchPlayer(_channelMock!, _memberMock!, Arg.Any<IDiscordUser>(), "TestGuild", "Nobody").Returns((WotbAccountInfo?) null);
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "nieuw", "Nobody", "Clan");
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceive().CreateEmbed(polls, Arg.Any<EmbedOptions>());
+		VerifyLogged(LogLevel.Information, "Deputy poll stopped: no WoTB player found for Nobody.");
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_SearchesTheNewName_WhenTheCallerAnswersSomethingElse()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		_userServiceMock!.SearchPlayer(_channelMock!, _memberMock!, Arg.Any<IDiscordUser>(), "TestGuild", "Gost").Returns(new WotbAccountInfo { AccountId = 2, Nickname = "Gost" });
+		_userServiceMock.SearchPlayer(_channelMock!, _memberMock!, Arg.Any<IDiscordUser>(), "TestGuild", "Ghost").Returns(new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" });
+		SetupReplies((false, "nee"), (false, "Ghost"), (false, "ja"));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "overstap", "Gost");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geef opnieuw een naam:**");
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Description.StartsWith("**Ghost** zou graag")));
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_KeepsTheName_WhenTheNewNameIsEmpty()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		_userServiceMock!.SearchPlayer(_channelMock!, _memberMock!, Arg.Any<IDiscordUser>(), "TestGuild", "Ghost").Returns(new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" });
+		SetupReplies((false, "nee"), (false, null), (false, "ja"));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "overstap", "Ghost");
+
+		// Assert.
+		await _userServiceMock.Received(2).SearchPlayer(_channelMock!, _memberMock!, Arg.Any<IDiscordUser>(), "TestGuild", "Ghost");
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Any<EmbedOptions>());
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_SaysNoResponse_WhenNoNewNameIsGivenInTime()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "nee"), (true, null));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "overstap", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceive().CreateEmbed(polls, Arg.Any<EmbedOptions>());
+		await _messageServiceMock!.Received(1).SayNoResponse(_channelMock!);
+		VerifyLogged(LogLevel.Information, "Deputy poll stopped: no new player name given in time.");
+	}
+
+	#endregion
+
+	#region Reaction removal and the tournament log
+
+	private (IDiscordMessage SignUp, IDiscordMessage LogEntry) ArrangeTournamentReactionRemoval(string logContent, ulong authorId = 555, bool signUpMessageExists = true)
+	{
+		SetCommand("RemoveReaction", DeputyRoleId);
+		IDiscordChannel logChannel = SetupChannel(502, (o, id) => o.Log = id);
+		_options!.Value.ChannelIds.TournamentSignUp = 900;
+		_options.Value.BotUserId = 555;
+
+		IDiscordUser reactingUser = Substitute.For<IDiscordUser>();
+		reactingUser.Id.Returns(77UL);
+		IDiscordMember reactingMember = CreateServerMember("user", "1", "Player");
+		_guildMock!.GetMemberAsync(77UL).Returns(reactingMember);
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.Id.Returns(authorId);
+
+		IDiscordMessage signUp = Substitute.For<IDiscordMessage>();
+		signUp.GetReactionsAsync(Arg.Any<IDiscordEmoji>()).Returns([reactingUser]);
+		signUp.Author.Returns(author);
+		signUp.Timestamp.Returns(new DateTimeOffset(2026, 5, 6, 10, 0, 0, TimeSpan.Zero));
+		IDiscordChannel signUpChannel = Substitute.For<IDiscordChannel>();
+		signUpChannel.Name.Returns("toernooi-aanmelden");
+		signUpChannel.Id.Returns(900UL);
+		signUpChannel.GetMessagesAsync(Arg.Any<int>()).Returns(new IDiscordMessage[] { signUpMessageExists ? signUp : null! });
+		_guildMock.Channels.Returns(new Dictionary<ulong, IDiscordChannel> { { 900, signUpChannel } });
+
+		IDiscordMessage logEntry = Substitute.For<IDiscordMessage>();
+		logEntry.Content.Returns(logContent);
+		logChannel.GetMessagesAsync(Arg.Any<int>()).Returns(new IDiscordMessage[] { logEntry });
+		_discordMessageUtilsMock!.SortMessages(Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns(new Dictionary<DateTime, List<IDiscordMessage>>
+		{
+			{ new DateTime(2026, 5, 6, 10, 0, 0), [logEntry] }
+		});
+		_discordMessageUtilsMock.GetEmojiAsString(Arg.Any<string>()).Returns("two");
+		return (signUp, logEntry);
+	}
+
+	[TestMethod]
+	public async Task HandleRemoveResponse_RemovesTheLogEntriesOfTheReaction_WhenTheSignUpMessageIsFromTheBot()
+	{
+		// Arrange.
+		(_, IDiscordMessage logEntry) = ArrangeTournamentReactionRemoval("6-05-2026 10:00:00|teams|Player|:two:");
+
+		// Act.
+		await _commands!.HandleRemoveResponse(_ctxMock!, "toernooi-aanmelden", "1", ":two:");
+
+		// Assert.
+		await logEntry.Received(1).DeleteAsync();
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**In de log werden er ook aanpassingen gedaan om het teams commando up-to-date te houden.**");
+		VerifyLogged(LogLevel.Information, "Removed 1 matching tournament log entries.");
+	}
+
+	[TestMethod]
+	[DataRow("6-05-2026 10:00:00|teams|Someone else|:two:", DisplayName = "Other player")]
+	[DataRow("6-05-2026 10:00:00|other|Player|:two:", DisplayName = "Other log type")]
+	public async Task HandleRemoveResponse_KeepsTheLog_WhenNoEntryBelongsToTheReaction(string logContent)
+	{
+		// Arrange.
+		(_, IDiscordMessage logEntry) = ArrangeTournamentReactionRemoval(logContent);
+
+		// Act.
+		await _commands!.HandleRemoveResponse(_ctxMock!, "toernooi-aanmelden", "1", ":two:");
+
+		// Assert.
+		await logEntry.DidNotReceive().DeleteAsync();
+		await _messageServiceMock!.DidNotReceive().SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s.Contains("In de log")));
+		VerifyLogged(LogLevel.Information, "Removed 0 matching tournament log entries.");
+	}
+
+	[TestMethod]
+	public async Task HandleRemoveResponse_KeepsTheLog_WhenTheSignUpMessageIsNotFromTheBot()
+	{
+		// Arrange.
+		(_, IDiscordMessage logEntry) = ArrangeTournamentReactionRemoval("6-05-2026 10:00:00|teams|Player|:two:", authorId: 1);
+
+		// Act.
+		await _commands!.HandleRemoveResponse(_ctxMock!, "toernooi-aanmelden", "1", ":two:");
+
+		// Assert.
+		await logEntry.DidNotReceive().DeleteAsync();
+		await _messageServiceMock!.DidNotReceive().SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s.Contains("In de log")));
+	}
+
+	[TestMethod]
+	public async Task HandleRemoveResponse_KeepsTheLog_WhenTheLogHasNoEntriesOfThatDay()
+	{
+		// Arrange.
+		(_, IDiscordMessage logEntry) = ArrangeTournamentReactionRemoval("6-05-2026 10:00:00|teams|Player|:two:");
+		_discordMessageUtilsMock!.SortMessages(Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns(new Dictionary<DateTime, List<IDiscordMessage>>
+		{
+			{ new DateTime(2026, 5, 5, 10, 0, 0), [logEntry] }
+		});
+
+		// Act.
+		await _commands!.HandleRemoveResponse(_ctxMock!, "toernooi-aanmelden", "1", ":two:");
+
+		// Assert.
+		await logEntry.DidNotReceive().DeleteAsync();
+		_loggerMock!.DidNotReceive().Log(LogLevel.Information, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("matching tournament log entries")), null, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleRemoveResponse_SaysTheMessageIsNotFound_WhenTheSignUpMessageIsMissing()
+	{
+		// Arrange.
+		ArrangeTournamentReactionRemoval("6-05-2026 10:00:00|teams|Player|:two:", signUpMessageExists: false);
+
+		// Act.
+		await _commands!.HandleRemoveResponse(_ctxMock!, "toernooi-aanmelden", "1", ":two:");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Het bericht kon niet gevonden worden!**");
+	}
+
+	[TestMethod]
+	public async Task HandleRemoveResponse_ReportsFailure_WhenTheReactionCannotBeRemoved()
+	{
+		// Arrange.
+		(IDiscordMessage signUp, _) = ArrangeTournamentReactionRemoval("6-05-2026 10:00:00|teams|Player|:two:");
+		InvalidOperationException ex = new("Discord is down");
+		signUp.GetReactionsAsync(Arg.Any<IDiscordEmoji>()).Returns<IReadOnlyList<IDiscordUser>>(_ => throw ex);
+
+		// Act.
+		await _commands!.HandleRemoveResponse(_ctxMock!, "toernooi-aanmelden", "1", ":two:");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Kon reactie(:two:) van bericht(1) in kanaal(toernooi-aanmelden) niet verwijderen!**");
+		_loggerMock!.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()! == "Could not remove reaction :two: from message 1 in toernooi-aanmelden."), ex, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	#endregion
 }
