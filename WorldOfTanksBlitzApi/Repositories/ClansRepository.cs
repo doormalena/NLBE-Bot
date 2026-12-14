@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi;
+using WorldOfTanksBlitzApi.Exceptions;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
@@ -14,9 +15,20 @@ public class ClansRepository(IWotbConnection connection) : IClansRepository
 {
 	private readonly IWotbConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
 
+	/// <returns>The matching clans; none when the API refuses the term because no clan name or tag can match it.</returns>
 	public async Task<IReadOnlyList<WotbClanListItem>> SearchByNameAsync(SearchType searchType, string term, bool loadMembers = false, int maxResults = 20)
 	{
-		string json = await SearchByName(term, searchType, maxResults);
+		string json;
+
+		try
+		{
+			json = await SearchByName(term, searchType, maxResults);
+		}
+		catch (WotbApiException ex) when (ex.IsInvalidSearchTerm)
+		{
+			return [];
+		}
+
 		WotbClanList? response = JsonSerializer.Deserialize<WotbClanList>(json);
 
 		return response == null || response.Data == null ? [] : (IReadOnlyList<WotbClanListItem>) response.Data;

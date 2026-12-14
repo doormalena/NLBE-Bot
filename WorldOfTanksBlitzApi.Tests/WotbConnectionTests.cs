@@ -392,7 +392,7 @@ public class WotbConnectionTests
 	[TestMethod]
 	[DataRow(407, "%FIELD%_LIST_LIMIT_EXCEEDED")]
 	[DataRow(504, "SOURCE_NOT_AVAILABLE")]
-	public async Task PostAsync_ThrowsInvalidOperationException_OnUndefinedErrorCode(int errorCode, string message)
+	public async Task PostAsync_ThrowsWotbApiException_OnUndefinedErrorCode(int errorCode, string message)
 	{
 		// Arrange.
 		string expectedUrl = BaseUri.TrimEnd('/') + "/" + RelativeUrl.TrimStart('/');
@@ -414,12 +414,45 @@ public class WotbConnectionTests
 		form.Add(new StringContent("value"), "key");
 
 		// Act & Assert.
-		InvalidOperationException ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
+		WotbApiException ex = await Assert.ThrowsExactlyAsync<WotbApiException>(async () =>
 		{
 			await _connection!.PostAsync(RelativeUrl, form);
 		});
 
 		Assert.AreEqual($"API error {errorCode}: {message}", ex.Message);
+		Assert.AreEqual(errorCode, ex.Code);
+		Assert.AreEqual(message, ex.Error);
+		Assert.IsFalse(ex.IsInvalidSearchTerm);
+	}
+
+	[TestMethod]
+	[DataRow("INVALID_SEARCH")]
+	[DataRow("NOT_ENOUGH_SEARCH_LENGTH")]
+	[DataRow("SEARCH_NOT_SPECIFIED")]
+	[DataRow("SEARCH_LIST_LIMIT_EXCEEDED")]
+	public async Task PostAsync_LogsDebugAndThrowsInvalidSearchTerm_WhenTheSearchTermIsRefused(string message)
+	{
+		// Arrange.
+		string errorJson = $$"""{ "status": "error", "error": { "code": 407, "message": "{{message}}" } }""";
+		_mockHttp!.When(HttpMethod.Post, $"{BaseUri}/{RelativeUrl}").Respond("application/json", errorJson);
+
+		// Act.
+		WotbApiException ex = await Assert.ThrowsExactlyAsync<WotbApiException>(() => _connection!.PostAsync(RelativeUrl, []));
+
+		// Assert.
+		Assert.IsTrue(ex.IsInvalidSearchTerm);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Debug,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains($"refused the search term: {message}")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.DidNotReceive().Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Any<object>(),
+			Arg.Any<Exception?>(),
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -484,7 +517,7 @@ public class WotbConnectionTests
 		MultipartFormDataContent form = [];
 
 		// Act.
-		InvalidOperationException ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _connection!.PostAsync(RelativeUrl, form));
+		WotbApiException ex = await Assert.ThrowsExactlyAsync<WotbApiException>(() => _connection!.PostAsync(RelativeUrl, form));
 
 		// Assert.
 		Assert.AreEqual("API error 402: ACCOUNT_ID_NOT_SPECIFIED", ex.Message);
@@ -584,13 +617,13 @@ public class WotbConnectionTests
 	[TestMethod]
 	[DataRow("{ \"status\": \"error\", \"error\": { \"code\": 500 } }", DisplayName = "No message")]
 	[DataRow("{ \"status\": \"error\", \"error\": { \"code\": 500, \"message\": 1 } }", DisplayName = "Message is not a string")]
-	public async Task PostAsync_ThrowsInvalidOperationException_WhenTheErrorHasNoMessage(string errorJson)
+	public async Task PostAsync_ThrowsWotbApiException_WhenTheErrorHasNoMessage(string errorJson)
 	{
 		// Arrange.
 		_mockHttp!.When(HttpMethod.Post, $"{BaseUri}/{RelativeUrl}").Respond("application/json", errorJson);
 
 		// Act.
-		InvalidOperationException ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _connection!.PostAsync(RelativeUrl, []));
+		WotbApiException ex = await Assert.ThrowsExactlyAsync<WotbApiException>(() => _connection!.PostAsync(RelativeUrl, []));
 
 		// Assert.
 		Assert.AreEqual("API error 500: ", ex.Message);

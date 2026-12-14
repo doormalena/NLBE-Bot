@@ -135,8 +135,17 @@ public class WotbConnection(HttpClient client,
 			}
 		}
 
-		_logger.LogWarning("WotB API {RelativeUrl} returned error {ApiErrorCode}: {ApiError}.", relativeUrl, errorCode, message);
-		throw new InvalidOperationException($"API error {errorCode}: {message}");
+		if (WotbApiException.IsInvalidSearchTermError(message))
+		{
+			// The search term came from a user, so this is not a problem with the API; the search treats it as no results.
+			_logger.LogDebug("WotB API {RelativeUrl} refused the search term: {ApiError}.", relativeUrl, message);
+		}
+		else
+		{
+			_logger.LogWarning("WotB API {RelativeUrl} returned error {ApiErrorCode}: {ApiError}.", relativeUrl, errorCode, message);
+		}
+
+		throw new WotbApiException(errorCode, message);
 	}
 
 	private async Task RateLimitReachedBackoff(int attempt)
