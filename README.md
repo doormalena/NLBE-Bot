@@ -113,7 +113,7 @@ For development, use [user secrets](#development).
 | `NLBEBot:Features:Polls` | `false` | `nlbe deputypoll`. |
 | `NLBEBot:Features:ReactionTools` | `false` | `nlbe react` and `nlbe removereaction`. |
 | `NLBEBot:Features:Tournaments` | `false` | Tournament announcements and the tournament commands. |
-| `NLBEBot:Features:WeeklyEvent` | `false` | The weekly event and `nlbe weekly`. |
+| `NLBEBot:Features:WeeklyEvent` | `false` | The weekly event and `nlbe weekly`. An event runs from one Wargaming weekly reset (Monday 12:00 UTC) to the next; the winner then has 24 hours to choose the next tank by private message, otherwise the bot picks a random tier 8 or tier 9 tech tree tank. |
 
 A disabled feature ignores its Discord events, and its commands disappear from `nlbe help`.
 

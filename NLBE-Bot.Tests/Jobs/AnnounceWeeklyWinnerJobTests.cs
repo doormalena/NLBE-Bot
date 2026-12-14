@@ -63,31 +63,112 @@ public class AnnounceWeeklyWinnerJobTests
 	}
 
 	[TestMethod]
-	public async Task Execute_SendsMessage_WhenChannelIsValid()
+	public async Task Execute_AsksTheWinnerToChoose_WhenTheWeeklyEventEndedAtTheReset()
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
 		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
-
-		// Setup WeeklyEventService to return a valid WeeklyEvent with a Most_damage item and player.
 		WeeklyEventItem mostDmgItem = new(WeeklyEventType.Most_damage)
 		{
 			Player = "TestPlayer"
 		};
-		WeeklyEvent weeklyEvent = new("TestTank", [mostDmgItem])
-		{
-			StartDate = Reset.AddDays(-7) // The event started at the previous reset.
-		};
-		_weeklyEventServiceMock!.WeeklyEvent.Returns(weeklyEvent);
-		_weeklyEventServiceMock.WeHaveAWinner(_guildMock!, mostDmgItem, "TestTank").Returns(Task.CompletedTask); // Make WeHaveAWinner a no-op.
+		_weeklyEventServiceMock!.WeeklyEvent.Returns(EndedEvent(mostDmgItem));
+		_weeklyEventServiceMock.WeHaveAWinner(_guildMock!, mostDmgItem, "TestTank").Returns(true);
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null); // Set up state to trigger announcement.
 
 		// Act.
 		await _job!.Execute(_guildMock, Reset.AddMinutes(1));
 
 		// Assert.
-		await channelMock.Received().SendMessageAsync(Arg.Any<string>());
-		await _weeklyEventServiceMock.Received(1).WeHaveAWinner(Arg.Any<IDiscordGuild>(), mostDmgItem, "TestTank");
+		await channelMock.Received(1).SendMessageAsync("Het wekelijkse event met de **TestTank** is afgelopen.");
+		await _weeklyEventServiceMock.Received(1).WeHaveAWinner(_guildMock, mostDmgItem, "TestTank");
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().StartRandomWeeklyEvent(default!, default);
+	}
+
+	[TestMethod]
+	public async Task Execute_StartsAnEventWithARandomTank_WhenTheWinnerCannotBeAsked()
+	{
+		// Arrange.
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(Substitute.For<IDiscordChannel>());
+		WeeklyEventItem mostDmgItem = new(WeeklyEventType.Most_damage)
+		{
+			Player = "TestPlayer"
+		};
+		_weeklyEventServiceMock!.WeeklyEvent.Returns(EndedEvent(mostDmgItem));
+		_weeklyEventServiceMock.WeHaveAWinner(_guildMock!, mostDmgItem, "TestTank").Returns(false);
+		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
+
+		// Act.
+		await _job!.Execute(_guildMock, Reset.AddMinutes(1));
+
+		// Assert.
+		await _weeklyEventServiceMock.Received(1).StartRandomWeeklyEvent(_guildMock, RandomTankReason.WinnerNotReachable);
+	}
+
+	[TestMethod]
+	public async Task Execute_StartsAnEventWithARandomTank_WhenNobodyTookPart()
+	{
+		// Arrange.
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(Substitute.For<IDiscordChannel>());
+		_weeklyEventServiceMock!.WeeklyEvent.Returns(EndedEvent(new WeeklyEventItem(WeeklyEventType.Most_damage)));
+		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
+
+		// Act.
+		await _job!.Execute(_guildMock, Reset.AddMinutes(1));
+
+		// Assert.
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().WeHaveAWinner(default!, default!, default!);
+		await _weeklyEventServiceMock.Received(1).StartRandomWeeklyEvent(_guildMock, RandomTankReason.NoParticipants);
+		VerifyLogged(LogLevel.Information, "Weekly event with the TestTank finished without participants; the next tank is picked at random.");
+	}
+
+	[TestMethod]
+	public async Task Execute_StartsAnEventWithARandomTank_WhenTheWinnerDidNotChooseInTime()
+	{
+		// Arrange.
+		DateTime tuesday = Reset.AddDays(1).AddMinutes(1);
+		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(Reset);
+		_botStateMock.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 10, LastEventDate = tuesday.AddHours(-24) });
+
+		// Act.
+		await _job!.Execute(_guildMock!, tuesday);
+
+		// Assert.
+		await _weeklyEventServiceMock!.Received(1).StartRandomWeeklyEvent(_guildMock!, RandomTankReason.WinnerDidNotChoose);
+		await _weeklyEventServiceMock!.DidNotReceive().ReadWeeklyEvent(Arg.Any<IDiscordGuild>());
+		VerifyLogged(LogLevel.Information, "The weekly event winner did not choose a tank within 24 hours; the next tank is picked at random.");
+	}
+
+	[TestMethod]
+	public async Task Execute_WaitsForTheWinner_WhenTheChoiceTimeIsNotOver()
+	{
+		// Arrange.
+		DateTime tuesday = Reset.AddDays(1);
+		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(Reset);
+		_botStateMock.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 10, LastEventDate = tuesday.AddHours(-23) });
+
+		// Act.
+		await _job!.Execute(_guildMock!, tuesday);
+
+		// Assert.
+		await _weeklyEventServiceMock!.DidNotReceiveWithAnyArgs().StartRandomWeeklyEvent(default!, default);
+	}
+
+	[TestMethod]
+	public async Task Execute_LogsError_WhenTheRandomTankCannotBePicked()
+	{
+		// Arrange.
+		DateTime tuesday = Reset.AddDays(1);
+		InvalidOperationException ex = new("Test exception");
+		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(Reset);
+		_botStateMock.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 10, LastEventDate = Reset });
+		_weeklyEventServiceMock!.StartRandomWeeklyEvent(_guildMock!, RandomTankReason.WinnerDidNotChoose).ThrowsAsync(ex);
+
+		// Act.
+		await _job!.Execute(_guildMock!, tuesday);
+
+		// Assert.
+		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("An error occurred while starting a new weekly event with a random tank (WinnerDidNotChoose).")), ex, Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -201,48 +282,35 @@ public class AnnounceWeeklyWinnerJobTests
 	}
 
 	[TestMethod]
-	public async Task Execute_LogsWarningWithoutAnnouncing_WhenThereIsNoWeeklyEvent()
+	public async Task Execute_StartsAnEventWithARandomTank_WhenThereIsNoWeeklyEvent()
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
 		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
 		_weeklyEventServiceMock!.WeeklyEvent.Returns((WeeklyEvent?) null);
-		DateTime monday15 = Reset.AddHours(3);
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
 
 		// Act.
-		await _job!.Execute(_guildMock, monday15);
+		await _job!.Execute(_guildMock, Reset.AddHours(3));
 
 		// Assert.
 		await channelMock.DidNotReceive().SendMessageAsync(Arg.Any<string>());
 		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().WeHaveAWinner(default!, default!, default!);
-		_loggerMock!.Received(1).Log(
-			LogLevel.Warning,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("there is no weekly event in the weekly event channel. It is not retried this week.")),
-			null,
-			Arg.Any<Func<object, Exception?, string>>());
+		await _weeklyEventServiceMock.Received(1).StartRandomWeeklyEvent(_guildMock, RandomTankReason.NoRunningEvent);
+		VerifyLogged(LogLevel.Warning, "there is no weekly event in the weekly event channel; a new one is started with a random tank.");
 	}
 
 	[TestMethod]
 	[DataRow(-14, DisplayName = "Started two weeks ago")]
 	[DataRow(-450, DisplayName = "Started more than a year ago")]
-	[DataRow(0, DisplayName = "Started at this reset")]
 	[DataRow(-6, DisplayName = "Started at another time than a reset")]
-	public async Task Execute_DoesNotAnnounce_WhenTheWeeklyEventDidNotStartLastWeek(int startedDaysAgo)
+	public async Task Execute_StartsAnEventWithARandomTank_WhenTheLastWeeklyEventEndedEarlier(int startedDaysAgo)
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
 		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
 		DateTime monday15 = Reset.AddHours(3);
-		WeeklyEventItem mostDmgItem = new(WeeklyEventType.Most_damage)
-		{
-			Player = "TestPlayer"
-		};
-		_weeklyEventServiceMock!.WeeklyEvent.Returns(new WeeklyEvent("TestTank", [mostDmgItem])
-		{
-			StartDate = Reset.AddDays(startedDaysAgo)
-		});
+		_weeklyEventServiceMock!.WeeklyEvent.Returns(StartedEvent(startedDaysAgo));
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
 
 		// Act.
@@ -251,14 +319,45 @@ public class AnnounceWeeklyWinnerJobTests
 		// Assert.
 		await channelMock.DidNotReceive().SendMessageAsync(Arg.Any<string>());
 		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().WeHaveAWinner(default!, default!, default!);
+		await _weeklyEventServiceMock.Received(1).StartRandomWeeklyEvent(_guildMock, RandomTankReason.NoRunningEvent);
 		_botStateMock.Received().LastWeeklyWinnerAnnouncement = monday15; // Not retried this week.
-		_loggerMock!.Received(1).Log(
-			LogLevel.Information,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Weekly winner not announced: the last weekly event (TestTank) started on") &&
-								o.ToString()!.Contains("not in the week before the last weekly reset, so no weekly event has ended.")),
-			null,
-			Arg.Any<Func<object, Exception?, string>>());
+		VerifyLogged(LogLevel.Information, "not in the week before the last weekly reset; a new one is started with a random tank.");
+	}
+
+	[TestMethod]
+	public async Task Execute_WaitsForTheTankChoice_WhenTheLastWeeklyEventEndedEarlierAndSomeoneIsChoosing()
+	{
+		// Arrange.
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(Substitute.For<IDiscordChannel>());
+		_weeklyEventServiceMock!.WeeklyEvent.Returns(StartedEvent(-14));
+		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(Reset.AddDays(-7));
+		_botStateMock.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 10, LastEventDate = Reset.AddHours(-1) });
+
+		// Act.
+		await _job!.Execute(_guildMock, Reset.AddMinutes(1));
+
+		// Assert.
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().StartRandomWeeklyEvent(default!, default);
+		VerifyLogged(LogLevel.Information, "and the next tank is still being chosen.");
+	}
+
+	[TestMethod]
+	public async Task Execute_DoesNotAnnounce_WhenTheWeeklyEventStartedAtTheReset()
+	{
+		// Arrange.
+		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		_weeklyEventServiceMock!.WeeklyEvent.Returns(StartedEvent(0));
+		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
+
+		// Act.
+		await _job!.Execute(_guildMock, Reset.AddHours(3));
+
+		// Assert.
+		await channelMock.DidNotReceive().SendMessageAsync(Arg.Any<string>());
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().WeHaveAWinner(default!, default!, default!);
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().StartRandomWeeklyEvent(default!, default);
+		VerifyLogged(LogLevel.Information, "Weekly winner not announced: the weekly event (TestTank) started at the last weekly reset and is still running.");
 	}
 
 	[TestMethod]
@@ -289,5 +388,26 @@ public class AnnounceWeeklyWinnerJobTests
 			new AnnounceWeeklyWinnerJob(_weeklyEventServiceMock!, _optionsMock!, null!, _loggerMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
 			new AnnounceWeeklyWinnerJob(_weeklyEventServiceMock!, _optionsMock!, _botStateMock!, null!));
+	}
+
+	private static WeeklyEvent EndedEvent(WeeklyEventItem mostDmgItem)
+	{
+		return new WeeklyEvent("TestTank", [mostDmgItem])
+		{
+			StartDate = Reset.AddDays(-7) // The event started at the previous reset.
+		};
+	}
+
+	private static WeeklyEvent StartedEvent(int startedDaysAgo)
+	{
+		return new WeeklyEvent("TestTank", [new WeeklyEventItem(1500, "TestPlayer", "https://replay", WeeklyEventType.Most_damage)])
+		{
+			StartDate = Reset.AddDays(startedDaysAgo)
+		};
+	}
+
+	private void VerifyLogged(LogLevel level, string text)
+	{
+		_loggerMock!.Received(1).Log(level, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains(text)), null, Arg.Any<Func<object, Exception?, string>>());
 	}
 }

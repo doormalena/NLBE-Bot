@@ -9,6 +9,8 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Interfaces;
@@ -26,6 +28,14 @@ internal class WeeklyEventService(IUserService userService,
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
 
+	/// <summary>
+	/// How long the winner has to choose the next tank before the bot picks one at random.
+	/// </summary>
+	internal static readonly TimeSpan WinnerChoiceTime = TimeSpan.FromHours(24);
+
+	// The tanks of this many last weekly events are not picked at random.
+	private const int RecentEventsToSkip = 4;
+
 	public IDiscordMessage? DiscordMessage
 	{
 		get; set;
@@ -36,98 +46,225 @@ internal class WeeklyEventService(IUserService userService,
 		get; set;
 	}
 
-	public async Task WeHaveAWinner(IDiscordGuild guild, WeeklyEventItem weeklyEventItemMostDMG, string tank)
+	/// <summary>
+	/// Congratulates the winner in the General channel and asks them by private message to choose the next tank.
+	/// </summary>
+	/// <returns>Whether the winner was asked to choose the next tank; if not, the bot has to pick one itself.</returns>
+	public async Task<bool> WeHaveAWinner(IDiscordGuild guild, WeeklyEventItem weeklyEventItemMostDMG, string tank)
 	{
 		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel) ||
 			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.General), _logger, "General channel", out IDiscordChannel generalChannel))
 		{
-			return;
+			return false;
 		}
 
-		bool userNotFound = true;
-		bool privateMessageSent = false;
-		string? winnerUsername = null;
+		if (string.IsNullOrEmpty(weeklyEventItemMostDMG.Player))
+		{
+			return false;
+		}
+
+		IDiscordMember? winner = await FindWinnerAsync(guild, weeklyEventItemMostDMG.Player);
+
+		if (winner == null)
+		{
+			_logger.LogWarning("No server member matches weekly event winner {PlayerName}; the next tank is picked at random.", weeklyEventItemMostDMG.Player);
+			return false;
+		}
+
+		_logger.LogInformation("Weekly event winner {PlayerName} matched to server member {Username}.", weeklyEventItemMostDMG.Player, winner.Username);
+		bool privateMessageSent = await AskWinnerToChooseAsync(winner, weeklyEventItemMostDMG, tank);
+		string player = weeklyEventItemMostDMG.Player.Replace(Constants.UNDERSCORE_REPLACEMENT_CHAR, '_').EscapeUserText().AdaptToChat();
+
+		try
+		{
+			await generalChannel.SendMessageAsync("🏆 **" + player + "** heeft het wekelijkse event met de **" + tank + "** gewonnen met maar liefst `" + weeklyEventItemMostDMG.Value + "` damage. Gefeliciteerd! 🎉" +
+												  (privateMessageSent ? "\n\nDe winnaar mag nu de tank voor volgende week kiezen. Spannend!" : string.Empty));
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Could not announce the weekly event winner in the General channel.");
+		}
+
+		if (privateMessageSent)
+		{
+			await botTestChannel.SendMessageAsync("Winnaar van het wekelijkse event: **" + winner.Username.EscapeUserText() + "**. Ik heb gevraagd een tank voor volgende week te kiezen.");
+		}
+
+		_logger.LogInformation("Weekly event winner {Username} found; private message asking for the next tank sent: {PrivateMessageSent}.", winner.Username, privateMessageSent);
+		return privateMessageSent;
+	}
+
+	private async Task<IDiscordMember?> FindWinnerAsync(IDiscordGuild guild, string winnerPlayerName)
+	{
+		string winnerName = NormalizePlayerName(winnerPlayerName);
 		IReadOnlyCollection<IDiscordMember> members = await guild.GetAllMembersAsync();
 
-		if (!string.IsNullOrEmpty(weeklyEventItemMostDMG.Player))
+		foreach (IDiscordMember member in members)
 		{
-			string weeklyEventItemMostDMGPlayer = weeklyEventItemMostDMG.Player
-				.Replace("\\", string.Empty)
-				.Replace(Constants.UNDERSCORE_REPLACEMENT_CHAR, '_')
-				.ToLower();
-
-			foreach (IDiscordMember member in members)
+			if (!member.IsBot && NormalizePlayerName(_userService.GetWotbPlayerNameFromDisplayName(member.DisplayName).PlayerName) == winnerName)
 			{
-				if (!member.IsBot)
-				{
-					WotbPlayerNameInfo playerInfo = _userService.GetWotbPlayerNameFromDisplayName(member.DisplayName);
-					string x = playerInfo.PlayerName
-						.Replace("\\", string.Empty)
-						.Replace(Constants.UNDERSCORE_REPLACEMENT_CHAR, '_')
-						.ToLower();
-
-					if (x == weeklyEventItemMostDMGPlayer)
-					{
-						userNotFound = false;
-						winnerUsername = member.Username;
-						_logger.LogInformation("Weekly event winner {PlayerName} matched to server member {Username}.", weeklyEventItemMostDMG.Player, member.Username);
-
-						_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = member.Id, LastEventDate = DateTime.Now };
-
-						try
-						{
-							await member.SendMessageAsync("Hallo " + member.Mention + ",\n\nProficiat! Je hebt het wekelijkse event gewonnen van de **" + tank + "** met **" + weeklyEventItemMostDMG.Value + "** damage.\n" +
-														  "Dit wilt zeggen dat jij de tank voor het wekelijkse event mag kiezen.\n" +
-														  "Je kan je keuze maken door enkel de naam van de tank naar mij te sturen. Indien ik de tank niet kan vinden dan zal ik je voorthelpen.\n" +
-														  "De enige voorwaarde is wel dat je niet een recent gekozen tank opnieuw kiest."
-														  + "\n\nSucces met je keuze!");
-							privateMessageSent = true;
-						}
-						catch (Exception ex)
-						{
-							_logger.LogError(ex, "Could not send the private message to weekly event winner {Username}; they cannot choose the next tank. Start the next event with the weekly command.", member.Username);
-						}
-						try
-						{
-							await generalChannel.SendMessageAsync("Feliciteer **" + weeklyEventItemMostDMG.Player.Replace(Constants.UNDERSCORE_REPLACEMENT_CHAR, '_').EscapeUserText().AdaptToChat() + "** want hij heeft het wekelijkse event gewonnen! **Proficiat!**" +
-																	"\n" +
-																	"`" + tank + "` met `" + weeklyEventItemMostDMG.Value + "` damage" +
-																	"\n\n" +
-																	"We wachten nu af tot de winnaar een nieuwe tank kiest.");
-						}
-						catch (Exception ex)
-						{
-							_logger.LogError(ex, "Could not announce the weekly event winner in the General channel.");
-						}
-						break;
-					}
-				}
+				return member;
 			}
 		}
-		else
+
+		return null;
+	}
+
+	private static string NormalizePlayerName(string playerName)
+	{
+		return playerName.Replace("\\", string.Empty).Replace(Constants.UNDERSCORE_REPLACEMENT_CHAR, '_').ToLower();
+	}
+
+	private async Task<bool> AskWinnerToChooseAsync(IDiscordMember winner, WeeklyEventItem weeklyEventItemMostDMG, string tank)
+	{
+		try
 		{
-			_logger.LogInformation("Weekly event finished without participants.");
-			await generalChannel.SendMessageAsync("Het wekelijkse event is gedaan, helaas heeft er __niemand__ deelgenomen en is er dus geen winnaar.");
+			await winner.SendMessageAsync("Hoi " + winner.Mention + "! 🎉\n\n" +
+										  "Gefeliciteerd, je hebt het wekelijkse event met de **" + tank + "** gewonnen met maar liefst **" + weeklyEventItemMostDMG.Value + "** damage!\n" +
+										  "Als winnaar mag jij de tank voor het volgende wekelijkse event kiezen. Stuur me gewoon de naam van de tank. Kan ik hem niet vinden, dan help ik je op weg.\n" +
+										  "Kies wel een tank die de afgelopen weken nog niet aan de beurt was.\n\n" +
+										  "Je hebt " + (int) WinnerChoiceTime.TotalHours + " uur de tijd; daarna kies ik zelf een willekeurige tier 8- of tier 9-tank. Succes met kiezen!");
+			_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = winner.Id, LastEventDate = DateTime.Now };
+			return true;
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not send the private message to weekly event winner {Username}; the next tank is picked at random.", winner.Username);
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// Starts a new weekly event with a random tier 8 or tier 9 tech tree tank that was not used in the last weekly events,
+	/// and announces it in the General channel. A winner who was asked to choose a tank can no longer do so.
+	/// </summary>
+	/// <returns>Whether the new weekly event was started.</returns>
+	public async Task<bool> StartRandomWeeklyEvent(IDiscordGuild guild, RandomTankReason reason)
+	{
+		WeeklyEventWinner? winner = _botState.WeeklyEventWinner;
+		_botState.WeeklyEventWinner = null; // Picked once: a failure is reported instead of retried on every heartbeat.
+		IDiscordChannel? botTestChannel = guild.GetChannel(_options.ChannelIds.BotTest);
+
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.WeeklyEvent), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel) ||
+			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.General), _logger, "General channel", out IDiscordChannel generalChannel))
+		{
+			return false;
 		}
 
-		if (userNotFound)
-		{
-			string message = "Een weekly event winnaar was niet gevonden. Je zal handmatig een nieuw weekly event moeten aanmaken middels het `weekly` commando.";
-			await botTestChannel.SendMessageAsync(message);
+		string? tank = await PickRandomTankAsync(weeklyEventChannel);
 
-			// Without participants there is no winner to match; that outcome is already logged above.
-			if (!string.IsNullOrEmpty(weeklyEventItemMostDMG.Player))
+		if (tank == null || !await CreateNewWeeklyEvent(tank, weeklyEventChannel))
+		{
+			_logger.LogWarning("No new weekly event started with a random tank ({Reason}); start one with the weekly command.", reason);
+
+			if (botTestChannel != null)
 			{
-				_logger.LogWarning("No server member matches weekly event winner {PlayerName}; start the next weekly event manually with the weekly command.", weeklyEventItemMostDMG.Player);
+				await botTestChannel.SendMessageAsync("Ik kon geen nieuw wekelijks event met een willekeurige tank starten. Start er een met `" + Constants.Prefix + "weekly <tank>`.");
+			}
+
+			return false;
+		}
+
+		_logger.LogInformation("New weekly event started with the random tank {TankName} ({Reason}).", tank, reason);
+
+		try
+		{
+			await generalChannel.SendMessageAsync("🎲 **Nieuw wekelijks event: de " + tank + "!**\n" +
+												  GetRandomTankReasonText(reason) + " Daarom heb ik zelf een tank gekozen.\n" +
+												  "Speel deze week met de **" + tank + "**, stuur je replays in en pak de topscores. De winnaar mag de tank van volgende week kiezen. Veel succes! 💪");
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Could not announce the new weekly event with the random tank {TankName} in the General channel.", tank);
+		}
+
+		if (botTestChannel != null)
+		{
+			await botTestChannel.SendMessageAsync("Nieuw wekelijks event gestart met een willekeurige tank: **" + tank + "**. " + GetRandomTankReasonText(reason));
+		}
+
+		if (reason == RandomTankReason.WinnerDidNotChoose && winner != null)
+		{
+			await TellWinnerAboutRandomTankAsync(guild, winner.UserId, tank);
+		}
+
+		return true;
+	}
+
+	private async Task<string?> PickRandomTankAsync(IDiscordChannel weeklyEventChannel)
+	{
+		Dictionary<string, WotbVehicle>? vehicles = await _vehiclesRepository.GetAllAsync();
+
+		if (vehicles == null)
+		{
+			_logger.LogWarning("No random tank picked for the weekly event: the WoTB vehicle list could not be loaded.");
+			return null;
+		}
+
+		HashSet<string> recentTanks = await GetRecentTanksAsync(weeklyEventChannel);
+		List<string> candidates = vehicles.Values
+			.Where(vehicle => vehicle.Tier is 8 or 9 && !vehicle.IsPremium && !string.IsNullOrEmpty(vehicle.Name) && !recentTanks.Contains(vehicle.Name))
+			.Select(vehicle => vehicle.Name)
+			.Distinct()
+			.ToList();
+
+		if (candidates.Count == 0)
+		{
+			_logger.LogWarning("No random tank picked for the weekly event: no tier 8 or tier 9 tech tree tank is available.");
+			return null;
+		}
+
+		return candidates[RandomNumberGenerator.GetInt32(candidates.Count)];
+	}
+
+	private async Task<HashSet<string>> GetRecentTanksAsync(IDiscordChannel weeklyEventChannel)
+	{
+		HashSet<string> recentTanks = new(StringComparer.OrdinalIgnoreCase);
+
+		try
+		{
+			IReadOnlyList<IDiscordMessage> messages = await weeklyEventChannel.GetMessagesAsync(RecentEventsToSkip);
+
+			foreach (IDiscordMessage message in messages.Where(message => message.Embeds.Count > 0))
+			{
+				recentTanks.Add(message.Embeds[0].Title);
 			}
 		}
-		else
+		catch (Exception ex)
 		{
-			string message = "Weekly event winnaar gevonden!";
-			await botTestChannel.SendMessageAsync(message);
-
-			_logger.LogInformation("Weekly event winner {Username} found; private message asking for the next tank sent: {PrivateMessageSent}.", winnerUsername, privateMessageSent);
+			_logger.LogWarning(ex, "Could not read the recent weekly events; the random tank may be one that was used recently.");
 		}
+
+		return recentTanks;
+	}
+
+	private async Task TellWinnerAboutRandomTankAsync(IDiscordGuild guild, ulong userId, string tank)
+	{
+		try
+		{
+			IDiscordMember? member = await guild.GetMemberAsync(userId);
+
+			if (member != null)
+			{
+				await member.SendMessageAsync("Hoi! Je hebt binnen " + (int) WinnerChoiceTime.TotalHours + " uur geen tank gekozen, dus heb ik er zelf een uitgekozen: de **" + tank + "**. " +
+											  "Geen zorgen, volgende keer beter! Veel plezier met het nieuwe event. 🎉");
+			}
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not tell the weekly event winner {UserId} that the tank {TankName} was picked at random.", userId, tank);
+		}
+	}
+
+	private static string GetRandomTankReasonText(RandomTankReason reason)
+	{
+		return reason switch
+		{
+			RandomTankReason.WinnerDidNotChoose => "De winnaar heeft binnen " + (int) WinnerChoiceTime.TotalHours + " uur geen tank gekozen.",
+			RandomTankReason.NoParticipants => "Vorige week heeft helaas niemand meegedaan aan het wekelijkse event.",
+			RandomTankReason.WinnerNotReachable => "De winnaar van vorige week kon ik helaas niet bereiken.",
+			_ => "Het wekelijkse event lag een tijdje stil, maar het is terug!"
+		};
 	}
 
 	public async Task<List<WeeklyEventType>> CheckAndHandleWeeklyEvent(WotInspectorBattle battle)
@@ -236,15 +373,15 @@ internal class WeeklyEventService(IUserService userService,
 
 		if (weeklyEventTypes.Count == 1)
 		{
-			return "Proficiat, je hebt de beste score voor `" + weeklyEventTypes[0].ToString().Replace('_', ' ').ToLower() + "` van het wekelijkse event.";
+			return "\uD83C\uDF89 Gefeliciteerd, je hebt nu de beste score voor **" + WeeklyEventItem.GetName(weeklyEventTypes[0]).ToLower() + "** in het wekelijkse event!";
 		}
 
 		StringBuilder sb = new();
-		sb.Append("Proficiat, je hebt de beste score voor meerdere onderdelen van het wekelijkse event:\n");
+		sb.Append("\uD83C\uDF89 Gefeliciteerd, je hebt nu de beste score voor meerdere onderdelen van het wekelijkse event:\n");
 		foreach (WeeklyEventType weeklyEventType in weeklyEventTypes)
 		{
 			sb.Append("• ");
-			sb.Append(weeklyEventType.ToString().Replace('_', ' '));
+			sb.Append(WeeklyEventItem.GetName(weeklyEventType));
 			sb.Append('\n');
 		}
 		return sb.ToString();
@@ -309,7 +446,7 @@ internal class WeeklyEventService(IUserService userService,
 		}
 	}
 
-	public async Task CreateNewWeeklyEvent(string tank, IDiscordChannel weeklyEventChannel)
+	public async Task<bool> CreateNewWeeklyEvent(string tank, IDiscordChannel weeklyEventChannel)
 	{
 		List<WeeklyEventItem> weeklyEventItems = [];
 
@@ -324,10 +461,12 @@ internal class WeeklyEventService(IUserService userService,
 		{
 			await weeklyEventChannel.SendMessageAsync(weeklyEvent.GenerateEmbed());
 			_logger.LogInformation("New weekly event with tank {TankName} posted in {ChannelName}.", tank, weeklyEventChannel.Name);
+			return true;
 		}
 		catch (Exception ex)
 		{
 			_logger.LogError(ex, "Could not post the new weekly event with tank {TankName} in {ChannelName}; the event was not started. Start it with the weekly command.", tank, weeklyEventChannel.Name);
+			return false;
 		}
 	}
 }

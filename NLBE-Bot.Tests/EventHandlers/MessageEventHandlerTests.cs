@@ -364,7 +364,7 @@ public class MessageEventHandlerTests
 
 		// Assert
 		await dmChannel.Received(1).SendMessageAsync(
-			Arg.Is<string>(s => s!.Contains("te veel resultaten")));
+			Arg.Is<string>(s => s!.Contains("te veel tanks")));
 	}
 
 	[TestMethod]
@@ -394,7 +394,7 @@ public class MessageEventHandlerTests
 
 		// Assert
 		await dmChannel.Received(1).SendMessageAsync(
-			Arg.Is<string>(s => s!.Contains("kon niet gevonden")));
+			Arg.Is<string>(s => s!.Contains("Ik kan geen tank vinden")));
 	}
 
 	[TestMethod]

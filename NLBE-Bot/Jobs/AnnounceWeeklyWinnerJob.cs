@@ -6,9 +6,8 @@ using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
+using NLBE_Bot.Services;
 using System;
-using System.Collections.Generic;
-using System.Text;
 using System.Threading.Tasks;
 
 internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
@@ -25,8 +24,10 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 	public async Task Execute(IDiscordGuild guild, DateTime now)
 	{
 		DateTime lastReset = WeeklyEvent.LastWeeklyReset(now.ToUniversalTime());
+		bool announce = ShouldAnnounceWeeklyWinner(lastReset, _botState.LastWeeklyWinnerAnnouncement);
+		bool choiceTimeOver = IsWinnerChoiceTimeOver(_botState.WeeklyEventWinner, now);
 
-		if (!ShouldAnnounceWeeklyWinner(lastReset, _botState.LastWeeklyWinnerAnnouncement))
+		if (!announce && !choiceTimeOver)
 		{
 			return;
 		}
@@ -42,8 +43,15 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 			return;
 		}
 
-		_logger.LogInformation("Weekly winner announcement started.");
-		await AnnounceWeeklyWinner(guild, now, lastReset);
+		if (announce)
+		{
+			_logger.LogInformation("Weekly winner announcement started.");
+			await AnnounceWeeklyWinner(guild, now, lastReset);
+			return;
+		}
+
+		_logger.LogInformation("The weekly event winner did not choose a tank within {Hours} hours; the next tank is picked at random.", (int) WeeklyEventService.WinnerChoiceTime.TotalHours);
+		await StartRandomWeeklyEvent(guild, RandomTankReason.WinnerDidNotChoose);
 	}
 
 	/// <summary>
@@ -53,6 +61,12 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 	private static bool ShouldAnnounceWeeklyWinner(DateTime lastReset, DateTime? lastAnnouncement)
 	{
 		return !lastAnnouncement.HasValue || lastAnnouncement.Value.ToUniversalTime() < lastReset;
+	}
+
+	private static bool IsWinnerChoiceTimeOver(WeeklyEventWinner? winner, DateTime now)
+	{
+		return winner != null && winner.UserId != 0 &&
+			   now.ToUniversalTime() - winner.LastEventDate.ToUniversalTime() >= WeeklyEventService.WinnerChoiceTime;
 	}
 
 	/// <summary>
@@ -83,38 +97,72 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 
 			if (weeklyEvent == null)
 			{
-				_logger.LogWarning("Weekly winner not announced: there is no weekly event in the weekly event channel. It is not retried this week.");
+				_logger.LogWarning("Weekly winner not announced: there is no weekly event in the weekly event channel; a new one is started with a random tank.");
+				await _weeklyEventService.StartRandomWeeklyEvent(guild, RandomTankReason.NoRunningEvent);
+				return;
+			}
+
+			if (weeklyEvent.StartDate >= lastReset)
+			{
+				_logger.LogInformation("Weekly winner not announced: the weekly event ({TankName}) started at the last weekly reset and is still running.", weeklyEvent.Tank);
 				return;
 			}
 
 			if (!EndedAtReset(weeklyEvent, lastReset))
 			{
-				_logger.LogInformation("Weekly winner not announced: the last weekly event ({TankName}) started on {StartDate:yyyy-MM-dd}, not in the week before the last weekly reset, so no weekly event has ended.", weeklyEvent.Tank, weeklyEvent.StartDate);
+				await StartAfterStoppedEvent(guild, weeklyEvent);
 				return;
 			}
 
-			StringBuilder winnerMessage = new("Het wekelijkse event is afgelopen.");
-			winnerMessage.AppendLine("Na 1 week...");
+			await bottestChannel.SendMessageAsync("Het wekelijkse event met de **" + weeklyEvent.Tank + "** is afgelopen.");
+			WeeklyEventItem? weeklyEventItemMostDMG = weeklyEvent.WeeklyEventItems.Find(weeklyEventItem => weeklyEventItem.WeeklyEventType == WeeklyEventType.Most_damage);
 
-			List<WeeklyEventItem> weeklyEventItems = weeklyEvent.WeeklyEventItems;
-			WeeklyEventItem? weeklyEventItemMostDMG = weeklyEventItems.Find(weeklyEventItem => weeklyEventItem.WeeklyEventType == WeeklyEventType.Most_damage);
-
-			if (weeklyEventItemMostDMG != null && !string.IsNullOrEmpty(weeklyEventItemMostDMG.Player))
+			if (weeklyEventItemMostDMG == null || string.IsNullOrEmpty(weeklyEventItemMostDMG.Player))
 			{
-				_logger.LogInformation("Weekly event winner: {PlayerName} with the {TankName}.", weeklyEventItemMostDMG.Player, weeklyEvent.Tank);
-				await _weeklyEventService.WeHaveAWinner(bottestChannel.Guild, weeklyEventItemMostDMG, weeklyEvent.Tank);
-			}
-			else
-			{
-				_logger.LogInformation("Weekly event finished without a winner (no most-damage entry).");
+				_logger.LogInformation("Weekly event with the {TankName} finished without participants; the next tank is picked at random.", weeklyEvent.Tank);
+				await _weeklyEventService.StartRandomWeeklyEvent(guild, RandomTankReason.NoParticipants);
+				return;
 			}
 
-			await bottestChannel.SendMessageAsync(winnerMessage.ToString());
+			_logger.LogInformation("Weekly event winner: {PlayerName} with the {TankName}.", weeklyEventItemMostDMG.Player, weeklyEvent.Tank);
+
+			if (!await _weeklyEventService.WeHaveAWinner(guild, weeklyEventItemMostDMG, weeklyEvent.Tank))
+			{
+				await _weeklyEventService.StartRandomWeeklyEvent(guild, RandomTankReason.WinnerNotReachable);
+			}
 		}
 		catch (Exception ex)
 		{
 			_botState.LastWeeklyWinnerAnnouncement = lastSuccessfull; // Reset the last announce time to the last known good state.
 			_logger.LogError(ex, "An error occurred while announcing the weekly winner; it will be retried.");
+		}
+	}
+
+	/// <summary>
+	/// No weekly event ended at the last reset because none was running: the last one ended earlier. A new one is started,
+	/// unless someone was asked to choose its tank; then the bot picks one when they have not done so in time.
+	/// </summary>
+	private async Task StartAfterStoppedEvent(IDiscordGuild guild, WeeklyEvent weeklyEvent)
+	{
+		if (_botState.WeeklyEventWinner is { UserId: not 0 })
+		{
+			_logger.LogInformation("Weekly winner not announced: the last weekly event ({TankName}) started on {StartDate:yyyy-MM-dd}, and the next tank is still being chosen.", weeklyEvent.Tank, weeklyEvent.StartDate);
+			return;
+		}
+
+		_logger.LogInformation("Weekly winner not announced: the last weekly event ({TankName}) started on {StartDate:yyyy-MM-dd}, not in the week before the last weekly reset; a new one is started with a random tank.", weeklyEvent.Tank, weeklyEvent.StartDate);
+		await _weeklyEventService!.StartRandomWeeklyEvent(guild, RandomTankReason.NoRunningEvent);
+	}
+
+	private async Task StartRandomWeeklyEvent(IDiscordGuild guild, RandomTankReason reason)
+	{
+		try
+		{
+			await _weeklyEventService!.StartRandomWeeklyEvent(guild, reason);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "An error occurred while starting a new weekly event with a random tank ({Reason}).", reason);
 		}
 	}
 }

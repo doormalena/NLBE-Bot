@@ -653,7 +653,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		if (allVehicles == null)
 		{
 			_logger.LogWarning("Weekly event tank choice failed: the WoTB vehicle list could not be loaded.");
-			await channel.SendMessageAsync("Er zijn geen tanks beschikbaar.");
+			await channel.SendMessageAsync("Oeps, ik kan de lijst met tanks nu niet ophalen. Probeer het over een paar minuten nog eens!");
 			return;
 		}
 
@@ -664,7 +664,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		{
 			//tank was chosen
 			_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}.", author.Username, chosenTank);
-			await channel.SendMessageAsync("Je hebt de **" + chosenTank + "** geselecteerd. Goede keuze!\nIk zal hem onmiddelijk instellen als nieuwe tank voor het wekelijks event.");
+			await channel.SendMessageAsync("Top keuze! \uD83C\uDF89 De **" + chosenTank + "** wordt de tank van het nieuwe wekelijkse event. Ik zet hem meteen klaar!");
 			await _weeklyEventService.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel);
 			_botState.WeeklyEventWinner = null;//dit vermijdt dat deze event telkens opnieuw zal opgeroepen worden + dat anderen het zomaar kunnen aanpassen
 			return;
@@ -675,11 +675,11 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		_logger.LogInformation("Weekly event winner searched for tank {SearchTerm}: {Count} match(es).", lastMessage.Content, containsStringList.Count());
 		if (containsStringList.Count() > 20)
 		{
-			await channel.SendMessageAsync("Wees iets specifieker want er werden te veel resultaten gevonden!");
+			await channel.SendMessageAsync("Dat zijn te veel tanks! Kun je iets specifieker zijn?");
 		}
 		else if (!containsStringList.Any())
 		{
-			await channel.SendMessageAsync("Die tank kon niet gevonden worden! Zoekterm: `" + lastMessage.Content + "`");
+			await channel.SendMessageAsync("Ik kan geen tank vinden met `" + lastMessage.Content + "`. Probeer een ander stukje van de naam!");
 		}
 		else
 		{
@@ -690,7 +690,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				sb.Append(tank + Environment.NewLine);
 			}
 			sb.AppendLine("```");
-			await channel.SendMessageAsync("Deze tanks bevatten je zoekterm. **Kopieer** de naam van de tank en stuur hem naar mij door om zo de juiste te selecteren. (**Hoofdlettergevoelig**):");
+			await channel.SendMessageAsync("Ik heb deze tanks gevonden. **Kopieer** de naam van de juiste tank en stuur hem naar me terug (let op de hoofdletters):");
 			await channel.SendMessageAsync(sb.ToString());
 		}
 	}
