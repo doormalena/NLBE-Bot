@@ -105,9 +105,9 @@ internal class BotCommands(IDiscordClient discordClient,
 			Title = "Toernooi",
 			Fields =
 			[
-				new DEF { Name = "Type", Value = type.AdaptToChat(), Inline = true },
-				new DEF { Name = "Wanneer?", Value = wanneer.AdaptToChat(), Inline = true },
-				new DEF { Name = "Organisator", Value = organiser.DisplayName.AdaptToChat(), Inline = true }
+				new EmbedField { Name = "Type", Value = type.AdaptToChat(), Inline = true },
+				new EmbedField { Name = "Wanneer?", Value = wanneer.AdaptToChat(), Inline = true },
+				new EmbedField { Name = "Organisator", Value = organiser.DisplayName.AdaptToChat(), Inline = true }
 			],
 			Emojis = [.. tiers.Select(tier => GetRequiredEmoji(Emoj.GetName(Convert.ToInt32(tier))))]
 		};
@@ -310,11 +310,11 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	private async Task ShowTeams(IDiscordCommandContext ctx, List<Tier> tiers)
 	{
-		List<DEF> deflist = [];
+		List<EmbedField> embedFields = [];
 
 		foreach (Tier aTier in tiers)
 		{
-			deflist.Add(new DEF
+			embedFields.Add(new EmbedField
 			{
 				Inline = true,
 				Name = "Tier " + aTier.TierNummer,
@@ -336,7 +336,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				sb.AppendLine(participant.Item2);
 			}
 
-			deflist.Add(new DEF
+			embedFields.Add(new EmbedField
 			{
 				Inline = true,
 				Name = "Alle deelnemers (" + participants.Count + "):",
@@ -348,7 +348,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			Title = "Teams",
 			Description = "Organisator: " + tiers[0].Organisator,
-			Fields = deflist,
+			Fields = embedFields,
 		};
 
 		await _messageService.CreateEmbed(ctx.Channel, embedOptions);
@@ -1009,7 +1009,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			Description = "Versie: `" + Constants.Version + "`",
 			Fields =
 			[
-				new DEF
+				new EmbedField
 				{
 					Inline = true,
 					Name = "Commando's",
@@ -1042,11 +1042,11 @@ internal class BotCommands(IDiscordClient discordClient,
 		await _messageService.CreateEmbed(ctx.Channel, embedOptions);
 	}
 
-	private static List<DEF> CreateCommandHelpFields(IDiscordCommand command)
+	private static List<EmbedField> CreateCommandHelpFields(IDiscordCommand command)
 	{
-		List<DEF> fields =
+		List<EmbedField> fields =
 		[
-			new DEF
+			new EmbedField
 			{
 				Inline = true,
 				Name = "Commando",
@@ -1060,7 +1060,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 			if (arguments.Length > 0)
 			{
-				fields.Add(new DEF
+				fields.Add(new EmbedField
 				{
 					Inline = true,
 					Name = "Argument" + (command.Overloads[0].Arguments.Count > 1 ? "en" : ""),
@@ -1075,7 +1075,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 			if (aliases.Length > 0)
 			{
-				fields.Add(new DEF
+				fields.Add(new EmbedField
 				{
 					Inline = true,
 					Name = "Alias" + (command.Aliases.Count > 1 ? "sen" : ""),
@@ -1115,9 +1115,9 @@ internal class BotCommands(IDiscordClient discordClient,
 	/// <summary>
 	/// The part of a description before <c>Bijvoorbeeld:</c> is the description, the part after it the example.
 	/// </summary>
-	private static List<DEF> CreateDescriptionFields(string description)
+	private static List<EmbedField> CreateDescriptionFields(string description)
 	{
-		DEF descriptionField = new()
+		EmbedField descriptionField = new()
 		{
 			Inline = true,
 			Name = "Omschrijving"
@@ -1131,7 +1131,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 		string[] splitted = description.Split("Bijvoorbeeld:");
 		descriptionField.Value = splitted[0];
-		DEF exampleField = new()
+		EmbedField exampleField = new()
 		{
 			Inline = true,
 			Name = "Bijvoorbeeld",
@@ -1420,13 +1420,13 @@ internal class BotCommands(IDiscordClient discordClient,
 			(memberList, string sortedBy) = await SortUserListAsync(ctx, caller, memberList, searchTerm);
 
 			int amountOfMembers = memberList.Count;
-			List<DEF> deflist = amountOfMembers > 0 ? _userService.ListInMemberEmbed(COLUMNS, memberList, searchTerm) : [];
+			List<EmbedField> embedFields = amountOfMembers > 0 ? _userService.ListInMemberEmbed(COLUMNS, memberList, searchTerm) : [];
 
 			EmbedOptions embedOptions = new()
 			{
 				Title = "Gebruikerslijst [" + ctx.Guild.Name.AdaptToChat() + ": " + members.Count + "] (Gevonden: " + amountOfMembers + ") " + "(Gesorteerd: " + sortedBy + ")",
 				Description = usersFound ? string.Empty : "Geen gebruikers gevonden die voldoen aan de zoekterm!",
-				Fields = usersFound ? deflist : []
+				Fields = usersFound ? embedFields : []
 			};
 			await _messageService.CreateEmbed(ctx.Channel, embedOptions);
 			_logger.LogInformation("User list shown: {MatchCount} of {MemberCount} members match {Condition} (option {Option}).", amountOfMembers, members.Count, conditie, searchTerm);
@@ -1616,7 +1616,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			{
 				List<WotbClanMember> playersList = !searchTerm.Contains('d') ? [.. clanInfo.Members.OrderBy(p => p.AccountName.ToLower())] : clanInfo.Members;
 
-				List<DEF> defList = await _userService.ListInPlayerEmbed(3, playersList, searchTerm, ctx.Guild);
+				List<EmbedField> embedFields = await _userService.ListInPlayerEmbed(3, playersList, searchTerm, ctx.Guild);
 				string sorting = "alfabetisch";
 				if (searchTerm.Contains('d'))
 				{
@@ -1625,7 +1625,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				EmbedOptions embedOptions = new()
 				{
 					Title = "Clanmembers van [" + clan.Tag.AdaptToChat() + "] (Gevonden: " + clan.MembersCount + ") (Gesorteerd: " + sorting + ")",
-					Fields = defList
+					Fields = embedFields
 				};
 				await _messageService.CreateEmbed(ctx.Channel, embedOptions);
 			}
@@ -2130,9 +2130,9 @@ internal class BotCommands(IDiscordClient discordClient,
 	/// <summary>
 	/// One field per tier, each with a code block that lists the places of the player per tank.
 	/// </summary>
-	private static List<DEF> CreateHofPlayerFields(List<TankHof> tanks)
+	private static List<EmbedField> CreateHofPlayerFields(List<TankHof> tanks)
 	{
-		List<DEF> fields = [];
+		List<EmbedField> fields = [];
 		List<int> alreadyUsedTiers = [];
 		List<string> alreadyUsedTanks = [];
 		StringBuilder sb = new();
@@ -2182,9 +2182,9 @@ internal class BotCommands(IDiscordClient discordClient,
 		return fields;
 	}
 
-	private static DEF CreateHofTierField(int tier, StringBuilder text)
+	private static EmbedField CreateHofTierField(int tier, StringBuilder text)
 	{
-		return new DEF
+		return new EmbedField
 		{
 			Name = "Tier " + tier,
 			Inline = false,

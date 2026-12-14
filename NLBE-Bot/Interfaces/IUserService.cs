@@ -34,9 +34,9 @@ internal interface IUserService
 
 	public Task ShowMemberInfo(IDiscordChannel channel, object gebruiker);
 
-	public Task<List<DEF>> ListInPlayerEmbed(int columns, List<WotbClanMember> memberList, string searchTerm, IDiscordGuild guild);
+	public Task<List<EmbedField>> ListInPlayerEmbed(int columns, List<WotbClanMember> memberList, string searchTerm, IDiscordGuild guild);
 
-	public List<DEF> ListInMemberEmbed(int columns, List<IDiscordMember> memberList, string searchTerm);
+	public List<EmbedField> ListInMemberEmbed(int columns, List<IDiscordMember> memberList, string searchTerm);
 
 	public Task<WotbAccountInfo?> SearchPlayer(IDiscordChannel channel, IDiscordMember member, IDiscordUser user, string guildName, string naam);
 }

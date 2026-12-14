@@ -31,7 +31,7 @@ internal class EmbedOptions
 		get; set;
 	} = string.Empty;
 
-	public List<DEF> Fields
+	public List<EmbedField> Fields
 	{
 		get; set;
 	} = [];

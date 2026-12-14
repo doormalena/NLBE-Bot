@@ -79,9 +79,9 @@ public class WeeklyEventItem
 		}
 	}
 
-	public DEF GenerateDEF()
+	public EmbedField GenerateEmbedField()
 	{
-		DEF def = new()
+		EmbedField field = new()
 		{
 			Inline = false,
 			Name = GetName(WeeklyEventType) + ":",
@@ -91,7 +91,7 @@ public class WeeklyEventItem
 				: "Nog geen topscore. Pak jij hem? \uD83D\uDCAA"
 		};
 
-		return def;
+		return field;
 	}
 
 	/// <summary>

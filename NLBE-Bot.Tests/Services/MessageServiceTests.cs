@@ -781,7 +781,7 @@ public class MessageServiceTests
 			Thumbnail = "http://thumb.url/",
 			Author = new DiscordEmbedBuilder.EmbedAuthor { Name = "AuthorName" },
 			ImageUrl = "http://image.url/",
-			Fields = [new DEF { Name = "Field1", Value = "Value1", Inline = false }],
+			Fields = [new EmbedField { Name = "Field1", Value = "Value1", Inline = false }],
 			Footer = "Footer text",
 			IsForReplay = true,
 			Content = "Some content",

@@ -638,7 +638,7 @@ public class UserServiceTests
 	public async Task ListInPlayerEmbed_ReturnsEmptyList_WhenNoMembersProvided()
 	{
 		// Act.
-		List<DEF> result = await _userService!.ListInPlayerEmbed(2, [], "search", _guildMock!);
+		List<EmbedField> result = await _userService!.ListInPlayerEmbed(2, [], "search", _guildMock!);
 
 		// Assert.
 		Assert.IsEmpty(result);
@@ -651,7 +651,7 @@ public class UserServiceTests
 		List<WotbClanMember> clanMembers = ClanMembers("Anna", "Bob", "Carl", "Dirk", "Eva", "Fred");
 
 		// Act.
-		List<DEF> result = await _userService!.ListInPlayerEmbed(3, clanMembers, string.Empty, _guildMock!);
+		List<EmbedField> result = await _userService!.ListInPlayerEmbed(3, clanMembers, string.Empty, _guildMock!);
 
 		// Assert.
 		CollectionAssert.AreEqual(SixPlayerNames, ListedNames(result));
@@ -668,7 +668,7 @@ public class UserServiceTests
 		_guildMock!.GetAllMembersAsync().Returns([onServer]);
 
 		// Act.
-		List<DEF> result = await _userService!.ListInPlayerEmbed(1, ClanMembers("Anna", "Bob"), "s", _guildMock);
+		List<EmbedField> result = await _userService!.ListInPlayerEmbed(1, ClanMembers("Anna", "Bob"), "s", _guildMock);
 
 		// Assert.
 		Assert.AreEqual("`Anna`" + Environment.NewLine + "**Bob**" + Environment.NewLine, result[0].Value);
@@ -684,7 +684,7 @@ public class UserServiceTests
 		_accountsRepositoryMock.GetByIdAsync(3).Returns(new WotbAccountInfo { AccountId = 3, Nickname = "Carl", LastBattleTime = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc) });
 
 		// Act.
-		List<DEF> result = await _userService!.ListInPlayerEmbed(3, clanMembers, "d", _guildMock!);
+		List<EmbedField> result = await _userService!.ListInPlayerEmbed(3, clanMembers, "d", _guildMock!);
 
 		// Assert.
 		CollectionAssert.AreEqual(PlayersByLastBattle, ListedNames(result));
@@ -699,7 +699,7 @@ public class UserServiceTests
 	public void ListInMemberEmbed_ReturnsEmptyList_WhenNoMembersProvided()
 	{
 		// Act.
-		List<DEF> result = _userService!.ListInMemberEmbed(2, [], "search");
+		List<EmbedField> result = _userService!.ListInMemberEmbed(2, [], "search");
 
 		// Assert.
 		Assert.IsEmpty(result);
@@ -712,7 +712,7 @@ public class UserServiceTests
 		List<IDiscordMember> members = ServerMembers("Anna", "Bob", "Carl", "Dirk", "Eva", "Fred");
 
 		// Act.
-		List<DEF> result = _userService!.ListInMemberEmbed(3, members, "ud");
+		List<EmbedField> result = _userService!.ListInMemberEmbed(3, members, "ud");
 
 		// Assert.
 		CollectionAssert.AreEqual(SixMemberNames, ListedNames(result));
@@ -729,7 +729,7 @@ public class UserServiceTests
 		members[0].DisplayName.Returns("[NLBE] anna_the_great");
 
 		// Act.
-		List<DEF> result = _userService!.ListInMemberEmbed(1, members, "b");
+		List<EmbedField> result = _userService!.ListInMemberEmbed(1, members, "b");
 
 		// Assert.
 		Assert.AreEqual(@"[NLBE] anna\_the\_great" + Environment.NewLine, result.Single().Value);
@@ -742,7 +742,7 @@ public class UserServiceTests
 		List<IDiscordMember> members = ServerMembers("Anna", "Bob", "Carl", "Dirk", "Eva", "Fred");
 
 		// Act.
-		List<DEF> result = _userService!.ListInMemberEmbed(3, members, "o");
+		List<EmbedField> result = _userService!.ListInMemberEmbed(3, members, "o");
 
 		// Assert.
 		CollectionAssert.AreEqual(RecencyLabels, result.Select(def => def.Name).ToArray());
@@ -756,7 +756,7 @@ public class UserServiceTests
 		List<IDiscordMember> members = ServerMembers(names);
 
 		// Act.
-		List<DEF> result = _userService!.ListInMemberEmbed(3, members, "ud");
+		List<EmbedField> result = _userService!.ListInMemberEmbed(3, members, "ud");
 
 		// Assert.
 		Assert.IsGreaterThan(3, result.Count);
@@ -800,7 +800,7 @@ public class UserServiceTests
 	public void ListInMemberEmbed_NamesSingleEntryColumnByItsFirstLetter()
 	{
 		// Act.
-		List<DEF> result = _userService!.ListInMemberEmbed(3, ServerMembers("anna", "Bob"), "ud");
+		List<EmbedField> result = _userService!.ListInMemberEmbed(3, ServerMembers("anna", "Bob"), "ud");
 
 		// Assert.
 		CollectionAssert.AreEqual(SingleLetterLabels, result.Select(def => def.Name).ToArray());
@@ -826,7 +826,7 @@ public class UserServiceTests
 	/// <summary>
 	/// The names in the embed fields, column by column, with chat escaping and markup removed.
 	/// </summary>
-	private static string[] ListedNames(List<DEF> fields)
+	private static string[] ListedNames(List<EmbedField> fields)
 	{
 		return [.. fields.SelectMany(def => def.Value.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries))
 			.Select(line => line.Trim('`', '*').Replace(@"\_", "_", StringComparison.Ordinal))];

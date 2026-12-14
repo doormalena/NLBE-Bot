@@ -23,65 +23,65 @@ internal class ClanService(IMessageService messageService,
 
 	public async Task ShowClanInfo(IDiscordChannel channel, WotbClanInfo clan)
 	{
-		List<DEF> deflist = [];
-		DEF newDef1 = new()
+		List<EmbedField> embedFields = [];
+		EmbedField field1 = new()
 		{
 			Name = "Clannaam",
 			Value = clan.Name.AdaptToChat(),
 			Inline = true
 		};
-		deflist.Add(newDef1);
-		DEF newDef2 = new()
+		embedFields.Add(field1);
+		EmbedField field2 = new()
 		{
 			Name = "Aantal leden",
 			Value = clan.MembersCount.ToString(),
 			Inline = true
 		};
-		deflist.Add(newDef2);
-		DEF newDef3 = new()
+		embedFields.Add(field2);
+		EmbedField field3 = new()
 		{
 			Name = "ClanID",
 			Value = clan.ClanId.ToString(),
 			Inline = true
 		};
-		deflist.Add(newDef3);
-		DEF newDef4 = new()
+		embedFields.Add(field3);
+		EmbedField field4 = new()
 		{
 			Name = "ClanTag",
 			Value = clan.Tag.AdaptToChat(),
 			Inline = true
 		};
-		deflist.Add(newDef4);
+		embedFields.Add(field4);
 		if (clan.CreatedAt.HasValue)
 		{
-			DEF newDef5 = new()
+			EmbedField field5 = new()
 			{
 				Name = "Gemaakt op"
 			};
 			string[] splitted = clan.CreatedAt.Value.ConvertToDate().Split(' ');
-			newDef5.Value = splitted[0] + " " + splitted[1];
-			newDef5.Inline = true;
-			deflist.Add(newDef5);
+			field5.Value = splitted[0] + " " + splitted[1];
+			field5.Inline = true;
+			embedFields.Add(field5);
 		}
-		DEF newDef6 = new()
+		EmbedField field6 = new()
 		{
 			Name = "Clan motto",
 			Value = clan.Motto.AdaptLink().AdaptToChat(),
 			Inline = false
 		};
-		deflist.Add(newDef6);
-		DEF newDef7 = new()
+		embedFields.Add(field6);
+		EmbedField field7 = new()
 		{
 			Name = "Clan beschrijving",
 			Value = clan.Description.AdaptLink().AdaptToChat(),
 			Inline = false
 		};
-		deflist.Add(newDef7);
+		embedFields.Add(field7);
 
 		EmbedOptions embedOptions = new()
 		{
 			Title = "Info over " + clan.Name.AdaptToChat(),
-			Fields = deflist,
+			Fields = embedFields,
 		};
 		await _messageService.CreateEmbed(channel, embedOptions);
 	}

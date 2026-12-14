@@ -185,15 +185,15 @@ internal class UserService(ILogger<UserService> logger,
 		await _messageService.CreateEmbed(channel, embedOptions);
 	}
 
-	private static DEF InlineField(string name, string value)
+	private static EmbedField InlineField(string name, string value)
 	{
-		return new DEF { Name = name, Value = value, Inline = true };
+		return new EmbedField { Name = name, Value = value, Inline = true };
 	}
 
 	private static EmbedOptions CreateMemberInfo(IDiscordMember discordMember)
 	{
 		string roles = string.Join(", ", discordMember.Roles.Select(role => role.Name.Replace('_', '▁')));
-		List<DEF> deflist =
+		List<EmbedField> embedFields =
 		[
 			InlineField("Gebruiker", (discordMember.Username + "#" + discordMember.Discriminator).AdaptToChat()),
 			InlineField("Bijnaam", discordMember.DisplayName.AdaptToChat()),
@@ -204,18 +204,18 @@ internal class UserService(ILogger<UserService> logger,
 
 		if (discordMember.Presence != null)
 		{
-			deflist.Add(InlineField("Status", FormatStatus(discordMember.Presence)));
+			embedFields.Add(InlineField("Status", FormatStatus(discordMember.Presence)));
 		}
 
 		if (discordMember.Verified == false)
 		{
-			deflist.Add(InlineField("Niet bevestigd!", "Dit account is niet bevestigd!"));
+			embedFields.Add(InlineField("Niet bevestigd!", "Dit account is niet bevestigd!"));
 		}
 
 		return new EmbedOptions
 		{
 			Title = "Info over " + discordMember.DisplayName.AdaptToChat() + (discordMember.IsBot ? " [BOT]" : ""),
-			Fields = deflist,
+			Fields = embedFields,
 			Author = new DiscordEmbedBuilder.EmbedAuthor
 			{
 				Name = discordMember.Username.Replace('_', '▁'),
@@ -240,64 +240,64 @@ internal class UserService(ILogger<UserService> logger,
 	{
 		WotbAccountClanInfo? accountClanInfo = await _clanRepository.GetAccountClanInfoAsync(account.AccountId);
 
-		List<DEF> deflist = [];
+		List<EmbedField> embedFields = [];
 		try
 		{
-			deflist.Add(InlineField("Gebruikersnaam", account.Nickname.AdaptToChat()));
-			AddClanFields(deflist, accountClanInfo);
+			embedFields.Add(InlineField("Gebruikersnaam", account.Nickname.AdaptToChat()));
+			AddClanFields(embedFields, accountClanInfo);
 		}
 		catch (Exception ex)
 		{
 			_logger.LogWarning(ex, "Could not add all account details of {PlayerName} ({AccountId}) to the info message.", account.Nickname, account.AccountId);
 		}
 
-		deflist.Add(InlineField("SpelerID", account.AccountId.ToString()));
+		embedFields.Add(InlineField("SpelerID", account.AccountId.ToString()));
 		if (account.CreatedAt.HasValue)
 		{
-			deflist.Add(InlineField("Gestart op", account.CreatedAt.Value.ConvertToDate()));
+			embedFields.Add(InlineField("Gestart op", account.CreatedAt.Value.ConvertToDate()));
 		}
 		if (account.LastBattleTime.HasValue)
 		{
-			deflist.Add(InlineField("Laatst actief", account.LastBattleTime.Value.ConvertToDate()));
+			embedFields.Add(InlineField("Laatst actief", account.LastBattleTime.Value.ConvertToDate()));
 		}
-		AddStatisticsFields(deflist, account.Statistics);
+		AddStatisticsFields(embedFields, account.Statistics);
 
 		return new EmbedOptions
 		{
 			Title = "Info over " + account.Nickname.AdaptToChat(),
-			Fields = deflist,
+			Fields = embedFields,
 			Color = Constants.BOT_COLOR,
 			NextMessage = account.BlitzStars
 		};
 	}
 
-	private static void AddClanFields(List<DEF> deflist, WotbAccountClanInfo? accountClanInfo)
+	private static void AddClanFields(List<EmbedField> embedFields, WotbAccountClanInfo? accountClanInfo)
 	{
 		if (accountClanInfo == null || accountClanInfo.Clan.Tag == null)
 		{
 			return;
 		}
 
-		deflist.Add(InlineField("Clan", accountClanInfo.Clan.Tag.AdaptToChat()));
-		deflist.Add(InlineField("Rol", accountClanInfo.Role.ToString().AdaptToChat()));
+		embedFields.Add(InlineField("Clan", accountClanInfo.Clan.Tag.AdaptToChat()));
+		embedFields.Add(InlineField("Rol", accountClanInfo.Role.ToString().AdaptToChat()));
 		if (accountClanInfo.JoinedAt.HasValue)
 		{
-			deflist.Add(InlineField("Clan gejoined op", accountClanInfo.JoinedAt.Value.ConvertToDate()));
+			embedFields.Add(InlineField("Clan gejoined op", accountClanInfo.JoinedAt.Value.ConvertToDate()));
 		}
 	}
 
-	private static void AddStatisticsFields(List<DEF> deflist, WotbAccountStatistics? statistics)
+	private static void AddStatisticsFields(List<EmbedField> embedFields, WotbAccountStatistics? statistics)
 	{
 		if (statistics?.Rating != null)
 		{
-			deflist.Add(InlineField("Rating (WR)", statistics.Rating.Battles > 0 ? FormatWinRate(statistics.Rating.Wins, statistics.Rating.Battles) : "Nog geen rating gespeeld"));
+			embedFields.Add(InlineField("Rating (WR)", statistics.Rating.Battles > 0 ? FormatWinRate(statistics.Rating.Wins, statistics.Rating.Battles) : "Nog geen rating gespeeld"));
 		}
 		if (statistics?.All != null)
 		{
 			bool hasBattles = statistics.All.Battles > 0;
-			deflist.Add(InlineField("Winrate", hasBattles ? FormatWinRate(statistics.All.Wins, statistics.All.Battles) : "Nog geen battles gespeeld"));
-			deflist.Add(InlineField("Gem. damage", hasBattles ? (statistics.All.DamageDealt / statistics.All.Battles).ToString() : "0"));
-			deflist.Add(InlineField("Battles", statistics.All.Battles.ToString()));
+			embedFields.Add(InlineField("Winrate", hasBattles ? FormatWinRate(statistics.All.Wins, statistics.All.Battles) : "Nog geen battles gespeeld"));
+			embedFields.Add(InlineField("Gem. damage", hasBattles ? (statistics.All.DamageDealt / statistics.All.Battles).ToString() : "0"));
+			embedFields.Add(InlineField("Battles", statistics.All.Battles.ToString()));
 		}
 	}
 
@@ -316,7 +316,7 @@ internal class UserService(ILogger<UserService> logger,
 	/// </summary>
 	private static EmbedOptions CreateUserInfo(IDiscordUser discordUser)
 	{
-		List<DEF> deflist =
+		List<EmbedField> embedFields =
 		[
 			InlineField("Gebruikersnaam", discordUser.Username.AdaptToChat()),
 			InlineField("GebruikersID", discordUser.Id.ToString()),
@@ -324,17 +324,17 @@ internal class UserService(ILogger<UserService> logger,
 		];
 		if (discordUser.Flags is { } flags && flags != UserFlags.None)
 		{
-			deflist.Add(InlineField("Discord Medailles", flags.ToString()));
+			embedFields.Add(InlineField("Discord Medailles", flags.ToString()));
 		}
 		if (discordUser.Presence != null)
 		{
-			AddPresenceFields(deflist, discordUser.Presence);
+			AddPresenceFields(embedFields, discordUser.Presence);
 		}
 
 		return new EmbedOptions
 		{
 			Title = "Info over " + discordUser.Username.AdaptToChat() + "#" + discordUser.Discriminator + (discordUser.IsBot ? " [BOT]" : ""),
-			Fields = deflist,
+			Fields = embedFields,
 			Author = new DiscordEmbedBuilder.EmbedAuthor
 			{
 				Name = discordUser.Username.AdaptToChat(),
@@ -344,27 +344,27 @@ internal class UserService(ILogger<UserService> logger,
 	}
 
 	[ExcludeFromCodeCoverage(Justification = "DiscordPresence cannot be created in tests.")]
-	private static void AddPresenceFields(List<DEF> deflist, DiscordPresence presence)
+	private static void AddPresenceFields(List<EmbedField> embedFields, DiscordPresence presence)
 	{
 		DiscordActivity? activity = presence.Activity;
 		if (activity?.CustomStatus?.Name != null)
 		{
-			deflist.Add(InlineField("Custom status", activity.CustomStatus.Emoji?.Name + activity.CustomStatus.Name.AdaptToChat()));
+			embedFields.Add(InlineField("Custom status", activity.CustomStatus.Emoji?.Name + activity.CustomStatus.Name.AdaptToChat()));
 		}
 		if (presence.Activities != null && presence.Activities.Count > 0)
 		{
-			deflist.Add(InlineField("Recente activiteiten", string.Concat(presence.Activities.Select(item => LinkStream(item, ActivityName(item, item.CustomStatus?.Name.Length > 0)) + Environment.NewLine)).AdaptToChat()));
+			embedFields.Add(InlineField("Recente activiteiten", string.Concat(presence.Activities.Select(item => LinkStream(item, ActivityName(item, item.CustomStatus?.Name.Length > 0)) + Environment.NewLine)).AdaptToChat()));
 		}
 		if (activity?.Name != null)
 		{
 			bool useCustomStatus = !string.IsNullOrEmpty(activity.CustomStatus?.Name);
-			deflist.Add(InlineField("Activiteit", useCustomStatus ? ActivityName(activity, true) : LinkStream(activity, activity.Name)));
+			embedFields.Add(InlineField("Activiteit", useCustomStatus ? ActivityName(activity, true) : LinkStream(activity, activity.Name)));
 		}
 
 		string clients = FormatClients(presence.ClientStatus);
 		if (clients.Length > 0)
 		{
-			deflist.Add(InlineField("Op discord via", clients));
+			embedFields.Add(InlineField("Op discord via", clients));
 		}
 	}
 
@@ -399,7 +399,7 @@ internal class UserService(ILogger<UserService> logger,
 		return sb.ToString();
 	}
 
-	public List<DEF> ListInMemberEmbed(int columns, List<IDiscordMember> memberList, string searchTerm)
+	public List<EmbedField> ListInMemberEmbed(int columns, List<IDiscordMember> memberList, string searchTerm)
 	{
 		bool byNickname = searchTerm.Contains('b', StringComparison.OrdinalIgnoreCase);
 		bool byRecency = searchTerm.Contains('o') || searchTerm.Contains('c');
@@ -407,7 +407,7 @@ internal class UserService(ILogger<UserService> logger,
 
 		// Discord rejects an embed field over 1024 characters, so spread long lists over more columns.
 		int columnCount = columns;
-		List<DEF> fields = ToColumnFields(SplitIntoColumns(lines, columnCount), byRecency);
+		List<EmbedField> fields = ToColumnFields(SplitIntoColumns(lines, columnCount), byRecency);
 
 		while (columnCount < lines.Count && fields.Any(field => field.Value.Length > MaxEmbedFieldLength))
 		{
@@ -418,7 +418,7 @@ internal class UserService(ILogger<UserService> logger,
 		return fields;
 	}
 
-	public async Task<List<DEF>> ListInPlayerEmbed(int columns, List<WotbClanMember> memberList, string searchTerm, IDiscordGuild guild)
+	public async Task<List<EmbedField>> ListInPlayerEmbed(int columns, List<WotbClanMember> memberList, string searchTerm, IDiscordGuild guild)
 	{
 		if (memberList.Count == 0)
 		{
@@ -479,15 +479,15 @@ internal class UserService(ILogger<UserService> logger,
 	/// Turns columns into inline embed fields. Their names show the first and last letter of the column ("A - F"), or, for a list
 	/// sorted by date, how recent it is ("Recentst", "minder recent", "minst recent").
 	/// </summary>
-	private static List<DEF> ToColumnFields(List<List<string>> columns, bool byRecency)
+	private static List<EmbedField> ToColumnFields(List<List<string>> columns, bool byRecency)
 	{
-		List<DEF> fields = [];
+		List<EmbedField> fields = [];
 
 		for (int i = 0; i < columns.Count; i++)
 		{
 			List<string> column = columns[i];
 			string name = byRecency ? GetRecencyLabel(i, columns.Count) : GetAlphabetLabel(column);
-			fields.Add(new DEF
+			fields.Add(new EmbedField
 			{
 				Inline = true,
 				Name = name.AdaptToChat(),

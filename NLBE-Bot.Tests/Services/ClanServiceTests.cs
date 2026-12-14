@@ -346,7 +346,7 @@ public class ClanServiceTests
 		};
 	}
 
-	private static void AssertField(DEF field, string expectedName, string expectedValue, bool expectedInline)
+	private static void AssertField(EmbedField field, string expectedName, string expectedValue, bool expectedInline)
 	{
 		Assert.AreEqual(expectedName, field.Name);
 		Assert.AreEqual(expectedValue, field.Value);

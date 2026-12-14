@@ -443,7 +443,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 				await _channelService.CleanChannelAsync(welcomeChannel, member);
 			}
 
-			List<DEF> fields = [];
+			List<EmbedField> fields = [];
 
 			fields.Add(new()
 			{

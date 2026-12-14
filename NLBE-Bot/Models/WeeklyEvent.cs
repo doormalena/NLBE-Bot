@@ -66,8 +66,8 @@ internal class WeeklyEvent
 
 		foreach (WeeklyEventItem weeklyEventItem in WeeklyEventItems)
 		{
-			DEF def = weeklyEventItem.GenerateDEF();
-			newDiscEmbedBuilder.AddField(def.Name, def.Value, def.Inline);
+			EmbedField field = weeklyEventItem.GenerateEmbedField();
+			newDiscEmbedBuilder.AddField(field.Name, field.Value, field.Inline);
 		}
 
 		newDiscEmbedBuilder.Title = Tank.Replace("\\", string.Empty);

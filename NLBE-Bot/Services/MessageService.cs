@@ -394,7 +394,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			newDiscEmbedBuilder.ImageUrl = options.ImageUrl;
 		}
 
-		foreach (DEF field in options.Fields?.Where(field => field.Value.Length > 0) ?? [])
+		foreach (EmbedField field in options.Fields?.Where(field => field.Value.Length > 0) ?? [])
 		{
 			newDiscEmbedBuilder.AddField(field.Name, field.Value, field.Inline);
 		}
