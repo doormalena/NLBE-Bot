@@ -421,7 +421,6 @@ public class GuildMemberEventHandlerTests
 		await _messageServiceMock!.Received(1).AskQuestion(welcomeChannel, user, Arg.Any<string>(), TimeSpan.FromDays(_options!.Value.NewPlayerWaitTimeInDays));
 		await _messageServiceMock!.Received(1).SayNoResponse(welcomeChannel);
 		await member.Received(1).RemoveAsync("[New member] No answer");
-		await guild.DidNotReceive().BanMemberAsync(member);
 		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Any<IReadOnlyCollection<ulong>>());
 		await member.DidNotReceive().GrantRoleAsync(mustReadRulesRole);
 		_loggerMock!.Received(1).Log(
@@ -448,51 +447,11 @@ public class GuildMemberEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleMemberAdded_BansAndUnbansTheUnresponsiveMember_WhenKickingFails()
+	public async Task HandleMemberAdded_LogsAWarningAndCleansTheChannel_WhenKickingTheUnresponsiveMemberFails()
 	{
 		// Arrange.
-		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, _) = ArrangeUnansweredRegistration();
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, _, _) = ArrangeUnansweredRegistration();
 		member.RemoveAsync(Arg.Any<string>()).Returns(_ => throw new InvalidOperationException("kick failed"));
-
-		// Act.
-		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
-
-		// Assert.
-		await guild.Received(1).BanMemberAsync(member);
-		await guild.Received(1).UnbanMemberAsync(user);
-		await user.DidNotReceiveWithAnyArgs().UnbanAsync(default!);
-		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Any<IReadOnlyCollection<ulong>>());
-	}
-
-	[TestMethod]
-	public async Task HandleMemberAdded_UnbansThroughTheUser_WhenTheGuildCannotUnban()
-	{
-		// Arrange.
-		(IDiscordGuild guild, _, IDiscordMember member, IDiscordUser user, _) = ArrangeUnansweredRegistration();
-		member.RemoveAsync(Arg.Any<string>()).Returns(_ => throw new InvalidOperationException("kick failed"));
-		guild.UnbanMemberAsync(user).Returns(_ => throw new InvalidOperationException("unban failed"));
-		user.UnbanAsync(guild).Returns(_ => throw new InvalidOperationException("unban failed again"));
-
-		// Act.
-		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
-
-		// Assert.
-		await user.Received(1).UnbanAsync(guild);
-		_loggerMock!.Received(1).Log(
-			LogLevel.Error,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("was banned but could not be unbanned")),
-			Arg.Is<Exception>(e => e!.Message == "unban failed again"),
-			Arg.Any<Func<object, Exception?, string>>());
-	}
-
-	[TestMethod]
-	public async Task HandleMemberAdded_LogsAnError_WhenKickingAndBanningTheUnresponsiveMemberFail()
-	{
-		// Arrange.
-		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, _) = ArrangeUnansweredRegistration();
-		member.RemoveAsync(Arg.Any<string>()).Returns(_ => throw new InvalidOperationException("kick failed"));
-		guild.BanMemberAsync(member).Returns(_ => throw new InvalidOperationException("ban failed"));
 
 		// Act.
 		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
@@ -501,16 +460,10 @@ public class GuildMemberEventHandlerTests
 		_loggerMock!.Received(1).Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Could not kick Tester")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Could not kick Tester: check the Kick Members permission")),
 			Arg.Is<Exception>(e => e!.Message == "kick failed"),
 			Arg.Any<Func<object, Exception?, string>>());
-		_loggerMock!.Received(1).Log(
-			LogLevel.Error,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("kicking and banning both failed")),
-			Arg.Is<Exception>(e => e!.Message == "ban failed"),
-			Arg.Any<Func<object, Exception?, string>>());
-		await guild.DidNotReceive().UnbanMemberAsync(user);
+		_botStateMock!.Received(1).SetWaitingForModerator(Arg.Any<ulong>(), true);
 		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Any<IReadOnlyCollection<ulong>>());
 	}
 
@@ -1188,7 +1141,6 @@ public class GuildMemberEventHandlerTests
 		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>(null));
 		guild.GetMemberAsync(user.Id).Returns(Task.FromResult<IDiscordMember?>(member));
 		member.RemoveAsync(Arg.Any<string>()).Returns(_ => throw new InvalidOperationException("kick failed"));
-		guild.BanMemberAsync(member).Returns(_ => throw new InvalidOperationException("ban failed"));
 
 		// Act.
 		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);

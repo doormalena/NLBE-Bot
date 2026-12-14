@@ -215,8 +215,6 @@ internal interface IDiscordUser
 	{
 		get;
 	}
-
-	public Task UnbanAsync(IDiscordGuild guild);
 }
 internal interface IDiscordChannel
 {
@@ -356,8 +354,6 @@ internal interface IDiscordGuild
 	public Task LeaveAsync();
 	public IDiscordRole? GetRole(ulong roleId);
 	public IDiscordChannel? GetChannel(ulong id);
-	public Task UnbanMemberAsync(IDiscordUser user);
-	public Task BanMemberAsync(IDiscordMember member);
 }
 internal interface IDiscordRole
 {

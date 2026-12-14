@@ -56,7 +56,7 @@ public class PermissionCheckServiceTests
 		_loggerMock = Substitute.For<ILogger<PermissionCheckService>>();
 		_guildMock = Substitute.For<IDiscordGuild>();
 		_botMock = Substitute.For<IDiscordMember>();
-		_botMock.Permissions.Returns(Permissions.ManageRoles | Permissions.ManageNicknames | Permissions.KickMembers | Permissions.BanMembers);
+		_botMock.Permissions.Returns(Permissions.ManageRoles | Permissions.ManageNicknames | Permissions.KickMembers);
 		_botMock.Hierarchy.Returns(50);
 		_guildMock.CurrentMember.Returns(_botMock);
 
@@ -203,7 +203,7 @@ public class PermissionCheckServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, problems);
-		VerifyLogged(LogLevel.Warning, "server permission(s) KickMembers, BanMembers, ManageNicknames");
+		VerifyLogged(LogLevel.Warning, "server permission(s) KickMembers, ManageNicknames");
 	}
 
 	[TestMethod]
