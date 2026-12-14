@@ -51,6 +51,12 @@ internal interface IMessageService
 	/// </summary>
 	public Task<string?> AskQuestion(IDiscordChannel channel, IDiscordUser user, string question, TimeSpan timeout);
 
+	/// <summary>
+	/// Waits for the user's next message in the channel, without asking anything, for example after a restart when the question
+	/// was already asked. Returns <c>null</c> when they did not answer within <paramref name="timeout"/>.
+	/// </summary>
+	public Task<string?> WaitForAnswer(IDiscordChannel channel, IDiscordUser user, TimeSpan timeout);
+
 	public Task ConfirmCommandExecuted(IDiscordMessage message);
 
 	public Task ConfirmCommandExecuting(IDiscordMessage message);

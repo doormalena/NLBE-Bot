@@ -51,14 +51,16 @@ When a member joins, the bot asks for their WoTB player name in the welcome chan
 flowchart TD
     start(["GuildMemberAdded"]) --> guard{"Welcome and rules channels,<br/>Noob and MustReadRules roles<br/>and the user found?"}
     guard -->|no| stopCfg["Stop (Warning: missing configuration)"]
-    guard -->|yes| noob["Give the Noob role<br/>Welcome message in the welcome channel"]
+    guard -->|yes| noob["Give the Noob role<br/>Store when the registration started (IBotState)<br/>Welcome message in the welcome channel"]
     noob --> ask["Ask: 'Wat is je WoTB-spelersnaam?'<br/>(waits NewPlayerWaitTimeInDays)"]
 
     ask -->|no answer in time| noAnswer["'No response' message"]
     noAnswer --> kick{"Kick the member"}
-    kick -->|success| clean1["Clean the welcome channel"]
+    kick -->|success| clean1["Delete the member's messages and the bot's messages<br/>about them from the welcome channel<br/>(questions to others stay)"]
     kick -->|fails| ban["Ban, then unban<br/>(guild, then user as a fallback)"]
-    ban --> clean1
+    ban -->|success| clean1
+    ban -->|"fails (no permission)"| askMod["BotTest: ask a moderator to remove them<br/>Member waits for a moderator"]
+    askMod --> clean1
     clean1 --> endKicked(["Removed from the server"])
 
     ask -->|empty answer| endEmpty(["Stop; the member keeps Noob"])
@@ -82,7 +84,7 @@ flowchart TD
     dmDeputy & tag & noTag --> nick["UserService.ChangeMemberNickname<br/>'[TAG] PlayerName'"]
     nick --> dmRules["Private message: read the rules"]
     dmRules --> swap["Remove Noob, give MustReadRules"]
-    swap --> clean2["Clean the welcome channel"]
+    swap --> clean2["Delete the member's messages and the bot's messages<br/>about them from the welcome channel"]
     clean2 --> endOk(["Waiting for rules acceptance"])
 ```
 
@@ -310,14 +312,17 @@ flowchart TD
     start(["GuildAvailable for NLBEBot:ServerId"]) --> busy{"Previous check<br/>still running?"}
     busy -->|yes| skip(["Skip (Debug)"])
     busy -->|no| members["Read all members"]
-    members --> forget["Forget the members waiting for a moderator<br/>who no longer have Noob or left"]
-    forget --> pick{"For each member (not a bot)<br/>whose registration is not running"}
-    pick -->|no roles: joined while offline| join["Start the normal registration<br/>(Noob role, welcome, player name)"]
-    pick -->|Noob, not waiting for a moderator:<br/>registration interrupted| resume["Welcome channel: registration not finished,<br/>ask the player name again"]
-    pick -->|other| next["Nothing to do"]
+    members --> forget["Forget the members waiting for a moderator, and the stored<br/>registrations, of members who registered or left"]
+    forget --> pick{"For each unregistered member (no roles or Noob),<br/>not waiting for a moderator,<br/>whose registration is not running"}
+    pick -->|registration stored in IBotState| posted{"Posted in the welcome<br/>channel since then?"}
+    posted -->|no| wait["Wait silently for the answer<br/>until the original deadline<br/>(passed: remove right away)"]
+    posted -->|yes| again["Welcome channel: answer not processed,<br/>ask the player name again"]
+    pick -->|"not stored, joined within<br/>NewPlayerWaitTimeInDays"| join["Start the normal registration<br/>(Noob role, welcome, player name)"]
+    pick -->|"not stored, joined earlier"| report["BotTest: one list with when each joined,<br/>and the advice to remove them;<br/>they wait for a moderator from now on.<br/>Their questions are deleted from the welcome channel"]
     join --> rules
-    resume --> rules
-    next --> rules["Rules channel: :ok: reactions that are still there<br/>→ normal rules acceptance"]
+    wait --> rules
+    again --> rules
+    report --> rules["Rules channel: :ok: reactions that are still there<br/>→ normal rules acceptance"]
     rules --> uploads["Mastery replays: uploads without 👍, 👎 or ❌<br/>since the last check → normal Hall of Fame check"]
     uploads --> done(["Information log per part"])
 ```
@@ -325,6 +330,10 @@ flowchart TD
 Notes:
 
 - Registrations are started side by side and not awaited: each waits up to `NewPlayerWaitTimeInDays` for an answer, and a member who does not answer in time is removed from the server, as for a new member.
+- `IBotState` stores when each registration started (`GetRegistrationStarted`), until it finishes, stops or the member leaves. That is why a restart doesn't post anything in the welcome channel, and why the deadline doesn't start over: a member who never answers is still removed on time, even when the bot restarts every day. Only when the member posted in the welcome channel during the interruption (the bot then never read the answer) is the question asked again, with a new full wait.
+- A member who was never asked by a stored registration (for example from before registrations were stored, or from the old bot) and joined longer ago than the deadline is not asked in the welcome channel. They are listed once in the BotTest channel, with when they joined, so a moderator can remove them, and the bot deletes their messages and its questions to them from the welcome channel.
+- Cleaning the welcome channel only deletes the messages of the members concerned and the bot's messages that mention them (`<@id>` or `<@!id>`), among the latest 100; pinned messages always stay. Questions to other new members are never deleted.
+- When the bot cannot remove a member (no Kick Members and Ban Members permissions), it asks a moderator in the BotTest channel and doesn't ask the member again.
 - The bot removes the `:ok:` reaction once it has handled it, so an `:ok:` that is still on a rules message was missed.
 - Missed uploads are read from `IBotState.LastMissedUploadsCheck` (the first time: since the bot joined the server), up to the moment the check started; later uploads are handled as they come in. The moment is only saved when the check succeeded. While the Hall of Fame still has tier messages of another bot, the check is skipped with a warning to run `nlbe migratehof` first, so the uploads are checked after the migration.
 - Uploads that are being checked right now, and registrations that are running, are not started a second time.
@@ -337,7 +346,7 @@ Notes:
 | `NLBEBot:ChannelIds:Rules` | Join (mention), rules acceptance |
 | `NLBEBot:ChannelIds:General` | Rules acceptance (welcome message) |
 | `NLBEBot:ChannelIds:OldMembers` | Leave (embed) |
-| `NLBEBot:ChannelIds:BotTest` | Daily nickname check (report) |
+| `NLBEBot:ChannelIds:BotTest` | Daily nickname check (report), catching up (members who waited too long), join (members the bot cannot remove) |
 | `NLBEBot:RoleIds:Noob` | Join, member updated (skip), leave (cleanup) |
 | `NLBEBot:RoleIds:MustReadRules` | Join, rules acceptance |
 | `NLBEBot:RoleIds:Members` | Rules acceptance, daily nickname check |

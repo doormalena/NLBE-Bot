@@ -39,4 +39,12 @@ internal class BotStateData
 	{
 		get; set;
 	} = [];
+
+	/// <summary>
+	/// When the registration of each member who has not finished it started, by member ID.
+	/// </summary>
+	public Dictionary<ulong, DateTimeOffset> RegistrationsStarted
+	{
+		get; set;
+	} = [];
 }

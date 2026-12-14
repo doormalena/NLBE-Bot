@@ -27,12 +27,20 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 									   IUserService userService,
 									   IMessageService messageService,
 									   IAccountsRepository accountRepository,
-									   IClansRepository clanRepository) : EventHandlerBase(options, logger), IGuildMemberEventHandler
+									   IClansRepository clanRepository,
+									   TimeProvider timeProvider) : EventHandlerBase(options, logger), IGuildMemberEventHandler
 {
 	/// <summary>
 	/// How often a new member is asked for their player name, or to choose an account, before registration stops.
 	/// </summary>
 	internal const int MaxRegistrationAttempts = 5;
+
+	/// <summary>
+	/// The most characters the bot puts in one Discord message; Discord accepts 2000.
+	/// </summary>
+	private const int MaxMessageLength = 1900;
+
+	private readonly TimeProvider _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
 
 	private readonly ILogger<GuildMemberEventHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IChannelService _channelService = channelService ?? throw new ArgumentNullException(nameof(channelService));
@@ -77,7 +85,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 	internal async Task HandleMemberAdded(IDiscordClient sender, IDiscordGuild guild, IDiscordMember member)
 	{
-		await ExecuteIfAllowedAsync("GuildMemberAdded", guild, () => RegisterAsync(sender, guild, member, resume: false), userId: member.Id, username: member.Username);
+		await ExecuteIfAllowedAsync("GuildMemberAdded", guild, () => RegisterAsync(sender, guild, member, started: null), userId: member.Id, username: member.Username);
 	}
 
 	/// <summary>
@@ -89,38 +97,152 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	} = Task.CompletedTask;
 
 	/// <summary>
-	/// Registers the members whose registration was missed or interrupted while the bot was offline, hung or restarted: members
-	/// without any role joined while the bot was offline, and members with the Noob role whose registration is not running.
-	/// Members whose registration stopped after too many attempts wait for a moderator and are not asked again.
+	/// How long a new member has to answer before they are removed from the server.
+	/// </summary>
+	private TimeSpan WaitTime => TimeSpan.FromDays(_options.NewPlayerWaitTimeInDays);
+
+	/// <summary>
+	/// Catches up on registrations the bot missed or that were interrupted while it was offline, hung or restarted, without asking
+	/// anyone twice:
+	/// <list type="bullet">
+	/// <item>A registration the bot started (see <see cref="IBotState.GetRegistrationStarted"/>) resumes silently: the bot waits for
+	/// the answer until the original deadline, and only asks again when the member posted while it was offline.</item>
+	/// <item>A member without any role who joined within the deadline joined while the bot was offline, and is welcomed.</item>
+	/// <item>Any other unregistered member (for example from before these registrations were stored) waited too long to be asked:
+	/// the bot lists them once in the BotTest channel, with when they joined, so a moderator can remove them.</item>
+	/// </list>
+	/// Members waiting for a moderator are not asked again.
 	/// </summary>
 	public async Task CatchUpRegistrations(IDiscordClient client, IDiscordGuild guild)
 	{
 		await ExecuteIfAllowedAsync("Startup:MissedRegistrations", guild, async () =>
 		{
 			IReadOnlyCollection<IDiscordMember> members = await guild.GetAllMembersAsync();
-			HashSet<ulong> noobs = [.. members.Where(member => HasRole(member, _options.RoleIds.Noob)).Select(member => member.Id)];
+			DateTimeOffset now = _timeProvider.GetUtcNow();
+			HashSet<ulong> unregistered = [.. members.Where(IsUnregistered).Select(member => member.Id)];
 
-			// A member a moderator helped no longer has the Noob role, or left the server.
-			foreach (ulong memberId in _botState!.GetMembersWaitingForModerator().Where(memberId => !noobs.Contains(memberId)))
+			ForgetRegisteredMembers(unregistered);
+
+			HashSet<ulong> waitingForModerator = [.. _botState!.GetMembersWaitingForModerator()];
+			List<IDiscordMember> toRegister = [];
+			List<IDiscordMember> tooLate = [];
+
+			foreach (IDiscordMember member in members.Where(member => unregistered.Contains(member.Id) &&
+																	  !waitingForModerator.Contains(member.Id) &&
+																	  !_registrationsInProgress.ContainsKey(member.Id)))
 			{
-				_botState.SetWaitingForModerator(memberId, false);
+				if (_botState.GetRegistrationStarted(member.Id).HasValue || now - member.JoinedAt < WaitTime)
+				{
+					toRegister.Add(member);
+				}
+				else
+				{
+					tooLate.Add(member);
+				}
 			}
 
-			HashSet<ulong> waitingForModerator = [.. _botState.GetMembersWaitingForModerator()];
-			List<IDiscordMember> missed = [.. members.Where(member => !member.IsBot &&
-																	!_registrationsInProgress.ContainsKey(member.Id) &&
-																	(!member.Roles.Any() || (noobs.Contains(member.Id) && !waitingForModerator.Contains(member.Id))))];
+			_logger.LogInformation("Checked {MemberCount} members for missed registrations: {RegisterCount} to register or resume, {TooLateCount} waited too long, {WaitingCount} waiting for a moderator.",
+				members.Count, toRegister.Count, tooLate.Count, waitingForModerator.Count);
 
-			_logger.LogInformation("Checked {MemberCount} members for missed registrations: {Count} found, {WaitingCount} waiting for a moderator.", members.Count, missed.Count, waitingForModerator.Count);
+			await ReportMembersWaitingTooLongAsync(guild, tooLate, now);
 
 			// Started side by side: a registration waits days for an answer.
-			ResumedRegistrations = Task.WhenAll(missed.Select(member =>
-				ExecuteIfAllowedAsync("Startup:ResumeRegistration", guild, () => RegisterAsync(client, guild, member, resume: noobs.Contains(member.Id)), userId: member.Id, username: member.Username)));
+			ResumedRegistrations = Task.WhenAll(toRegister.Select(member =>
+				ExecuteIfAllowedAsync("Startup:ResumeRegistration", guild, () => RegisterAsync(client, guild, member, _botState.GetRegistrationStarted(member.Id)), userId: member.Id, username: member.Username)));
 		});
 	}
 
-	/// <param name="resume">Whether the member already has the Noob role from an earlier, interrupted registration.</param>
-	private async Task RegisterAsync(IDiscordClient sender, IDiscordGuild guild, IDiscordMember member, bool resume)
+	/// <summary>
+	/// Whether the member has not finished a registration: they have no roles at all, or still have the Noob role.
+	/// </summary>
+	private bool IsUnregistered(IDiscordMember member)
+	{
+		return !member.IsBot && (!member.Roles.Any() || HasRole(member, _options.RoleIds.Noob));
+	}
+
+	/// <summary>
+	/// Forgets the members a moderator helped or who left the server: they are registered now, or no longer here.
+	/// </summary>
+	private void ForgetRegisteredMembers(HashSet<ulong> unregistered)
+	{
+		foreach (ulong memberId in _botState!.GetMembersWaitingForModerator().Where(memberId => !unregistered.Contains(memberId)))
+		{
+			_botState.SetWaitingForModerator(memberId, false);
+		}
+
+		foreach (ulong memberId in _botState.GetMembersRegistering().Where(memberId => !unregistered.Contains(memberId)))
+		{
+			_botState.SetRegistrationStarted(memberId, null);
+		}
+	}
+
+	/// <summary>
+	/// Lists the members who waited longer than the deadline without a registration in the BotTest channel, once: they are put on
+	/// the list of members waiting for a moderator, so the next start neither asks nor lists them again.
+	/// </summary>
+	private async Task ReportMembersWaitingTooLongAsync(IDiscordGuild guild, List<IDiscordMember> members, DateTimeOffset now)
+	{
+		if (members.Count == 0 ||
+			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel))
+		{
+			return;
+		}
+
+		List<string> lines = [$"**{members.Count}** {(members.Count == 1 ? "lid heeft" : "leden hebben")} de registratie niet afgerond en wacht al langer dan {_options.NewPlayerWaitTimeInDays} dag(en). De bot vraagt ze niet opnieuw; overweeg ze van de server te verwijderen:"];
+		lines.AddRange(members.OrderBy(member => member.JoinedAt).Select(member =>
+			$"- **{member.Username}**: lid sinds {member.JoinedAt:dd-MM-yyyy} ({(int) (now - member.JoinedAt).TotalDays} dagen)"));
+
+		foreach (string message in SplitIntoMessages(lines))
+		{
+			await botTestChannel.SendMessageAsync(message);
+		}
+
+		foreach (IDiscordMember member in members)
+		{
+			_botState!.SetWaitingForModerator(member.Id, true);
+		}
+
+		_logger.LogInformation("Listed {Count} members who waited longer than {WaitDays} day(s) without a registration in the BotTest channel for a moderator: {Usernames}.",
+			members.Count, _options.NewPlayerWaitTimeInDays, string.Join(", ", members.Select(member => member.Username)));
+
+		// Their registration questions are no longer answered, so they only clutter the welcome channel.
+		IDiscordChannel? welcomeChannel = guild.GetChannel(_options.ChannelIds.Welcome);
+
+		if (welcomeChannel != null)
+		{
+			await _channelService.CleanChannelAsync(welcomeChannel, [.. members.Select(member => member.Id)]);
+		}
+	}
+
+	/// <summary>
+	/// Joins the lines into as few messages as Discord accepts.
+	/// </summary>
+	internal static List<string> SplitIntoMessages(IEnumerable<string> lines)
+	{
+		List<string> messages = [];
+		StringBuilder current = new();
+
+		foreach (string line in lines)
+		{
+			if (current.Length > 0 && current.Length + line.Length + 1 > MaxMessageLength)
+			{
+				messages.Add(current.ToString());
+				current.Clear();
+			}
+
+			current.Append(current.Length > 0 ? "\n" : string.Empty).Append(line);
+		}
+
+		if (current.Length > 0)
+		{
+			messages.Add(current.ToString());
+		}
+
+		return messages;
+	}
+
+	/// <param name="started">When the bot started the member's registration earlier, if it did; <c>null</c> for a new registration.</param>
+	private async Task RegisterAsync(IDiscordClient sender, IDiscordGuild guild, IDiscordMember member, DateTimeOffset? started)
 	{
 		if (!_registrationsInProgress.TryAdd(member.Id, 0))
 		{
@@ -130,7 +252,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 		try
 		{
-			await RegisterNewMemberAsync(sender, guild, member, resume);
+			await RegisterNewMemberAsync(sender, guild, member, started);
 		}
 		finally
 		{
@@ -138,7 +260,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		}
 	}
 
-	private async Task RegisterNewMemberAsync(IDiscordClient sender, IDiscordGuild guild, IDiscordMember member, bool resume)
+	private async Task RegisterNewMemberAsync(IDiscordClient sender, IDiscordGuild guild, IDiscordMember member, DateTimeOffset? started)
 	{
 		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Welcome), _logger, "Welcome channel", out IDiscordChannel welcomeChannel) ||
 			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Rules), _logger, "Rules channel", out IDiscordChannel rulesChannel) ||
@@ -150,20 +272,37 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			return;
 		}
 
-		if (resume)
+		DateTimeOffset now = _timeProvider.GetUtcNow();
+		TimeSpan firstTimeout = WaitTime;
+		bool askFirstQuestion = true;
+
+		if (started.HasValue)
 		{
-			_logger.LogInformation("Resuming the registration of {Username}: it was interrupted.", member.Username);
-			await welcomeChannel.SendMessageAsync($"{member.Mention} door een storing van de bot is je registratie niet afgerond. We proberen het opnieuw.");
+			DateTimeOffset deadline = started.Value + WaitTime;
+
+			if (await PostedSinceAsync(welcomeChannel, member, started.Value))
+			{
+				// Their answer may have come in while the bot was offline, and was then never read.
+				_logger.LogInformation("Resuming the registration of {Username}: they posted in the welcome channel while it was interrupted, so the question is asked again.", member.Username);
+				await welcomeChannel.SendMessageAsync($"{member.Mention} door een storing van de bot is je antwoord niet verwerkt. We proberen het opnieuw.");
+			}
+			else
+			{
+				_logger.LogInformation("Resuming the registration of {Username}: waiting for their answer until {Deadline}.", member.Username, deadline);
+				firstTimeout = deadline - now;
+				askFirstQuestion = false;
+			}
 		}
 		else
 		{
 			_logger.LogInformation("Member {Username} joined the server; starting registration.", member.Username);
 			await member.GrantRoleAsync(noobRole);
 			_logger.LogDebug("Gave {Username} the Noob role.", member.Username);
+			_botState!.SetRegistrationStarted(member.Id, now);
 			await welcomeChannel.SendMessageAsync($"{member.Mention} welkom op de NLBE Discord-server! 👋\nBeantwoord eerst de vraag over je WoTB-spelersnaam en neem daarna even de tijd om de regels in {rulesChannel.Mention} goed door te lezen. Veel plezier!");
 		}
 
-		IReadOnlyList<WotbAccountListItem>? searchResults = await FindMatchingAccountsAsync(welcomeChannel, user, guild);
+		IReadOnlyList<WotbAccountListItem>? searchResults = await FindMatchingAccountsAsync(welcomeChannel, user, guild, firstTimeout, askFirstQuestion);
 		WotbAccountListItem? selectedAccount = searchResults == null ? null : await SelectAccountAsync(searchResults, welcomeChannel, user);
 
 		if (selectedAccount == null)
@@ -177,6 +316,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		await TrySendPrivateMessageAsync(member, "We zijn er bijna!\nNeem nog even een moment om de regels in **#regels** door te nemen, dan ben je helemaal klaar ✅.");
 		await member.RevokeRoleAsync(noobRole);
 		await member.GrantRoleAsync(rulesNotReadRole);
+		_botState!.SetRegistrationStarted(member.Id, null);
 		_logger.LogInformation("Registration of {Username} finished as WoTB player {PlayerName} ({AccountId}): Noob role replaced by MustReadRules; waiting for the rules to be accepted.",
 			member.Username, selectedAccount.Nickname, selectedAccount.AccountId);
 
@@ -203,6 +343,15 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		{
 			_logger.LogWarning(ex, "Could not send a private message to {Username} (they may block private messages from server members); the registration continues without it.", member.Username);
 		}
+	}
+
+	/// <summary>
+	/// Whether the member posted in the channel since <paramref name="since"/>, among its latest messages.
+	/// </summary>
+	private static async Task<bool> PostedSinceAsync(IDiscordChannel channel, IDiscordMember member, DateTimeOffset since)
+	{
+		IReadOnlyList<IDiscordMessage> messages = await channel.GetMessagesAsync();
+		return messages.Any(message => message.Author?.Id == member.Id && message.CreationTimestamp > since);
 	}
 
 	private static bool HasRole(IDiscordMember member, ulong roleId)
@@ -266,6 +415,8 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 			// Logged before the channel checks, so a departure is always logged.
 			_logger.LogInformation("Member {Username} ({Nickname}) left the server. Roles: {Roles}.", member.Username, member.DisplayName, roleList);
+			_botState!.SetRegistrationStarted(member.Id, null);
+			_botState.SetWaitingForModerator(member.Id, false);
 
 			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.OldMembers), _logger, "Old Members channel", out IDiscordChannel oudLedenChannel) ||
 				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Welcome), _logger, "Welcome channel", out IDiscordChannel welcomeChannel))
@@ -323,7 +474,9 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	/// Asks for the WoTB player name until it matches at least one account. Returns <c>null</c> when the member did not
 	/// answer in time (they are removed from the server), gave an empty answer, or after <see cref="MaxRegistrationAttempts"/> attempts.
 	/// </summary>
-	private async Task<IReadOnlyList<WotbAccountListItem>?> FindMatchingAccountsAsync(IDiscordChannel channel, IDiscordUser user, IDiscordGuild guild)
+	/// <param name="firstTimeout">How long to wait for the first answer: less than the full wait time when a registration resumes.</param>
+	/// <param name="askFirstQuestion">Whether to ask the first question; not when it was asked before an interruption.</param>
+	private async Task<IReadOnlyList<WotbAccountListItem>?> FindMatchingAccountsAsync(IDiscordChannel channel, IDiscordUser user, IDiscordGuild guild, TimeSpan firstTimeout, bool askFirstQuestion)
 	{
 		for (int attempt = 1; attempt <= MaxRegistrationAttempts; attempt++)
 		{
@@ -331,7 +484,8 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 				? $"{user.Mention} Wat is je WoTB-spelersnaam?"
 				: $"**We konden je opgegeven WoTB-spelersnaam niet vinden. Kun je het nog eens proberen?** \n{user.Mention} Wat is je WoTB-spelersnaam?";
 
-			string? playerName = await _messageService.AskQuestion(channel, user, question, TimeSpan.FromDays(_options.NewPlayerWaitTimeInDays));
+			string? playerName = attempt == 1 ? await AskOrWaitAsync(channel, user, question, firstTimeout, askFirstQuestion)
+											   : await _messageService.AskQuestion(channel, user, question, WaitTime);
 
 			if (playerName == null)
 			{
@@ -343,6 +497,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			{
 				_logger.LogInformation("Registration of {Username} stopped: no player name given.", user.Username);
 				_botState!.SetWaitingForModerator(user.Id, true);
+				_botState.SetRegistrationStarted(user.Id, null);
 				return null;
 			}
 
@@ -362,36 +517,68 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	}
 
 	/// <summary>
-	/// Removes a new member who did not answer within <see cref="BotOptions.NewPlayerWaitTimeInDays"/> and cleans the channel.
+	/// Asks the question, or only waits for the answer when it was asked before the registration was interrupted. Returns
+	/// <c>null</c> when no answer came in time; when the deadline has already passed, without waiting.
+	/// </summary>
+	private async Task<string?> AskOrWaitAsync(IDiscordChannel channel, IDiscordUser user, string question, TimeSpan timeout, bool ask)
+	{
+		if (ask)
+		{
+			return await _messageService.AskQuestion(channel, user, question, timeout);
+		}
+
+		return timeout > TimeSpan.Zero ? await _messageService.WaitForAnswer(channel, user, timeout) : null;
+	}
+
+	/// <summary>
+	/// Removes a new member who did not answer within <see cref="BotOptions.NewPlayerWaitTimeInDays"/> and cleans the channel. When
+	/// the bot cannot remove them, a moderator is asked to, and the bot does not ask the member again.
 	/// </summary>
 	private async Task RemoveUnresponsiveMemberAsync(IDiscordChannel channel, IDiscordUser user, IDiscordGuild guild)
 	{
 		await _messageService.SayNoResponse(channel);
 		_logger.LogInformation("No answer from {Username} within {WaitDays} day(s); removing them from the server.", user.Username, _options.NewPlayerWaitTimeInDays);
+		_botState!.SetRegistrationStarted(user.Id, null);
 		IDiscordMember? member = await guild.GetMemberAsync(user.Id);
 
-		if (member != null)
-		{
-			await KickOrBanAndUnbanAsync(member, user, guild);
-		}
-		else
+		if (member == null)
 		{
 			_logger.LogInformation("{Username} already left the server.", user.Username);
 		}
+		else if (!await KickOrBanAndUnbanAsync(member, user, guild))
+		{
+			_botState.SetWaitingForModerator(user.Id, true);
+			await AskModeratorToRemoveAsync(guild, member);
+		}
 
-		await _channelService.CleanChannelAsync(channel);
+		// Only this member's messages: the questions to other new members stay.
+		await _channelService.CleanChannelAsync(channel, [user.Id]);
+	}
+
+	/// <summary>
+	/// Asks a moderator in the BotTest channel to remove a member the bot could not remove itself.
+	/// </summary>
+	private async Task AskModeratorToRemoveAsync(IDiscordGuild guild, IDiscordMember member)
+	{
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel))
+		{
+			return;
+		}
+
+		await botTestChannel.SendMessageAsync($"**{member.Username}** (lid sinds {member.JoinedAt:dd-MM-yyyy}) heeft niet binnen {_options.NewPlayerWaitTimeInDays} dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer de rechten Kick Members en Ban Members). Verwijder dit lid handmatig.");
 	}
 
 	/// <summary>
 	/// Kicks the member; when kicking fails, bans and immediately unbans them instead.
 	/// </summary>
-	private async Task KickOrBanAndUnbanAsync(IDiscordMember member, IDiscordUser user, IDiscordGuild guild)
+	/// <returns>Whether the member was removed from the server.</returns>
+	private async Task<bool> KickOrBanAndUnbanAsync(IDiscordMember member, IDiscordUser user, IDiscordGuild guild)
 	{
 		try
 		{
 			await member.RemoveAsync("[New member] No answer");
 			_logger.LogInformation("Kicked {Username} for not answering.", member.Username);
-			return;
+			return true;
 		}
 		catch (Exception ex)
 		{
@@ -404,15 +591,15 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Could not remove {Username} from the server: kicking and banning both failed. Check the Kick Members and Ban Members permissions and the bot's role position.", member.Username);
-			return;
+			_logger.LogError(ex, "Could not remove {Username} from the server: kicking and banning both failed. Check the Kick Members and Ban Members permissions and the bot's role position. A moderator is asked to remove them.", member.Username);
+			return false;
 		}
 
 		try
 		{
 			await guild.UnbanMemberAsync(user);
 			_logger.LogInformation("Removed {Username} by a ban followed by an unban.", member.Username);
-			return;
+			return true;
 		}
 		catch (Exception ex)
 		{
@@ -428,12 +615,15 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		{
 			_logger.LogError(ex, "{Username} was banned but could not be unbanned; unban them manually.", member.Username);
 		}
+
+		return true; // Banned: no longer on the server.
 	}
 
 	private async Task StopRegistrationAsync(IDiscordChannel channel, IDiscordUser user, string reason)
 	{
 		_logger.LogWarning("Registration of {Username} stopped after {MaxAttempts} attempts: {Reason}. They keep the Noob role until a moderator helps them.", user.Username, MaxRegistrationAttempts, reason);
 		_botState!.SetWaitingForModerator(user.Id, true);
+		_botState.SetRegistrationStarted(user.Id, null);
 		await channel.SendMessageAsync($"{user.Mention} Het is niet gelukt om je WoTB-account te vinden. Een moderator helpt je zo snel mogelijk verder.");
 	}
 	private async Task<WotbAccountListItem?> SelectAccountAsync(IReadOnlyList<WotbAccountListItem> accounts, IDiscordChannel channel, IDiscordUser user)
