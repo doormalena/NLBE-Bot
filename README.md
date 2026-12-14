@@ -133,6 +133,7 @@ A disabled feature ignores its Discord events, and its commands disappear from `
 - **Log files:** `logs\nlbe-bot-yyyyMMdd.log` in the application folder, kept for 30 days.
 - **Windows Event Log:** warnings and errors.
 - **Discord alerts:** errors are posted in the Bot Test channel. Configure this under `NLBEBot:Alerts` (`Enabled`, `MinimumLevel`, `ChannelId`, `MaxAlertsPerMinute`, `DuplicateWindowInMinutes`).
+- **Daily log review:** [tools/log-review/Review-NlbeLogs.ps1](tools/log-review/Review-NlbeLogs.ps1) summarises the warnings and errors since its last run. Claude then opens an issue labelled `from-logs` for each new bug. It runs from a scheduled task on a machine that can read the log folder; the folders are parameters (see the script for how to install it).
 
 Log levels are set under `Logging:LogLevel` and are picked up without a restart. For example, `"NLBE_Bot.Services.HallOfFameService": "Debug"` shows details for the Hall of Fame only.
 
