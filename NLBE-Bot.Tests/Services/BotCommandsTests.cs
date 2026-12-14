@@ -371,7 +371,7 @@ public class BotCommandsTests
 		await _commands!.HandleBonusCode(_ctxMock!);
 
 		// Assert.
-		_loggerMock!.Received(1).BeginScope(Arg.Is<Dictionary<string, object>>(s => (string) s!["Event"] == "Command" && (string) s["Command"] == "Bonuscode"));
+		_loggerMock!.Received(1).BeginScope(Arg.Is<Dictionary<string, object>>(s => (string) s![LoggingScopes.EventKey] == "Command" && (string) s[LoggingScopes.CommandKey] == "Bonuscode"));
 		VerifyLogged(LogLevel.Information, "Command Bonuscode started by user");
 		VerifyLogged(LogLevel.Information, "Command Bonuscode finished in");
 	}

@@ -28,8 +28,8 @@ public class LoggingScopesTests
 
 		// Assert.
 		string text = _state!.ToString()!;
-		Assert.StartsWith("Event=Command CorrelationId=", text);
-		Assert.EndsWith(" GuildId=1 UserId=2 Command=Help", text);
+		Assert.StartsWith("Scope.Event=Command Scope.CorrelationId=", text);
+		Assert.EndsWith(" Scope.GuildId=1 Scope.UserId=2 Scope.Command=Help", text);
 	}
 
 	[TestMethod]

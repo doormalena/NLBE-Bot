@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Jobs;
 using NLBE_Bot.Logging;
@@ -160,6 +161,42 @@ public class ProgramTests
 			Assert.Contains("[FTL]", content);
 			Assert.Contains("NLBE Bot stopped because of an unrecoverable error.", content);
 			Assert.Contains("Host could not be built.", content);
+		}
+		finally
+		{
+			Directory.Delete(logRoot, true);
+		}
+	}
+
+	[TestMethod]
+	public void CreateFileLogger_WritesTheMessageValues_WhenTheScopeHasPropertiesWithTheSameName()
+	{
+		// Arrange.
+		string logRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+		InteractionContext context = new(GuildId: 1, ChannelId: 2, UserId: 3, Username: "commander", MessageId: 4);
+
+		try
+		{
+			using (SerilogLoggerProvider provider = new(Program.CreateFileLogger(logRoot), dispose: true))
+			using (ILoggerFactory loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(provider)))
+			{
+				ILogger logger = loggerFactory.CreateLogger("Test");
+
+				// Act.
+				using (logger.BeginInteractionScope("Command", context, "migratehof"))
+				{
+					logger.LogInformation("Upload {MessageId} of {Username} by {UserId} in {ChannelId} of {GuildId} for {Command} at {Event} with {CorrelationId}.",
+						40UL, "uploader", 30UL, 20UL, 10UL, "check", "restore", "id");
+				}
+			}
+
+			// Assert.
+			string logFile = Directory.GetFiles(Path.Combine(logRoot, Program.LogDirectory), "nlbe-bot-*.log").Single();
+			string content = File.ReadAllText(logFile);
+			Assert.Contains("Upload 40 of uploader by 30 in 20 of 10 for check at restore with id.", content);
+			Assert.Contains("\"Scope.Event\":\"Command\"", content);
+			Assert.Contains("\"Scope.MessageId\":4", content);
+			Assert.Contains("\"Scope.Username\":\"commander\"", content);
 		}
 		finally
 		{

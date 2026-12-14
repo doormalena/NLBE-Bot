@@ -2,6 +2,7 @@ namespace NLBE_Bot.Tests.EventHandlers;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.EventHandlers;
 using NLBE_Bot.Interfaces;
@@ -47,8 +48,8 @@ public class EventHandlerBaseTests
 		// Assert.
 		Assert.IsTrue(executed);
 		_loggerMock!.Received(1).BeginScope(Arg.Is<Dictionary<string, object>>(s => s != null &&
-			(string) s["Event"] == "TestEvent" && (ulong) s["GuildId"] == ServerId && (ulong) s["ChannelId"] == 2UL &&
-			(ulong) s["UserId"] == 3UL && (string) s["Username"] == "user" && (ulong) s["MessageId"] == 4UL));
+			(string) s[LoggingScopes.EventKey] == "TestEvent" && (ulong) s[LoggingScopes.GuildIdKey] == ServerId && (ulong) s[LoggingScopes.ChannelIdKey] == 2UL &&
+			(ulong) s[LoggingScopes.UserIdKey] == 3UL && (string) s[LoggingScopes.UsernameKey] == "user" && (ulong) s[LoggingScopes.MessageIdKey] == 4UL));
 	}
 
 	[TestMethod]

@@ -16,14 +16,18 @@ internal readonly record struct InteractionContext(ulong? GuildId = null, ulong?
 /// </summary>
 internal static class LoggingScopes
 {
-	public const string EventKey = "Event";
-	public const string CorrelationIdKey = "CorrelationId";
-	public const string GuildIdKey = "GuildId";
-	public const string ChannelIdKey = "ChannelId";
-	public const string UserIdKey = "UserId";
-	public const string UsernameKey = "Username";
-	public const string MessageIdKey = "MessageId";
-	public const string CommandKey = "Command";
+	// Every key starts with "Scope.": Serilog writes a scope value over a message value with the same name, and a
+	// message template placeholder cannot contain a dot, so these keys can never hide a value from the message.
+	private const string Prefix = "Scope.";
+
+	public const string EventKey = Prefix + "Event";
+	public const string CorrelationIdKey = Prefix + "CorrelationId";
+	public const string GuildIdKey = Prefix + "GuildId";
+	public const string ChannelIdKey = Prefix + "ChannelId";
+	public const string UserIdKey = Prefix + "UserId";
+	public const string UsernameKey = Prefix + "Username";
+	public const string MessageIdKey = Prefix + "MessageId";
+	public const string CommandKey = Prefix + "Command";
 
 	public static IDisposable? BeginInteractionScope(this ILogger logger, string eventName, InteractionContext context = default, string? command = null)
 	{
