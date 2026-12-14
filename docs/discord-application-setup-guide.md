@@ -115,7 +115,7 @@ Replace `<APPLICATION_ID>` with the application ID:
 | Manage Roles | Giving new members the Noob role, swapping it for the MustReadRules role, and swapping MustReadRules for the Members role when the rules are accepted. |
 | Manage Nicknames | Setting the `[clan] name` nickname after a new member registers, updating it when the rules are accepted or a member changes their name, and correcting nicknames in the daily nickname check. |
 | Kick Members | Removing a new member who doesn't answer the bot's question in the welcome channel within `NewPlayerWaitTimeInDays`. |
-| Mention Everyone | Optional. Tournaments: the tournament announcement mentions `@everyone`. Polls: `Deputypoll` mentions the deputy roles, which needs this permission unless those roles are set to "Allow anyone to @mention this role". |
+| Mention Everyone | Optional. Requests to moderators in the bot test channel (members who never finished registering, or who the bot could not remove) mention the `DiscordAdmin` role. Tournaments: the tournament announcement mentions `@everyone`. Polls: `Deputypoll` mentions the deputy roles. Role mentions only notify without this permission when the role is set to "Allow anyone to @mention this role". |
 
 Not needed, and can be removed if the bot already has them: Attach Files, Ban Members, Change Nickname, Connect, Moderate Members, Use External Emojis, Use Application (Slash) Commands, Administrator.
 

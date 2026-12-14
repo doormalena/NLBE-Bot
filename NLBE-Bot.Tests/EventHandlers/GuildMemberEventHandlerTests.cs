@@ -48,6 +48,7 @@ public class GuildMemberEventHandlerTests
 			},
 			RoleIds = new()
 			{
+				DiscordAdmin = 444444444,
 				MustReadRules = 565656565,
 				Noob = 0987654321
 			},
@@ -1123,7 +1124,7 @@ public class GuildMemberEventHandlerTests
 		await interrupted.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
 		await welcomeChannel.DidNotReceive().SendMessageAsync(Arg.Is<string>(s => s!.Contains("door een storing")));
 
-		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("**1** lid heeft de registratie niet afgerond") &&
+		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.StartsWith("<@&444444444> **1** lid heeft de registratie niet afgerond") &&
 																			  s.Contains("- **Old**: lid sinds 20-01-2023 (1423 dagen)") &&
 																			  s.Contains("overweeg ze van de server te verwijderen")));
 		_botStateMock.Received(1).SetWaitingForModerator(old.Id, true);
@@ -1205,7 +1206,7 @@ public class GuildMemberEventHandlerTests
 		// Assert.
 		_botStateMock!.Received(1).SetWaitingForModerator(member.Id, true);
 		_botStateMock.Received(1).SetRegistrationStarted(member.Id, null);
-		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("**Tester** (lid sinds 14-12-2026)") && s.Contains("Verwijder dit lid handmatig")));
+		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.StartsWith("<@&444444444> **Tester** (lid sinds 14-12-2026)") && s.Contains("Verwijder dit lid handmatig")));
 	}
 
 	[TestMethod]
