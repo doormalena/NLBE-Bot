@@ -216,6 +216,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		if (battle == null)
 		{
 			_logger.LogWarning("Replay from {Username} could not be read (WotInspector returned no battle).", member.Username);
+			await _messageService.SendMessage(channel, member, guild.Name, Constants.REPLAY_NOT_READ_MESSAGE);
 			await MarkReplayFailedAsync(message);
 			return;
 		}

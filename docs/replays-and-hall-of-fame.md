@@ -35,7 +35,7 @@ flowchart TD
     clan -->|no| react1["Reaction: hourglass"]
     react1 --> read["Read the replay<br/>(size, rate and queue limits,<br/>zip check, WotInspector upload)"]
     read -->|refused| refused["Answer with the reason<br/>(see Why a replay is refused)<br/>Reaction: X"]
-    read -->|"no result<br/>(timeout, WotInspector has no battle)"| nothing["Warning in the log<br/>Reaction: X, no message"]
+    read -->|"no result<br/>(timeout, WotInspector has no battle)"| nothing["Warning in the log<br/>Reaction: X, plain message"]
     read -->|battle| result["Reply with the embed 'Resultaat':<br/>map image, WotInspector link, details<br/>(weekly event line when it counts)"]
     result --> done["Reaction: check mark"]
 ```
@@ -88,7 +88,7 @@ A replay is untrusted input: it is downloaded by the bot and uploaded to WotInsp
 
 The numbers in the answers follow the configured values (the size in megabytes with a decimal comma). The check on the zip archive looks at the first bytes of the file, so a renamed picture or document is refused.
 
-Some failures give no answer, only ❌ and a warning in the log: the download or the upload to WotInspector took longer than `DownloadTimeoutInSeconds` or `UploadTimeoutInSeconds`, or WotInspector returned no battle. Send the replay again later.
+When the download or the upload to WotInspector takes longer than `DownloadTimeoutInSeconds` or `UploadTimeoutInSeconds`, or WotInspector returns no battle, the bot puts ❌ on the upload, logs a warning (WotInspector is usually back after a while) and answers in the channel: `Ik kon de replay niet lezen: WotInspector reageerde niet of gaf geen resultaat. Dit is meestal tijdelijk. Probeer het later opnieuw door de replay nog een keer te posten.` The member posts the replay again later.
 
 ## The Hall of Fame
 

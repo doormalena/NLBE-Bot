@@ -1305,6 +1305,7 @@ public class MessageEventHandlerTests
 		await msg.Received(1).DeleteReactionsEmojiAsync(inProgressEmoji);
 		await msg.Received(1).CreateReactionAsync(errorEmoji);
 		await _messageServiceMock.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!, default);
+		await _messageServiceMock.Received(1).SendMessage(_replayChannelMock, Arg.Any<IDiscordMember>(), Arg.Any<string>(), Constants.REPLAY_NOT_READ_MESSAGE);
 	}
 
 	[TestMethod]
