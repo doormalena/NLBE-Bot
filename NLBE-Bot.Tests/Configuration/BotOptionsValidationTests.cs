@@ -128,7 +128,7 @@ public class BotOptionsValidationTests
 	public void Validate_Succeeds_WhenIdsOfDisabledFeaturesAreMissing()
 	{
 		// Arrange.
-		BotOptions options = CreateValidOptions(); // All features are disabled.
+		BotOptions options = CreateValidOptions(); // All features are disabled by default.
 
 		// Act.
 		ValidateOptionsResult result = Validate(options);
@@ -194,13 +194,13 @@ public class BotOptionsValidationTests
 	}
 
 	[TestMethod]
-	public void Features_AreDisabledByDefault_ExceptPolls()
+	public void Features_AreDisabledByDefault()
 	{
 		// Act.
 		BotOptions options = new();
 
 		// Assert.
-		Assert.IsTrue(options.Features.Polls);
+		Assert.IsFalse(options.Features.Polls);
 		Assert.IsFalse(options.Features.ReactionTools);
 		Assert.IsFalse(options.Features.Tournaments);
 		Assert.IsFalse(options.Features.WeeklyEvent);
@@ -218,8 +218,6 @@ public class BotOptionsValidationTests
 	{
 		return new()
 		{
-			// Polls is on by default; the tests switch features on themselves.
-			Features = new() { Polls = false },
 			BotUserId = 1,
 			ClanIds = [865],
 			DiscordToken = "token",

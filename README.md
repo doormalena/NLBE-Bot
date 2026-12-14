@@ -110,7 +110,7 @@ For development, use [user secrets](#development).
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `NLBEBot:Features:Polls` | `true` | `nlbe deputypoll`. |
+| `NLBEBot:Features:Polls` | `false` | `nlbe deputypoll`. |
 | `NLBEBot:Features:ReactionTools` | `false` | `nlbe react` and `nlbe removereaction`. |
 | `NLBEBot:Features:Tournaments` | `false` | Tournament announcements and the tournament commands. |
 | `NLBEBot:Features:WeeklyEvent` | `false` | The weekly event and `nlbe weekly`. |

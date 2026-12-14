@@ -27,7 +27,6 @@ public class PermissionCheckServiceTests
 	{
 		_options = new BotOptions()
 		{
-			Features = new() { Polls = false },
 			ChannelIds = new()
 			{
 				BotTest = 1,
