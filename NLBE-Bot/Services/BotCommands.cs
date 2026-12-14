@@ -2256,7 +2256,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			else
 			{
 				await caller.SendMessageAsync("Hoi! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank. \uD83D\uDE80"); //deze triggert OOK het dmchannelcreated event
-				_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = caller.Id, LastEventDate = DateTime.Now };
+				_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = caller.Id, LastEventDate = DateTime.UtcNow };
 				_logger.LogInformation("Asked {Username} by private message which tank to use for the next weekly event.", caller.Username);
 			}
 

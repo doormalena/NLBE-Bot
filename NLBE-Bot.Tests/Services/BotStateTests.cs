@@ -72,7 +72,7 @@ public class BotStateTests
 			Assert.IsFalse(state.IgnoreEvents);
 			Assert.IsNotNull(state!.WeeklyEventWinner);
 			Assert.AreEqual(99UL, state!.WeeklyEventWinner.UserId);
-			Assert.AreEqual(new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc), state.WeeklyEventWinner.LastEventDate);
+			Assert.AreEqual(new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Local).ToUniversalTime(), state.WeeklyEventWinner.LastEventDate); // A saved local time without a kind is converted to UTC.
 			Assert.AreEqual(new DateTime(2024, 2, 2, 0, 0, 0, DateTimeKind.Utc), state.LasTimeServerNicknamesWereVerified);
 			Assert.AreEqual(new DateTime(2024, 3, 3, 0, 0, 0, DateTimeKind.Utc), state.LastWeeklyWinnerAnnouncement);
 		}

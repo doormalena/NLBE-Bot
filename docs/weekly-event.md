@@ -147,7 +147,7 @@ The choice deadline is also kept in `botstate.json`, so a winner who was asked b
 
 ### The deadline
 
-The winner gets the first 08:00 (server local time) that is at least 8 hours after they were asked (`WeeklyEventService.GetChoiceDeadline`). Asked on Monday at 14:00, the deadline is Tuesday 08:00. Asked at 01:00 (for example after the bot was offline), 08:00 the same day is only 7 hours away, so the deadline is the next day at 08:00. The private message names the deadline (day of the week and time).
+The time the winner was asked is saved in UTC (`WeeklyEventWinner.LastEventDate`; a `botstate.json` from an older version holds local time without a kind, which is read as local time and converted). The winner gets the first 08:00 (server local time) that is at least 8 hours after they were asked (`WeeklyEventService.GetChoiceDeadline`). Asked on Monday at 14:00, the deadline is Tuesday 08:00. Asked at 01:00 (for example after the bot was offline), 08:00 the same day is only 7 hours away, so the deadline is the next day at 08:00. The private message names the deadline (day of the week and time).
 
 ### The private message
 
@@ -177,20 +177,25 @@ sequenceDiagram
     else no matches
         B->>W: "Ik kan geen tank vinden met `Tiger`. Probeer een ander stukje van de naam!"
     else 1 to 20 matches
-        B->>W: "Ik heb deze tanks gevonden. **Kopieer** de naam van de juiste tank en stuur hem naar me terug (let op de hoofdletters):"
+        B->>W: "Ik heb deze tanks gevonden. **Kopieer** de naam van de juiste tank en stuur hem naar me terug:"
         B->>W: code block with the matching names, one per line
     end
-    W->>B: "Tiger I" (exact name)
-    B->>W: "Top keuze! 🎉 De **Tiger I** wordt de tank van het nieuwe wekelijkse event. Ik zet hem meteen klaar!"
-    B->>C: New event message with the chosen tank
+    W->>B: "Tiger I" (the exact name, any capitals)
+    alt the tank was one of the last 4 events
+        B->>W: "De **Tiger I** was de afgelopen weken al aan de beurt. Kies je een andere tank? 🙂"
+    else
+        B->>W: "Top keuze! 🎉 De **Tiger I** wordt de tank van het nieuwe wekelijkse event. Ik zet hem meteen klaar!"
+        B->>C: New event message with the chosen tank
+    end
 ```
 
 Things to know:
 
-- A tank name must match exactly, including capital letters, to be accepted. The search for a part of the name ignores case.
-- The list of tanks is the complete WoTB vehicle list. The bot does not check tier, premium status or whether the tank was used in recent weeks (despite what the message asks); the winner is trusted.
+- A tank name must match the whole name to be accepted; capital letters do not matter, and spaces around the name are ignored. Otherwise the bot searches for tanks containing the text.
+- The list of tanks is the complete WoTB vehicle list. The bot only refuses a tank that was one of the last 4 weekly events (the same check as for the random pick, read from the event messages in the weekly event channel): `De **<tank>** was de afgelopen weken al aan de beurt. Kies je een andere tank? 🙂` The winner stays in the conversation and can choose again. Tier and premium status are not checked: the winner is free to choose.
 - When the vehicle list cannot be loaded: `Oeps, ik kan de lijst met tanks nu niet ophalen. Probeer het over een paar minuten nog eens!`
 - After a valid choice, the winner can no longer change it by private message; the winner is cleared so the conversation cannot start a second event.
+- When the event message cannot be posted, the winner gets `Oeps, het is me niet gelukt om het event met de **<tank>** te plaatsen. Geen zorgen, een moderator zet het voor je klaar!`, the Bot Test channel gets ``Ik kon het wekelijkse event met de **<tank>**, gekozen door <user>, niet plaatsen. Start het met `nlbe weekly <tank>`.`` and the error is logged (and alerted). The winner is cleared in that case too, so the deadline job does not start a random event on top of the one a moderator starts.
 - The event message is posted at once. The new event starts at the last weekly reset, so replays since that Monday already count.
 
 ### Nobody chooses: the random tank
@@ -241,7 +246,7 @@ Mind these points:
 
 | Where | What |
 |---|---|
-| Bot Test | The event is over; the winner and that they were asked; a new random event; or that no random event could be started, with the `nlbe weekly <tank>` hint |
+| Bot Test | The event is over; the winner and that they were asked; a new random event; or that no random event could be started, or the winner's choice could not be posted, with the `nlbe weekly <tank>` hint |
 | General | The winner congratulation; the announcement of a random tank |
 | Winner (private) | The question; the answers in the conversation; the notice of a random pick |
 | Logs and alerts | Every step in `logs\`; errors (the event message cannot be read or posted, an error in the job) also appear as alerts in the alerts channel |

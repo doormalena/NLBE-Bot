@@ -263,6 +263,34 @@ public class WeeklyEventServiceTests
 	}
 
 	[TestMethod]
+	public async Task IsRecentWeeklyEventTankAsync_ReturnsTrue_WhenTheTankIsOneOfTheRecentEventsWithoutRegardToCase()
+	{
+		// Arrange.
+		IDiscordMessage recentEvent = WeeklyEventMessage("Tiger I");
+		_weeklyEventChannelMock!.GetMessagesAsync(4).Returns([recentEvent]);
+
+		// Act.
+		bool recent = await _service!.IsRecentWeeklyEventTankAsync("tiger i", _weeklyEventChannelMock);
+
+		// Assert.
+		Assert.IsTrue(recent);
+	}
+
+	[TestMethod]
+	public async Task IsRecentWeeklyEventTankAsync_ReturnsFalse_WhenTheTankWasNotUsedRecently()
+	{
+		// Arrange.
+		IDiscordMessage recentEvent = WeeklyEventMessage("Tiger I");
+		_weeklyEventChannelMock!.GetMessagesAsync(4).Returns([recentEvent]);
+
+		// Act.
+		bool recent = await _service!.IsRecentWeeklyEventTankAsync("Panther", _weeklyEventChannelMock);
+
+		// Assert.
+		Assert.IsFalse(recent);
+	}
+
+	[TestMethod]
 	public async Task StartRandomWeeklyEvent_TellsTheWinner_WhenTheWinnerDidNotChoose()
 	{
 		// Arrange.
