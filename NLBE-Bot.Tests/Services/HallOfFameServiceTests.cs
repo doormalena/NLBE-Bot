@@ -737,7 +737,7 @@ public class HallOfFameServiceTests
 		// Assert.
 		IDiscordEmbed embed = GetModifiedEmbed(message);
 		Assert.AreEqual(TierTitle(8), embed.Title);
-		Assert.AreEqual(0, embed.Fields.Count);
+		Assert.IsEmpty(embed.Fields);
 		Assert.HasCount(1, _service.GetTierMessages(8, [AsReceivedFromDiscord(embed)]));
 	}
 

@@ -408,7 +408,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	private int GetTierOrZero(IDiscordMessage message)
 	{
-		string? title = message.Embeds?.FirstOrDefault()?.Title;
+		string? title = message.Embeds is { Count: > 0 } ? message.Embeds[0].Title : null;
 
 		if (title == null || !title.StartsWith(TierTitlePrefix, StringComparison.Ordinal))
 		{
