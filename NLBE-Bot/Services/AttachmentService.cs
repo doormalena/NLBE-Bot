@@ -129,7 +129,7 @@ internal class AttachmentService(HttpClient httpClient, ILogger<AttachmentServic
 				throw new InvalidDataException($"The attachment is larger than the maximum of {_replays.MaxSizeInBytes} bytes.");
 			}
 
-			buffer.Write(chunk, 0, read);
+			await buffer.WriteAsync(chunk.AsMemory(0, read), timeout.Token);
 		}
 
 		return (fileName, buffer.ToArray());
