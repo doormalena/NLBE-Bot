@@ -1,6 +1,6 @@
 namespace NLBE_Bot.Models;
 
-public class DEF
+public class EmbedField
 {
 	public string Name
 	{

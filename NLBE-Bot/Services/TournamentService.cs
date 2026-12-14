@@ -113,50 +113,50 @@ internal class TournamentService(ILogger<TournamentService> logger,
 
 	public async Task ShowTournamentInfo(IDiscordChannel channel, WotbTournamentInfo tournament, string titel)
 	{
-		List<DEF> deflist =
+		List<EmbedField> embedFields =
 		[
-			new DEF { Name = "Titel", Value = tournament.Title, Inline = true },
-			new DEF { Name = "Status", Value = tournament.Status.Replace('_', ' '), Inline = true }
+			new EmbedField { Name = "Titel", Value = tournament.Title, Inline = true },
+			new EmbedField { Name = "Status", Value = tournament.Status.Replace('_', ' '), Inline = true }
 		];
-		AddField(deflist, "Prijsbeschrijving", tournament.OtherRules);
-		AddField(deflist, "Start op", FormatDate(tournament.StartAt));
-		AddField(deflist, "Registreren", FormatRegistrationPeriod(tournament.RegistrationStartAt, tournament.RegistrationEndAt));
-		AddField(deflist, "Matchen beginnen op", FormatDate(tournament.MatchesStartAt));
-		AddField(deflist, "Matchen eindigen op", FormatDate(tournament.EndAt));
-		AddField(deflist, "Minimum spelers vereist", tournament.MinPlayersCount > 0 ? tournament.MinPlayersCount.Value.ToString() : null);
-		AddField(deflist, "Prijsbeschrijving", tournament.PrizeDescription);
-		AddField(deflist, "Inschrijvingsgeld", FormatAmount(tournament.Fee));
-		AddField(deflist, "Winnaarsgeld", FormatAmount(tournament.WinnerAward));
+		AddField(embedFields, "Prijsbeschrijving", tournament.OtherRules);
+		AddField(embedFields, "Start op", FormatDate(tournament.StartAt));
+		AddField(embedFields, "Registreren", FormatRegistrationPeriod(tournament.RegistrationStartAt, tournament.RegistrationEndAt));
+		AddField(embedFields, "Matchen beginnen op", FormatDate(tournament.MatchesStartAt));
+		AddField(embedFields, "Matchen eindigen op", FormatDate(tournament.EndAt));
+		AddField(embedFields, "Minimum spelers vereist", tournament.MinPlayersCount > 0 ? tournament.MinPlayersCount.Value.ToString() : null);
+		AddField(embedFields, "Prijsbeschrijving", tournament.PrizeDescription);
+		AddField(embedFields, "Inschrijvingsgeld", FormatAmount(tournament.Fee));
+		AddField(embedFields, "Winnaarsgeld", FormatAmount(tournament.WinnerAward));
 		string? mediaUrl = tournament.MediaLinks.Select(link => link.Url).FirstOrDefault(url => !string.IsNullOrEmpty(url));
-		AddField(deflist, "Extra media link", mediaUrl == null ? null : "[" + mediaUrl.Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR) + "](" + mediaUrl + ")");
-		AddStageFields(deflist, tournament.Stages);
+		AddField(embedFields, "Extra media link", mediaUrl == null ? null : "[" + mediaUrl.Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR) + "](" + mediaUrl + ")");
+		AddStageFields(embedFields, tournament.Stages);
 
 		if (!string.IsNullOrEmpty(tournament.Rules) && !tournament.Rules.Equals(tournament.Description))
 		{
-			string rules = FitInField(tournament.Rules, deflist);
-			deflist.Add(new DEF { Name = "Regels", Value = rules, Inline = true });
+			string rules = FitInField(tournament.Rules, embedFields);
+			embedFields.Add(new EmbedField { Name = "Regels", Value = rules, Inline = true });
 		}
 
-		string description = FitInField(tournament.Description ?? string.Empty, deflist);
+		string description = FitInField(tournament.Description ?? string.Empty, embedFields);
 		if (description.Length <= MaxFieldLength)
 		{
-			deflist.Add(new DEF { Name = "Toernooi beschrijving", Value = description, Inline = false });
+			embedFields.Add(new EmbedField { Name = "Toernooi beschrijving", Value = description, Inline = false });
 		}
 
 		EmbedOptions embedOptions = new()
 		{
 			Title = titel,
-			Fields = deflist,
+			Fields = embedFields,
 			ImageUrl = tournament.Logo?.Original ?? string.Empty,
 		};
 		await _messageService.CreateEmbed(channel, embedOptions);
 	}
 
-	private static void AddField(List<DEF> fields, string name, string? value)
+	private static void AddField(List<EmbedField> fields, string name, string? value)
 	{
 		if (!string.IsNullOrEmpty(value))
 		{
-			fields.Add(new DEF { Name = name, Value = value, Inline = true });
+			fields.Add(new EmbedField { Name = name, Value = value, Inline = true });
 		}
 	}
 
@@ -186,7 +186,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		return amount.Amount.ToString() + (!string.IsNullOrEmpty(amount.Currency) ? " (" + amount.Currency + ")" : string.Empty);
 	}
 
-	private static void AddStageFields(List<DEF> fields, List<WotbTournamentStage> stages)
+	private static void AddStageFields(List<EmbedField> fields, List<WotbTournamentStage> stages)
 	{
 		if (stages.Count == 0)
 		{
@@ -225,7 +225,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 	/// Formats the text for an embed field. When it is too long, every section (a line ending with a colon and the lines up to the
 	/// next empty line) is moved to a field of its own, and the rest of the text is returned.
 	/// </summary>
-	private static string FitInField(string text, List<DEF> fields)
+	private static string FitInField(string text, List<EmbedField> fields)
 	{
 		string formatted = text.AdaptLink().AdaptToChat().AdaptMutlipleLines();
 		if (formatted.Length <= MaxFieldLength)
@@ -253,7 +253,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 				{
 					section.AppendLine(line);
 				}
-				fields.Add(new DEF { Name = lines[i].AdaptToChat(), Value = section.ToString().AdaptLink().AdaptToChat(), Inline = true });
+				fields.Add(new EmbedField { Name = lines[i].AdaptToChat(), Value = section.ToString().AdaptLink().AdaptToChat(), Inline = true });
 			}
 			i = sectionEnd; // Always after the heading, see FindSectionEnd.
 		}
@@ -492,9 +492,9 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		return "Niet gevonden";
 	}
 
-	private static async Task<List<DEF>> CreateTeamFields(List<Tier> teams, IDiscordGuild guild)
+	private static async Task<List<EmbedField>> CreateTeamFields(List<Tier> teams, IDiscordGuild guild)
 	{
-		List<DEF> deflist = [];
+		List<EmbedField> embedFields = [];
 		foreach (Tier aTeam in teams)
 		{
 			StringBuilder sb = new();
@@ -505,9 +505,9 @@ internal class TournamentService(ILogger<TournamentService> logger,
 				sb.AppendLine(counter + ". " + (tempUser != null ? tempUser.DisplayName : user.Item2));
 				counter++;
 			}
-			deflist.Add(new DEF { Inline = true, Name = "Tier " + aTeam.TierNummer, Value = sb.ToString() });
+			embedFields.Add(new EmbedField { Inline = true, Name = "Tier " + aTeam.TierNummer, Value = sb.ToString() });
 		}
-		return deflist;
+		return embedFields;
 	}
 
 	private static List<Tier> EditWhenRedundance(List<Tier> teams)

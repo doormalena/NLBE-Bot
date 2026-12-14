@@ -10,14 +10,14 @@ public class WeeklyEventItemTests
 	public void Constructor_ReadsTheItemBack_WhenGeneratedByTheBot()
 	{
 		// Arrange.
-		DEF def = new WeeklyEventItem(2345, "Player_1", "https://replay", WeeklyEventType.Most_assist_damage).GenerateDEF();
+		EmbedField field = new WeeklyEventItem(2345, "Player_1", "https://replay", WeeklyEventType.Most_assist_damage).GenerateEmbedField();
 
 		// Act.
-		WeeklyEventItem item = new(Field(def.Name, def.Value));
+		WeeklyEventItem item = new(Field(field.Name, field.Value));
 
 		// Assert.
-		Assert.AreEqual("Meeste assist-damage:", def.Name);
-		Assert.AreEqual("[Player_1](https://replay) `2345` assist-damage", def.Value);
+		Assert.AreEqual("Meeste assist-damage:", field.Name);
+		Assert.AreEqual("[Player_1](https://replay) `2345` assist-damage", field.Value);
 		Assert.AreEqual(WeeklyEventType.Most_assist_damage, item.WeeklyEventType);
 		Assert.AreEqual("Player_1", item.Player);
 		Assert.AreEqual("https://replay", item.Url);
@@ -43,10 +43,10 @@ public class WeeklyEventItemTests
 	public void Constructor_ReadsAnEmptyItem_WhenThereIsNoScoreYet()
 	{
 		// Arrange.
-		DEF def = new WeeklyEventItem(WeeklyEventType.Most_exp).GenerateDEF();
+		EmbedField field = new WeeklyEventItem(WeeklyEventType.Most_exp).GenerateEmbedField();
 
 		// Act.
-		WeeklyEventItem item = new(Field(def.Name, def.Value));
+		WeeklyEventItem item = new(Field(field.Name, field.Value));
 
 		// Assert.
 		Assert.AreEqual(WeeklyEventType.Most_exp, item.WeeklyEventType);
