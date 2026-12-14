@@ -126,9 +126,10 @@ public class AnnounceWeeklyWinnerJobTests
 	public async Task Execute_StartsAnEventWithARandomTank_WhenTheWinnerDidNotChooseInTime()
 	{
 		// Arrange.
-		DateTime tuesday = Reset.AddDays(1).AddMinutes(1);
+		DateTime asked = new(2025, 6, 23, 14, 0, 0, DateTimeKind.Local);
+		DateTime tuesday = new(2025, 6, 24, 8, 0, 0, DateTimeKind.Local);
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(Reset);
-		_botStateMock.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 10, LastEventDate = tuesday.AddHours(-24) });
+		_botStateMock.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 10, LastEventDate = asked });
 
 		// Act.
 		await _job!.Execute(_guildMock!, tuesday);
@@ -136,16 +137,17 @@ public class AnnounceWeeklyWinnerJobTests
 		// Assert.
 		await _weeklyEventServiceMock!.Received(1).StartRandomWeeklyEvent(_guildMock!, RandomTankReason.WinnerDidNotChoose);
 		await _weeklyEventServiceMock!.DidNotReceive().ReadWeeklyEvent(Arg.Any<IDiscordGuild>());
-		VerifyLogged(LogLevel.Information, "The weekly event winner did not choose a tank within 24 hours; the next tank is picked at random.");
+		VerifyLogged(LogLevel.Information, "The weekly event winner did not choose a tank before");
 	}
 
 	[TestMethod]
 	public async Task Execute_WaitsForTheWinner_WhenTheChoiceTimeIsNotOver()
 	{
 		// Arrange.
-		DateTime tuesday = Reset.AddDays(1);
+		DateTime asked = new(2025, 6, 23, 14, 0, 0, DateTimeKind.Local);
+		DateTime tuesday = new(2025, 6, 24, 7, 59, 0, DateTimeKind.Local);
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(Reset);
-		_botStateMock.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 10, LastEventDate = tuesday.AddHours(-23) });
+		_botStateMock.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 10, LastEventDate = asked });
 
 		// Act.
 		await _job!.Execute(_guildMock!, tuesday);
