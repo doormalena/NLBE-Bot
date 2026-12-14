@@ -92,15 +92,14 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		await ExecuteIfAllowedAsync("MessageCreated", guild, async () =>
 		{
 			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.MasteryReplays), _logger, "Mastery Replays channel", out IDiscordChannel masteryChannel) ||
-				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.ReplayResults), _logger, "Replay Results channel", out IDiscordChannel replayChannel) ||
-				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel))
+				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.ReplayResults), _logger, "Replay Results channel", out IDiscordChannel replayChannel))
 			{
 				return;
 			}
 
 			if (!author.IsBot)
 			{
-				await ProcessSubmittedReplay(guild, channel, message, author, masteryChannel, replayChannel, botTestChannel);
+				await ProcessSubmittedReplay(guild, channel, message, author, masteryChannel, replayChannel);
 			}
 		}, channelId: channel.Id, userId: author.Id, username: author.Username, messageId: message.Id);
 	}
@@ -147,9 +146,10 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 	private async Task ProcessSubmittedReplay(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message,
 											  IDiscordUser author, IDiscordChannel masteryChannel,
-											  IDiscordChannel replayChannel, IDiscordChannel botTestChannel)
+											  IDiscordChannel replayChannel)
 	{
-		List<ulong> allowedChannelIds = [masteryChannel.Id, replayChannel.Id, botTestChannel.Id];
+		// Replays are only read in the replay channels; testing replays is done in a dev/test environment, not in Bot Test.
+		List<ulong> allowedChannelIds = [masteryChannel.Id, replayChannel.Id];
 
 		if (!allowedChannelIds.Contains(channel.Id))
 		{

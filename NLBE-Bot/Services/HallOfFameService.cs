@@ -49,13 +49,12 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	public async Task<Tuple<string, IDiscordMessage?>> Handle(string title, IDiscordAttachment attachment, IDiscordChannel channel, IDiscordGuild guild, IDiscordMember member, IDiscordMessage lastCreatedDiscordMessage)
 	{
-		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel) ||
-			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.MasteryReplays), _logger, "Replay Results channel", out IDiscordChannel masteryReplaysChannel))
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.MasteryReplays), _logger, "Mastery Replays channel", out IDiscordChannel masteryReplaysChannel))
 		{
 			return new Tuple<string, IDiscordMessage?>("", null);
 		}
 
-		if (channel.Id != masteryReplaysChannel.Id && channel.Id != botTestChannel.Id)
+		if (channel.Id != masteryReplaysChannel.Id)
 		{
 			return new Tuple<string, IDiscordMessage?>("Kanaal is niet geschikt voor HOF.", null);
 		}

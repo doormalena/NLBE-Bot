@@ -131,10 +131,10 @@ public class HallOfFameServiceTests
 	#region Handle: validation
 
 	[TestMethod]
-	public async Task Handle_ReturnsEmptyResult_WhenBotTestChannelIsMissing()
+	public async Task Handle_ReturnsEmptyResult_WhenMasteryReplaysChannelIsMissing()
 	{
 		// Arrange.
-		_guildMock.GetChannel(BotTestChannelId).Returns((IDiscordChannel?) null);
+		_guildMock.GetChannel(MasteryReplaysChannelId).Returns((IDiscordChannel?) null);
 
 		// Act.
 		Tuple<string, IDiscordMessage?> result = await HandleAsync();
@@ -157,17 +157,14 @@ public class HallOfFameServiceTests
 	}
 
 	[TestMethod]
-	public async Task Handle_AcceptsReplay_FromBotTestChannel()
+	public async Task Handle_RejectsReplay_FromBotTestChannel()
 	{
-		// Arrange.
-		ArrangeReplay(CreateBattle("abc", damage: 1000));
-		ArrangeHallOfFame(CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "old", 2000)])));
-
 		// Act.
-		await _service.Handle(string.Empty, _attachmentMock, _botTestChannelMock, _guildMock, _memberMock, _uploadMessageMock);
+		Tuple<string, IDiscordMessage?> result = await _service.Handle(string.Empty, _attachmentMock, _botTestChannelMock, _guildMock, _memberMock, _uploadMessageMock);
 
 		// Assert.
-		await _replayServiceMock.Received(1).GetReplayInfo(string.Empty, _attachmentMock, Arg.Any<IDiscordMember>());
+		Assert.AreEqual("Kanaal is niet geschikt voor HOF.", result.Item1);
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!, default!);
 	}
 
 	[TestMethod]
