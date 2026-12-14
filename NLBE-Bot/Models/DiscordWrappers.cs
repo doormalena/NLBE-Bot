@@ -349,11 +349,6 @@ internal class DiscordUserWrapper(DiscordUser user) : IDiscordUser
 	public DateTimeOffset CreationTimestamp => _user.CreationTimestamp;
 	public UserFlags? Flags => _user.Flags;
 	public DiscordPresence? Presence => _user.Presence;
-
-	public Task UnbanAsync(IDiscordGuild guild)
-	{
-		return _user.UnbanAsync(guild.Inner);
-	}
 }
 
 internal class DiscordChannelWrapper(DiscordChannel channel) : IDiscordChannel
@@ -520,16 +515,6 @@ internal class DiscordGuildWrapper(DiscordGuild guild) : IDiscordGuild
 	{
 		DiscordChannel channel = _guild.GetChannel(id);
 		return channel != null ? new DiscordChannelWrapper(channel) : null;
-	}
-
-	public Task UnbanMemberAsync(IDiscordUser user)
-	{
-		return _guild.UnbanMemberAsync(user.Inner);
-	}
-
-	public Task BanMemberAsync(IDiscordMember member)
-	{
-		return _guild.BanMemberAsync(member.Inner);
 	}
 }
 

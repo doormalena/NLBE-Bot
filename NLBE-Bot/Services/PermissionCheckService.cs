@@ -17,7 +17,7 @@ using System.Linq;
 internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<AlertsOptions> alertsOptions, ILogger<PermissionCheckService> logger) : IPermissionCheckService
 {
 	private const Permissions ShowEmbeds = Permissions.AccessChannels | Permissions.SendMessages | Permissions.EmbedLinks;
-	private const Permissions GuildPermissions = Permissions.ManageRoles | Permissions.ManageNicknames | Permissions.KickMembers | Permissions.BanMembers;
+	private const Permissions GuildPermissions = Permissions.ManageRoles | Permissions.ManageNicknames | Permissions.KickMembers;
 
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 	private readonly AlertsOptions _alertsOptions = alertsOptions?.Value ?? throw new ArgumentNullException(nameof(alertsOptions));

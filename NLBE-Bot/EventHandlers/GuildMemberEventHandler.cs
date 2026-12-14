@@ -545,7 +545,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		{
 			_logger.LogInformation("{Username} already left the server.", user.Username);
 		}
-		else if (!await KickOrBanAndUnbanAsync(member, user, guild))
+		else if (!await TryKickAsync(member))
 		{
 			_botState.SetWaitingForModerator(user.Id, true);
 			await AskModeratorToRemoveAsync(guild, member);
@@ -565,14 +565,15 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			return;
 		}
 
-		await botTestChannel.SendMessageAsync($"**{member.Username}** (lid sinds {member.JoinedAt:dd-MM-yyyy}) heeft niet binnen {_options.NewPlayerWaitTimeInDays} dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer de rechten Kick Members en Ban Members). Verwijder dit lid handmatig.");
+		await botTestChannel.SendMessageAsync($"**{member.Username}** (lid sinds {member.JoinedAt:dd-MM-yyyy}) heeft niet binnen {_options.NewPlayerWaitTimeInDays} dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer het recht Kick Members en de positie van de rol van de bot). Verwijder dit lid handmatig.");
 	}
 
 	/// <summary>
-	/// Kicks the member; when kicking fails, bans and immediately unbans them instead.
+	/// Kicks the member. There is no ban-and-unban fallback: banning follows the same role-position rules as kicking, so it only
+	/// helped when Kick Members was missing, and a failed unban would leave the member banned.
 	/// </summary>
 	/// <returns>Whether the member was removed from the server.</returns>
-	private async Task<bool> KickOrBanAndUnbanAsync(IDiscordMember member, IDiscordUser user, IDiscordGuild guild)
+	private async Task<bool> TryKickAsync(IDiscordMember member)
 	{
 		try
 		{
@@ -582,41 +583,9 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		}
 		catch (Exception ex)
 		{
-			_logger.LogWarning(ex, "Could not kick {Username}; trying a ban followed by an unban instead.", member.Username);
-		}
-
-		try
-		{
-			await guild.BanMemberAsync(member);
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Could not remove {Username} from the server: kicking and banning both failed. Check the Kick Members and Ban Members permissions and the bot's role position. A moderator is asked to remove them.", member.Username);
+			_logger.LogWarning(ex, "Could not kick {Username}: check the Kick Members permission and the bot's role position. A moderator is asked to remove them.", member.Username);
 			return false;
 		}
-
-		try
-		{
-			await guild.UnbanMemberAsync(user);
-			_logger.LogInformation("Removed {Username} by a ban followed by an unban.", member.Username);
-			return true;
-		}
-		catch (Exception ex)
-		{
-			_logger.LogWarning(ex, "Could not unban {Username} through the guild; retrying through the user.", member.Username);
-		}
-
-		try
-		{
-			await user.UnbanAsync(guild);
-			_logger.LogInformation("Removed {Username} by a ban followed by an unban.", member.Username);
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "{Username} was banned but could not be unbanned; unban them manually.", member.Username);
-		}
-
-		return true; // Banned: no longer on the server.
 	}
 
 	private async Task StopRegistrationAsync(IDiscordChannel channel, IDiscordUser user, string reason)
