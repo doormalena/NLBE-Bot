@@ -17,10 +17,18 @@ internal class WeeklyEvent
 		get; set;
 	}
 
+	/// <summary>
+	/// The start of the event in UTC: the weekly reset of Wargaming the event started in. The event ends one week later.
+	/// </summary>
 	public DateTime StartDate
 	{
 		get; set;
 	}
+
+	/// <summary>
+	/// Wargaming resets the weekly missions every Monday at 12:00 UTC (13:00 Dutch time in winter, 14:00 in summer).
+	/// </summary>
+	internal static readonly TimeSpan WeeklyResetTimeOfDayUtc = TimeSpan.FromHours(12);
 
 	private const string DATETIME_FORMAT = "dd MMMM HHu";
 	private const string DATE_RANGE_SPLITTER = " tot ";
@@ -29,7 +37,7 @@ internal class WeeklyEvent
 	{
 		Tank = tank;
 		WeeklyEventItems = weeklyEventItems ?? throw new ArgumentNullException(nameof(weeklyEventItems));
-		StartDate = StartOfWeek(DateTime.Now);
+		StartDate = LastWeeklyReset(DateTime.UtcNow);
 	}
 
 	public WeeklyEvent(IDiscordMessage message)
@@ -40,7 +48,7 @@ internal class WeeklyEvent
 		{
 			WeeklyEventItems.Add(new WeeklyEventItem(embedField));
 		}
-		StartDate = StartOfWeek(message.CreationTimestamp.DateTime);
+		StartDate = LastWeeklyReset(message.CreationTimestamp.UtcDateTime);
 	}
 
 	public IDiscordEmbed GenerateEmbed()
@@ -51,7 +59,7 @@ internal class WeeklyEvent
 		};
 
 		DateTime endDate = StartDate.AddDays(7);
-		string description = StartDate.ToString(DATETIME_FORMAT) + DATE_RANGE_SPLITTER + endDate.ToString(DATETIME_FORMAT).TrimStart('0');
+		string description = StartDate.ToLocalTime().ToString(DATETIME_FORMAT) + DATE_RANGE_SPLITTER + endDate.ToLocalTime().ToString(DATETIME_FORMAT).TrimStart('0');
 		newDiscEmbedBuilder.Description = description;
 
 		foreach (WeeklyEventItem weeklyEventItem in WeeklyEventItems)
@@ -65,12 +73,13 @@ internal class WeeklyEvent
 		return new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
 	}
 
-	private static DateTime StartOfWeek(DateTime dt)
+	/// <summary>
+	/// Returns the last weekly reset at or before <paramref name="utc"/>, in UTC.
+	/// </summary>
+	internal static DateTime LastWeeklyReset(DateTime utc)
 	{
-		dt = new DateTime(dt.Year, dt.Month, dt.Day, 0, 0, 0, DateTimeKind.Local);
-		int diff = (7 + (dt.DayOfWeek - DayOfWeek.Monday)) % 7;
-		dt = dt.AddDays(-1 * diff).Date;
-		dt = dt.AddHours(14);
-		return dt;
+		int daysSinceMonday = ((int) utc.DayOfWeek - (int) DayOfWeek.Monday + 7) % 7;
+		DateTime reset = DateTime.SpecifyKind(utc.Date.AddDays(-daysSinceMonday).Add(WeeklyResetTimeOfDayUtc), DateTimeKind.Utc);
+		return reset > utc ? reset.AddDays(-7) : reset;
 	}
 }
