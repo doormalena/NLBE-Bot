@@ -50,11 +50,6 @@ internal class BotOptions : IValidatableObject
 		get; set;
 	} = new();
 
-	public int HofWaitTimeInSeconds
-	{
-		get; set;
-	} = 120;
-
 	/// <summary>
 	/// Users that may create polls without having one of the poll roles.
 	/// </summary>

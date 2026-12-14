@@ -179,9 +179,10 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		return SendReplayMessage(channel, battle, "Helaas...", description, lastCreatedDiscordMessage);
 	}
 
-	public Task<IDiscordMessage> SayReplayIsWorthy(IDiscordChannel channel, WotInspectorBattle battle, string extraDescription, int position, IDiscordMessage lastCreatedDiscordMessage)
+	public Task<IDiscordMessage> SayReplayIsWorthy(IDiscordChannel channel, WotInspectorBattle battle, string extraDescription, int position, string vehicleName, IDiscordMessage lastCreatedDiscordMessage)
 	{
-		string description = "Je replay heeft een plaatsje gekregen in onze Hall Of Fame!\n\n"
+		// No ": " in the first line: ReplayResultParser reads the "key: value" lines of this message to restore the Hall of Fame.
+		string description = $"Je replay staat op **plaats {position}** in de Hall Of Fame van de {vehicleName}!\n\n"
 							 + extraDescription;
 		return SendReplayMessage(channel, battle, "Hoera! :trophy:", description, lastCreatedDiscordMessage);
 	}
