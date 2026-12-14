@@ -292,7 +292,7 @@ flowchart TD
 
     loop -->|all checked| reportR["Deputies: for each clan role mismatch,<br/>clan in the game vs. clan role"]
     reportR --> any{"Any issues?"}
-    any -->|no| okMsg(["Deputies: 'geen wijzigingen<br/>waren nodig'"])
+    any -->|no| okMsg(["Log only: no changes needed<br/>(nothing posted)"])
     any -->|yes| fix["For each mismatch:<br/>ChangeMemberNickname"]
     fix -->|changed| reportC["Deputies: nickname changed<br/>from … to …"]
     fix -->|"failed (logged)"| countF["Count as failed"]

@@ -279,7 +279,7 @@ public class VerifyServerNicknamesJobTests
 	}
 
 	[TestMethod]
-	public async Task Execute_SendsNoChangesMessage_WhenNoInvalidMatches()
+	public async Task Execute_OnlyLogs_WhenNoInvalidMatches()
 	{
 		// Arrange,
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
@@ -302,7 +302,7 @@ public class VerifyServerNicknamesJobTests
 		await _job!.Execute(_guildMock!, DateTime.Today);
 
 		// Assert.
-		await channelMock.Received().SendMessageAsync(Arg.Is<string>(s => s!.Contains("geen wijzigingen waren nodig")));
+		await channelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
 		_loggerMock!.Received().Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),

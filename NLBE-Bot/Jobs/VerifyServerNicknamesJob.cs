@@ -178,7 +178,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 
 		if (invalidPlayerClanMatches.Count + invalidPlayerMatches.Count == 0)
 		{
-			await deputiesChannel.SendMessageAsync("De gebruikersbijnamen zijn nagekeken; geen wijzigingen waren nodig.");
+			// Only logged: a daily "nothing to do" in the deputies channel is noise.
 			_logger.LogInformation("All nicknames have been reviewed; no changes were necessary ({Skipped} skipped, {ClanRoleMismatches} clan role mismatches).", skipped, results.ClanRoleMismatches.Count);
 			return;
 		}
