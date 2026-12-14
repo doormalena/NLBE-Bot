@@ -38,6 +38,8 @@ public class BotCommandsRegistrationTests
 			.AddSingleton(Substitute.For<ITournamentService>())
 			.AddSingleton(Substitute.For<IHallOfFameService>())
 			.AddSingleton(Substitute.For<IWeeklyEventService>())
+			.AddSingleton<BotCommandServices>()
+			.AddSingleton<WotbLookups>()
 			.BuildServiceProvider();
 
 		_client = new(new DiscordConfiguration { Token = "dummy", TokenType = TokenType.Bot }); // Never connects.
