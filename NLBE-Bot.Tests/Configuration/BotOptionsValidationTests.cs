@@ -136,13 +136,11 @@ public class BotOptionsValidationTests
 		// Assert.
 		Assert.AreEqual(0UL, options.ChannelIds.TournamentSignUp);
 		Assert.AreEqual(0UL, options.ChannelIds.WeeklyEvent);
-		Assert.AreEqual(0UL, options.ChannelIds.Polls);
 		Assert.AreEqual(0UL, options.ChannelIds.Log);
 		Assert.IsTrue(result.Succeeded, result.FailureMessage);
 	}
 
 	[TestMethod]
-	[DataRow(nameof(FeaturesOptions.Polls), "ChannelIds:Polls")]
 	[DataRow(nameof(FeaturesOptions.Polls), "ChannelIds:DeputiesPolls")]
 	[DataRow(nameof(FeaturesOptions.Polls), "ChannelIds:Deputies")]
 	[DataRow(nameof(FeaturesOptions.Polls), "RoleIds:DeputyNlbe")]
@@ -179,7 +177,6 @@ public class BotOptionsValidationTests
 			Tournaments = true,
 			WeeklyEvent = true
 		};
-		options.ChannelIds.Polls = 20;
 		options.ChannelIds.DeputiesPolls = 21;
 		options.ChannelIds.Deputies = 22;
 		options.ChannelIds.Log = 23;

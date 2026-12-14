@@ -20,7 +20,7 @@ internal class Bot(IDiscordClient discordClient,
 				   IBotState botState,
 				   IOptions<BotOptions> options) : BackgroundService
 {
-	internal static readonly string[] PollCommands = ["Poll", "Deputypoll"];
+	internal static readonly string[] PollCommands = ["Deputypoll"];
 	internal static readonly string[] ReactionToolCommands = ["React", "RemoveReaction"];
 	internal static readonly string[] TournamentCommands = ["Tournament", "Tournaments", "Tagteams", "Teams"];
 	internal static readonly string[] WeeklyEventCommands = ["Weekly"];

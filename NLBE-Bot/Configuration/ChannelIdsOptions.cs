@@ -52,13 +52,6 @@ public class ChannelIdsOptions
 		get; set;
 	}
 
-	/// <summary>
-	/// Required for <see cref="FeaturesOptions.Polls"/>.
-	/// </summary>
-	public ulong Polls
-	{
-		get; set;
-	}
 
 	/// <summary>
 	/// Required for <see cref="FeaturesOptions.Polls"/>.

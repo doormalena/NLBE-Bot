@@ -459,81 +459,6 @@ internal class BotCommands(IDiscordClient discordClient,
 		});
 	}
 
-	[Command("Poll")]
-	[Aliases("p", "po", "pol")]
-	[Description("Creëert een nieuwe poll." +
-		"Bijvoorbeeld:`" + Constants.Prefix + "poll \"Een titel tussen aanhalingstekens indien er spaties zijn\" Vlaanderen :one: Wallonië :two:`\n`" + Constants.Prefix + "poll test de hemel :thumbsup: de hemel, de hel :thinking: de hel :thumbsdown:`")]
-	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
-	public Task Poll(CommandContext ctx, string uitleg, params string[] opties_gesplitst_met_emoji_als_laatste_en_mag_met_spaties)
-	{
-		return HandlePoll(new CommandContextWrapper(ctx), uitleg, opties_gesplitst_met_emoji_als_laatste_en_mag_met_spaties);
-	}
-
-	internal async Task HandlePoll(IDiscordCommandContext ctx, string uitleg, params string[] opties_gesplitst_met_emoji_als_laatste_en_mag_met_spaties)
-	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
-		{
-			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.Polls), _logger, "Polls channel", out IDiscordChannel pollChannel))
-			{
-				return;
-			}
-
-			await _messageService.ConfirmCommandExecuting(ctx.Message);
-
-			List<DEF> deflist = [];
-			Dictionary<string, DiscordEmoji> theList = [];
-			List<IDiscordEmoji> emojiList = [];
-			StringBuilder sb = new();
-			for (int i = 0; i < opties_gesplitst_met_emoji_als_laatste_en_mag_met_spaties.Length; i++)
-			{
-				// Words of an option are not emojis; the emoji after them ends the option.
-				IDiscordEmoji? emoji = _discordMessageUtils.GetDiscordEmoji(opties_gesplitst_met_emoji_als_laatste_en_mag_met_spaties[i]);
-
-				if (emoji != null)
-				{
-					theList.Add(sb.ToString(), emoji.Inner);
-					emojiList.Add(emoji);
-					sb.Clear();
-				}
-				else
-				{
-					if (sb.Length > 0)
-					{
-						sb.Append(' ');
-					}
-					sb.Append(opties_gesplitst_met_emoji_als_laatste_en_mag_met_spaties[i]);
-				}
-			}
-			foreach (KeyValuePair<string, DiscordEmoji> item in theList)
-			{
-				DEF def = new()
-				{
-					Inline = true,
-					Name = item.Key.AdaptToChat(),
-					Value = item.Value
-				};
-				deflist.Add(def);
-			}
-
-			EmbedOptions embedOptions = new()
-			{
-				Title = "Poll",
-				Description = uitleg.AdaptToChat(),
-				Fields = deflist,
-				Emojis = emojiList,
-			};
-			await _messageService.CreateEmbed(pollChannel, embedOptions);
-			_logger.LogInformation("Poll posted in {ChannelName} with {OptionCount} option(s): {Question}", pollChannel.Name, deflist.Count, uitleg);
-
-			if (sb.Length > 0)
-			{
-				_logger.LogInformation("Poll text {Text} was ignored: an option must end with an emoji.", sb.ToString());
-			}
-
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
-		});
-	}
-
 	[Command("Deputypoll")]
 	[Aliases("dp", "dpo", "dpol", "dpoll", "depoll", "deppoll", "depupoll", "deputpoll")]
 	[Description("Creëert een nieuwe poll ivm de kandidaat/inactieve clanleden.\n\n" +
@@ -2482,7 +2407,6 @@ internal class BotCommands(IDiscordClient discordClient,
 			"hof" or "hofplayer" => HasAnyRole(member, roles.Nlbe, roles.Nlbe2),
 			"resethof" or "migratehof" or "weekly" or "updategebruikers" => HasAnyRole(member, roles.Administrator, roles.DiscordAdmin),
 			"removeplayerhof" or "renameplayerhof" => HasAnyRole(member, roles.DiscordAdmin, roles.Deputy),
-			"poll" => _options.PollCreatorUserIds.Contains(member.Id) || HasAnyRole(member, roles.DiscordAdmin, roles.Deputy, roles.Administrator, roles.TournamentDirectors),
 			"deputypoll" => HasAnyRole(member, roles.Deputy, roles.DeputyNlbe, roles.DeputyNlbe2, roles.DiscordAdmin),
 			_ => HasAnyRole(member, roles.DiscordAdmin, roles.Deputy, roles.Administrator, roles.TournamentDirectors),
 		};
