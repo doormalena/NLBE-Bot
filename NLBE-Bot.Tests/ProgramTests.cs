@@ -76,8 +76,8 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<IBlitzstarsService>());
 		Assert.AreSame(TimeProvider.System, services.GetService<TimeProvider>());
 		Assert.IsNotNull(services.GetService<IClanService>());
-		Assert.IsNotNull(services.GetService<IJob<AnnounceWeeklyWinnerJob>>());
-		Assert.IsNotNull(services.GetService<IJob<VerifyServerNicknamesJob>>());
+		Assert.IsNotNull(services.GetService<IAnnounceWeeklyWinnerJob>());
+		Assert.IsNotNull(services.GetService<IVerifyServerNicknamesJob>());
 		Assert.IsNotNull(services.GetService<IDiscordMessageUtils>());
 		Assert.IsNotNull(services.GetService<IPublicIpAddress>());
 		Assert.IsNotNull(services.GetService<IAttachmentService>());

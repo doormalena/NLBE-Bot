@@ -2,8 +2,7 @@ using System;
 
 namespace WorldOfTanksBlitzApi.Exceptions
 {
-	[Serializable]
-	public class JsonNotFoundException : Exception
+	public sealed class JsonNotFoundException : Exception
 	{
 		private static string message = "Json not found!";
 		public JsonNotFoundException() : base(message) { }

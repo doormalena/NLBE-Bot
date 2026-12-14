@@ -153,8 +153,8 @@ public static class Program
 				services.AddSingleton(TimeProvider.System);
 				services.AddSingleton<IClanService, ClanService>();
 				services.AddSingleton<IPermissionCheckService, PermissionCheckService>();
-				services.AddSingleton<IJob<AnnounceWeeklyWinnerJob>, AnnounceWeeklyWinnerJob>();
-				services.AddSingleton<IJob<VerifyServerNicknamesJob>, VerifyServerNicknamesJob>();
+				services.AddSingleton<IAnnounceWeeklyWinnerJob, AnnounceWeeklyWinnerJob>();
+				services.AddSingleton<IVerifyServerNicknamesJob, VerifyServerNicknamesJob>();
 				services.AddSingleton<IDiscordMessageUtils, DiscordMessageUtils>();
 				services.AddHttpClient<IPublicIpAddress, PublicIpAddress>();
 				services.AddHttpClient<IAttachmentService, AttachmentService>();

@@ -15,7 +15,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 								 IMessageService messageService,
 								 IOptions<BotOptions> options,
 								 IBotState botState,
-								 ILogger<VerifyServerNicknamesJob> logger) : IJob<VerifyServerNicknamesJob>
+								 ILogger<VerifyServerNicknamesJob> logger) : IVerifyServerNicknamesJob
 {
 	/// <summary>
 	/// Signs the private message when the bot's own member is not known in the guild.

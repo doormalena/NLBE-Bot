@@ -33,7 +33,6 @@ internal class DiscordMessageUtils(IDiscordClient discordClient) : IDiscordMessa
 		{
 			string[] splitted = message.Content.Split(Constants.LOG_SPLIT_CHAR);
 
-			// TODO: refactor date parsing by using try parse, localization, and date-time formats.
 			string[] dateTimeSplitted = splitted[0].Split(' ');
 			string[] dateSplitted = dateTimeSplitted[0].Split('-');
 			string[] timeSplitted = dateTimeSplitted[1].Split(':');

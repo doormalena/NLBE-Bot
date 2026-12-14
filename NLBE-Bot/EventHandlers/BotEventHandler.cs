@@ -20,8 +20,8 @@ using System.Threading.Tasks;
 internal class BotEventHandler(ICommandEventHandler commandHandler,
 								IGuildMemberEventHandler guildMemberHandler,
 								IMessageEventHandler messageHandler,
-								IJob<VerifyServerNicknamesJob> verifyServerNicknamesJob,
-								IJob<AnnounceWeeklyWinnerJob> announceWeeklyWinnerJob,
+								IVerifyServerNicknamesJob verifyServerNicknamesJob,
+								IAnnounceWeeklyWinnerJob announceWeeklyWinnerJob,
 								IPermissionCheckService permissionCheckService,
 								IDiscordConnectionState connectionState,
 								ILogger<BotEventHandler> logger,
@@ -30,8 +30,8 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	private readonly ICommandEventHandler _commandHandler = commandHandler ?? throw new ArgumentNullException(nameof(commandHandler));
 	private readonly IGuildMemberEventHandler _guildMemberHandler = guildMemberHandler ?? throw new ArgumentNullException(nameof(guildMemberHandler));
 	private readonly IMessageEventHandler _messageHandler = messageHandler ?? throw new ArgumentNullException(nameof(messageHandler));
-	private readonly IJob<VerifyServerNicknamesJob> _verifyServerNicknamesJob = verifyServerNicknamesJob ?? throw new ArgumentNullException(nameof(verifyServerNicknamesJob));
-	private readonly IJob<AnnounceWeeklyWinnerJob> _announceWeeklyWinnerJob = announceWeeklyWinnerJob ?? throw new ArgumentNullException(nameof(announceWeeklyWinnerJob));
+	private readonly IVerifyServerNicknamesJob _verifyServerNicknamesJob = verifyServerNicknamesJob ?? throw new ArgumentNullException(nameof(verifyServerNicknamesJob));
+	private readonly IAnnounceWeeklyWinnerJob _announceWeeklyWinnerJob = announceWeeklyWinnerJob ?? throw new ArgumentNullException(nameof(announceWeeklyWinnerJob));
 	private readonly IPermissionCheckService _permissionCheckService = permissionCheckService ?? throw new ArgumentNullException(nameof(permissionCheckService));
 	private readonly IDiscordConnectionState _connectionState = connectionState ?? throw new ArgumentNullException(nameof(connectionState));
 	private readonly ILogger<BotEventHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));

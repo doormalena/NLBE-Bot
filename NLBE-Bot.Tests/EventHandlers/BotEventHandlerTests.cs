@@ -17,8 +17,8 @@ public class BotEventHandlerTests
 	private ICommandEventHandler? _commandHandlerMock;
 	private IGuildMemberEventHandler? _guildMemberHandlerMock;
 	private IMessageEventHandler? _messageHandlerMock;
-	private IJob<VerifyServerNicknamesJob>? _verifyServerNicknamesJobMock;
-	private IJob<AnnounceWeeklyWinnerJob>? _announceWeeklyWinnerJobMock;
+	private IVerifyServerNicknamesJob? _verifyServerNicknamesJobMock;
+	private IAnnounceWeeklyWinnerJob? _announceWeeklyWinnerJobMock;
 	private IPermissionCheckService? _permissionCheckServiceMock;
 	private IDiscordConnectionState? _connectionStateMock;
 	private ILogger<BotEventHandler>? _loggerMock;
@@ -44,8 +44,8 @@ public class BotEventHandlerTests
 		_commandHandlerMock = Substitute.For<ICommandEventHandler>();
 		_guildMemberHandlerMock = Substitute.For<IGuildMemberEventHandler>();
 		_messageHandlerMock = Substitute.For<IMessageEventHandler>();
-		_verifyServerNicknamesJobMock = Substitute.For<IJob<VerifyServerNicknamesJob>>();
-		_announceWeeklyWinnerJobMock = Substitute.For<IJob<AnnounceWeeklyWinnerJob>>();
+		_verifyServerNicknamesJobMock = Substitute.For<IVerifyServerNicknamesJob>();
+		_announceWeeklyWinnerJobMock = Substitute.For<IAnnounceWeeklyWinnerJob>();
 		_permissionCheckServiceMock = Substitute.For<IPermissionCheckService>();
 		_connectionStateMock = Substitute.For<IDiscordConnectionState>();
 		_loggerMock = Substitute.For<ILogger<BotEventHandler>>();

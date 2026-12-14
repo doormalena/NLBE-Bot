@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 									IOptions<BotOptions> options,
 									IBotState botState,
-									ILogger<AnnounceWeeklyWinnerJob> logger) : IJob<AnnounceWeeklyWinnerJob>
+									ILogger<AnnounceWeeklyWinnerJob> logger) : IAnnounceWeeklyWinnerJob
 {
 	private readonly IWeeklyEventService? _weeklyEventService = weeklyEventService ?? throw new ArgumentNullException(nameof(weeklyEventService));
 	private readonly IBotState _botState = botState ?? throw new ArgumentNullException(nameof(botState));
