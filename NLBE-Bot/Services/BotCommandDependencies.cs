@@ -1,0 +1,37 @@
+namespace NLBE_Bot.Services;
+
+using NLBE_Bot.Interfaces;
+using System;
+using WorldOfTanksBlitzApi.Interfaces;
+
+/// <summary>
+/// The domain services the commands of <see cref="BotCommands"/> delegate to.
+/// </summary>
+internal sealed class BotCommandServices(IMessageService messageService,
+										 IUserService userService,
+										 IClanService clanService,
+										 IMapService mapService,
+										 ITournamentService tournamentService,
+										 IHallOfFameService hallOfFameService,
+										 IWeeklyEventService weeklyEventService)
+{
+	public IMessageService Messages { get; } = messageService ?? throw new ArgumentNullException(nameof(messageService));
+	public IUserService Users { get; } = userService ?? throw new ArgumentNullException(nameof(userService));
+	public IClanService Clans { get; } = clanService ?? throw new ArgumentNullException(nameof(clanService));
+	public IMapService Maps { get; } = mapService ?? throw new ArgumentNullException(nameof(mapService));
+	public ITournamentService Tournaments { get; } = tournamentService ?? throw new ArgumentNullException(nameof(tournamentService));
+	public IHallOfFameService HallOfFame { get; } = hallOfFameService ?? throw new ArgumentNullException(nameof(hallOfFameService));
+	public IWeeklyEventService WeeklyEvents { get; } = weeklyEventService ?? throw new ArgumentNullException(nameof(weeklyEventService));
+}
+
+/// <summary>
+/// The sources of Wargaming and Blitzstars data the commands of <see cref="BotCommands"/> look players and clans up in.
+/// </summary>
+internal sealed class WotbLookups(IAccountsRepository accountsRepository,
+								  IClansRepository clansRepository,
+								  IBlitzstarsService blitzstarsService)
+{
+	public IAccountsRepository Accounts { get; } = accountsRepository ?? throw new ArgumentNullException(nameof(accountsRepository));
+	public IClansRepository Clans { get; } = clansRepository ?? throw new ArgumentNullException(nameof(clansRepository));
+	public IBlitzstarsService Blitzstars { get; } = blitzstarsService ?? throw new ArgumentNullException(nameof(blitzstarsService));
+}
