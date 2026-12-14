@@ -260,6 +260,25 @@ public class UserServiceTests
 	}
 
 	[TestMethod]
+	[DataRow(false, "[NLBE] Player", "[] Player")]
+	[DataRow(false, "[MASS-] Player", "[MASS-] Player")]
+	[DataRow(true, "[MASS-] Player", "[NLBE2] Player")]
+	[DataRow(true, "[NLBE2] Player", "[NLBE2] Player")]
+	public void ApplyClanRole_UsesTheGivenNicknameInsteadOfTheDisplayName(bool hasClanRole, string nickname, string expected)
+	{
+		// Arrange.
+		_memberMock!.DisplayName.Returns("[OTHER] Someone else");
+		IDiscordRole[] roles = hasClanRole ? [CreateRole(1, "Members"), CreateRole(1002, "NLBE2")] : [CreateRole(1, "Members")];
+		_memberMock.Roles.Returns(roles);
+
+		// Act.
+		string result = _userService!.ApplyClanRole(_memberMock, nickname);
+
+		// Assert.
+		Assert.AreEqual(expected, result);
+	}
+
+	[TestMethod]
 	[DataRow("[TAG] Player", "TAG", "Player")]
 	[DataRow("[TAG]Player", "TAG", "Player")]
 	[DataRow("[] Player", "", "Player")]

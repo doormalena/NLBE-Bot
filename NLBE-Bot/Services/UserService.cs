@@ -76,7 +76,12 @@ internal class UserService(ILogger<UserService> logger,
 
 	public string GetNicknameMatchingClanRole(IDiscordMember member)
 	{
-		string nickname = member.DisplayName.TrimEnd();
+		return ApplyClanRole(member, member.DisplayName);
+	}
+
+	public string ApplyClanRole(IDiscordMember member, string nickname)
+	{
+		nickname = nickname.TrimEnd();
 		IDiscordRole? clanRole = member.Roles.FirstOrDefault(IsClanRole);
 		(string? clanTag, string playerName) = SplitClanTag(nickname);
 

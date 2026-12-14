@@ -37,6 +37,7 @@ public class VerifyServerNicknamesJobTests
 			}
 		});
 		_userServiceMock = Substitute.For<IUserService>();
+		_userServiceMock.ApplyClanRole(Arg.Any<IDiscordMember>(), Arg.Any<string>()).Returns(call => call.ArgAt<string>(1)); // No clan role mismatch, unless a test sets one.
 		_messageServcieMock = Substitute.For<IMessageService>();
 		_botStateMock = Substitute.For<IBotState>();
 		_loggerMock = Substitute.For<ILogger<VerifyServerNicknamesJob>>();
@@ -146,7 +147,7 @@ public class VerifyServerNicknamesJobTests
 		_loggerMock!.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("no changes were necessary (1 skipped)")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("no changes were necessary (1 skipped, 0 clan role mismatches)")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
 		_loggerMock!.DidNotReceive().Log(
@@ -229,6 +230,52 @@ public class VerifyServerNicknamesJobTests
 			Arg.Any<Func<object, Exception?, string>>()
 		);
 		await _guildMock.DidNotReceive().GetAllMembersAsync();
+	}
+
+	[TestMethod]
+	[DataRow("[] Player", false)]
+	[DataRow("[NLBE] Player", true)]
+	public async Task Execute_FollowsTheClanRoleAndReportsIt_WhenTheInGameClanDiffers(string displayName, bool nicknameChanges)
+	{
+		// Arrange.
+		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		_guildMock.Name.Returns("NLBE");
+
+		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
+		_guildMock!.GetRole(Arg.Any<ulong>()).Returns(memberRole);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Roles.Returns([memberRole]);
+		member.DisplayName.Returns(displayName);
+		member.Username.Returns("player");
+		_guildMock!.GetAllMembersAsync().Returns([member]);
+
+		_userServiceMock!.GetWotbPlayerNameFromDisplayName(displayName).Returns(new WotbPlayerNameInfo(string.Empty, "Player"));
+		_userServiceMock.GetExpectedNicknameAsync("Player").Returns("[NLBE] Player"); // In the NLBE clan in the game,
+		_userServiceMock.ApplyClanRole(member, "[NLBE] Player").Returns("[] Player"); // but without the clan role on Discord.
+		_userServiceMock.ChangeMemberNickname(member, Arg.Any<string>()).Returns(true);
+
+		// Act.
+		await _job!.Execute(_guildMock!, DateTime.Today);
+
+		// Assert.
+		await _messageServcieMock!.Received(1).SendMessage(channelMock, null, "NLBE",
+			Arg.Is<string>(s => s.Contains("**player**") && s.Contains("**[NLBE] Player**") && s.Contains("de bijnaam volgt de clanrol (**[] Player**)")));
+		await _userServiceMock.DidNotReceive().ChangeMemberNickname(member, "[NLBE] Player");
+		await _userServiceMock.Received(nicknameChanges ? 1 : 0).ChangeMemberNickname(member, "[] Player");
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Clan of player in the game ([NLBE] Player) does not match their clan role; the nickname follows the clan role ([] Player).")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("1 clan role mismatches")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]

@@ -80,21 +80,20 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			}
 
 			IReadOnlyCollection<IDiscordMember> members = await guild.GetAllMembersAsync();
-			List<IDiscordMember> invalidPlayerMatches = [];
-			Dictionary<IDiscordMember, string> invalidPlayerClanMatches = [];
-			int skipped = 0;
+			NicknameCheckResults results = new();
 
 			_logger.LogInformation("Checking the nicknames of {MemberCount} server members.", members.Count);
 
 			foreach (IDiscordMember member in members)
 			{
-				if (!await TryEvaluateMember(memberRole, invalidPlayerMatches, invalidPlayerClanMatches, member))
+				if (!await TryEvaluateMember(memberRole, results, member))
 				{
-					skipped++;
+					results.Skipped++;
 				}
 			}
 
-			await NotifyNicknameIssues(bottestChannel, guild, invalidPlayerMatches, invalidPlayerClanMatches, skipped);
+			await ReportClanRoleMismatches(bottestChannel, guild, results.ClanRoleMismatches);
+			await NotifyNicknameIssues(bottestChannel, guild, results);
 			_retryNotBefore = null;
 			return true;
 		}
@@ -108,11 +107,11 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 	}
 
 	/// <returns>Whether the member could be checked; an API error for one member (such as a nickname the API refuses to search for) skips only that member.</returns>
-	private async Task<bool> TryEvaluateMember(IDiscordRole memberRole, List<IDiscordMember> invalidPlayerMatches, Dictionary<IDiscordMember, string> invalidPlayerClanMatches, IDiscordMember member)
+	private async Task<bool> TryEvaluateMember(IDiscordRole memberRole, NicknameCheckResults results, IDiscordMember member)
 	{
 		try
 		{
-			await EvaluateMember(memberRole, invalidPlayerMatches, invalidPlayerClanMatches, member);
+			await EvaluateMember(memberRole, results, member);
 			return true;
 		}
 		catch (InvalidOperationException ex)
@@ -122,7 +121,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		}
 	}
 
-	private async Task EvaluateMember(IDiscordRole memberRole, List<IDiscordMember> invalidPlayerMatches, Dictionary<IDiscordMember, string> invalidPlayerClanMatches, IDiscordMember member)
+	private async Task EvaluateMember(IDiscordRole memberRole, NicknameCheckResults results, IDiscordMember member)
 	{
 		if (member.IsBot || member.Roles == null || !member.Roles.Any(r => r.Id == memberRole.Id))
 		{
@@ -130,26 +129,57 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		}
 
 		WotbPlayerNameInfo playerNameInfo = _userService.GetWotbPlayerNameFromDisplayName(member.DisplayName);
-		string? expectedDisplayName = await _userService.GetExpectedNicknameAsync(playerNameInfo.PlayerName);
+		string? inGameNickname = await _userService.GetExpectedNicknameAsync(playerNameInfo.PlayerName);
 
-		if (expectedDisplayName == null)
+		if (inGameNickname == null)
 		{
 			_logger.LogDebug("Nickname {Nickname} of {Username}: no WoTB player named {PlayerName}.", member.DisplayName, member.Username, playerNameInfo.PlayerName);
-			invalidPlayerMatches.Add(member); // No match has been found using the player name.
+			results.InvalidPlayerMatches.Add(member); // No match has been found using the player name.
+			return;
 		}
-		else if (!member.DisplayName.Equals(expectedDisplayName))
+
+		// The clan role decides the NLBE tags (see IUserService.GetNicknameMatchingClanRole), so the check never sets a nickname that
+		// the clan role check in GuildMemberEventHandler would undo. A deputy decides whether the role should change.
+		string expectedDisplayName = _userService.ApplyClanRole(member, inGameNickname);
+
+		if (!expectedDisplayName.Equals(inGameNickname, StringComparison.Ordinal))
+		{
+			_logger.LogDebug("Clan of {Username} in the game ({InGameNickname}) does not match their clan role ({ExpectedNickname}).", member.Username, inGameNickname, expectedDisplayName);
+			results.ClanRoleMismatches.Add(new ClanRoleMismatch(member, inGameNickname, expectedDisplayName));
+		}
+
+		if (!member.DisplayName.Equals(expectedDisplayName, StringComparison.Ordinal))
 		{
 			_logger.LogDebug("Nickname {Nickname} of {Username} should be {ExpectedNickname}.", member.DisplayName, member.Username, expectedDisplayName);
-			invalidPlayerClanMatches.TryAdd(member, expectedDisplayName); // An exact match has been found using the player name, however, the clan tag does not match.
+			results.InvalidPlayerClanMatches.TryAdd(member, expectedDisplayName); // An exact match has been found using the player name, however, the clan tag does not match.
 		}
 	}
 
-	private async Task NotifyNicknameIssues(IDiscordChannel bottestChannel, IDiscordGuild guild, List<IDiscordMember> invalidPlayerMatches, Dictionary<IDiscordMember, string> invalidPlayerClanMatches, int skipped)
+	/// <summary>
+	/// Tells the deputies in the Bot Test channel about members whose clan in the game differs from their clan role, so they can
+	/// give or take the role. The bot does not change roles itself.
+	/// </summary>
+	private async Task ReportClanRoleMismatches(IDiscordChannel bottestChannel, IDiscordGuild guild, List<ClanRoleMismatch> mismatches)
 	{
+		foreach (ClanRoleMismatch mismatch in mismatches)
+		{
+			_logger.LogInformation("Clan of {Username} in the game ({InGameNickname}) does not match their clan role; the nickname follows the clan role ({ExpectedNickname}).",
+				mismatch.Member.Username, mismatch.InGameNickname, mismatch.ExpectedNickname);
+			await _messageService.SendMessage(bottestChannel, null, guild.Name,
+				$"De clan van **{mismatch.Member.Username}** in het spel (**{mismatch.InGameNickname}**) komt niet overeen met de clanrol op Discord; de bijnaam volgt de clanrol (**{mismatch.ExpectedNickname}**). Geef of verwijder de clanrol als dat nodig is.");
+		}
+	}
+
+	private async Task NotifyNicknameIssues(IDiscordChannel bottestChannel, IDiscordGuild guild, NicknameCheckResults results)
+	{
+		List<IDiscordMember> invalidPlayerMatches = results.InvalidPlayerMatches;
+		Dictionary<IDiscordMember, string> invalidPlayerClanMatches = results.InvalidPlayerClanMatches;
+		int skipped = results.Skipped;
+
 		if (invalidPlayerClanMatches.Count + invalidPlayerMatches.Count == 0)
 		{
 			await bottestChannel.SendMessageAsync("De gebruikersbijnamen zijn nagekeken; geen wijzigingen waren nodig.");
-			_logger.LogInformation("All nicknames have been reviewed; no changes were necessary ({Skipped} skipped).", skipped);
+			_logger.LogInformation("All nicknames have been reviewed; no changes were necessary ({Skipped} skipped, {ClanRoleMismatches} clan role mismatches).", skipped, results.ClanRoleMismatches.Count);
 			return;
 		}
 
@@ -201,8 +231,8 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			}
 		}
 
-		_logger.LogInformation("Nickname check summary: {Changed} changed, {Failed} failed, {NotAllowed} not allowed, {NotFound} without matching WoTB player, {Skipped} skipped, {PrivateMessagesSent} private messages sent.",
-			changed, failed, notAllowed, invalidPlayerMatches.Count, skipped, privateMessagesSent);
+		_logger.LogInformation("Nickname check summary: {Changed} changed, {Failed} failed, {NotAllowed} not allowed, {NotFound} without matching WoTB player, {Skipped} skipped, {ClanRoleMismatches} clan role mismatches, {PrivateMessagesSent} private messages sent.",
+			changed, failed, notAllowed, invalidPlayerMatches.Count, skipped, results.ClanRoleMismatches.Count, privateMessagesSent);
 	}
 
 	private async Task<bool> SendPrivateMessageToUpdateNickname(IDiscordMember member, IDiscordGuild guild)
@@ -210,5 +240,22 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		string botName = guild.CurrentMember?.DisplayName ?? DefaultBotName;
 		string message = $"Hallo,\n\nVoor iedere gebruiker in de NLBE discord server wordt gecontroleerd of de ingestelde bijnaam overeenkomt met je WoTB spelersnaam.\nHelaas is dit voor jou niet het geval.\nWil je dit aanpassen?\nVoor meer informatie, zie het #regels kanaal.\n\nAlvast bedankt!\n- {botName}";
 		return await _messageService.SendPrivateMessage(member, guild.Name, message) != null;
+	}
+
+	/// <summary>A member whose clan in the game differs from their clan role.</summary>
+	private sealed record ClanRoleMismatch(IDiscordMember Member, string InGameNickname, string ExpectedNickname);
+
+	private sealed class NicknameCheckResults
+	{
+		/// <summary>Members whose nickname matches no WoTB player.</summary>
+		public List<IDiscordMember> InvalidPlayerMatches { get; } = [];
+
+		/// <summary>Members whose nickname must change, with the nickname they must get.</summary>
+		public Dictionary<IDiscordMember, string> InvalidPlayerClanMatches { get; } = [];
+
+		public List<ClanRoleMismatch> ClanRoleMismatches { get; } = [];
+
+		/// <summary>Members that could not be checked.</summary>
+		public int Skipped { get; set; }
 	}
 }
