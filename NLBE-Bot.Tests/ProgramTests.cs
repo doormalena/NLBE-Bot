@@ -10,6 +10,7 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Jobs;
 using NLBE_Bot.Logging;
 using NLBE_Bot.Services;
+using Serilog.Extensions.Logging;
 using WorldOfTanksBlitzApi.Interfaces;
 
 [TestClass]
@@ -122,6 +123,22 @@ public class ProgramTests
 		{
 			Environment.SetEnvironmentVariable(variable, null);
 		}
+	}
+
+	[TestMethod]
+	public void CreateHostBuilder_AppliesTheLogLevelsToTheLogFiles()
+	{
+		// Act.
+		using IHost host = Program.CreateHostBuilder([]).Build();
+		ILoggerFactory loggerFactory = host.Services.GetRequiredService<ILoggerFactory>();
+		ILogger discordLogger = loggerFactory.CreateLogger("DSharpPlus.BaseDiscordClient");
+		ILogger httpClientLogger = loggerFactory.CreateLogger("System.Net.Http.HttpClient.IWotbConnection.ClientHandler");
+
+		// Assert.
+		Assert.IsTrue(host.Services.GetServices<ILoggerProvider>().OfType<SerilogLoggerProvider>().Any());
+		Assert.IsFalse(discordLogger.IsEnabled(LogLevel.Trace), "DSharpPlus Trace logs the gateway login, including the bot token.");
+		Assert.IsTrue(discordLogger.IsEnabled(LogLevel.Information));
+		Assert.IsFalse(httpClientLogger.IsEnabled(LogLevel.Information));
 	}
 
 	[TestMethod]
