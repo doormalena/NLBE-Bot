@@ -1,20 +1,29 @@
 namespace NLBE_Bot.Tests.Services;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
+using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using NSubstitute;
 using RichardSzalay.MockHttp;
+using System.Net;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
 [TestClass]
 public class AttachmentServiceTests
 {
+	private const string AttachmentUrl = "https://cdn.discordapp.com/attachments/123/test.wotbreplay";
+	private static readonly byte[] Replay = [(byte) 'P', (byte) 'K', 3, 4, 20, 0];
+
 	private MockHttpMessageHandler? _mockHttp;
 	private HttpClient? _httpClient;
 	private ILogger<AttachmentService>? _loggerMock;
 	private IBattleRepository? _battleRepositoryMock;
+	private BotOptions? _options;
+	private IDiscordMember? _memberMock;
 	private AttachmentService? _service;
 
 	[TestInitialize]
@@ -24,7 +33,40 @@ public class AttachmentServiceTests
 		_httpClient = _mockHttp.ToHttpClient();
 		_loggerMock = Substitute.For<ILogger<AttachmentService>>();
 		_battleRepositoryMock = Substitute.For<IBattleRepository>();
-		_service = new(_httpClient, _loggerMock, _battleRepositoryMock);
+		_options = new BotOptions { Replays = new ReplaysOptions { MaxSizeInBytes = 100, MaxPerMemberPerMinute = 2 } };
+		_memberMock = Substitute.For<IDiscordMember>();
+		_memberMock.Id.Returns(42UL);
+		_memberMock.Username.Returns("player");
+		_service = CreateService();
+	}
+
+	private AttachmentService CreateService()
+	{
+		return new(_httpClient!, _loggerMock!, _battleRepositoryMock!, Options.Create(_options!));
+	}
+
+	private static IDiscordAttachment CreateAttachment(string fileName = "test.wotbreplay", int fileSize = 6, string url = AttachmentUrl)
+	{
+		IDiscordAttachment attachment = Substitute.For<IDiscordAttachment>();
+		attachment.Url.Returns(url);
+		attachment.FileName.Returns(fileName);
+		attachment.FileSize.Returns(fileSize);
+		return attachment;
+	}
+
+	private void RespondWith(byte[] content)
+	{
+		_mockHttp!.When(HttpMethod.Get, AttachmentUrl).Respond(_ => new HttpResponseMessage { Content = new ByteArrayContent(content) });
+	}
+
+	private void VerifyRefusalLogged(string reason)
+	{
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("from player refused: " + reason)),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -37,9 +79,7 @@ public class AttachmentServiceTests
 		_mockHttp!.When(HttpMethod.Get, attachmentUrl)
 				 .Respond(req => new HttpResponseMessage { Content = new ByteArrayContent([1, 2, 3, 4]) });
 
-		IDiscordAttachment attachment = Substitute.For<IDiscordAttachment>();
-		attachment.Url.Returns(attachmentUrl);
-		attachment.FileName.Returns("test.wotbreplay");
+		IDiscordAttachment attachment = CreateAttachment(url: attachmentUrl);
 
 		// Act.
 		(string fileName, byte[] content) = await _service!.DownloadAttachmentAsync(attachment);
@@ -63,29 +103,199 @@ public class AttachmentServiceTests
 	}
 
 	[TestMethod]
+	public async Task DownloadAttachmentAsync_Throws_WhenTheDownloadIsLargerThanTheMaximum()
+	{
+		// Arrange.
+		RespondWith(new byte[101]);
+
+		// Act & Assert.
+		await Assert.ThrowsExactlyAsync<InvalidDataException>(() => _service!.DownloadAttachmentAsync(CreateAttachment()));
+	}
+
+	[TestMethod]
+	public async Task DownloadAttachmentAsync_Throws_WhenTheStreamIsLargerThanTheMaximum()
+	{
+		// Arrange.
+		// No Content-Length: the size is only known while reading.
+		_mockHttp!.When(HttpMethod.Get, AttachmentUrl)
+				 .Respond(_ => new HttpResponseMessage { Content = new StreamContent(new UnknownLengthStream(new byte[101])) });
+
+		// Act & Assert.
+		await Assert.ThrowsExactlyAsync<InvalidDataException>(() => _service!.DownloadAttachmentAsync(CreateAttachment()));
+	}
+
+	[TestMethod]
+	public async Task DownloadAttachmentAsync_CleansTheFileName()
+	{
+		// Arrange.
+		RespondWith(Replay);
+
+		// Act.
+		(string fileName, _) = await _service!.DownloadAttachmentAsync(CreateAttachment("evil\n[ERR] line\u202E.wotbreplay"));
+
+		// Assert.
+		Assert.AreEqual("evil[ERR] line.wotbreplay", fileName);
+	}
+
+	[TestMethod]
 	public async Task ReadReplayAsync_ReturnsTheBattleThatWotInspectorReadFromTheDownload()
 	{
 		// Arrange.
-		string attachmentUrl = "https://cdn.discordapp.com/attachments/123/test.wotbreplay";
-		byte[] replay = [1, 2, 3];
-		_mockHttp!.When(HttpMethod.Get, attachmentUrl)
-				 .Respond(req => new HttpResponseMessage { Content = new ByteArrayContent(replay) });
-
-		IDiscordAttachment attachment = Substitute.For<IDiscordAttachment>();
-		attachment.Url.Returns(attachmentUrl);
-		attachment.FileName.Returns("test.wotbreplay");
-
+		RespondWith(Replay);
 		WotInspectorBattle battle = new()
 		{
 			Title = "title"
 		};
-		_battleRepositoryMock!.GetBattleAsync("test.wotbreplay", Arg.Is<byte[]>(content => content.SequenceEqual(replay)), "title")
+		_battleRepositoryMock!.GetBattleAsync("test.wotbreplay", Arg.Is<byte[]>(content => content.SequenceEqual(Replay)), "title")
 			.Returns(Task.FromResult<WotInspectorBattle?>(battle));
 
 		// Act.
-		WotInspectorBattle? result = await _service!.ReadReplayAsync(attachment, "title");
+		WotInspectorBattle? result = await _service!.ReadReplayAsync(CreateAttachment(), _memberMock!, "title");
 
 		// Assert.
 		Assert.AreSame(battle, result);
+	}
+
+	[TestMethod]
+	public async Task ReadReplayAsync_RefusesWithoutDownloading_WhenTheReportedSizeIsLargerThanTheMaximum()
+	{
+		// Act.
+		ReplayRefusedException ex = await Assert.ThrowsExactlyAsync<ReplayRefusedException>(() => _service!.ReadReplayAsync(CreateAttachment(fileSize: 2 * 1024 * 1024), _memberMock!, string.Empty));
+
+		// Assert.
+		Assert.AreEqual("Deze replay is te groot (2 MB; het maximum is 0 MB). Een replay is meestal kleiner dan 1 MB.", ex.Message);
+		VerifyRefusalLogged("larger than the maximum.");
+		await _battleRepositoryMock!.DidNotReceiveWithAnyArgs().GetBattleAsync(default!, default!, default!);
+	}
+
+	[TestMethod]
+	public async Task ReadReplayAsync_Refuses_WhenTheDownloadIsLargerThanReported()
+	{
+		// Arrange.
+		RespondWith(new byte[101]);
+
+		// Act.
+		ReplayRefusedException ex = await Assert.ThrowsExactlyAsync<ReplayRefusedException>(() => _service!.ReadReplayAsync(CreateAttachment(), _memberMock!, string.Empty));
+
+		// Assert.
+		Assert.StartsWith("Deze replay is te groot", ex.Message);
+		VerifyRefusalLogged("larger than the maximum while downloading.");
+	}
+
+	[TestMethod]
+	public async Task ReadReplayAsync_RefusesWithoutUploading_WhenTheFileIsNoZipArchive()
+	{
+		// Arrange.
+		RespondWith([1, 2, 3, 4]);
+
+		// Act.
+		ReplayRefusedException ex = await Assert.ThrowsExactlyAsync<ReplayRefusedException>(() => _service!.ReadReplayAsync(CreateAttachment(), _memberMock!, string.Empty));
+
+		// Assert.
+		Assert.AreEqual("Dit bestand is geen geldige replay van World of Tanks Blitz.", ex.Message);
+		VerifyRefusalLogged("not a replay (no zip archive).");
+		await _battleRepositoryMock!.DidNotReceiveWithAnyArgs().GetBattleAsync(default!, default!, default!);
+	}
+
+	[TestMethod]
+	public async Task ReadReplayAsync_Refuses_WhenTheMemberPostedTooManyReplaysThisMinute()
+	{
+		// Arrange.
+		RespondWith(Replay);
+		IDiscordMember otherMember = Substitute.For<IDiscordMember>();
+		otherMember.Id.Returns(43UL);
+
+		// Act.
+		await _service!.ReadReplayAsync(CreateAttachment(), _memberMock!, string.Empty);
+		await _service.ReadReplayAsync(CreateAttachment(), _memberMock!, string.Empty);
+		ReplayRefusedException ex = await Assert.ThrowsExactlyAsync<ReplayRefusedException>(() => _service.ReadReplayAsync(CreateAttachment(), _memberMock!, string.Empty));
+		await _service.ReadReplayAsync(CreateAttachment(), otherMember, string.Empty); // Another member is not limited.
+
+		// Assert.
+		Assert.AreEqual("Je hebt de afgelopen minuut al 2 replay(s) gestuurd. Wacht even en stuur de replay dan opnieuw.", ex.Message);
+		VerifyRefusalLogged("too many replays from this member.");
+		await _battleRepositoryMock!.ReceivedWithAnyArgs(3).GetBattleAsync(default!, default!, default!);
+	}
+
+	[TestMethod]
+	public async Task ReadReplayAsync_Refuses_WhenTooManyReplaysAreWaiting()
+	{
+		// Arrange.
+		_options!.Replays.MaxConcurrentReads = 1;
+		_options.Replays.MaxPerMemberPerMinute = 10;
+		_service = CreateService();
+		RespondWith(Replay);
+		TaskCompletionSource<WotInspectorBattle?> blocked = new();
+		_battleRepositoryMock!.GetBattleAsync(Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<string>()).Returns(blocked.Task);
+		Task<WotInspectorBattle?> first = _service.ReadReplayAsync(CreateAttachment(), _memberMock!, string.Empty);
+		using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+
+		while (!_battleRepositoryMock.ReceivedCalls().Any() && !timeout.IsCancellationRequested)
+		{
+			await Task.Yield();
+		}
+
+		// Act.
+		Task<WotInspectorBattle?> second = _service.ReadReplayAsync(CreateAttachment(), _memberMock!, string.Empty, TimeSpan.Zero);
+
+		// Assert.
+		ReplayRefusedException ex = await Assert.ThrowsExactlyAsync<ReplayRefusedException>(() => second);
+		Assert.AreEqual("De bot is druk bezig met andere replays. Stuur de replay over een paar minuten opnieuw.", ex.Message);
+		VerifyRefusalLogged("too many replays waiting to be read.");
+		blocked.SetResult(null);
+		Assert.IsNull(await first);
+	}
+
+	[TestMethod]
+	public async Task ReadReplayAsync_LogsWarningAndReturnsNull_WhenReadingTakesTooLong()
+	{
+		// Arrange.
+		RespondWith(Replay);
+		TaskCanceledException timeout = new("The request was canceled due to the configured HttpClient.Timeout.");
+		_battleRepositoryMock!.GetBattleAsync(Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<string>()).Returns(Task.FromException<WotInspectorBattle?>(timeout));
+
+		// Act.
+		WotInspectorBattle? result = await _service!.ReadReplayAsync(CreateAttachment(), _memberMock!, string.Empty);
+
+		// Assert.
+		Assert.IsNull(result);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()! == "Replay test.wotbreplay from player could not be read in time."),
+			timeout,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task ReadReplayAsync_ThrowsArgumentNullException_WhenAnArgumentIsNull()
+	{
+		// Act & Assert.
+		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => _service!.ReadReplayAsync(null!, _memberMock!, string.Empty));
+		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => _service!.ReadReplayAsync(CreateAttachment(), null!, string.Empty));
+	}
+
+	[TestMethod]
+	public void Constructor_ThrowsArgumentNullException_WhenOptionsAreNull()
+	{
+		// Act & Assert.
+		Assert.ThrowsExactly<ArgumentNullException>(() => new AttachmentService(_httpClient!, _loggerMock!, _battleRepositoryMock!, null!));
+	}
+
+	[TestMethod]
+	[DataRow(512 * 1024, "0,5 MB")]
+	[DataRow(5 * 1024 * 1024, "5 MB")]
+	public void FormatSize_ShowsMegabytesInDutch(int bytes, string expected)
+	{
+		// Act & Assert.
+		Assert.AreEqual(expected, AttachmentService.FormatSize(bytes));
+	}
+
+	/// <summary>
+	/// A stream that does not report its length, like a chunked download.
+	/// </summary>
+	private sealed class UnknownLengthStream(byte[] content) : MemoryStream(content)
+	{
+		public override bool CanSeek => false;
 	}
 }

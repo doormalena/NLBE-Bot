@@ -142,7 +142,7 @@ public class HallOfFameServiceTests
 		// Assert.
 		Assert.AreEqual(string.Empty, result.Item1);
 		Assert.IsNull(result.Item2);
-		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!);
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!, default!);
 	}
 
 	[TestMethod]
@@ -153,7 +153,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		Assert.AreEqual("Kanaal is niet geschikt voor HOF.", result.Item1);
-		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!);
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!, default!);
 	}
 
 	[TestMethod]
@@ -167,14 +167,14 @@ public class HallOfFameServiceTests
 		await _service.Handle(string.Empty, _attachmentMock, _botTestChannelMock, _guildMock, _memberMock, _uploadMessageMock);
 
 		// Assert.
-		await _replayServiceMock.Received(1).GetReplayInfo(string.Empty, _attachmentMock);
+		await _replayServiceMock.Received(1).GetReplayInfo(string.Empty, _attachmentMock, Arg.Any<IDiscordMember>());
 	}
 
 	[TestMethod]
 	public async Task Handle_ReturnsMessage_WhenReplayCannotBeRead()
 	{
 		// Arrange.
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), _attachmentMock).Returns((WotInspectorBattle?) null);
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), _attachmentMock, Arg.Any<IDiscordMember>()).Returns((WotInspectorBattle?) null);
 		_attachmentMock.FileName.Returns("battle.wotbreplay");
 
 		// Act.
@@ -189,6 +189,22 @@ public class HallOfFameServiceTests
 			Arg.Is<object>(o => o.ToString()!.StartsWith("Replay battle.wotbreplay of ") && o.ToString()!.EndsWith(" could not be read; Hall of Fame check skipped.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task Handle_TellsTheMemberWhy_WhenTheReplayIsRefused()
+	{
+		// Arrange.
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), _attachmentMock, Arg.Any<IDiscordMember>())
+			.Returns(Task.FromException<WotInspectorBattle?>(new ReplayRefusedException("Deze replay is te groot.")));
+
+		// Act.
+		Tuple<string, IDiscordMessage?> result = await HandleAsync();
+
+		// Assert.
+		Assert.AreEqual("Deze replay is te groot.", result.Item1);
+		Assert.IsNull(result.Item2);
+		await _messageServiceMock.Received(1).SendMessage(_masteryReplaysChannelMock, _memberMock, Arg.Any<string>(), "Deze replay is te groot.");
 	}
 
 	[TestMethod]
@@ -1234,7 +1250,7 @@ public class HallOfFameServiceTests
 		Assert.AreEqual("battle.wotbreplay", result.MissedUploads.Single().FileName);
 		await tierMessage.DidNotReceiveWithAnyArgs().ModifyAsync(default(IDiscordEmbed)!);
 		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
-		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!);
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!, default!);
 		await _messageServiceMock.DidNotReceiveWithAnyArgs().ConfirmCommandExecuting(default!);
 	}
 
@@ -1296,7 +1312,7 @@ public class HallOfFameServiceTests
 		Assert.AreEqual(1, result!.UploadsProcessed);
 		await _messageServiceMock.Received(1).ConfirmCommandExecuting(upload);
 		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), Arg.Any<string>(), 1, Arg.Any<string>(), upload);
-		await _replayServiceMock.Received(1).GetReplayInfo(Arg.Any<string>(), _attachmentMock);
+		await _replayServiceMock.Received(1).GetReplayInfo(Arg.Any<string>(), _attachmentMock, Arg.Any<IDiscordMember>());
 	}
 
 	[TestMethod]
@@ -1315,7 +1331,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		Assert.AreEqual(0, result!.UploadsProcessed + result.UploadsSkipped);
-		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!);
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!, default!);
 	}
 
 	[TestMethod]
@@ -1343,7 +1359,7 @@ public class HallOfFameServiceTests
 		// Assert.
 		Assert.AreEqual(1, result!.UploadsSkipped);
 		Assert.AreEqual(0, result.UploadsProcessed);
-		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!);
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!, default!);
 	}
 
 	#endregion
@@ -1573,7 +1589,7 @@ public class HallOfFameServiceTests
 
 	private void ArrangeReplay(WotInspectorBattle battle)
 	{
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), _attachmentMock).Returns(battle);
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), _attachmentMock, Arg.Any<IDiscordMember>()).Returns(battle);
 		_vehiclesRepositoryMock.GetByIdAsync(VehicleId).Returns(new WotbVehicle { TankId = VehicleId, Name = "Tiger II", Tier = 8 });
 	}
 

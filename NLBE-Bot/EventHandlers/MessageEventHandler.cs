@@ -193,33 +193,51 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	/// </summary>
 	private async Task ProcessReplayResult(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member)
 	{
-		WotInspectorBattle? battle = null;
-		bool wasReplay = false;
+		// Only the first replay of a message is read: every replay is downloaded and uploaded to WotInspector.
+		IDiscordAttachment? attachment = message.Attachments.FirstOrDefault(ReplayFile.IsReplay);
 
-		foreach (IDiscordAttachment attachment in message.Attachments.Where(attachment => attachment.FileName.EndsWith(".wotbreplay")))
+		if (attachment == null)
 		{
-			_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; reading the result.", attachment.FileName, member.Username, channel.Name);
-			await _messageService.ConfirmCommandExecuting(message);
-			wasReplay = true;
-			battle = await _replayService.GetReplayInfo(string.Empty, attachment);
+			return;
 		}
 
-		if (!wasReplay)
+		_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; reading the result.", ReplayFile.CleanFileName(attachment.FileName), member.Username, channel.Name);
+		await _messageService.ConfirmCommandExecuting(message);
+		WotInspectorBattle? battle;
+
+		try
 		{
+			battle = await _replayService.GetReplayInfo(string.Empty, attachment, member);
+		}
+		catch (ReplayRefusedException ex)
+		{
+			// Logged by the attachment service; the member is told why.
+			await _messageService.SendMessage(channel, member, guild.Name, ex.Message);
+			await MarkReplayFailedAsync(message);
 			return;
 		}
 
 		if (battle == null)
 		{
 			_logger.LogWarning("Replay from {Username} could not be read (WotInspector returned no battle).", member.Username);
-			IDiscordEmoji inProgressEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!;
-			IDiscordEmoji errorEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.ERROR_REACTION)!;
-
-			await message.DeleteReactionsEmojiAsync(inProgressEmoji);
-			await message.CreateReactionAsync(errorEmoji);
+			await MarkReplayFailedAsync(message);
 			return;
 		}
 
+		await PostReplayResultAsync(guild, channel, message, battle);
+	}
+
+	private async Task MarkReplayFailedAsync(IDiscordMessage message)
+	{
+		IDiscordEmoji inProgressEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!;
+		IDiscordEmoji errorEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.ERROR_REACTION)!;
+
+		await message.DeleteReactionsEmojiAsync(inProgressEmoji);
+		await message.CreateReactionAsync(errorEmoji);
+	}
+
+	private async Task PostReplayResultAsync(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, WotInspectorBattle battle)
+	{
 		string eventDescription = await GetWeeklyEventDescription(guild, battle);
 		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
 		maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map);
@@ -233,7 +251,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		};
 		await _messageService.CreateEmbed(channel, embedOptions, message);
 		await _messageService.ConfirmCommandExecuted(message);
-		_logger.LogInformation("Replay result posted: {Title}, player {PlayerName}, vehicle {VehicleId}, map {MapId}, {Damage} damage.", battle.Title, battle.PlayerName, battle.VehicleDescr, battle.MapId, battle.DamageMade);
+		_logger.LogInformation("Replay result posted: {Title}, player {PlayerName}, vehicle {VehicleId}, map {MapId}, {Damage} damage.", ReplayFile.CleanText(battle.Title), ReplayFile.CleanText(battle.PlayerName), battle.VehicleDescr, battle.MapId, battle.DamageMade);
 	}
 
 	private async Task<string> GetWeeklyEventDescription(IDiscordGuild guild, WotInspectorBattle battle)

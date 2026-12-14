@@ -202,6 +202,8 @@ public static class Program
 	{
 		IOptions<BotOptions>? optionsWrapper = provider.GetService<IOptions<BotOptions>>() ?? throw new InvalidOperationException("IOptions<BotOptions> is not registered in the service provider.");
 		BotOptions options = optionsWrapper.Value;
+		// WotInspector reads the replay while the upload waits; a slow upload must not hold up the replay handler.
+		client.Timeout = TimeSpan.FromSeconds(options.Replays.UploadTimeoutInSeconds);
 		ILogger<WotInspectorConnection> logger = provider.GetRequiredService<ILogger<WotInspectorConnection>>();
 
 		return new WotInspectorConnection(client, logger, options.WotInspectorApi.BaseUri);

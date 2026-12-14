@@ -104,4 +104,17 @@ public class DiscordStringExtensionsTests
 		// Assert.
 		Assert.AreEqual("Line1\nLine2", result);
 	}
+
+	[TestMethod]
+	[DataRow("Player_1", "Player_1")]
+	[DataRow("**bold** [link](https://x)", "\\*\\*bold\\*\\* \\[link\\]\\(https://x\\)")]
+	[DataRow("`code` ~~x~~ ||spoiler|| > quote # head", "\\`code\\` \\~\\~x\\~\\~ \\|\\|spoiler\\|\\| \\> quote \\# head")]
+	[DataRow("@everyone <@123> <@&456>", "@\u200Beveryone <@\u200B123\\> <@\u200B&456\\>")]
+	[DataRow("line\nbreak\u202E", "line break")]
+	[DataRow("", "")]
+	public void EscapeUserText_MakesUntrustedTextSafeForDiscord(string text, string expected)
+	{
+		// Act & Assert.
+		Assert.AreEqual(expected, text.EscapeUserText());
+	}
 }

@@ -60,11 +60,22 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return new Tuple<string, IDiscordMessage?>("Kanaal is niet geschikt voor HOF.", null);
 		}
 
-		WotInspectorBattle? replayInfo = await _replayService.GetReplayInfo(title, attachment);
+		WotInspectorBattle? replayInfo;
+
+		try
+		{
+			replayInfo = await _replayService.GetReplayInfo(title, attachment, member);
+		}
+		catch (ReplayRefusedException ex)
+		{
+			// Logged by the attachment service; the member is told why.
+			await _messageService.SendMessage(channel, member, guild.Name, ex.Message);
+			return new Tuple<string, IDiscordMessage?>(ex.Message, null);
+		}
 
 		if (replayInfo == null)
 		{
-			_logger.LogWarning("Replay {FileName} of {Username} could not be read; Hall of Fame check skipped.", attachment.FileName, member.Username);
+			_logger.LogWarning("Replay {FileName} of {Username} could not be read; Hall of Fame check skipped.", ReplayFile.CleanFileName(attachment.FileName), member.Username);
 			return new Tuple<string, IDiscordMessage?>("Replayobject was null.", null);
 		}
 
@@ -75,7 +86,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	{
 		if (battle.BattleType is not (0 or 1)) // 0 = encounter, 1 = supremacy
 		{
-			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: battle type {BattleType} is not a standard battle.", battle.Id, battle.PlayerName, battle.BattleType);
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: battle type {BattleType} is not a standard battle.", battle.Id, ReplayFile.CleanText(battle.PlayerName), battle.BattleType);
 			IDiscordMessage? rejection = await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Je mag enkel de standaardbattles gebruiken! (Geen speciale gamemodes)**");
 			return await ShowReplayResult(guild, battle, channel, rejection);
 		}
@@ -84,10 +95,10 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		{
 			if (battle.RoomTypeAsString.Length == 0)
 			{
-				_logger.LogWarning("Replay {BattleId} of {PlayerName} has unknown room type {RoomType}; add it to WotInspectorBattle.RoomTypeAsString.", battle.Id, battle.PlayerName, battle.RoomType);
+				_logger.LogWarning("Replay {BattleId} of {PlayerName} has unknown room type {RoomType}; add it to WotInspectorBattle.RoomTypeAsString.", battle.Id, ReplayFile.CleanText(battle.PlayerName), battle.RoomType);
 			}
 
-			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: room type {RoomType} is not allowed.", battle.Id, battle.PlayerName, battle.RoomTypeAsString);
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: room type {RoomType} is not allowed.", battle.Id, ReplayFile.CleanText(battle.PlayerName), battle.RoomTypeAsString);
 			IDiscordMessage? rejection = await _messageService.SayCannotBePlayedAt(channel, member, guild.Name, battle.RoomTypeAsString);
 			return await ShowReplayResult(guild, battle, channel, rejection);
 		}
@@ -135,7 +146,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 		if (clanId == null || !_options.ClanIds.Contains(clanId.Value))
 		{
-			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: clan {ClanId} is not an NLBE clan.", battle.Id, battle.PlayerName, clanId);
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: clan {ClanId} is not an NLBE clan.", battle.Id, ReplayFile.CleanText(battle.PlayerName), clanId);
 			return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Enkel replays van NLBE-clanleden mogen gebruikt worden!**"));
 		}
 
@@ -152,18 +163,18 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		switch (result.Status)
 		{
 			case HofEntryStatus.AlreadyPresent:
-				_logger.LogInformation("Replay {BattleId} of {PlayerName} is already in the Hall of Fame.", battle.Id, battle.PlayerName);
+				_logger.LogInformation("Replay {BattleId} of {PlayerName} is already in the Hall of Fame.", battle.Id, ReplayFile.CleanText(battle.PlayerName));
 				return await SayReplayAlreadyAdded(guild, battle, channel);
 
 			case HofEntryStatus.NotGoodEnough:
 				_logger.LogInformation("Replay {BattleId} of {PlayerName} not added to the Hall of Fame: {Damage} damage in the {VehicleName} does not beat the lowest entry ({LowestDamage}).",
-					battle.Id, battle.PlayerName, battle.DamageMade, vehicle.Name, result.LowestDamage);
+					battle.Id, ReplayFile.CleanText(battle.PlayerName), battle.DamageMade, vehicle.Name, result.LowestDamage);
 				string description = await _replayService.GetDescriptionForReplay(guild, battle, 0);
 				return ToResult(await _messageService.SayReplayNotWorthy(channel, battle, description, lastCreatedDiscordMessage));
 
 			case HofEntryStatus.Added:
 				_logger.LogInformation("Replay {BattleId} of {PlayerName} added to the Hall of Fame of the {VehicleName}: position {Position} with {Damage} damage.",
-					battle.Id, battle.PlayerName, vehicle.Name, result.Position, battle.DamageMade);
+					battle.Id, ReplayFile.CleanText(battle.PlayerName), vehicle.Name, result.Position, battle.DamageMade);
 				string extraDescription = await _replayService.GetDescriptionForReplay(guild, battle, result.Position);
 				return ToResult(await _messageService.SayReplayIsWorthy(channel, battle, extraDescription, result.Position, vehicle.Name, lastCreatedDiscordMessage));
 
@@ -477,7 +488,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 					}
 
 					// Underscores in player names would be interpreted as markdown, so they are replaced by a look-alike.
-					string player = sortedTankHofList[i].Speler.Replace("\\", string.Empty).Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
+					string player = sortedTankHofList[i].Speler.Replace("\\", string.Empty).EscapeUserText().Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
 					sb.AppendLine($"{i + 1}. [{player}]({sortedTankHofList[i].Link}) `{sortedTankHofList[i].Damage} dmg`");
 				}
 
@@ -824,7 +835,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	private static bool IsMissedUpload(IDiscordMessage message, HashSet<string> handledReactions)
 	{
 		return message.Author?.IsBot == false &&
-			   message.Attachments?.Any(IsReplayAttachment) == true &&
+			   message.Attachments?.Any(ReplayFile.IsReplay) == true &&
 			   !(message.Reactions ?? []).Any(reaction => handledReactions.Contains(reaction.Emoji.Name));
 	}
 
@@ -840,7 +851,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return;
 		}
 
-		string fileName = message.Attachments.First(IsReplayAttachment).FileName;
+		string fileName = ReplayFile.CleanFileName(message.Attachments.First(ReplayFile.IsReplay).FileName);
 		result.UploadsProcessed++;
 		result.MissedUploads.Add(new HofMissedUpload(member.Username, message.CreationTimestamp, fileName));
 
@@ -884,26 +895,28 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	/// <returns><c>false</c> when the message has no replay.</returns>
 	public async Task<bool> ProcessUpload(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member)
 	{
-		IDiscordAttachment? replayAttachment = message.Attachments?.FirstOrDefault(IsReplayAttachment);
+		IDiscordAttachment? replayAttachment = message.Attachments?.FirstOrDefault(ReplayFile.IsReplay);
 
 		if (replayAttachment == null)
 		{
 			return false;
 		}
 
+		string fileName = ReplayFile.CleanFileName(replayAttachment.FileName);
+
 		if (!_uploadsInProgress.TryAdd(message.Id, 0))
 		{
 			// For example a missed upload found after a reconnect, while the check that started before it is still running.
-			_logger.LogDebug("Replay {FileName} from {Username} is already being checked; not checked again.", replayAttachment.FileName, member.Username);
+			_logger.LogDebug("Replay {FileName} from {Username} is already being checked; not checked again.", fileName, member.Username);
 			return true;
 		}
 
 		try
 		{
-			_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; checking it for the Hall of Fame.", replayAttachment.FileName, member.Username, channel.Name);
+			_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; checking it for the Hall of Fame.", fileName, member.Username, channel.Name);
 			await _messageService.ConfirmCommandExecuting(message);
 			Tuple<string, IDiscordMessage?> returnedTuple = await Handle(string.Empty, replayAttachment, channel, guild, member, message);
-			_logger.LogInformation("Hall of Fame check of replay {FileName} finished: {Result}", replayAttachment.FileName, string.IsNullOrEmpty(returnedTuple.Item1) ? "no message" : returnedTuple.Item1);
+			_logger.LogInformation("Hall of Fame check of replay {FileName} finished: {Result}", fileName, string.IsNullOrEmpty(returnedTuple.Item1) ? "no message" : returnedTuple.Item1);
 			await HofAfterUpload(returnedTuple, message);
 			return true;
 		}
@@ -911,11 +924,6 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		{
 			_uploadsInProgress.TryRemove(message.Id, out _);
 		}
-	}
-
-	private static bool IsReplayAttachment(IDiscordAttachment attachment)
-	{
-		return attachment.FileName?.EndsWith(".wotbreplay", StringComparison.OrdinalIgnoreCase) == true;
 	}
 
 	/// <summary>
