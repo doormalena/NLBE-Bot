@@ -1,0 +1,278 @@
+# Replays and Hall of Fame
+
+This document describes what the bot does with replay files that members post, how a replay gets a place in the Hall of Fame, why a replay is refused, the Hall of Fame commands, and how the bot catches up on uploads it missed. It describes the behavior as built today and is written for moderators and members. For the overall structure, see [Architecture](architecture.md); for the member flows, see [User management](user-management.md).
+
+| Topic | Code |
+|---|---|
+| [Posting a replay](#posting-a-replay) | `MessageEventHandler.HandleMessageCreated` |
+| [Why a replay is refused](#why-a-replay-is-refused) | `AttachmentService.ReadReplayAsync` |
+| [The Hall of Fame](#the-hall-of-fame) | `HallOfFameService` |
+| [Hall of Fame commands](#hall-of-fame-commands) | `BotCommands` |
+| [Catching up on missed uploads](#catching-up-on-missed-uploads) | `MessageEventHandler.CatchUpUploads`, `HallOfFameService.ProcessMissedUploads` |
+| [Replacing the bot application](#replacing-the-bot-application) | `nlbe migratehof` |
+
+Like all events, a posted replay is dropped when `nlbe ignore events` is active or when it comes from another server than `NLBEBot:ServerId`.
+
+## Posting a replay
+
+A replay is a `.wotbreplay` file (the extension is checked in any letter case) attached to a message. The bot only looks at messages of members (never of bots) in three channels:
+
+| Channel (`NLBEBot:ChannelIds`) | What the bot does |
+|---|---|
+| `MasteryReplays`, posted by a member with the `Nlbe` or `Nlbe2` role | Reads the replay and checks it for the [Hall of Fame](#the-hall-of-fame). |
+| `MasteryReplays`, posted by anyone else | Only posts the result. The replay never gets a Hall of Fame position. |
+| `ReplayResults` | Only posts the result. |
+| `BotTest` | Only posts the result, also for clan members. |
+
+Messages in other channels, or from someone who is no longer a member of the server, are ignored. Only the first replay of a message is read; other attachments are ignored.
+
+```mermaid
+flowchart TD
+    start(["Message with a .wotbreplay"]) --> chan{"Channel: MasteryReplays,<br/>ReplayResults or BotTest,<br/>author a member, not a bot?"}
+    chan -->|no| ignore(["Ignored"])
+    chan -->|yes| clan{"MasteryReplays and<br/>role Nlbe or Nlbe2?"}
+    clan -->|yes| hof["Hall of Fame check<br/>(see the Hall of Fame flow)"]
+    clan -->|no| react1["Reaction: hourglass"]
+    react1 --> read["Read the replay<br/>(size, rate and queue limits,<br/>zip check, WotInspector upload)"]
+    read -->|refused| refused["Answer with the reason<br/>(see Why a replay is refused)<br/>Reaction: X"]
+    read -->|"no result<br/>(timeout, WotInspector has no battle)"| nothing["Warning in the log<br/>Reaction: X, no message"]
+    read -->|battle| result["Reply with the embed 'Resultaat':<br/>map image, WotInspector link, details<br/>(weekly event line when it counts)"]
+    result --> done["Reaction: check mark"]
+```
+
+### The result message
+
+The result is an embed titled `Resultaat`, posted as a reply to the replay. It has the map image as thumbnail (when the map is known) and these lines:
+
+| Line | Content |
+|---|---|
+| `Link` | A link with the title of the replay, or "tank, map" (for example `M47 Chevalier, Himmelsdorf`), to the replay on WotInspector. When there is no title, no tank and no map, the text is `Bekijk de replay op WotInspector`. |
+| `Player` and `Clan` | The player name from the replay and the current clan tag of that player (empty without a clan). |
+| `Vehicle` and `Tier` | The tank and its tier (as an emoji). |
+| `Damage`, `Damage assisted (total)`, `Damage blocked`, `Exp. base`, `Shots penned`, `Enemies destroyed` | The scores of the player in the battle. |
+| `Map`, `Type`, `Mode`, `Result`, `Start Time` | The map, the battle type, the room type, victory, defeat or draw, and when the battle started. |
+| `Hall of Fame position` | Only when the replay got a Hall of Fame position. |
+| `Achievements:` | The achievements the player earned, in a code block. |
+
+Text from the replay (player name, title) is shown with markdown and mentions escaped, so a replay cannot ping anyone. When the tank cannot be found in the vehicle list, the bot logs a warning and leaves the details out.
+
+### The weekly event line
+
+When the `WeeklyEvent` [feature](../README.md#feature-switches) is on and the replay counts for the running weekly event (the tank of the event, a normal, rating or tournament room, played during the week of the event), the result starts with a line such as `🎉 Gefeliciteerd, je hebt nu de beste score voor **schade** in het wekelijkse event!` (or, for several categories, `...voor meerdere onderdelen van het wekelijkse event:` followed by a list). That line is only there when the replay beat the best score of at least one category. If checking the weekly event fails, the result is shown without the line.
+
+### Reactions on the upload
+
+The bot reacts on the member's message so everybody can see where it is.
+
+| Reaction | Meaning |
+|---|---|
+| ⏳ | The bot is reading the replay. |
+| ✅ | The result was posted (replays that are not checked for the Hall of Fame). |
+| 👍 | The replay was added to the Hall of Fame. |
+| 👎 | The replay was read, but did not get into the Hall of Fame (not good enough, or already in it). |
+| ❌ | The replay was refused, could not be read, or was rejected for the Hall of Fame. The bot's answer (when it has one) says why. |
+
+An upload that still has no 👍, 👎 or ❌ was never finished by the bot (for example because it was offline); see [Catching up on missed uploads](#catching-up-on-missed-uploads).
+
+## Why a replay is refused
+
+A replay is untrusted input: it is downloaded by the bot and uploaded to WotInspector. So it is checked first. These limits are set under `NLBEBot:Replays` (see the [README](../README.md#other-settings)). The bot answers with a plain message in the channel and puts ❌ on the upload. Every refusal is logged at `Information`.
+
+| Reason | Limit | Answer of the bot |
+|---|---|---|
+| The attachment is too large (checked before it is downloaded) | `MaxSizeInBytes`, 5 MB | `Deze replay is te groot (6,2 MB; het maximum is 5 MB). Een replay is meestal kleiner dan 1 MB.` |
+| The attachment turns out to be larger while downloading (Discord reported a smaller size) | `MaxSizeInBytes` | `Deze replay is te groot; het maximum is 5 MB.` |
+| The member sent too many replays | `MaxPerMemberPerMinute`, 5 per minute | `Je hebt de afgelopen minuut al 5 replay(s) gestuurd. Wacht even en stuur de replay dan opnieuw.` |
+| Too many replays wait to be read | `MaxConcurrentReads`, 2 at the same time; the bot waits at most 2 minutes for a turn | `De bot is druk bezig met andere replays. Stuur de replay over een paar minuten opnieuw.` |
+| The file is not a zip archive (a replay is one) | | `Dit bestand is geen geldige replay van World of Tanks Blitz.` |
+
+The numbers in the answers follow the configured values (the size in megabytes with a decimal comma). The check on the zip archive looks at the first bytes of the file, so a renamed picture or document is refused.
+
+Some failures give no answer, only ❌ and a warning in the log: the download or the upload to WotInspector took longer than `DownloadTimeoutInSeconds` or `UploadTimeoutInSeconds`, or WotInspector returned no battle. Send the replay again later.
+
+## The Hall of Fame
+
+The Hall of Fame (HOF) lists the best replays per tank. It lives in the `HallOfFame` channel as one embed message per tier, titled `Tier` followed by the tier as an emoji (messages are ordered from tier 10 at the top to tier 1 at the bottom). Every tank is a field, with a line per entry:
+
+```text
+1. [PlayerName](link to the replay) `2345 dmg`
+```
+
+A tier message holds at most 15 tanks; when a tier has more, the bot adds a second message for it. A tier without replays says `Nog geen replays aan deze tier toegevoegd.`. When a tier message is missing, the bot creates it and moves the lower tiers down. The bot reads the latest 100 messages of the channel.
+
+### When a replay gets a position
+
+Only a replay that a member with the `Nlbe` or `Nlbe2` role posts in the `MasteryReplays` channel is checked. The checks run in this order; the first that fails ends the check.
+
+```mermaid
+flowchart TD
+    start(["Replay of an NLBE member<br/>in MasteryReplays"]) --> read["Read the replay<br/>(refused: see above, reaction X)"]
+    read --> typ{"Battle type<br/>encounter or supremacy?"}
+    typ -->|no| rej1["'Je mag enkel de standaardbattles gebruiken!'<br/>Result without position, reaction X"]
+    typ -->|yes| room{"Room type normal,<br/>tournament or rating?"}
+    room -->|no| rej2["'De battle mag niet in een ... room gespeeld zijn!'<br/>Result without position, reaction X"]
+    room -->|yes| clan{"Clan of the player in the replay<br/>in NLBEBot:ClanIds?"}
+    clan -->|no| rej3["'Enkel replays van NLBE-clanleden mogen gebruikt worden!'<br/>Reaction X"]
+    clan -->|yes| tank{"Tank found?"}
+    tank -->|no| rej4["'De tank van de replay kon niet gevonden worden!'<br/>Reaction X"]
+    tank -->|yes| present{"Replay already<br/>in the Hall of Fame?"}
+    present -->|yes| already["'Helaas... Deze replay staat er al in.'<br/>Reaction thumbs down"]
+    present -->|no| full{"Tank has 3 entries?"}
+    full -->|no| add["Add the entry"]
+    full -->|yes| better{"More damage than<br/>the lowest entry?"}
+    better -->|no| notgood["'Helaas...' not good enough<br/>Reaction thumbs down"]
+    better -->|yes| replace["Add the entry,<br/>remove the lowest one"]
+    add --> sort["Sort on damage, number the entries,<br/>edit the tier message"]
+    replace --> sort
+    sort -->|edited| worthy["'Hoera! :trophy:' with the position<br/>Reaction thumbs up"]
+    sort -->|"edit failed"| failed["'De Hall Of Fame kon niet aangepast worden!'<br/>Reaction X"]
+```
+
+The rules in short:
+
+- **Who:** the player in the replay must be in one of the NLBE clans (`NLBEBot:ClanIds`, by default 865 and 48814). This is the clan the replay says the player is in at the time of the battle, not the Discord role of the poster: a clan member posting a replay of someone outside the clan is refused.
+- **Which battles:** standard battles only (encounter and supremacy), in a normal, tournament or rating room. Special game modes and training rooms are refused with the answers above. For these rejections, the bot still posts the normal `Resultaat` embed (without a position) after its answer.
+- **Per tier and tank:** the entries are kept per tank, under the tier of the tank. A tank has at most 3 positions.
+- **Order:** by damage, highest first. With equal damage, the entry that was added last comes first. A player can hold more than one position in the same tank.
+- **Replacing a result:** when a tank has 3 entries, a new replay only gets in with more damage than the lowest entry (equal damage is not enough). It then replaces the lowest entry, whoever that belongs to. The entries below move up or down accordingly.
+- **Duplicates:** a replay is recognized by its WotInspector ID, so posting the same replay again changes nothing.
+
+The result of a replay that got a position is posted as a reply to the upload, titled `Hoera! :trophy:`, with the text `Je replay staat op **plaats 2** in de Hall Of Fame van de <tank>!` followed by the usual result lines (including `Hall of Fame position`). A replay that was not good enough gets the title `Helaas...` and the text `De statistieken van deze replay waren onvoldoende om in de Hall Of Fame te komen te staan!`.
+
+Other answers the bot can give while checking a replay:
+
+| Answer | When |
+|---|---|
+| `**Er ging iets mis bij het controleren van de HOF!**` followed by `**Dit is een speciale replay waardoor de gegevens niet fatsoenlijk ingelezen konden worden!**` | An unexpected error while checking the replay (logged at `Error`). |
+| `**De Hall Of Fame kon niet aangepast worden!**` | The tier message could not be edited. The message gets the tool reaction as a maintenance mark. See [Replacing the bot application](#replacing-the-bot-application). |
+| `**Het bericht van de tier van de replay kon niet gevonden worden!**` | No tier message was found or created, for example when the `HallOfFame` channel is missing, or when the channel holds tier messages of another bot (see below). |
+
+A replay that lacks the player data gets no answer in Discord, only a warning in the log and ❌.
+
+## Hall of Fame commands
+
+All commands start with `nlbe ` and show ⏳ while running and ✅ when done (❌ when it fails). A member without the required role gets the embed `Geen toegang` with `:raised_back_of_hand: Je hebt onvoldoende rechten om dit commando uit te voeren!`. The roles are the ones configured under `NLBEBot:RoleIds`. A name with a space must be put between quotes, for example `nlbe hofplayer "Some Player"`.
+
+| Command | Aliases | Who may use it | What it does |
+|---|---|---|---|
+| `nlbe hof` | `hf` | `Nlbe`, `Nlbe2` | Lists every player in the Hall of Fame with their number of positions, highest first. |
+| `nlbe hofplayer <name>` | `hofp`, `hp`, `hofplaye`, `hofplay`, `hofpla`, `hofpl`, `hfplayer` | `Nlbe`, `Nlbe2` | Shows the positions of one player. |
+| `nlbe removeplayerhof <name>` | `verwijderspelerhof` | `DiscordAdmin`, `Deputy` | Removes a player from the Hall of Fame. |
+| `nlbe renameplayerhof <old name> <new name>` | `hernoemspelerhof` | `DiscordAdmin`, `Deputy` | Changes the name of a player in the Hall of Fame. |
+| `nlbe resethof` | `res`, `rese`, `rest`, `rst`, `rset`, `reset` | `Administrator`, `DiscordAdmin` | Empties the Hall of Fame. |
+| `nlbe migratehof` | `migreerhof` | `Administrator`, `DiscordAdmin` | Reposts the Hall of Fame as this bot and restores missed entries. |
+
+### hof and hofplayer
+
+`nlbe hof` posts an embed titled `Hall Of Fame plekken per speler`, with a code block that lists each player and their number of positions, the player with the most positions first. It reads the tier messages in the `HallOfFame` channel.
+
+`nlbe hofplayer <name>` posts `Hall Of Fame plekken van <name>` with a field per tier, listing the player's positions per tank. The name is not case sensitive. For a player without positions, the description says `Deze speler heeft nog geen plekken in de Hall Of Fame gehaald.`
+
+Underscores in names are shown as a look-alike character in the Hall of Fame (otherwise Discord would read them as markdown). The commands handle that for you: type the name with a normal underscore.
+
+### removeplayerhof and renameplayerhof
+
+Both change the tier messages directly, without confirmation. The name must match the name in the Hall of Fame exactly, including capitals. The player is changed in every tier where they appear; the bot answers per tier:
+
+| Command | Answer per tier | When the name is not found |
+|---|---|---|
+| `removeplayerhof` | `**<name> werd verwijdert uit tier <emoji>**` | `**Persoon met `<name>` als naam komt niet voor in de HOF.**` |
+| `renameplayerhof` | `**<old name> werd verandert naar <new name> in tier <emoji>**` | `**Persoon met `<old name>` als naam komt niet voor in de HOF.**` |
+
+After removing a player, the places in that tank move up (the remaining entries are numbered again). Use `renameplayerhof` when a player changed their in-game name, so their positions stay together. The commands answer `**Hall Of Fame kanaal kon niet gevonden worden!**` when the `HallOfFame` channel is missing. Like every edit of a tier message, they only work on messages that this bot posted (see [Replacing the bot application](#replacing-the-bot-application)).
+
+### resethof
+
+`nlbe resethof` removes all replays from the Hall of Fame: every tier message is reset to `Nog geen replays aan deze tier toegevoegd.`, missing tier messages are created and extra ones are deleted, so there is one message for each tier 1 to 10 afterwards. Pinned messages in the channel are left alone. When it is done, the bot answers `**De Hall Of Fame is gereset!**`.
+
+**There is no confirmation for this command.** It runs as soon as someone with the `Administrator` or `DiscordAdmin` role sends it. The entries are not kept anywhere else, except in the old results in the replay channels, which `nlbe migratehof` can use to restore them (see below).
+
+### migratehof
+
+`nlbe migratehof` repairs the Hall of Fame after the bot application was replaced, and also restores entries that never reached it. It first shows a preview and changes nothing until the caller confirms.
+
+```mermaid
+flowchart TD
+    start(["nlbe migratehof"]) --> preview["Preview: tier messages to repost,<br/>results to add, missed uploads to check"]
+    preview --> any{"Anything to do?"}
+    any -->|no| nothing["'Er is niets te migreren of te herstellen:<br/>de Hall Of Fame is bijgewerkt.'"]
+    any -->|yes| ask["Show the preview<br/>'Typ ja binnen 5 minuten om dit uit te voeren.'"]
+    ask --> answer{"Caller answers 'ja'<br/>within 5 minutes?"}
+    answer -->|"no, other answer or none"| cancel["'Geannuleerd: er is niets aangepast.'"]
+    answer -->|yes| repost["Repost all tier messages as this bot<br/>(same order), then delete the old ones"]
+    repost --> restore["Restore from the MasteryReplays channel,<br/>since the bot joined the server, oldest first"]
+    restore --> summary["Summary: 'Hall Of Fame hersteld!'"]
+```
+
+The preview (`Voorbeeld van nlbe migratehof: er is nog niets aangepast.`) shows how many tier messages are reposted (and how many of them are from another bot), the results that would be added (up to 10 listed, with player, tank, tier, damage and position), and the missed uploads that would be checked (up to 10 listed). The caller must answer `ja` (capitals do not matter) in the same channel, within 5 minutes; anything else cancels.
+
+After the confirmation:
+
+1. **Repost.** Every tier message is posted again by this bot, in the same order, and only then are the old messages deleted, so a failure never loses entries. Answer: `**<n> Hall Of Fame bericht(en) opnieuw geplaatst!**` (or `**Alle Hall Of Fame berichten zijn al van deze bot.**`).
+2. **Restore.** The bot reads the `MasteryReplays` channel from the moment it joined the server and:
+   - adds results of the bot that report a Hall of Fame position (`Hall of Fame position`, in older messages `Positie in HOF`) but are not in the Hall of Fame;
+   - checks replay uploads of NLBE members that the bot never finished, as if they were just uploaded (the result is posted as a reply to the upload).
+3. The usual rules apply, so running the command again is safe: a replay that is in the Hall of Fame is skipped, and a tank with 3 entries only takes a replay with more damage than its lowest entry.
+
+The final answer is `**Hall Of Fame hersteld!**` with the number of results added, already present and no longer good enough, the number of missed uploads checked and skipped (the author is no longer an NLBE member) and the number of failures (`Mislukt: <n> (zie het log).`).
+
+## Catching up on missed uploads
+
+Discord does not keep events while the bot is offline, so a replay posted during downtime would be forgotten. On startup, and after a reconnect that starts a new session, `HandleGuildAvailable` runs `CatchUpUploads` as part of the [catch-up after downtime](user-management.md#catching-up-after-downtime).
+
+```mermaid
+flowchart TD
+    start(["CatchUpUploads"]) --> since["Since: the last successful check<br/>(IBotState.LastMissedUploadsCheck),<br/>the first time since the bot joined the server"]
+    since --> foreign{"Tier messages in the Hall of Fame<br/>posted by another bot?"}
+    foreign -->|yes| warn["Warning in the log, nothing checked,<br/>the moment is not saved"]
+    foreign -->|no| read["Read the MasteryReplays channel since then"]
+    read --> pick["Uploads by members with a .wotbreplay<br/>and none of the reactions thumbs up, thumbs down or X<br/>(older than the start of this check)"]
+    pick --> author{"Author still has<br/>the Nlbe or Nlbe2 role?"}
+    author -->|no| skip["Skipped (Information log)"]
+    author -->|yes| normal["Normal Hall of Fame check<br/>(result as a reply, reaction)"]
+    normal --> save["Save the moment of this check"]
+    skip --> save
+```
+
+- Only the `MasteryReplays` channel is checked, and only uploads that the bot never finished: those without 👍, 👎 or ❌. An upload with only ⏳ counts too (the bot was stopped while reading it).
+- Uploads posted after the check started are handled as they come in, and an upload that is already being checked is not checked twice.
+- The moment of the check is saved only when it completed. Otherwise the same period is checked again on the next start or reconnect.
+- The check is skipped while `nlbe ignore events` is active.
+
+### Warning: tier messages posted by another bot
+
+Discord only lets a bot edit its own messages. When the `HallOfFame` channel still holds tier messages that an earlier bot application posted, this bot cannot add replays to them. The bot then logs (and, as it is a warning, writes to the Windows Event Log):
+
+```text
+Missed replay uploads not checked: <n> Hall of Fame tier message(s) were posted by another bot. Run nlbe migratehof first.
+```
+
+What to do:
+
+1. Check that `NLBEBot:BotUserId` is the user ID of the bot application in use (the bot logs an error on startup when it differs). The bot compares this ID with the author of each tier message.
+2. Run `nlbe migratehof` and answer `ja` to the preview (needs the `Administrator` or `DiscordAdmin` role). It reposts the tier messages as this bot and then restores the missed uploads itself.
+3. From then on, the check for missed uploads works by itself again.
+
+Until then, a replay of a clan member in the `MasteryReplays` channel gets `**De Hall Of Fame kon niet aangepast worden!**` or `**Het bericht van de tier van de replay kon niet gevonden worden!**` (the bot logs an error that the channel contains tier messages posted by another bot). Those uploads get ❌, so the catch-up does not pick them up again: after `nlbe migratehof`, ask the member to post the replay again.
+
+## Replacing the bot application
+
+The steps to take when a new bot application replaces the old one are in the [Discord application setup guide](discord-application-setup-guide.md#replacing-the-bot-application): set `NLBEBot:BotUserId` and run `nlbe migratehof` once. The bot needs these permissions in the channels involved (see [Required Discord permissions](discord-application-setup-guide.md#6-required-discord-permissions)):
+
+| Channel | Why |
+|---|---|
+| `MasteryReplays` | Read the uploads, reply with the result, react, and read the history for `nlbe migratehof` and the catch-up. |
+| `ReplayResults` | Reply with the result and react. |
+| `HallOfFame` | Edit its own tier messages, read the history, and delete the old messages in `nlbe migratehof`. |
+
+## Settings
+
+| Setting | Default | Effect |
+|---|---|---|
+| `NLBEBot:ClanIds` | `[ 865, 48814 ]` | The clans whose members' replays get into the Hall of Fame. |
+| `NLBEBot:Replays:MaxSizeInBytes` | 5 MB | Larger attachments are refused. |
+| `NLBEBot:Replays:MaxConcurrentReads` | 2 | Replays read at the same time. |
+| `NLBEBot:Replays:MaxPerMemberPerMinute` | 5 | Replays one member can have read per minute. |
+| `NLBEBot:Replays:DownloadTimeoutInSeconds`, `UploadTimeoutInSeconds` | 30, 60 | Timeouts of the download from Discord and the upload to WotInspector. |
+| `NLBEBot:ChannelIds:MasteryReplays`, `ReplayResults`, `HallOfFame`, `BotTest` | | The channels described above. |
+| `NLBEBot:RoleIds:Nlbe`, `Nlbe2`, `Administrator`, `DiscordAdmin`, `Deputy` | | The roles that decide who is checked for the Hall of Fame and who may use the commands. |
