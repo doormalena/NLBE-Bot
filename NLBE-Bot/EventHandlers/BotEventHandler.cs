@@ -179,7 +179,10 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 
 	internal void HandleSocketErrored(Exception exception)
 	{
-		_logger.LogError(exception, "Gateway connection error.");
+		// A socket error is always followed by SocketClosed, which decides whether it is a problem: an Error (and an alert)
+		// when DSharpPlus does not reconnect, a Warning when it does. Logging the error itself as an Error would alert
+		// on every connection loss that DSharpPlus recovers from.
+		_logger.LogWarning(exception, "Gateway connection error; see the socket close that follows for whether DSharpPlus reconnects.");
 	}
 
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
