@@ -38,16 +38,17 @@ Commands have English names; the former Dutch names still work as aliases. The b
 ## Installation
 
 1. Download `NLBE-Bot-<version>-win-x64.zip` from the [latest release](https://github.com/doormalena/NLBE-Bot/releases/latest) and extract it to `C:\ProgramData\NLBEBot\`.
-2. Set the secrets and check the configuration, see [Configuration](#configuration).
-3. In PowerShell as an administrator, register and start the Windows service. The service restarts itself one minute after a crash.
+2. Check the configuration, see [Configuration](#configuration).
+3. In PowerShell as an administrator, register the Windows service. The service restarts itself one minute after a crash.
 
 	```pwsh
 	sc.exe create "NLBE-Bot" binpath= "C:\ProgramData\NLBEBot\NLBE-Bot.exe" start= auto
 	sc.exe failure "NLBE-Bot" reset= 86400 actions= restart/60000
-	sc.exe start "NLBE-Bot"
 	```
 
-4. Check the log (see [Logs and monitoring](#logs-and-monitoring)): it shows the public IP address, which must be allowed in the Wargaming application.
+4. Set the secrets of the service, see [Secrets](#secrets). The service must exist first, because they are stored in its registry key.
+5. Start the service: `sc.exe start "NLBE-Bot"`.
+6. Check the log (see [Logs and monitoring](#logs-and-monitoring)): it shows the public IP address, which must be allowed in the Wargaming application.
 
 To update, stop the service (`sc.exe stop "NLBE-Bot"`), back up the folder, extract the new release over it and start the service again. Keep your own changes to the configuration files, and keep `botstate.json`, which holds the bot's runtime state.
 
@@ -64,14 +65,35 @@ Never put secrets in the `appsettings` files in the repository.
 | `NLBEBot:DiscordToken` | Bot token of the Discord application. |
 | `NLBEBot:WotbApi:ApplicationId` | ID of the Wargaming application. |
 
-For the Windows service, set them as environment variables of the service (use `__` instead of `:`):
+For the Windows service, set them as environment variables of the service (use `__` instead of `:`), in PowerShell 7 as an administrator:
 
 ```pwsh
-New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\NLBE-Bot" -Name Environment -PropertyType MultiString -Force -Value @(
-	"NLBEBot__DiscordToken=<token>",
-	"NLBEBot__WotbApi__ApplicationId=<application id>"
-)
+# Typed input stays out of the PowerShell history and off the screen.
+$token = Read-Host "Discord token" -MaskInput
+$appId = Read-Host "Wargaming application ID" -MaskInput
+
+New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\NLBE-Bot" `
+	-Name Environment -PropertyType MultiString -Force -Value @(
+		"NLBEBot__DiscordToken=$token",
+		"NLBEBot__WotbApi__ApplicationId=$appId"
+	) | Out-Null
+
+Remove-Variable token, appId
 ```
+
+- Use double quotes, so that `$token` and `$appId` are replaced by their values.
+- Never type a secret in the command itself: PowerShell saves commands in its history file (`%APPDATA%\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt`).
+- `-Force` replaces the whole `Environment` value, so always set both secrets together.
+- The service reads its environment only when it starts: restart it after a change (`Restart-Service NLBE-Bot`).
+
+To check which secrets are set without showing their values:
+
+```pwsh
+(Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\NLBE-Bot").Environment |
+	ForEach-Object { ($_ -split '=', 2)[0] + '=***' }
+```
+
+If a secret is missing or misspelled, the bot does not start and the log names the setting. Local users can read the service's registry key; [#33](https://github.com/doormalena/NLBE-Bot/issues/33) moves the secrets to a better protected place.
 
 For development, use [user secrets](#development).
 
