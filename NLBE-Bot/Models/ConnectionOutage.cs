@@ -14,6 +14,13 @@ internal sealed record ConnectionOutage(DateTimeOffset From, DateTimeOffset To)
 	/// </summary>
 	public ConnectionOutage CombineWith(ConnectionOutage? other)
 	{
-		return other == null ? this : new(From < other.From ? From : other.From, To > other.To ? To : other.To);
+		if (other == null)
+		{
+			return this;
+		}
+
+		DateTimeOffset from = From < other.From ? From : other.From;
+		DateTimeOffset to = To > other.To ? To : other.To;
+		return new(from, to);
 	}
 }

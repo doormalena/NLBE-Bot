@@ -319,7 +319,7 @@ internal sealed class DiscordAlertService(AlertQueue queue,
 			Color = kept.Any(alert => alert.Level >= LogLevel.Error) ? DiscordColor.Red : DiscordColor.Orange,
 			Timestamp = now
 		};
-		builder.AddField("Logbestand", $"logs\\nlbe-bot-{(outage?.From ?? kept.FirstOrDefault()?.Timestamp ?? now):yyyyMMdd}.log", true);
+		builder.AddField("Logbestand", $"logs\\nlbe-bot-{(outage?.From ?? (kept.Count > 0 ? kept[0].Timestamp : now)):yyyyMMdd}.log", true);
 
 		return new DiscordEmbedWrapper(builder.Build());
 	}

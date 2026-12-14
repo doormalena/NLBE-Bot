@@ -462,8 +462,8 @@ public class DiscordAlertServiceTests
 
 		// Assert.
 		Assert.AreEqual(DiscordAlertService.MaxKeptAlerts + 5, _service!.KeptCount);
-		StringAssert.Contains(embed.Description, "6 melding(en) konden eerder niet geplaatst worden.");
-		StringAssert.Contains(embed.Description, "5 melding(en) niet getoond; zie het logbestand.");
+		Assert.Contains("6 melding(en) konden eerder niet geplaatst worden.", embed.Description);
+		Assert.Contains("5 melding(en) niet getoond; zie het logbestand.", embed.Description);
 	}
 
 	[TestMethod]
@@ -477,7 +477,7 @@ public class DiscordAlertServiceTests
 
 		// Assert.
 		Assert.IsLessThanOrEqualTo(DiscordAlertService.MaxDescriptionLength, embed.Description.Length);
-		StringAssert.Contains(embed.Description, "(2 u 5 min)");
-		StringAssert.Contains(embed.Description, "melding(en) niet getoond; zie het logbestand.");
+		Assert.Contains("(2 u 5 min)", embed.Description);
+		Assert.Contains("melding(en) niet getoond; zie het logbestand.", embed.Description);
 	}
 }
