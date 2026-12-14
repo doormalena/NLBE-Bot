@@ -7,6 +7,7 @@ using NLBE_Bot.Interfaces;
 using NSubstitute;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 [TestClass()]
@@ -79,6 +80,68 @@ public class DiscordMessageExtensionsTests
 		Assert.HasCount(2, result);
 		Assert.IsTrue(result.Values.Any(list => list.Contains(msg1) && list.Contains(msg2)));
 		Assert.IsTrue(result.Values.Any(list => list.Contains(msg3)));
+	}
+
+	[TestMethod]
+	public void SortMessages_ParsesDayMonthYearAndTime_WhenLineIsValid()
+	{
+		// Arrange.
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Content.Returns("02-06-2024 13:04:05|x");
+
+		// Act.
+		Dictionary<DateTime, List<IDiscordMessage>> result = _utils!.SortMessages([msg]);
+
+		// Assert.
+		Assert.HasCount(1, result);
+		Assert.IsTrue(result.ContainsKey(new DateTime(2024, 6, 2, 13, 4, 5, DateTimeKind.Local)));
+	}
+
+	[TestMethod]
+	[DataRow("")]
+	[DataRow("garbage")]
+	[DataRow("01-06-2024")]
+	[DataRow("31-02-2024 12:00:00|x")]
+	[DataRow("aa-bb-cccc dd:ee:ff|x")]
+	[DataRow("2024-06-01 12:00:00|x")]
+	public void SortMessages_SkipsLine_WhenDateIsMalformed(string content)
+	{
+		// Arrange.
+		IDiscordMessage bad = Substitute.For<IDiscordMessage>();
+		bad.Content.Returns(content);
+		IDiscordMessage good = Substitute.For<IDiscordMessage>();
+		good.Content.Returns("01-06-2024 12:34:56|x");
+
+		// Act.
+		Dictionary<DateTime, List<IDiscordMessage>> result = _utils!.SortMessages([bad, good]);
+
+		// Assert.
+		Assert.HasCount(1, result);
+		Assert.AreEqual(good, result.Values.Single().Single());
+	}
+
+	[TestMethod]
+	public void SortMessages_ParsesTheSameDate_WhenCultureDiffers()
+	{
+		// Arrange.
+		CultureInfo previous = CultureInfo.CurrentCulture;
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Content.Returns("01-06-2024 12:34:56|x");
+
+		try
+		{
+			CultureInfo.CurrentCulture = new CultureInfo("ar-SA");
+
+			// Act.
+			Dictionary<DateTime, List<IDiscordMessage>> result = _utils!.SortMessages([msg]);
+
+			// Assert.
+			Assert.IsTrue(result.ContainsKey(new DateTime(2024, 6, 1, 12, 34, 56, DateTimeKind.Local)));
+		}
+		finally
+		{
+			CultureInfo.CurrentCulture = previous;
+		}
 	}
 
 	[TestMethod]
