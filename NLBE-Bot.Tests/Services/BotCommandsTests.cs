@@ -351,6 +351,29 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
+	public async Task HandleHof_ShouldListPlayersWithEqualCountsByName()
+	{
+		// Arrange.
+		SetCommand("hof", NlbeRoleId);
+		_hallOfFameServiceMock!.GetTankHofsPerPlayer(_guildMock!).Returns(
+		[
+			new("Zed", [Hof("Zed", "Tiger", 1000, 7)]),
+			new("Bob", [Hof("Bob", "Tiger", 1000, 7)]),
+			new("Anna", [Hof("Anna", "Tiger", 1000, 7)]),
+			new("Top", [Hof("Top", "Tiger", 1000, 7), Hof("Top", "IS-7", 3000, 10)]),
+		]);
+
+		// Act.
+		await _commands!.HandleHof(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(e =>
+			e!.Description!.IndexOf("Top") < e.Description.IndexOf("Anna") &&
+			e.Description.IndexOf("Anna") < e.Description.IndexOf("Bob") &&
+			e.Description.IndexOf("Bob") < e.Description.IndexOf("Zed")));
+	}
+
+	[TestMethod]
 	public async Task RunCommandAsync_DoesNotRun_WhenTheCommandHasNoMember()
 	{
 		// Arrange.

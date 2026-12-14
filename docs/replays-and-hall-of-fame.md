@@ -71,8 +71,9 @@ The bot reacts on the member's message so everybody can see where it is.
 | 👍 | The replay was added to the Hall of Fame. |
 | 👎 | The replay was read, but did not get into the Hall of Fame (not good enough, or already in it). |
 | ❌ | The replay was refused, could not be read, or was rejected for the Hall of Fame. The bot's answer (when it has one) says why. |
+| 🔁 | The Hall of Fame could not be changed, so the replay is not added (yet). The next catch-up or `nlbe migratehof` checks the upload once more. If that fails too, the 🔁 is replaced by ❌ and the replay is not checked again. |
 
-An upload that still has no 👍, 👎 or ❌ was never finished by the bot (for example because it was offline); see [Catching up on missed uploads](#catching-up-on-missed-uploads).
+An upload that still has no 👍, 👎 or ❌ (🔁 does not count) was never finished by the bot (for example because it was offline); see [Catching up on missed uploads](#catching-up-on-missed-uploads).
 
 ## Why a replay is refused
 
@@ -144,8 +145,8 @@ Other answers the bot can give while checking a replay:
 | Answer | When |
 |---|---|
 | `**Er ging iets mis bij het controleren van de HOF!**` followed by `**Dit is een speciale replay waardoor de gegevens niet fatsoenlijk ingelezen konden worden!**` | An unexpected error while checking the replay (logged at `Error`). |
-| `**De Hall Of Fame kon niet aangepast worden!**` | The tier message could not be edited. The message gets the tool reaction as a maintenance mark. See [Replacing the bot application](#replacing-the-bot-application). |
-| `**Het bericht van de tier van de replay kon niet gevonden worden!**` | No tier message was found or created, for example when the `HallOfFame` channel is missing, or when the channel holds tier messages of another bot (see below). |
+| `**De Hall Of Fame kon niet aangepast worden! De bot probeert het later nog een keer.**` | The tier message could not be edited. The upload gets 🔁 and is checked once more by the next catch-up or `nlbe migratehof`. The message gets the tool reaction as a maintenance mark. See [Replacing the bot application](#replacing-the-bot-application). |
+| `**Het bericht van de tier van de replay kon niet gevonden worden! De bot probeert het later nog een keer.**` | The upload gets 🔁, like above. No tier message was found or created, for example when the `HallOfFame` channel is missing, or when the channel holds tier messages of another bot (see below). |
 
 A replay that lacks the player data gets no answer in Discord, only a warning in the log and ❌.
 
@@ -164,7 +165,7 @@ All commands start with `nlbe ` and show ⏳ while running and ✅ when done (�
 
 ### hof and hofplayer
 
-`nlbe hof` posts an embed titled `Hall Of Fame plekken per speler`, with a code block that lists each player and their number of positions, the player with the most positions first. It reads the tier messages in the `HallOfFame` channel.
+`nlbe hof` posts an embed titled `Hall Of Fame plekken per speler`, with a code block that lists each player and their number of positions, the player with the most positions first (players with the same number are listed alphabetically). It reads the tier messages in the `HallOfFame` channel.
 
 `nlbe hofplayer <name>` posts `Hall Of Fame plekken van <name>` with a field per tier, listing the player's positions per tank. The name is not case sensitive. For a player without positions, the description says `Deze speler heeft nog geen plekken in de Hall Of Fame gehaald.`
 
@@ -179,7 +180,7 @@ Both change the tier messages directly, without confirmation. The name must matc
 | `removeplayerhof` | `**<name> werd verwijdert uit tier <emoji>**` | `**Persoon met `<name>` als naam komt niet voor in de HOF.**` |
 | `renameplayerhof` | `**<old name> werd verandert naar <new name> in tier <emoji>**` | `**Persoon met `<old name>` als naam komt niet voor in de HOF.**` |
 
-After removing a player, the places in that tank move up (the remaining entries are numbered again). Use `renameplayerhof` when a player changed their in-game name, so their positions stay together. The commands answer `**Hall Of Fame kanaal kon niet gevonden worden!**` when the `HallOfFame` channel is missing. Like every edit of a tier message, they only work on messages that this bot posted (see [Replacing the bot application](#replacing-the-bot-application)).
+After removing a player, the places in that tank move up (the remaining entries are numbered again). A tier message that loses its last entry keeps its title with the tier emoji. Use `renameplayerhof` when a player changed their in-game name, so their positions stay together. The commands answer `**Hall Of Fame kanaal kon niet gevonden worden!**` when the `HallOfFame` channel is missing. Like every edit of a tier message, they only work on messages that this bot posted (see [Replacing the bot application](#replacing-the-bot-application)).
 
 ### resethof
 
@@ -234,7 +235,7 @@ flowchart TD
     skip --> save
 ```
 
-- Only the `MasteryReplays` channel is checked, and only uploads that the bot never finished: those without 👍, 👎 or ❌. An upload with only ⏳ counts too (the bot was stopped while reading it).
+- Only the `MasteryReplays` channel is checked, and only uploads that the bot never finished: those without 👍, 👎 or ❌. An upload with only ⏳ counts too (the bot was stopped while reading it), and so does an upload with 🔁 (the Hall of Fame could not be changed the first time). A second failure replaces the 🔁 by ❌, so a replay is retried only once.
 - Uploads posted after the check started are handled as they come in, and an upload that is already being checked is not checked twice.
 - The moment of the check is saved only when it completed. Otherwise the same period is checked again on the next start or reconnect.
 - The check is skipped while `nlbe ignore events` is active.
@@ -253,7 +254,7 @@ What to do:
 2. Run `nlbe migratehof` and answer `ja` to the preview (needs the `Administrator` or `DiscordAdmin` role). It reposts the tier messages as this bot and then restores the missed uploads itself.
 3. From then on, the check for missed uploads works by itself again.
 
-Until then, a replay of a clan member in the `MasteryReplays` channel gets `**De Hall Of Fame kon niet aangepast worden!**` or `**Het bericht van de tier van de replay kon niet gevonden worden!**` (the bot logs an error that the channel contains tier messages posted by another bot). Those uploads get ❌, so the catch-up does not pick them up again: after `nlbe migratehof`, ask the member to post the replay again.
+Until then, a replay of a clan member in the `MasteryReplays` channel gets `**De Hall Of Fame kon niet aangepast worden!**` or `**Het bericht van de tier van de replay kon niet gevonden worden!**` (the bot logs an error that the channel contains tier messages posted by another bot). Those uploads get 🔁, so `nlbe migratehof` (which restores the missed uploads after reposting) and the next catch-up check them again, once. Only an upload that fails a second time keeps ❌; ask that member to post the replay again.
 
 ## Replacing the bot application
 
