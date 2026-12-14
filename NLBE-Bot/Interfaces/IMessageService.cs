@@ -37,7 +37,9 @@ internal interface IMessageService
 
 	public Task<IDiscordMessage> SayReplayNotWorthy(IDiscordChannel channel, WotInspectorBattle battle, string extraDescription, IDiscordMessage lastCreatedDiscordMessage);
 
-	public Task<IDiscordMessage> SayReplayIsWorthy(IDiscordChannel channel, WotInspectorBattle battle, string extraDescription, int position, IDiscordMessage lastCreatedDiscordMessage);
+	/// <param name="position">The replay's position in the Hall of Fame of its tank, starting at 1.</param>
+	/// <param name="vehicleName">The name of the tank, such as <c>Leo</c>.</param>
+	public Task<IDiscordMessage> SayReplayIsWorthy(IDiscordChannel channel, WotInspectorBattle battle, string extraDescription, int position, string vehicleName, IDiscordMessage lastCreatedDiscordMessage);
 
 	/// <summary>
 	/// Shows a numbered list of choices and waits for the user to answer with a number or a name from the list, or with a number reaction.

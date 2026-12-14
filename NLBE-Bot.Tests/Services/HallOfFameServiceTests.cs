@@ -81,8 +81,7 @@ public class HallOfFameServiceTests
 			{
 				Nlbe = NlbeRoleId,
 				Nlbe2 = Nlbe2RoleId
-			},
-			HofWaitTimeInSeconds = 0
+			}
 		});
 
 		_loggerMock = Substitute.For<ILogger<HallOfFameService>>();
@@ -110,7 +109,7 @@ public class HallOfFameServiceTests
 
 		_mapServiceMock.GetAllMaps().Returns([]);
 		_replayServiceMock.GetDescriptionForReplay(Arg.Any<IDiscordGuild>(), Arg.Any<WotInspectorBattle>(), Arg.Any<int>(), Arg.Any<string>()).Returns("description");
-		_messageServiceMock.SayReplayIsWorthy(default!, default!, default!, default, default!).ReturnsForAnyArgs(_replyMessageMock);
+		_messageServiceMock.SayReplayIsWorthy(default!, default!, default!, default, default!, default!).ReturnsForAnyArgs(_replyMessageMock);
 		_messageServiceMock.SayReplayNotWorthy(default!, default!, default!, default!).ReturnsForAnyArgs(_replyMessageMock);
 		_messageServiceMock.SaySomethingWentWrong(default!, default!, default!, default(string)!).ReturnsForAnyArgs(_replyMessageMock);
 		_messageServiceMock.SayCannotBePlayedAt(default!, default!, default!, default!).ReturnsForAnyArgs(_replyMessageMock);
@@ -322,7 +321,7 @@ public class HallOfFameServiceTests
 		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
 		string[] expectedPlayers = ["Alice", "Bob", "Carol"];
 		CollectionAssert.AreEqual(expectedPlayers, hof.Single().Item2.Select(h => h.Speler).ToArray());
-		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 2, _uploadMessageMock);
+		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 2, Arg.Any<string>(), _uploadMessageMock);
 		await _replayServiceMock.Received(1).GetDescriptionForReplay(_guildMock, Arg.Any<WotInspectorBattle>(), 2);
 		Assert.AreSame(_replyMessageMock, result.Item2);
 	}
@@ -343,7 +342,7 @@ public class HallOfFameServiceTests
 		Assert.AreEqual("Tiger II", hof.Single().Item1);
 		Assert.AreEqual("Bob", hof.Single().Item2.Single().Speler);
 		Assert.AreEqual(2500, hof.Single().Item2.Single().Damage);
-		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 1, _uploadMessageMock);
+		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 1, "Tiger II", _uploadMessageMock);
 	}
 
 	[TestMethod]
@@ -361,7 +360,7 @@ public class HallOfFameServiceTests
 		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
 		string[] expectedPlayers = ["Alice", "Bob", "Carol"];
 		CollectionAssert.AreEqual(expectedPlayers, hof.Single().Item2.Select(h => h.Speler).ToArray());
-		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 2, _uploadMessageMock);
+		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 2, Arg.Any<string>(), _uploadMessageMock);
 	}
 
 	[TestMethod]
@@ -467,7 +466,7 @@ public class HallOfFameServiceTests
 		string[] expectedTanks = ["Panther II", "Tiger II"];
 		CollectionAssert.AreEqual(expectedTanks, hof.Select(t => t.Item1).ToArray());
 		Assert.AreEqual("Bob", hof[1].Item2.Single().Speler);
-		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 1, _uploadMessageMock);
+		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 1, Arg.Any<string>(), _uploadMessageMock);
 		Assert.AreSame(_replyMessageMock, result.Item2);
 	}
 
@@ -892,42 +891,23 @@ public class HallOfFameServiceTests
 	}
 
 	[TestMethod]
-	public async Task HofAfterUpload_ReactsBeforeTheWaitTime()
-	{
-		// Arrange.
-		_options.Value.HofWaitTimeInSeconds = 3600;
-		IDiscordMessage resultMessage = Substitute.For<IDiscordMessage>();
-		resultMessage.Embeds.Returns([CreateEmbed("Hoera! Je replay staat in de HOF", "intro\n\nline 1")]);
-
-		// Act.
-		Task afterUpload = _service.HofAfterUpload(new(string.Empty, resultMessage), _uploadMessageMock);
-
-		// Assert.
-		await _uploadMessageMock.Received(1).DeleteReactionsEmojiAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.IN_PROGRESS_REACTION));
-		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == ":thumbsup:"));
-		Assert.IsFalse(afterUpload.IsCompleted, "The result message is shortened only after the wait time.");
-		await resultMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
-	}
-
-	[TestMethod]
-	public async Task HofAfterUpload_ReactsThumbsUp_AndShortensResult_WhenReplayIsInHallOfFame()
+	public async Task HofAfterUpload_ReactsThumbsUpAndKeepsTheResult_WhenReplayIsInHallOfFame()
 	{
 		// Arrange.
 		IDiscordMessage resultMessage = Substitute.For<IDiscordMessage>();
-		resultMessage.Embeds.Returns([CreateEmbed("Hoera! Je replay staat in de HOF", "intro\n\nline 1\nline 2")]);
+		resultMessage.Embeds.Returns([CreateEmbed("Hoera! :trophy:", "Je replay staat op **plaats 2** in de Hall Of Fame van de Leo!\n\nline 1")]);
 
 		// Act.
 		await _service.HofAfterUpload(new(string.Empty, resultMessage), _uploadMessageMock);
 
 		// Assert.
+		await _uploadMessageMock.Received(1).DeleteReactionsEmojiAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.IN_PROGRESS_REACTION));
 		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == ":thumbsup:"));
-		IDiscordEmbed embed = GetModifiedEmbed(resultMessage);
-		Assert.AreEqual("Resultaat", embed.Title);
-		Assert.AreEqual($"line 1{Environment.NewLine}line 2{Environment.NewLine}", embed.Description);
+		await resultMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
 	}
 
 	[TestMethod]
-	public async Task HofAfterUpload_ReactsThumbsDown_WhenReplayIsNotInHallOfFame()
+	public async Task HofAfterUpload_ReactsThumbsDownAndKeepsTheResult_WhenReplayIsNotInHallOfFame()
 	{
 		// Arrange.
 		IDiscordMessage resultMessage = Substitute.For<IDiscordMessage>();
@@ -938,6 +918,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == ":thumbsdown:"));
+		await resultMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
 	}
 
 	#endregion
@@ -970,7 +951,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", Arg.Is<string>(s => s!.Contains("kon niet aangepast worden")));
-		await _messageServiceMock.DidNotReceiveWithAnyArgs().SayReplayIsWorthy(default!, default!, default!, default, default!);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().SayReplayIsWorthy(default!, default!, default!, default, default!, default!);
 	}
 
 	[TestMethod]
@@ -982,7 +963,7 @@ public class HallOfFameServiceTests
 		_uploadMessageMock.Attachments.Returns([image]);
 
 		// Act.
-		bool processed = await _service.ProcessUpload(_guildMock, _masteryReplaysChannelMock, _uploadMessageMock, _memberMock, TimeSpan.Zero);
+		bool processed = await _service.ProcessUpload(_guildMock, _masteryReplaysChannelMock, _uploadMessageMock, _memberMock);
 
 		// Assert.
 		Assert.IsFalse(processed);
@@ -999,12 +980,12 @@ public class HallOfFameServiceTests
 		ArrangeHallOfFame(CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 4000)])));
 
 		// Act.
-		bool processed = await _service.ProcessUpload(_guildMock, _masteryReplaysChannelMock, _uploadMessageMock, _memberMock, TimeSpan.Zero);
+		bool processed = await _service.ProcessUpload(_guildMock, _masteryReplaysChannelMock, _uploadMessageMock, _memberMock);
 
 		// Assert.
 		Assert.IsTrue(processed);
 		await _messageServiceMock.Received(1).ConfirmCommandExecuting(_uploadMessageMock);
-		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), Arg.Any<string>(), 1, _uploadMessageMock);
+		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), Arg.Any<string>(), 1, Arg.Any<string>(), _uploadMessageMock);
 		await _uploadMessageMock.Received().CreateReactionAsync(Arg.Any<IDiscordEmoji>());
 	}
 
@@ -1314,7 +1295,7 @@ public class HallOfFameServiceTests
 		// Assert.
 		Assert.AreEqual(1, result!.UploadsProcessed);
 		await _messageServiceMock.Received(1).ConfirmCommandExecuting(upload);
-		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), Arg.Any<string>(), 1, upload);
+		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), Arg.Any<string>(), 1, Arg.Any<string>(), upload);
 		await _replayServiceMock.Received(1).GetReplayInfo(Arg.Any<string>(), _attachmentMock);
 	}
 
@@ -1460,10 +1441,10 @@ public class HallOfFameServiceTests
 		IDiscordMessage upload = CreateUpload(BotJoinedAt.AddDays(1));
 		TaskCompletionSource confirmed = new();
 		_messageServiceMock.ConfirmCommandExecuting(upload).Returns(confirmed.Task);
-		Task first = _service.ProcessUpload(_guildMock, _masteryReplaysChannelMock, upload, uploader, TimeSpan.Zero);
+		Task first = _service.ProcessUpload(_guildMock, _masteryReplaysChannelMock, upload, uploader);
 
 		// Act.
-		bool result = await _service.ProcessUpload(_guildMock, _masteryReplaysChannelMock, upload, uploader, TimeSpan.Zero);
+		bool result = await _service.ProcessUpload(_guildMock, _masteryReplaysChannelMock, upload, uploader);
 		confirmed.SetResult();
 		await first;
 

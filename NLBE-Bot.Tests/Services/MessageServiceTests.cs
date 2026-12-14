@@ -738,12 +738,30 @@ public class MessageServiceTests
 		IDiscordMessage result = methodName switch
 		{
 			"SayReplayNotWorthy" => await _service!.SayReplayNotWorthy(_channelMock!, battle, "Extra", lastCreated),
-			"SayReplayIsWorthy" => await _service!.SayReplayIsWorthy(_channelMock!, battle, "Extra", 1, lastCreated),
+			"SayReplayIsWorthy" => await _service!.SayReplayIsWorthy(_channelMock!, battle, "Extra", 1, "Leo", lastCreated),
 			_ => throw new ArgumentException("Unknown method name")
 		};
 
 		// Assert.
 		Assert.AreSame(expectedMessage, result);
+	}
+
+	[TestMethod]
+	public async Task SayReplayIsWorthy_StartsWithThePositionAndTheTank()
+	{
+		// Arrange.
+		_mapServiceMock!.GetAllMaps().Returns(Task.FromResult(new Dictionary<string, MapInfo>()));
+		IDiscordMessage lastCreated = Substitute.For<IDiscordMessage>();
+		IDiscordEmbed? sent = null;
+		lastCreated.RespondAsync(Arg.Do<IDiscordEmbed>(embed => sent = embed)).Returns(Task.FromResult(Substitute.For<IDiscordMessage>()));
+
+		// Act.
+		await _service!.SayReplayIsWorthy(_channelMock!, new WotInspectorBattle(), "Damage: 4090", 2, "Leo", lastCreated);
+
+		// Assert.
+		Assert.IsNotNull(sent);
+		Assert.AreEqual("Hoera! :trophy:", sent.Title);
+		Assert.AreEqual("Je replay staat op **plaats 2** in de Hall Of Fame van de Leo!\n\nDamage: 4090", sent.Description);
 	}
 
 	[TestMethod]

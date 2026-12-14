@@ -165,7 +165,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 				_logger.LogInformation("Replay {BattleId} of {PlayerName} added to the Hall of Fame of the {VehicleName}: position {Position} with {Damage} damage.",
 					battle.Id, battle.PlayerName, vehicle.Name, result.Position, battle.DamageMade);
 				string extraDescription = await _replayService.GetDescriptionForReplay(guild, battle, result.Position);
-				return ToResult(await _messageService.SayReplayIsWorthy(channel, battle, extraDescription, result.Position, lastCreatedDiscordMessage));
+				return ToResult(await _messageService.SayReplayIsWorthy(channel, battle, extraDescription, result.Position, vehicle.Name, lastCreatedDiscordMessage));
 
 			case HofEntryStatus.EditFailed:
 				// The reason was logged; the result must not report a position that is not in the Hall of Fame.
@@ -852,8 +852,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		}
 
 		_logger.LogInformation("Checking missed replay upload {MessageId} of {Username} from {Posted:yyyy-MM-dd HH:mm} for the Hall of Fame.", message.Id, member.Username, message.CreationTimestamp);
-		// The upload is old, so the full result does not need to stay for the player to read it.
-		await ProcessUpload(guild, channel, message, member, TimeSpan.Zero);
+		await ProcessUpload(guild, channel, message, member);
 		// The upload went through the normal flow, which may have changed the Hall of Fame.
 		snapshot.Invalidate();
 	}
@@ -882,9 +881,8 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	/// Checks a replay uploaded by a clan member for the Hall of Fame: posts the result as a reply to the upload and
 	/// reacts on the upload when done.
 	/// </summary>
-	/// <param name="shortenAfter">How long the full result stays before it is shortened.</param>
 	/// <returns><c>false</c> when the message has no replay.</returns>
-	public async Task<bool> ProcessUpload(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member, TimeSpan shortenAfter)
+	public async Task<bool> ProcessUpload(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member)
 	{
 		IDiscordAttachment? replayAttachment = message.Attachments?.FirstOrDefault(IsReplayAttachment);
 
@@ -906,7 +904,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			await _messageService.ConfirmCommandExecuting(message);
 			Tuple<string, IDiscordMessage?> returnedTuple = await Handle(string.Empty, replayAttachment, channel, guild, member, message);
 			_logger.LogInformation("Hall of Fame check of replay {FileName} finished: {Result}", replayAttachment.FileName, string.IsNullOrEmpty(returnedTuple.Item1) ? "no message" : returnedTuple.Item1);
-			await HofAfterUpload(returnedTuple, message, shortenAfter);
+			await HofAfterUpload(returnedTuple, message);
 			return true;
 		}
 		finally
@@ -921,11 +919,11 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	}
 
 	/// <summary>
-	/// Replaces the in-progress reaction on the uploaded replay with a thumbs up or down, and after a while shortens
-	/// the result message. A result with text, or without a result message, means the replay was not processed.
+	/// Replaces the in-progress reaction on the uploaded replay with a thumbs up or down. The result message stays as it
+	/// is, so the congratulations stay visible. A result with text, or without a result message, means the replay was not
+	/// processed.
 	/// </summary>
-	/// <param name="shortenAfter">How long the full result stays; <c>null</c> for <see cref="BotOptions.HofWaitTimeInSeconds"/>.</param>
-	public async Task HofAfterUpload(Tuple<string, IDiscordMessage?> returnedTuple, IDiscordMessage uploadMessage, TimeSpan? shortenAfter = null)
+	public async Task HofAfterUpload(Tuple<string, IDiscordMessage?> returnedTuple, IDiscordMessage uploadMessage)
 	{
 		await uploadMessage.DeleteReactionsEmojiAsync(_discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!);
 		IDiscordMessage? resultMessage = returnedTuple.Item2;
@@ -936,74 +934,16 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return;
 		}
 
-		(string description, string thumbnail, bool addedToHof) = ReadResultMessage(resultMessage);
-		string reaction = addedToHof ? ":thumbsup:" : ":thumbsdown:";
+		string reaction = IsAddedToHof(resultMessage) ? ":thumbsup:" : ":thumbsdown:";
 		await uploadMessage.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(reaction)!);
-
-		// Give the player time to read the whole result before it is shortened.
-		await Task.Delay(shortenAfter ?? TimeSpan.FromSeconds(_options.HofWaitTimeInSeconds));
-
-		try
-		{
-			IDiscordEmbed embed = new DiscordEmbedWrapper(new DiscordEmbedBuilder()
-			{
-				Title = "Resultaat",
-				Description = RemoveIntroduction(description),
-				Color = Constants.BOT_COLOR,
-				Thumbnail = new()
-				{
-					Url = thumbnail
-				}
-			}.Build());
-			await resultMessage.ModifyAsync(embed);
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Error while shortening the replay result message {MessageId}.", resultMessage.Id);
-		}
-	}
-
-	private static (string Description, string Thumbnail, bool AddedToHof) ReadResultMessage(IDiscordMessage resultMessage)
-	{
-		string description = string.Empty;
-		string thumbnail = string.Empty;
-
-		foreach (IDiscordEmbed embed in resultMessage.Embeds ?? [])
-		{
-			if (embed.Description != null)
-			{
-				description = embed.Description;
-
-				if (embed.Thumbnail != null && embed.Thumbnail.Url.ToString().Length > 0)
-				{
-					thumbnail = embed.Thumbnail.Url.ToString();
-				}
-			}
-
-			if (embed.Title.Contains("hoera", StringComparison.OrdinalIgnoreCase))
-			{
-				return (description, thumbnail, true);
-			}
-		}
-
-		return (description, thumbnail, false);
 	}
 
 	/// <summary>
-	/// Keeps the lines after the first empty line, or all lines when there is no empty line.
+	/// Whether the result message says the replay was added: its title is "Hoera!" (see <see cref="IMessageService.SayReplayIsWorthy"/>).
 	/// </summary>
-	private static string RemoveIntroduction(string description)
+	private static bool IsAddedToHof(IDiscordMessage resultMessage)
 	{
-		string[] lines = description.Split('\n');
-		int firstEmptyLine = Array.IndexOf(lines, string.Empty);
-		StringBuilder sb = new();
-
-		foreach (string line in lines.Skip(firstEmptyLine + 1))
-		{
-			sb.AppendLine(line.Replace("\r", string.Empty));
-		}
-
-		return sb.ToString();
+		return (resultMessage.Embeds ?? []).Any(embed => embed.Title?.Contains("hoera", StringComparison.OrdinalIgnoreCase) == true);
 	}
 
 	private async Task<string?> GetMapImageUrl(WotInspectorBattle battle)

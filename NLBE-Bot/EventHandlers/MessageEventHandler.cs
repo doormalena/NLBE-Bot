@@ -185,7 +185,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	/// </summary>
 	private async Task ProcessMasteryReplay(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member)
 	{
-		await _hallOfFameService.ProcessUpload(guild, channel, message, member, TimeSpan.FromSeconds(_options.HofWaitTimeInSeconds));
+		await _hallOfFameService.ProcessUpload(guild, channel, message, member);
 	}
 
 	/// <summary>

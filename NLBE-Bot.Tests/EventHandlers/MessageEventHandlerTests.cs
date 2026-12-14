@@ -191,7 +191,7 @@ public class MessageEventHandlerTests
 		await _handler.HandleMessageCreated(_guildMock, channel, message, author);
 
 		// Assert
-		await _hallOfFameServiceMock.Received(1).ProcessUpload(_guildMock, channel, message, member, TimeSpan.FromSeconds(_options.Value.HofWaitTimeInSeconds));
+		await _hallOfFameServiceMock.Received(1).ProcessUpload(_guildMock, channel, message, member);
 	}
 
 	[TestMethod]
