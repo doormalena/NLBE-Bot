@@ -171,6 +171,10 @@ Every push to `main` runs the **Release** workflow (`.github/workflows/release.y
 
 The version follows the commit messages since the last tag: `feat!:` or `BREAKING CHANGE:` → major, `feat:` → minor, any other commit → patch. When two merges land shortly after each other, the second run can calculate the version the first just tagged; its tag job then fails, and **Re-run all jobs** gives it the next version.
 
+## Security
+
+Found a vulnerability? Report it privately as described in the [security policy](SECURITY.md), not in a public issue.
+
 ## License
 
 [MIT](LICENSE)
