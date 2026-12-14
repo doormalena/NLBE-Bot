@@ -23,6 +23,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 								IJob<VerifyServerNicknamesJob> verifyServerNicknamesJob,
 								IJob<AnnounceWeeklyWinnerJob> announceWeeklyWinnerJob,
 								IPermissionCheckService permissionCheckService,
+								IDiscordConnectionState connectionState,
 								ILogger<BotEventHandler> logger,
 								IOptions<BotOptions> options) : EventHandlerBase(options, logger), IBotEventHandlers
 {
@@ -32,6 +33,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	private readonly IJob<VerifyServerNicknamesJob> _verifyServerNicknamesJob = verifyServerNicknamesJob ?? throw new ArgumentNullException(nameof(verifyServerNicknamesJob));
 	private readonly IJob<AnnounceWeeklyWinnerJob> _announceWeeklyWinnerJob = announceWeeklyWinnerJob ?? throw new ArgumentNullException(nameof(announceWeeklyWinnerJob));
 	private readonly IPermissionCheckService _permissionCheckService = permissionCheckService ?? throw new ArgumentNullException(nameof(permissionCheckService));
+	private readonly IDiscordConnectionState _connectionState = connectionState ?? throw new ArgumentNullException(nameof(connectionState));
 	private readonly ILogger<BotEventHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
 	private int _heartBeatCounter;
@@ -86,6 +88,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	private Task OnResumed(DiscordClient sender, ReadyEventArgs e)
 	{
 		_logger.LogInformation("Gateway session resumed after a reconnect.");
+		HandleConnected(DateTimeOffset.Now);
 		return Task.CompletedTask;
 	}
 
@@ -195,13 +198,14 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	private Task OnReady(DiscordClient discordClient, ReadyEventArgs _)
 	{
+		HandleConnected(DateTimeOffset.Now);
 		return HandleReady(new DiscordClientWrapper(discordClient));
 	}
 
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	private Task OnSocketClosed(DiscordClient sender, SocketCloseEventArgs e)
 	{
-		return HandleSocketClosed(e.CloseCode, e.CloseMessage);
+		return HandleSocketClosed(e.CloseCode, e.CloseMessage, DateTimeOffset.Now);
 	}
 
 	internal void HandleClientErrored(string eventName, Exception exception)
@@ -296,8 +300,18 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 
 	private const int NormalClosure = 1000;
 
-	internal Task HandleSocketClosed(int closeCode, string closeMessage)
+	/// <summary>
+	/// The gateway connection is up (Ready or Resumed), so alerts can be posted again.
+	/// </summary>
+	internal void HandleConnected(DateTimeOffset now)
 	{
+		_connectionState.SetConnected(now);
+	}
+
+	internal Task HandleSocketClosed(int closeCode, string closeMessage, DateTimeOffset now)
+	{
+		_connectionState.SetDisconnected(now);
+
 		if (closeCode == NormalClosure)
 		{
 			_logger.LogInformation("Socket closed normally. Code: {CloseCode}. Reason: {CloseMessage}.", closeCode, closeMessage);

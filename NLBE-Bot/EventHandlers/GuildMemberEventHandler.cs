@@ -116,7 +116,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	/// the answer until the original deadline, and only asks again when the member posted while it was offline.</item>
 	/// <item>A member without any role who joined within the deadline joined while the bot was offline, and is welcomed.</item>
 	/// <item>Any other unregistered member (for example from before these registrations were stored) waited too long to be asked:
-	/// the bot lists them once in the BotTest channel, with when they joined, so a moderator can remove them.</item>
+	/// the bot lists them once in the deputies channel, with when they joined, so a moderator can remove them.</item>
 	/// </list>
 	/// Members waiting for a moderator are not asked again.
 	/// </summary>
@@ -184,24 +184,24 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	}
 
 	/// <summary>
-	/// Lists the members who waited longer than the deadline without a registration in the BotTest channel, once: they are put on
+	/// Lists the members who waited longer than the deadline without a registration in the deputies channel, once: they are put on
 	/// the list of members waiting for a moderator, so the next start neither asks nor lists them again.
 	/// </summary>
 	private async Task ReportMembersWaitingTooLongAsync(IDiscordGuild guild, List<IDiscordMember> members, DateTimeOffset now)
 	{
 		if (members.Count == 0 ||
-			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel))
+			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Deputies), _logger, "Deputies channel", out IDiscordChannel deputiesChannel))
 		{
 			return;
 		}
 
-		List<string> lines = [$"{DiscordAdminMention} **{members.Count}** {(members.Count == 1 ? "lid heeft" : "leden hebben")} de registratie niet afgerond en wacht al langer dan {_options.NewPlayerWaitTimeInDays} dag(en). De bot vraagt ze niet opnieuw; overweeg ze van de server te verwijderen:"];
+		List<string> lines = [$"**{members.Count}** {(members.Count == 1 ? "lid heeft" : "leden hebben")} de registratie niet afgerond en wacht al langer dan {_options.NewPlayerWaitTimeInDays} dag(en). De bot vraagt ze niet opnieuw; overweeg ze van de server te verwijderen:"];
 		lines.AddRange(members.OrderBy(member => member.JoinedAt).Select(member =>
 			$"- **{member.Username}**: lid sinds {member.JoinedAt:dd-MM-yyyy} ({(int) (now - member.JoinedAt).TotalDays} dagen)"));
 
 		foreach (string message in SplitIntoMessages(lines))
 		{
-			await botTestChannel.SendMessageAsync(message);
+			await deputiesChannel.SendMessageAsync(message);
 		}
 
 		foreach (IDiscordMember member in members)
@@ -209,7 +209,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			_botState!.SetWaitingForModerator(member.Id, true);
 		}
 
-		_logger.LogInformation("Listed {Count} members who waited longer than {WaitDays} day(s) without a registration in the BotTest channel for a moderator: {Usernames}.",
+		_logger.LogInformation("Listed {Count} members who waited longer than {WaitDays} day(s) without a registration in the deputies channel for a moderator: {Usernames}.",
 			members.Count, _options.NewPlayerWaitTimeInDays, string.Join(", ", members.Select(member => member.Username)));
 
 		// Their registration questions are no longer answered, so they only clutter the welcome channel.

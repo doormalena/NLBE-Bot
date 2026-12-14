@@ -72,10 +72,10 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		{
 			_botState.LasTimeServerNicknamesWereVerified = now; // Update the last successful verification time to now to prevent multiple executions in parallel.
 
-			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel bottestChannel) ||
+			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Deputies), _logger, "Deputies channel", out IDiscordChannel deputiesChannel) ||
 				Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.Members), _logger, "Members role", out IDiscordRole memberRole))
 			{
-				_logger.LogWarning("Daily nickname check skipped until tomorrow: the Bot Test channel {ChannelId} or the Members role {RoleId} is missing.", _options.ChannelIds.BotTest, _options.RoleIds.Members);
+				_logger.LogWarning("Daily nickname check skipped until tomorrow: the Deputies channel {ChannelId} or the Members role {RoleId} is missing.", _options.ChannelIds.Deputies, _options.RoleIds.Members);
 				return false;
 			}
 
@@ -92,8 +92,8 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 				}
 			}
 
-			await ReportClanRoleMismatches(bottestChannel, guild, results.ClanRoleMismatches);
-			await NotifyNicknameIssues(bottestChannel, guild, results);
+			await ReportClanRoleMismatches(deputiesChannel, guild, results.ClanRoleMismatches);
+			await NotifyNicknameIssues(deputiesChannel, guild, results);
 			_retryNotBefore = null;
 			return true;
 		}
@@ -156,21 +156,21 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 	}
 
 	/// <summary>
-	/// Tells the deputies in the Bot Test channel about members whose clan in the game differs from their clan role, so they can
+	/// Tells the deputies in their channel about members whose clan in the game differs from their clan role, so they can
 	/// give or take the role. The bot does not change roles itself.
 	/// </summary>
-	private async Task ReportClanRoleMismatches(IDiscordChannel bottestChannel, IDiscordGuild guild, List<ClanRoleMismatch> mismatches)
+	private async Task ReportClanRoleMismatches(IDiscordChannel deputiesChannel, IDiscordGuild guild, List<ClanRoleMismatch> mismatches)
 	{
 		foreach (ClanRoleMismatch mismatch in mismatches)
 		{
 			_logger.LogInformation("Clan of {Username} in the game ({InGameNickname}) does not match their clan role; the nickname follows the clan role ({ExpectedNickname}).",
 				mismatch.Member.Username, mismatch.InGameNickname, mismatch.ExpectedNickname);
-			await _messageService.SendMessage(bottestChannel, null, guild.Name,
+			await _messageService.SendMessage(deputiesChannel, null, guild.Name,
 				$"De clan van **{mismatch.Member.Username}** in het spel (**{mismatch.InGameNickname}**) komt niet overeen met de clanrol op Discord; de bijnaam volgt de clanrol (**{mismatch.ExpectedNickname}**). Geef of verwijder de clanrol als dat nodig is.");
 		}
 	}
 
-	private async Task NotifyNicknameIssues(IDiscordChannel bottestChannel, IDiscordGuild guild, NicknameCheckResults results)
+	private async Task NotifyNicknameIssues(IDiscordChannel deputiesChannel, IDiscordGuild guild, NicknameCheckResults results)
 	{
 		List<IDiscordMember> invalidPlayerMatches = results.InvalidPlayerMatches;
 		Dictionary<IDiscordMember, string> invalidPlayerClanMatches = results.InvalidPlayerClanMatches;
@@ -178,7 +178,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 
 		if (invalidPlayerClanMatches.Count + invalidPlayerMatches.Count == 0)
 		{
-			await bottestChannel.SendMessageAsync("De gebruikersbijnamen zijn nagekeken; geen wijzigingen waren nodig.");
+			// Only logged: a daily "nothing to do" in the deputies channel is noise.
 			_logger.LogInformation("All nicknames have been reviewed; no changes were necessary ({Skipped} skipped, {ClanRoleMismatches} clan role mismatches).", skipped, results.ClanRoleMismatches.Count);
 			return;
 		}
@@ -195,7 +195,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 				if (await _userService.ChangeMemberNickname(memberChange.Key, memberChange.Value))
 				{
 					changed++;
-					await _messageService.SendMessage(bottestChannel, null, guild.Name, $"De gebruikersbijnaam van **{memberChange.Key.Username}** is aangepast van **{oldNickname}** naar **{memberChange.Value}**");
+					await _messageService.SendMessage(deputiesChannel, null, guild.Name, $"De gebruikersbijnaam van **{memberChange.Key.Username}** is aangepast van **{oldNickname}** naar **{memberChange.Value}**");
 				}
 				else
 				{
@@ -222,12 +222,12 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			{
 				privateMessagesSent++;
 				_logger.LogInformation("Nickname {Nickname} of {Username} does not match any WoTB player name; a private message asked them to correct it.", memberNotFound.DisplayName, memberNotFound.Username);
-				await _messageService.SendMessage(bottestChannel, null, guild.Name, $"De gebruikersbijnaam **{memberNotFound.DisplayName}** van **{memberNotFound.Username}** komt niet overeen met een WoTB-spelersnaam. Er is een privébericht verstuurd met het verzoek tot correctie.");
+				await _messageService.SendMessage(deputiesChannel, null, guild.Name, $"De gebruikersbijnaam **{memberNotFound.DisplayName}** van **{memberNotFound.Username}** komt niet overeen met een WoTB-spelersnaam. Er is een privébericht verstuurd met het verzoek tot correctie.");
 			}
 			else
 			{
 				_logger.LogWarning("Nickname {Nickname} of {Username} does not match any WoTB player name, and the private message asking them to correct it could not be sent.", memberNotFound.DisplayName, memberNotFound.Username);
-				await _messageService.SendMessage(bottestChannel, null, guild.Name, $"De gebruikersbijnaam **{memberNotFound.DisplayName}** van **{memberNotFound.Username}** komt niet overeen met een WoTB-spelersnaam. Het privébericht met het verzoek tot correctie kon niet verstuurd worden.");
+				await _messageService.SendMessage(deputiesChannel, null, guild.Name, $"De gebruikersbijnaam **{memberNotFound.DisplayName}** van **{memberNotFound.Username}** komt niet overeen met een WoTB-spelersnaam. Het privébericht met het verzoek tot correctie kon niet verstuurd worden.");
 			}
 		}
 

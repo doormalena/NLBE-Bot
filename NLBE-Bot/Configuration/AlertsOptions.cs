@@ -49,4 +49,13 @@ internal class AlertsOptions
 	{
 		get; set;
 	} = 15;
+
+	/// <summary>
+	/// How long a connection loss must last to be reported in Discord when it raised no alerts, so short drops stay quiet.
+	/// Alerts raised during a connection loss are always posted after the reconnect.
+	/// </summary>
+	public int OutageThresholdInSeconds
+	{
+		get; set;
+	} = 60;
 }

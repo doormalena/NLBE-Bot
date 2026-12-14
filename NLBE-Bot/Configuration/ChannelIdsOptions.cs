@@ -13,8 +13,10 @@ public class ChannelIdsOptions
 	}
 
 	/// <summary>
-	/// Required for <see cref="FeaturesOptions.Polls"/>.
+	/// The deputies (moderators) channel: the bot reports here what they may need to act on (members who did not finish
+	/// registering, the daily nickname check) and <see cref="FeaturesOptions.Polls"/> uses it for the deputy polls.
 	/// </summary>
+	[RequiredId]
 	public ulong Deputies
 	{
 		get; set;

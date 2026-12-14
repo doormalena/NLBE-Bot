@@ -37,7 +37,8 @@ public class PermissionCheckServiceTests
 				ReplayResults = 6,
 				MasteryReplays = 7,
 				HallOfFame = 8,
-				Deputies = 10,
+				Deputies = 9,
+				DeputiesPolls = 10,
 				Log = 11
 			},
 			RoleIds = new()
@@ -160,9 +161,23 @@ public class PermissionCheckServiceTests
 		int problems = _service.Check(_guildMock);
 
 		// Assert.
-		Assert.AreEqual(2, problems); // Deputies, and the unset DeputiesPolls channel.
+		Assert.AreEqual(1, problems);
+		VerifyLogged(LogLevel.Warning, "ChannelIds:DeputiesPolls does not exist");
+		VerifyLogged(LogLevel.Warning, "found 1 problem(s)");
+	}
+
+	[TestMethod]
+	public void Check_ReportsAMissingDeputiesChannel_WhenPollsAreDisabled()
+	{
+		// Arrange.
+		_guildMock.GetChannel(9).Returns((IDiscordChannel?) null);
+
+		// Act.
+		int problems = _service.Check(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, problems);
 		VerifyLogged(LogLevel.Warning, "ChannelIds:Deputies does not exist");
-		VerifyLogged(LogLevel.Warning, "found 2 problem(s)");
 	}
 
 	[TestMethod]

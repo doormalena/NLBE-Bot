@@ -134,6 +134,7 @@ public static class Program
 					return botState;
 				});
 				services.AddHostedService<Bot>();
+				services.AddSingleton<IDiscordConnectionState, DiscordConnectionState>();
 				services.AddHostedService<DiscordAlertService>();
 				services.AddSingleton<BotCommands>();
 				services.AddSingleton<IBotEventHandlers, BotEventHandler>();
