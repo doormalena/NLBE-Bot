@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the architecture of NLBE-Bot as it is built today. For coding conventions and more detail, see [CLAUDE.md](../CLAUDE.md). For the member flows (join, rules, leave, daily nickname check), see [User management](user-management.md).
+This document describes the architecture of NLBE-Bot as it is built today. For coding conventions and more detail, see [CLAUDE.md](../CLAUDE.md). For the member flows (join, rules, leave, daily nickname check), see [User management](user-management.md). For the weekly event (scores, winner, choosing the next tank), see [Weekly event](weekly-event.md).
 
 ## System context
 
