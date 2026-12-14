@@ -20,6 +20,7 @@ public class BotEventHandlerTests
 	private IJob<VerifyServerNicknamesJob>? _verifyServerNicknamesJobMock;
 	private IJob<AnnounceWeeklyWinnerJob>? _announceWeeklyWinnerJobMock;
 	private IPermissionCheckService? _permissionCheckServiceMock;
+	private IDiscordConnectionState? _connectionStateMock;
 	private ILogger<BotEventHandler>? _loggerMock;
 	private IBotState? _botStateMock;
 	private IDiscordClient? _discordClientMock;
@@ -46,6 +47,7 @@ public class BotEventHandlerTests
 		_verifyServerNicknamesJobMock = Substitute.For<IJob<VerifyServerNicknamesJob>>();
 		_announceWeeklyWinnerJobMock = Substitute.For<IJob<AnnounceWeeklyWinnerJob>>();
 		_permissionCheckServiceMock = Substitute.For<IPermissionCheckService>();
+		_connectionStateMock = Substitute.For<IDiscordConnectionState>();
 		_loggerMock = Substitute.For<ILogger<BotEventHandler>>();
 		_botStateMock = Substitute.For<IBotState>();
 		_discordClientMock = Substitute.For<IDiscordClient>();
@@ -55,7 +57,7 @@ public class BotEventHandlerTests
 		_discordClientMock.GetGuildAsync(_optionsMock.Value.ServerId).Returns(_guildMock);
 		_discordClientMock.GetCommandsNext().Returns(_commandsNextMock);
 
-		_handler = new(_commandHandlerMock, _guildMemberHandlerMock, _messageHandlerMock, _verifyServerNicknamesJobMock, _announceWeeklyWinnerJobMock, _permissionCheckServiceMock, _loggerMock, _optionsMock);
+		_handler = new(_commandHandlerMock, _guildMemberHandlerMock, _messageHandlerMock, _verifyServerNicknamesJobMock, _announceWeeklyWinnerJobMock, _permissionCheckServiceMock, _connectionStateMock, _loggerMock, _optionsMock);
 	}
 
 	[TestMethod]
@@ -457,7 +459,7 @@ public class BotEventHandlerTests
 	public async Task HandleSocketClosed_LogsWarning_WhenDSharpPlusReconnects(int closeCode)
 	{
 		// Act.
-		await _handler!.HandleSocketClosed(closeCode, "Closed by test");
+		await _handler!.HandleSocketClosed(closeCode, "Closed by test", DateTimeOffset.Now);
 
 		// Assert.
 		_loggerMock!.Received(1).Log(
@@ -466,7 +468,7 @@ public class BotEventHandlerTests
 			Arg.Is<object>(v => v!.ToString()!.Contains("DSharpPlus reconnects.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
-		_loggerMock.DidNotReceive().Log(
+		_loggerMock!.DidNotReceive().Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
 			Arg.Any<object>(),
@@ -480,7 +482,7 @@ public class BotEventHandlerTests
 	public async Task HandleSocketClosed_LogsError_WhenDSharpPlusDoesNotReconnect(int closeCode)
 	{
 		// Act.
-		await _handler!.HandleSocketClosed(closeCode, "Closed by test");
+		await _handler!.HandleSocketClosed(closeCode, "Closed by test", DateTimeOffset.Now);
 
 		// Assert.
 		_loggerMock!.Received(1).Log(
@@ -492,10 +494,36 @@ public class BotEventHandlerTests
 	}
 
 	[TestMethod]
+	public async Task HandleSocketClosed_MarksTheConnectionAsLost()
+	{
+		// Arrange.
+		DateTimeOffset now = new(2026, 12, 14, 7, 51, 20, TimeSpan.FromHours(1));
+
+		// Act.
+		await _handler!.HandleSocketClosed(4000, string.Empty, now);
+
+		// Assert.
+		_connectionStateMock!.Received(1).SetDisconnected(now);
+	}
+
+	[TestMethod]
+	public void HandleConnected_MarksTheConnectionAsUp()
+	{
+		// Arrange.
+		DateTimeOffset now = new(2026, 12, 14, 7, 51, 50, TimeSpan.FromHours(1));
+
+		// Act.
+		_handler!.HandleConnected(now);
+
+		// Assert.
+		_connectionStateMock!.Received(1).SetConnected(now);
+	}
+
+	[TestMethod]
 	public async Task HandleSocketClosed_NormalClosure()
 	{
 		// Act.
-		await _handler!.HandleSocketClosed(1000, "Closed by test");
+		await _handler!.HandleSocketClosed(1000, "Closed by test", DateTimeOffset.Now);
 
 		// Assert.
 		_loggerMock!.Received(1).Log(
@@ -520,18 +548,20 @@ public class BotEventHandlerTests
 	{
 		// Act & Assert.
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			  new BotEventHandler(null!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _loggerMock!, _optionsMock!));
+			  new BotEventHandler(null!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, null!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, null!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, null!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, null!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, null!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, null!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, null!, _permissionCheckServiceMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, null!, _permissionCheckServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, null!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, null!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _loggerMock!, null!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _connectionStateMock!, null!, _optionsMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _connectionStateMock!, _loggerMock!, null!));
 	}
 }
