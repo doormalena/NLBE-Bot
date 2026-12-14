@@ -551,27 +551,40 @@ internal class BotCommands(IDiscordClient discordClient,
 				return (null, playerName);
 			}
 
-			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Is dit de gebruiker dat je zocht? ( ja / nee )**");
-			IDiscordInteractivityResult<IDiscordMessage> message = await ctx.Client.GetInteractivity().WaitForMessageAsync(x => x.Channel.Id == ctx.Channel.Id && x.Author.Id == ctx.User.Id);
+			string? answer = await AskIfThePlayerIsRight(ctx, caller, account);
 
-			if (message.TimedOut || message.Result?.Content == null)
+			if (answer == null)
 			{
-				_logger.LogInformation("Deputy poll stopped: no confirmation of player {PlayerName} given in time.", account.Nickname);
-				await _messageService.SayNoResponse(ctx.Channel);
 				return (null, playerName);
 			}
 
-			if (message.Result.Content.ToLower().Equals("ja"))
+			if (answer.Equals("ja"))
 			{
 				return (account, playerName);
 			}
 
-			if (message.Result.Content.ToLower().Equals("stop"))
+			if (answer.Equals("stop"))
 			{
 				_logger.LogInformation("Deputy poll stopped by {Username}.", ctx.User.Username);
 				return (null, playerName);
 			}
 		}
+	}
+
+	/// <returns>The answer in lower case, or <c>null</c> when there was no answer in time.</returns>
+	private async Task<string?> AskIfThePlayerIsRight(IDiscordCommandContext ctx, IDiscordMember caller, WotbAccountInfo account)
+	{
+		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Is dit de gebruiker dat je zocht? ( ja / nee )**");
+		IDiscordInteractivityResult<IDiscordMessage> message = await ctx.Client.GetInteractivity().WaitForMessageAsync(x => x.Channel.Id == ctx.Channel.Id && x.Author.Id == ctx.User.Id);
+
+		if (message.TimedOut || message.Result?.Content == null)
+		{
+			_logger.LogInformation("Deputy poll stopped: no confirmation of player {PlayerName} given in time.", account.Nickname);
+			await _messageService.SayNoResponse(ctx.Channel);
+			return null;
+		}
+
+		return message.Result.Content.ToLower();
 	}
 
 	private async Task<(bool TimedOut, string? Name)> AskForAnotherPlayerName(IDiscordCommandContext ctx, IDiscordMember caller)
@@ -1968,10 +1981,10 @@ internal class BotCommands(IDiscordClient discordClient,
 		bool removed = false;
 		List<Tuple<string, List<TankHof>>> remaining = [];
 
-		foreach (Tuple<string, List<TankHof>> tankPlaces in tupleList.Where(tuple => tuple.Item2 != null))
+		foreach (List<TankHof> tankPlaces in tupleList.Where(tuple => tuple.Item2 != null).Select(tuple => tuple.Item2))
 		{
-			List<TankHof> kept = [.. tankPlaces.Item2.Where(place => !place.Speler.Equals(playerName))];
-			removed |= kept.Count < tankPlaces.Item2.Count;
+			List<TankHof> kept = [.. tankPlaces.Where(place => !place.Speler.Equals(playerName))];
+			removed |= kept.Count < tankPlaces.Count;
 
 			if (kept.Count > 0)
 			{
