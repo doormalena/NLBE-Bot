@@ -31,7 +31,7 @@ Commands have English names; the former Dutch names still work as aliases. The b
 
 ## Requirements
 
-- Windows with the [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
+- Windows with the [.NET 11 Runtime](https://dotnet.microsoft.com/download/dotnet/11.0), installed before you deploy or update the bot
 - A Discord application with a bot token, see the [Discord application setup guide](docs/discord-application-setup-guide.md)
 - A Wargaming application of type **Server** from the [Wargaming developer room](https://developers.wargaming.net/applications/), with the public IP addresses of the server registered
 
@@ -49,6 +49,8 @@ Commands have English names; the former Dutch names still work as aliases. The b
 4. Set the secrets of the service, see [Secrets](#secrets). The service must exist first, because they are stored in its registry key.
 5. Start the service: `sc.exe start "NLBE-Bot"`.
 6. Check the log (see [Logs and monitoring](#logs-and-monitoring)): it shows the public IP address, which must be allowed in the Wargaming application.
+
+**Upgrading from a version before .NET 11:** install the [.NET 11 Runtime](https://dotnet.microsoft.com/download/dotnet/11.0) on the server before deploying, because the package is framework-dependent and will not start without it.
 
 To update, stop the service (`sc.exe stop "NLBE-Bot"`), back up the folder, extract the new release over it and start the service again. Keep your own changes to the configuration files, and keep `botstate.json`, which holds the bot's runtime state.
 
@@ -144,7 +146,7 @@ To stop all automatic behaviour without stopping the service, use `nlbe ignore e
 
 ## Development
 
-Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+Requires the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0).
 
 ```pwsh
 dotnet user-secrets set "NLBEBot:DiscordToken" "<token>" --project NLBE-Bot

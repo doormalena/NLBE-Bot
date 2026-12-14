@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-NLBE-Bot is a Discord bot for the NLBE World of Tanks Blitz community server. It is a .NET 10 generic host (`Microsoft.Extensions.Hosting`) that runs as a Windows Service, built on DSharpPlus 4.x (CommandsNext + Interactivity). User-facing bot text (messages, descriptions) is in Dutch; command names are in English, with the former Dutch names kept as aliases (e.g. `nlbe tournament` / `nlbe toernooi`). Permission checks in `BotCommands.HasPermission` and the feature command lists in `Bot` use the English primary name. The command prefix is `Constants.Prefix` (`"nlbe "`).
+NLBE-Bot is a Discord bot for the NLBE World of Tanks Blitz community server. It is a .NET 11 generic host (`Microsoft.Extensions.Hosting`) that runs as a Windows Service, built on DSharpPlus 4.x (CommandsNext + Interactivity). User-facing bot text (messages, descriptions) is in Dutch; command names are in English, with the former Dutch names kept as aliases (e.g. `nlbe tournament` / `nlbe toernooi`). Permission checks in `BotCommands.HasPermission` and the feature command lists in `Bot` use the English primary name. The command prefix is `Constants.Prefix` (`"nlbe "`).
 
 ## Commands
 
@@ -18,7 +18,7 @@ dotnet test --filter "FullyQualifiedName~GuildMemberEventHandlerTests.Register_R
 dotnet run --project NLBE-Bot                  # uses launchSettings -> DOTNET_ENVIRONMENT=Development
 ```
 
-- `NLBE-Bot.Tests` targets `net10.0-windows7.0`; the other projects target `net10.0`.
+- All projects target `net11.0`.
 - CI (`.github/workflows/dotnet.yml`) builds with `--no-incremental`, runs tests under `dotnet-coverage`, and reports to SonarCloud (project key `NLBE-Bot`).
 - The SonarCloud quality gate blocks a PR. Changed code must have test coverage above 80%, at most 3% duplicated lines, and an A rating for security and reliability (no new vulnerabilities or bugs, however minor). Test projects and the scripts in `tools/` are excluded from coverage. Third-party GitHub Actions must be pinned to a full commit SHA (with the tag in a comment), or they count as a vulnerability. Check a PR's gate with `curl -s "https://sonarcloud.io/api/qualitygates/project_status?projectKey=NLBE-Bot&pullRequest=<n>"` and its issues with `.../api/issues/search?componentKeys=NLBE-Bot&pullRequest=<n>&resolved=false`.
 - Versioning: GitVersion (`GitVersion.yml`) calculates the version in CI from the latest tag (e.g. `v2.12`) and Conventional Commit messages (`feat!:`/`BREAKING CHANGE:` → major, `feat:` → minor, `fix:`/`perf:` → patch) and passes it to `dotnet build`. Don't put a `<Version>` in the csproj; local builds report `1.0.0`. `.github/workflows/release.yml` builds the win-x64 package on every push to `main` (and on PRs, as a check); it tags every push to `main` `v<MajorMinorPatch>` (so every merge gets its own version), and after approval in the `release` environment it creates the GitHub release for that tag. `Constants.Version` shows the informational version.

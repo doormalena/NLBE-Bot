@@ -87,7 +87,7 @@ public class BotStateTests
 	{
 		// Arrange.
 		string tempFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
-		BotState state = new(_loggerMock, tempFile)
+		BotState state = new(_loggerMock, tempFile, autoSave: false)
 		{
 			IgnoreCommands = false,
 			IgnoreEvents = false,
