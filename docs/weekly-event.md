@@ -36,7 +36,7 @@ flowchart TD
 
 ## The event message
 
-An event is one embed (gold) in the weekly event channel. The title is the name of the tank. The bot edits this message every time a best score is beaten; the last message in the channel is always the running event, so don't post other messages in this channel.
+An event is one embed (gold) in the weekly event channel. The title is the name of the tank. The bot edits this message every time a best score is beaten; the running event is the last message in the channel. When someone posts another message there, the bot looks back through the last 20 messages for the latest embed it posted itself (and logs a warning), so a remark does not stop the event. Still, keep the channel for the event.
 
 The description reads (the dates are formatted in Dutch, in the server's local time):
 
@@ -65,7 +65,7 @@ The week starts and ends at the Wargaming weekly reset, Monday 12:00 UTC (13:00 
 
 ## Replays and scores
 
-Members post a `.wotbreplay` in the replay results channel (or in the mastery replays channel, where clan members' replays go through the Hall of Fame). The bot reads the replay and posts the result; see the replay handling in [Architecture](architecture.md). When the weekly event is enabled, the bot also checks the replay against the running event, and every time it counts, the event message is edited.
+Members post a `.wotbreplay` in the replay results channel (or in the mastery replays channel, where clan members' replays go through the Hall of Fame). The bot reads the replay and posts the result; see the replay handling in [Architecture](architecture.md). When the weekly event is enabled, the bot also checks the replay against the running event, and every time it counts, the event message is edited. A replay is scored once, in the same step that builds the result message (also when the Hall of Fame or the catch-up of missed uploads builds it). When the feature is off, no score is calculated at all.
 
 A replay counts for the event when all of these are true:
 
@@ -135,7 +135,7 @@ If the winner is not on the server (or the General channel is missing), nothing 
 
 ### Stale events
 
-An event only ends at a reset when it started exactly one week before that reset. When the last event is older (for example, nobody started a new one for weeks), it is not announced again. The bot starts a new event with a random tank (reason: no running event), unless a winner is still being asked; then it waits for that choice. The same happens when the weekly event channel has no messages. A last message that is not an event embed (a moderator's remark, for instance) cannot be read as an event: the error is logged and replays are not scored until an event message is last in the channel again.
+An event only ends at a reset when it started exactly one week before that reset. When the last event is older (for example, nobody started a new one for weeks), it is not announced again. The bot starts a new event with a random tank (reason: no running event), unless a winner is still being asked; then it waits for that choice. The same happens when the weekly event channel has no messages. A last message that is not an event embed (a moderator's remark, for instance) is skipped: the bot logs a warning and uses the latest event message of the bot among the last 20 messages. Only when none of them is an event, the error is logged and replays are not scored until an event message is posted.
 
 ### Catching up when the bot was offline
 
@@ -233,7 +233,7 @@ The command message gets the usual reactions (in progress, then done). Use it to
 Mind these points:
 
 - The name is not checked. Type it exactly as the WoTB tank name: a replay only counts when the tank name in the replay equals the event title (case ignored).
-- A new event message becomes the running event immediately, and starts at the last reset. It does not remove an earlier message: the old event simply is no longer the last message.
+- A new event message becomes the running event immediately, and starts at the last reset. It does not remove an earlier message: the old event simply is no longer the latest event message.
 - The command does not clear a winner who is still being asked. If one is waiting, the deadline job still picks a random tank when the time is over, and that new event replaces yours. Wait for the choice (or the deadline) first, or ask the winner to choose.
 - When the event message cannot be posted, the error is logged (and posted as an alert), but the moderator sees the command as done and gets nothing in the channel. Check the weekly event channel.
 

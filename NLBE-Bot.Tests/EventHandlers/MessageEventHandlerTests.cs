@@ -238,9 +238,8 @@ public class MessageEventHandlerTests
 
 		WotInspectorBattle battle = new();
 		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), replayAttachment, Arg.Any<IDiscordMember>()).Returns(battle);
-		_weeklyEventServiceMock.GetStringForWeeklyEvent(_guildMock, battle).Returns("event");
 		_mapServiceMock.GetAllMaps().Returns([]);
-		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1, "event").Returns("desc");
+		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1).Returns("desc");
 
 		// Act
 		await _handler.HandleMessageCreated(_guildMock, channel, message, author);
@@ -284,9 +283,8 @@ public class MessageEventHandlerTests
 		_vehiclesRepositoryMock.GetByIdAsync(777)
 			.Returns(new WotbVehicle { TankId = 777, Name = "IS-7" });
 
-		_weeklyEventServiceMock.GetStringForWeeklyEvent(_guildMock, battle).Returns("event");
 		_mapServiceMock.GetAllMaps().Returns([]);
-		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1, "event")
+		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1)
 			.Returns("Replay description with IS-7");
 
 		// Act
@@ -1253,7 +1251,7 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleMessageCreated_ReplayResults_SkipsWeeklyEvent_WhenWeeklyEventDisabled()
+	public async Task HandleMessageCreated_ReplayResults_DoesNotScoreTheReplayItself()
 	{
 		// Arrange
 		_options.Value.Features.WeeklyEvent = false;
@@ -1276,7 +1274,7 @@ public class MessageEventHandlerTests
 		WotInspectorBattle battle = new();
 		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment, Arg.Any<IDiscordMember>()).Returns(battle);
 		_mapServiceMock.GetAllMaps().Returns([]);
-		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1, string.Empty).Returns("description");
+		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1).Returns("description");
 
 		// Act
 		await _handler.HandleMessageCreated(_guildMock, _replayChannelMock, msg, author);
@@ -1344,28 +1342,6 @@ public class MessageEventHandlerTests
 		await _replayServiceMock.Received(1).GetReplayInfo(Arg.Any<string>(), first, Arg.Any<IDiscordMember>());
 		await _replayServiceMock.DidNotReceive().GetReplayInfo(Arg.Any<string>(), second, Arg.Any<IDiscordMember>());
 	}
-
-	[TestMethod]
-	public async Task HandleMessageCreated_ReplayResults_PostsResultWithoutEventScore_WhenTheWeeklyEventFails()
-	{
-		// Arrange
-		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
-		IDiscordMessage msg = SetupReplayMessage(_replayChannelMock, "battle.wotbreplay", out IDiscordAttachment attachment, out IDiscordUser author);
-		WotInspectorBattle battle = new();
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment, Arg.Any<IDiscordMember>()).Returns(battle);
-		InvalidOperationException exception = new("Weekly event channel is gone");
-		_weeklyEventServiceMock.GetStringForWeeklyEvent(_guildMock, battle).Returns(Task.FromException<string>(exception));
-		_mapServiceMock.GetAllMaps().Returns([]);
-		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1, string.Empty).Returns("description");
-
-		// Act
-		await _handler.HandleMessageCreated(_guildMock, _replayChannelMock, msg, author);
-
-		// Assert
-		await _messageServiceMock.Received(1).CreateEmbed(_replayChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == "description"), msg);
-		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), exception, Arg.Any<Func<object, Exception?, string>>());
-	}
-
 	[TestMethod]
 	public async Task HandleMessageCreated_ReplayResults_DoesNothing_WhenTheMessageHasNoReplay()
 	{

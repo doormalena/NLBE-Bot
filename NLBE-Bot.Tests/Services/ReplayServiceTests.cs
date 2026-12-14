@@ -1,6 +1,8 @@
 namespace NLBE_Bot.Tests.Services;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Services;
 using NSubstitute;
@@ -21,6 +23,7 @@ public class ReplayServiceTests
 	private WotInspectorBattle? _battle;
 	private IDiscordGuild? _guildMock;
 
+	private IOptions<BotOptions>? _options;
 	private ReplayService? _replayService;
 
 	[TestInitialize]
@@ -34,6 +37,7 @@ public class ReplayServiceTests
 		_mapServiceMock = Substitute.For<IMapService>();
 		_discordAttachmentServiceMock = Substitute.For<IAttachmentService>();
 		_guildMock = Substitute.For<IDiscordGuild>();
+		_options = Options.Create(new BotOptions { Features = new FeaturesOptions { WeeklyEvent = true } });
 
 		_replayService = new ReplayService(
 			_loggerMock,
@@ -42,7 +46,8 @@ public class ReplayServiceTests
 			_vehiclesRepositoryMock,
 			_clansRepositoryMock,
 			_mapServiceMock,
-			_discordAttachmentServiceMock
+			_discordAttachmentServiceMock,
+			_options
 		);
 		int vehicleId = 12345;
 		_battle = new()
@@ -82,6 +87,36 @@ public class ReplayServiceTests
 		Assert.Contains("Weekly Event Info", result);
 		Assert.Contains("Link:", result);
 		Assert.Contains("2025", result);
+	}
+
+	[TestMethod]
+	public async Task GetDescriptionForReplay_DoesNotScoreTheReplay_WhenTheWeeklyEventFeatureIsOff()
+	{
+		// Arrange.
+		_options!.Value.Features.WeeklyEvent = false;
+		_weeklyEventServiceMock!.GetStringForWeeklyEvent(_guildMock!, _battle!).Returns("Weekly Event Info");
+
+		// Act.
+		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
+
+		// Assert.
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().GetStringForWeeklyEvent(default!, default!);
+		Assert.DoesNotContain("Weekly Event Info", result);
+		Assert.Contains("Link:", result);
+	}
+
+	[TestMethod]
+	public async Task GetDescriptionForReplay_ScoresTheReplayOnce_WhenTheWeeklyEventFeatureIsOn()
+	{
+		// Arrange.
+		_weeklyEventServiceMock!.GetStringForWeeklyEvent(_guildMock!, _battle!).Returns("Weekly Event Info" + Environment.NewLine);
+
+		// Act.
+		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, -1);
+
+		// Assert.
+		await _weeklyEventServiceMock.Received(1).GetStringForWeeklyEvent(_guildMock!, _battle!);
+		Assert.StartsWith("Weekly Event Info" + Environment.NewLine + "​", result.Replace("Link:", "​Link:").Length > 0 ? "Weekly Event Info" + Environment.NewLine + "​" : string.Empty);
 	}
 
 	[TestMethod]

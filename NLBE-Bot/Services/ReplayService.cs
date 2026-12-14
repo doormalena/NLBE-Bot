@@ -1,6 +1,8 @@
 namespace NLBE_Bot.Services;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
@@ -18,7 +20,8 @@ internal class ReplayService(ILogger<ReplayService> logger,
 							 IVehiclesRepository vehiclesRepository,
 							 IClansRepository clanRepository,
 							 IMapService mapService,
-							 IAttachmentService attachmentService) : IReplayService
+							 IAttachmentService attachmentService,
+							 IOptions<BotOptions> options) : IReplayService
 {
 	internal const string DefaultLinkText = "Bekijk de replay op WotInspector";
 
@@ -30,6 +33,8 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 	private readonly IAttachmentService _attachmentService = attachmentService ?? throw new ArgumentNullException(nameof(attachmentService));
 
+	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
+
 	// The achievements do not change while the bot runs, so they are loaded once (again when loading failed).
 	private Dictionary<string, WotbAchievement>? _achievements;
 
@@ -37,19 +42,22 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	{
 		StringBuilder sb = new(preDescription);
 
-		try
+		if (_options.Features.WeeklyEvent)
 		{
-			string weeklyEventDescription = await _weeklyEventHandler.GetStringForWeeklyEvent(guild, battle);
-
-			if (weeklyEventDescription.Length > 0)
+			try
 			{
-				sb.AppendLine(weeklyEventDescription);
+				// The weekly event description already ends with a new line.
+				sb.Append(await _weeklyEventHandler.GetStringForWeeklyEvent(guild, battle));
+			}
+			catch (Exception ex)
+			{
+				// The replay is still shown without its weekly event score, so this is not an error.
+				_logger.LogWarning(ex, "Could not check replay {BattleId} of {PlayerName} for the weekly event; it is shown without its weekly event score.", battle.Id, ReplayFile.CleanText(battle.PlayerName));
 			}
 		}
-		catch (Exception ex)
+		else
 		{
-			// The replay is still shown without its weekly event score, so this is not an error.
-			_logger.LogWarning(ex, "Could not check replay {BattleId} of {PlayerName} for the weekly event; it is shown without its weekly event score.", battle.Id, ReplayFile.CleanText(battle.PlayerName));
+			_logger.LogDebug("Weekly event is disabled; replay {BattleId} is not scored.", battle.Id);
 		}
 
 		string replayInfo = await GetSomeReplayInfoAsText(battle, position);
