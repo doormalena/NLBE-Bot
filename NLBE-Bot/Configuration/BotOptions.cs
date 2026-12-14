@@ -50,13 +50,6 @@ internal class BotOptions : IValidatableObject
 		get; set;
 	} = new();
 
-	/// <summary>
-	/// Users that may create polls without having one of the poll roles.
-	/// </summary>
-	public ulong[] PollCreatorUserIds
-	{
-		get; set;
-	} = [];
 
 	[Required]
 	[ValidateObjectMembers]
@@ -121,7 +114,6 @@ internal class BotOptions : IValidatableObject
 	{
 		List<(bool Enabled, string Feature, string Name, ulong Value)> featureIds =
 		[
-			(Features.Polls, nameof(FeaturesOptions.Polls), $"{nameof(ChannelIds)}:{nameof(ChannelIdsOptions.Polls)}", ChannelIds.Polls),
 			(Features.Polls, nameof(FeaturesOptions.Polls), $"{nameof(ChannelIds)}:{nameof(ChannelIdsOptions.DeputiesPolls)}", ChannelIds.DeputiesPolls),
 			(Features.Polls, nameof(FeaturesOptions.Polls), $"{nameof(ChannelIds)}:{nameof(ChannelIdsOptions.Deputies)}", ChannelIds.Deputies),
 			(Features.Polls, nameof(FeaturesOptions.Polls), $"{nameof(RoleIds)}:{nameof(RoleIdsOptions.DeputyNlbe)}", RoleIds.DeputyNlbe),

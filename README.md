@@ -99,7 +99,7 @@ For development, use [user secrets](#development).
 
 ### Discord server
 
-`appsettings.Production.json` holds the IDs of the NLBE server: `ServerId`, `BotUserId`, `PollCreatorUserIds`, the channels in `ChannelIds` and the roles in `RoleIds`. IDs that only an optional feature uses are required only when that feature is enabled.
+`appsettings.Production.json` holds the IDs of the NLBE server: `ServerId`, `BotUserId`, the channels in `ChannelIds` and the roles in `RoleIds`. IDs that only an optional feature uses are required only when that feature is enabled.
 
 - `ServerId` is the server, not a channel. On startup the bot leaves every other server; if `ServerId` matches none of its servers, it logs an error and leaves none.
 - `BotUserId` must be the user ID of the bot application whose token is used. The bot uses it to recognise its own messages, and logs an error on startup when it differs.
@@ -110,7 +110,7 @@ For development, use [user secrets](#development).
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `NLBEBot:Features:Polls` | `false` | `nlbe poll` and `nlbe deputypoll`. |
+| `NLBEBot:Features:Polls` | `false` | `nlbe deputypoll`. |
 | `NLBEBot:Features:ReactionTools` | `false` | `nlbe react` and `nlbe removereaction`. |
 | `NLBEBot:Features:Tournaments` | `false` | Tournament announcements and the tournament commands. |
 | `NLBEBot:Features:WeeklyEvent` | `false` | The weekly event and `nlbe weekly`. |

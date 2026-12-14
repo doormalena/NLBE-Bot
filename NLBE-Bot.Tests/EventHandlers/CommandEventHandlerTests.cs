@@ -171,9 +171,9 @@ public class CommandEventHandlerTests
 	public async Task HandleCommandError_LogsInformation_WhenChecksFailed()
 	{
 		// Arrange.
-		IDiscordCommandContext contextMock = CreateContextWithMessage("nlbe poll");
+		IDiscordCommandContext contextMock = CreateContextWithMessage("nlbe deputypoll");
 		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
-		commandMock.Name.Returns("poll");
+		commandMock.Name.Returns("deputypoll");
 		ChecksFailedException ex = new(null!, null!, []);
 
 		// Act.
@@ -183,7 +183,7 @@ public class CommandEventHandlerTests
 		_loggerMock!.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v!.ToString()!.StartsWith("Command poll not executed:")),
+			Arg.Is<object>(v => v!.ToString()!.StartsWith("Command deputypoll not executed:")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
 		AssertNoErrorLogged();
