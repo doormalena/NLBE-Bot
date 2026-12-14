@@ -88,7 +88,7 @@ public class PermissionCheckServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, problems);
-		VerifyLogged(LogLevel.Warning, "EmbedLinks in channel channel-20 (Alerts:ChannelId)");
+		VerifyLogged(LogLevel.Warning, "EmbedLinks in channel channel-20 (20) of setting Alerts:ChannelId");
 	}
 
 	[TestMethod]
@@ -166,6 +166,21 @@ public class PermissionCheckServiceTests
 	}
 
 	[TestMethod]
+	public void Check_ReportsTheChannelId_WhenDiscordHidesTheChannelName()
+	{
+		// Arrange.
+		SetupChannel(8, Permissions.None);
+		_guildMock.GetChannel(8)!.Name.Returns("___hidden___");
+
+		// Act.
+		int problems = _service.Check(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, problems);
+		VerifyLogged(LogLevel.Warning, "The bot cannot see channel 8 of setting ChannelIds:HallOfFame, so Discord hides its name. Give the bot's role AccessChannels, SendMessages");
+	}
+
+	[TestMethod]
 	public void Check_ReportsMissingChannelPermissions()
 	{
 		// Arrange.
@@ -176,7 +191,7 @@ public class PermissionCheckServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, problems);
-		VerifyLogged(LogLevel.Warning, "ManageMessages, EmbedLinks, ReadMessageHistory in channel channel-8 (ChannelIds:HallOfFame)");
+		VerifyLogged(LogLevel.Warning, "ManageMessages, EmbedLinks, ReadMessageHistory in channel channel-8 (8) of setting ChannelIds:HallOfFame");
 	}
 
 	[TestMethod]
