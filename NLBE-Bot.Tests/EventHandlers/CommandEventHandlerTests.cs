@@ -6,6 +6,7 @@ using DSharpPlus.CommandsNext.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using NLBE_Bot.Commands;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.EventHandlers;
 using NLBE_Bot.Interfaces;
@@ -19,6 +20,7 @@ public class CommandEventHandlerTests
 	private IOptions<BotOptions>? _optionsMock;
 	private ILogger<CommandEventHandler>? _loggerMock;
 	private IDiscordMessageUtils? _discordMessageUtilsMock;
+	private IMessageService? _messageServiceMock;
 	private CommandEventHandler? _handler;
 
 	[TestInitialize]
@@ -31,7 +33,8 @@ public class CommandEventHandlerTests
 		});
 		_loggerMock = Substitute.For<ILogger<CommandEventHandler>>();
 		_discordMessageUtilsMock = Substitute.For<IDiscordMessageUtils>();
-		_handler = new CommandEventHandler(_loggerMock, _discordMessageUtilsMock, _optionsMock);
+		_messageServiceMock = Substitute.For<IMessageService>();
+		_handler = new CommandEventHandler(_loggerMock, _discordMessageUtilsMock, _messageServiceMock, _optionsMock);
 	}
 
 	[TestMethod]
@@ -187,6 +190,75 @@ public class CommandEventHandlerTests
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
 		AssertNoErrorLogged();
+	}
+
+	[TestMethod]
+	public async Task HandleCommandError_IgnoresTheCommandQuietly_WhenCommandsAreIgnored()
+	{
+		// Arrange.
+		IDiscordCommandContext contextMock = CreateContextWithMessage("nlbe teams");
+		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
+		commandMock.Name.Returns("Teams");
+		ChecksFailedException ex = new(null!, null!, [new RequireCommandsEnabledAttribute(), new RequireBotRolesAttribute(BotRole.Deputy)]);
+
+		// Act.
+		await _handler!.HandleCommandError(contextMock, commandMock, ex);
+
+		// Assert.
+		VerifyLogged(LogLevel.Information, "Command Teams ignored: commands are disabled (nlbe ignore commands).");
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayTheUserIsNotAllowed(default!);
+		await contextMock.DidNotReceiveWithAnyArgs().AddErrorReactionAsync(default!);
+		AssertNoErrorLogged();
+	}
+
+	[TestMethod]
+	public async Task HandleCommandError_SaysTheUserIsNotAllowed_WhenTheMemberLacksARequiredRole()
+	{
+		// Arrange.
+		IDiscordCommandContext contextMock = CreateContextWithMessage("nlbe hof");
+		IDiscordUser userMock = Substitute.For<IDiscordUser>();
+		userMock.Username.Returns("user");
+		contextMock.User.Returns(userMock);
+		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
+		commandMock.Name.Returns("hof");
+		ChecksFailedException ex = new(null!, null!, [new RequireBotRolesAttribute(BotRole.Nlbe, BotRole.Nlbe2)]);
+
+		// Act.
+		await _handler!.HandleCommandError(contextMock, commandMock, ex);
+
+		// Assert.
+		VerifyLogged(LogLevel.Information, "Command hof denied: user does not have a required role.");
+		await _messageServiceMock!.Received(1).SayTheUserIsNotAllowed(contextMock.Channel);
+		await contextMock.DidNotReceiveWithAnyArgs().AddErrorReactionAsync(default!);
+		AssertNoErrorLogged();
+	}
+
+	[TestMethod]
+	public async Task HandleCommandError_LogsTheFailedChecks_WhenAnotherCheckFailed()
+	{
+		// Arrange.
+		IDiscordCommandContext contextMock = CreateContextWithMessage("nlbe map");
+		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
+		commandMock.Name.Returns("Map");
+		ChecksFailedException ex = new(null!, null!, [new RequireConfiguredServerAttribute()]);
+
+		// Act.
+		await _handler!.HandleCommandError(contextMock, commandMock, ex);
+
+		// Assert.
+		VerifyLogged(LogLevel.Information, "Command Map not executed: check(s) RequireConfiguredServerAttribute failed.");
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayTheUserIsNotAllowed(default!);
+		AssertNoErrorLogged();
+	}
+
+	private void VerifyLogged(LogLevel level, string text)
+	{
+		_loggerMock!.Received(1).Log(
+			level,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString() == text),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]

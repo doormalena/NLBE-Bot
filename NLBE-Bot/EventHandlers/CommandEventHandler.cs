@@ -1,24 +1,30 @@
 namespace NLBE_Bot.EventHandlers;
 
 using DSharpPlus.CommandsNext;
+using DSharpPlus.CommandsNext.Attributes;
 using DSharpPlus.CommandsNext.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot;
+using NLBE_Bot.Commands;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Threading.Tasks;
 
 internal class CommandEventHandler(ILogger<CommandEventHandler> logger,
 								   IDiscordMessageUtils discordMessageUtils,
+								   IMessageService messageService,
 								   IOptions<BotOptions> options) : ICommandEventHandler
 {
 	private readonly ILogger<CommandEventHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IDiscordMessageUtils _discordMessageUtils = discordMessageUtils ?? throw new ArgumentNullException(nameof(discordMessageUtils));
+	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 
 	public void Register(ICommandsNextExtension commands)
@@ -49,6 +55,12 @@ internal class CommandEventHandler(ILogger<CommandEventHandler> logger,
 		if (context.GuildId != _options.ServerId)
 		{
 			_logger.LogDebug("Command error ignored: guild {GuildId} is not the configured server.", context.GuildId);
+			return;
+		}
+
+		if (exception is ChecksFailedException { FailedChecks.Count: > 0 } checksFailed)
+		{
+			await HandleFailedChecksAsync(context, command, checksFailed.FailedChecks);
 			return;
 		}
 
@@ -85,6 +97,27 @@ internal class CommandEventHandler(ILogger<CommandEventHandler> logger,
 	private static bool IsUserError(Exception exception)
 	{
 		return exception.GetType() == typeof(ArgumentException) || exception is ChecksFailedException;
+	}
+
+	/// <summary>
+	/// A command that the checks in NLBE_Bot.Commands did not allow: ignored quietly while commands are ignored, and
+	/// answered with a "not allowed" message when the member lacks a required role.
+	/// </summary>
+	private async Task HandleFailedChecksAsync(IDiscordCommandContext context, IDiscordCommand? command, IReadOnlyList<CheckBaseAttribute> failedChecks)
+	{
+		if (failedChecks.Any(check => check is RequireCommandsEnabledAttribute))
+		{
+			_logger.LogInformation("Command {CommandName} ignored: commands are disabled (nlbe ignore commands).", command?.Name);
+		}
+		else if (failedChecks.Any(check => check is RequireBotRolesAttribute))
+		{
+			_logger.LogInformation("Command {CommandName} denied: {Username} does not have a required role.", command?.Name, context.User?.Username);
+			await _messageService.SayTheUserIsNotAllowed(context.Channel);
+		}
+		else
+		{
+			_logger.LogInformation("Command {CommandName} not executed: check(s) {Checks} failed.", command?.Name, string.Join(", ", failedChecks.Select(check => check.GetType().Name)));
+		}
 	}
 
 	private async Task MarkCommandAsFailedAsync(IDiscordCommandContext context, IDiscordCommand command)

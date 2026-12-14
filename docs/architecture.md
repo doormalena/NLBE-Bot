@@ -174,7 +174,7 @@ flowchart LR
     logic -->|exception| err["Log Error<br/>(→ Discord alert)"]
 ```
 
-Commands use the same idea: `BotCommands.ExecuteIfAllowedAsync` checks `IgnoreCommands` and the permissions, then opens a scope. Jobs get their scope from `BotEventHandler.RunJobAsync`, so a failing job doesn't stop the other jobs.
+Commands use CommandsNext check attributes (`Commands/CommandChecks.cs`) for the server, `IgnoreCommands` and the required roles; a failed check is handled by `CommandEventHandler`, and `BotCommands.RunCommandAsync` opens the scope for a command that may run. Jobs get their scope from `BotEventHandler.RunJobAsync`, so a failing job doesn't stop the other jobs.
 
 ## Feature switches
 

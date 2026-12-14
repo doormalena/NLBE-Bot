@@ -3,6 +3,7 @@ namespace NLBE_Bot.Models;
 using DSharpPlus;
 using DSharpPlus.AsyncEvents;
 using DSharpPlus.CommandsNext;
+using DSharpPlus.CommandsNext.Attributes;
 using DSharpPlus.Entities;
 using DSharpPlus.EventArgs;
 using DSharpPlus.Exceptions;
@@ -427,6 +428,8 @@ internal class DiscordCommandWrapper(Command command) : IDiscordCommand
 	public IReadOnlyList<string> Aliases => _command.Aliases;
 
 	public string? Description => _command.Description;
+
+	public IReadOnlyList<CheckBaseAttribute> ExecutionChecks => _command.ExecutionChecks;
 }
 
 internal class CommandContextWrapper(CommandContext context) : IDiscordCommandContext

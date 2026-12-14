@@ -4,6 +4,7 @@ using DSharpPlus;
 using DSharpPlus.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NLBE_Bot.Commands;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
@@ -350,7 +351,24 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
-	public async Task ExecuteIfAllowedAsync_LogsStartAndFinish_WhenCommandRuns()
+	public async Task RunCommandAsync_DoesNotRun_WhenTheCommandHasNoMember()
+	{
+		// Arrange.
+		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
+		commandMock.Name.Returns("Bonuscode");
+		_ctxMock!.Command.Returns(commandMock);
+		_ctxMock.Member.Returns((IDiscordMember?) null);
+
+		// Act.
+		await _commands!.HandleBonusCode(_ctxMock);
+
+		// Assert.
+		VerifyLogged(LogLevel.Warning, "Command Bonuscode not run: it was not sent by a member of the server.");
+		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuting(Arg.Any<IDiscordMessage>());
+	}
+
+	[TestMethod]
+	public async Task RunCommandAsync_LogsStartAndFinish_WhenCommandRuns()
 	{
 		// Arrange.
 		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
@@ -366,37 +384,6 @@ public class BotCommandsTests
 		_loggerMock!.Received(1).BeginScope(Arg.Is<Dictionary<string, object>>(s => (string) s![LoggingScopes.EventKey] == "Command" && (string) s[LoggingScopes.CommandKey] == "Bonuscode"));
 		VerifyLogged(LogLevel.Information, "Command Bonuscode started by user");
 		VerifyLogged(LogLevel.Information, "Command Bonuscode finished in");
-	}
-
-	[TestMethod]
-	public async Task ExecuteIfAllowedAsync_LogsIgnored_WhenCommandsAreIgnored()
-	{
-		// Arrange.
-		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
-		commandMock.Name.Returns("Bonuscode");
-		_ctxMock!.Command.Returns(commandMock);
-		_botStateMock!.IgnoreCommands.Returns(true);
-
-		// Act.
-		await _commands!.HandleBonusCode(_ctxMock!);
-
-		// Assert.
-		VerifyLogged(LogLevel.Information, "Command Bonuscode ignored: commands are disabled");
-		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuting(Arg.Any<IDiscordMessage>());
-	}
-
-	[TestMethod]
-	public async Task ExecuteIfAllowedAsync_LogsDenied_WhenMemberHasNoRequiredRole()
-	{
-		// Arrange.
-		SetCommand("hof", DeputyRoleId);
-		_memberMock!.Username.Returns("user");
-
-		// Act.
-		await _commands!.HandleHof(_ctxMock!);
-
-		// Assert.
-		VerifyLogged(LogLevel.Information, "Command hof denied: user does not have a required role.");
 	}
 
 	[TestMethod]
@@ -904,29 +891,6 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
-	[DataRow("hof")]
-	[DataRow("hofplayer")]
-	public async Task HofCommands_ShouldSayNotAllowed_WhenMemberIsNotInAClan(string command)
-	{
-		// Arrange.
-		SetCommand(command, DeputyRoleId);
-
-		// Act.
-		if (command == "hof")
-		{
-			await _commands!.HandleHof(_ctxMock!);
-		}
-		else
-		{
-			await _commands!.HandleHofPlayer(_ctxMock!, "player");
-		}
-
-		// Assert.
-		await _messageServiceMock!.Received(1).SayTheUserIsNotAllowed(_channelMock!);
-		await _hallOfFameServiceMock!.DidNotReceive().GetTankHofsPerPlayer(Arg.Any<IDiscordGuild>());
-	}
-
-	[TestMethod]
 	public async Task HandleHofPlayer_ShouldListPlacesPerTier_WhenPlayerIsFound()
 	{
 		// Arrange.
@@ -1179,20 +1143,6 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
-	public async Task HandleMigrateHof_SaysNotAllowed_WhenMemberIsOnlyDeputy()
-	{
-		// Arrange.
-		SetCommand("MigrateHOF", DeputyRoleId);
-
-		// Act.
-		await _commands!.HandleMigrateHof(_ctxMock!);
-
-		// Assert.
-		await _messageServiceMock!.Received(1).SayTheUserIsNotAllowed(_channelMock!);
-		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().MigrateHOFMessages(default!);
-	}
-
-	[TestMethod]
 	public async Task HandleResetHof_ShouldCleanTierMessagesAndConfirm()
 	{
 		// Arrange.
@@ -1261,20 +1211,6 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", "**Hall Of Fame kanaal kon niet gevonden worden!**");
 		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuting(Arg.Any<IDiscordMessage>());
-	}
-
-	[TestMethod]
-	public async Task HandleResetHof_ShouldSayNotAllowed_WhenMemberIsOnlyDeputy()
-	{
-		// Arrange.
-		SetCommand("ResetHOF", DeputyRoleId);
-
-		// Act.
-		await _commands!.HandleResetHof(_ctxMock!);
-
-		// Assert.
-		await _messageServiceMock!.Received(1).SayTheUserIsNotAllowed(_channelMock!);
-		_guildMock!.DidNotReceiveWithAnyArgs().GetChannel(default);
 	}
 
 	[TestMethod]
@@ -1371,40 +1307,6 @@ public class BotCommandsTests
 	/// <summary>
 	/// Only DiscordAdmin and Deputy may edit players in the Hall Of Fame.
 	/// </summary>
-	[TestMethod]
-	[DataRow("RemovePlayerHOF", DeputyRoleId, true)]
-	[DataRow("RemovePlayerHOF", DiscordAdminRoleId, true)]
-	[DataRow("RemovePlayerHOF", AdministratorRoleId, false)]
-	[DataRow("RemovePlayerHOF", TournamentDirectorsRoleId, false)]
-	[DataRow("RemovePlayerHOF", NlbeRoleId, false)]
-	[DataRow("RenamePlayerHOF", DeputyRoleId, true)]
-	[DataRow("RenamePlayerHOF", DiscordAdminRoleId, true)]
-	[DataRow("RenamePlayerHOF", AdministratorRoleId, false)]
-	[DataRow("RenamePlayerHOF", TournamentDirectorsRoleId, false)]
-	[DataRow("RenamePlayerHOF", NlbeRoleId, false)]
-	public async Task HofEditCommands_AreOnlyAllowedForDiscordAdminAndDeputy(string command, ulong roleId, bool allowed)
-	{
-		// Arrange.
-		SetCommand(command, roleId);
-		IDiscordChannel hofChannel = SetupHallOfFameChannel();
-		hofChannel.GetMessagesAsync(100).Returns([]);
-		_hallOfFameServiceMock!.GetTierMessages(Arg.Any<int>(), Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns([]);
-
-		// Act.
-		if (command == "RemovePlayerHOF")
-		{
-			await _commands!.HandleRemovePlayerFromHOF(_ctxMock!, "player");
-		}
-		else
-		{
-			await _commands!.HandleRenamePlayerHOF(_ctxMock!, "player", "other");
-		}
-
-		// Assert.
-		await _messageServiceMock!.Received(allowed ? 0 : 1).SayTheUserIsNotAllowed(_channelMock!);
-		await _messageServiceMock!.Received(allowed ? 1 : 0).ConfirmCommandExecuting(_messageMock!);
-	}
-
 	private void SetCommand(string name, params ulong[] roleIds)
 	{
 		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
@@ -1471,35 +1373,6 @@ public class BotCommandsTests
 		// Assert.
 		Assert.IsFalse(_botStateMock.IgnoreCommands);
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "TestGuild", Arg.Is<string>(s => s.Contains("negeert nu de commando's niet meer!")));
-	}
-
-	[TestMethod]
-	public async Task HandleIgnore_StaysDenied_WhenCommandsAreIgnoredAndMemberHasNoModeratorRole()
-	{
-		// Arrange.
-		SetCommand("ignore", NlbeRoleId);
-		_botStateMock!.IgnoreCommands = true;
-
-		// Act.
-		await _commands!.HandleIgnore(_ctxMock!);
-
-		// Assert.
-		Assert.IsTrue(_botStateMock.IgnoreCommands);
-		await _messageServiceMock!.Received(1).SayTheUserIsNotAllowed(_channelMock!);
-	}
-
-	[TestMethod]
-	public async Task HandleIgnore_SaysNotAllowed_WhenMemberHasNoModeratorRole()
-	{
-		// Arrange.
-		SetCommand("ignore", NlbeRoleId);
-
-		// Act.
-		await _commands!.HandleIgnore(_ctxMock!);
-
-		// Assert.
-		Assert.IsFalse(_botStateMock!.IgnoreCommands);
-		await _messageServiceMock!.Received(1).SayTheUserIsNotAllowed(_channelMock!);
 	}
 
 	#endregion
@@ -2269,8 +2142,10 @@ public class BotCommandsTests
 		SetCommand("Help");
 		IDiscordCommand map = Substitute.For<IDiscordCommand>();
 		map.Name.Returns("Map");
+		map.ExecutionChecks.Returns([new RequireConfiguredServerAttribute()]);
 		IDiscordCommand teams = Substitute.For<IDiscordCommand>();
 		teams.Name.Returns("Teams");
+		teams.ExecutionChecks.Returns([new RequireConfiguredServerAttribute(), new RequireBotRolesAttribute(BotRole.Nlbe, BotRole.Nlbe2)]);
 		ICommandsNextExtension commandsNext = Substitute.For<ICommandsNextExtension>();
 		commandsNext.RegisteredCommands.Returns(new Dictionary<string, IDiscordCommand> { { "map", map }, { "m", map }, { "teams", teams } });
 		_ctxMock!.CommandsNext.Returns(commandsNext);
