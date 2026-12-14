@@ -204,6 +204,14 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 		_logger.LogInformation("Listed {Count} members who waited longer than {WaitDays} day(s) without a registration in the BotTest channel for a moderator: {Usernames}.",
 			members.Count, _options.NewPlayerWaitTimeInDays, string.Join(", ", members.Select(member => member.Username)));
+
+		// Their registration questions are no longer answered, so they only clutter the welcome channel.
+		IDiscordChannel? welcomeChannel = guild.GetChannel(_options.ChannelIds.Welcome);
+
+		if (welcomeChannel != null)
+		{
+			await _channelService.CleanChannelAsync(welcomeChannel, [.. members.Select(member => member.Id)]);
+		}
 	}
 
 	/// <summary>
@@ -543,7 +551,8 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			await AskModeratorToRemoveAsync(guild, member);
 		}
 
-		await _channelService.CleanChannelAsync(channel);
+		// Only this member's messages: the questions to other new members stay.
+		await _channelService.CleanChannelAsync(channel, [user.Id]);
 	}
 
 	/// <summary>

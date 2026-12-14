@@ -405,7 +405,7 @@ public class GuildMemberEventHandlerTests
 		await _messageServiceMock.Received(1).AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>());
 		await _accountsRepository!.DidNotReceive().SearchByNameAsync(Arg.Any<SearchType>(), Arg.Any<string>(), Arg.Any<int>());
 		await member.DidNotReceive().GrantRoleAsync(mustReadRulesRole);
-		await _channelServiceMock!.DidNotReceive().CleanChannelAsync(welcomeChannel);
+		await _channelServiceMock!.DidNotReceive().CleanChannelAsync(welcomeChannel, Arg.Any<IReadOnlyCollection<ulong>>());
 	}
 
 	[TestMethod]
@@ -422,7 +422,7 @@ public class GuildMemberEventHandlerTests
 		await _messageServiceMock!.Received(1).SayNoResponse(welcomeChannel);
 		await member.Received(1).RemoveAsync("[New member] No answer");
 		await guild.DidNotReceive().BanMemberAsync(member);
-		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel);
+		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Any<IReadOnlyCollection<ulong>>());
 		await member.DidNotReceive().GrantRoleAsync(mustReadRulesRole);
 		_loggerMock!.Received(1).Log(
 			LogLevel.Information,
@@ -444,7 +444,7 @@ public class GuildMemberEventHandlerTests
 
 		// Assert.
 		await member.DidNotReceiveWithAnyArgs().RemoveAsync(default!);
-		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel);
+		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Any<IReadOnlyCollection<ulong>>());
 	}
 
 	[TestMethod]
@@ -461,7 +461,7 @@ public class GuildMemberEventHandlerTests
 		await guild.Received(1).BanMemberAsync(member);
 		await guild.Received(1).UnbanMemberAsync(user);
 		await user.DidNotReceiveWithAnyArgs().UnbanAsync(default!);
-		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel);
+		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Any<IReadOnlyCollection<ulong>>());
 	}
 
 	[TestMethod]
@@ -511,7 +511,7 @@ public class GuildMemberEventHandlerTests
 			Arg.Is<Exception>(e => e!.Message == "ban failed"),
 			Arg.Any<Func<object, Exception?, string>>());
 		await guild.DidNotReceive().UnbanMemberAsync(user);
-		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel);
+		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Any<IReadOnlyCollection<ulong>>());
 	}
 
 	/// <summary>
@@ -1117,6 +1117,7 @@ public class GuildMemberEventHandlerTests
 																			  s.Contains("- **Old**: lid sinds 20-01-2023 (1423 dagen)") &&
 																			  s.Contains("overweeg ze van de server te verwijderen")));
 		_botStateMock.Received(1).SetWaitingForModerator(old.Id, true);
+		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Is<IReadOnlyCollection<ulong>>(ids => ids.SequenceEqual(new[] { 1004UL })));
 		await _messageServiceMock.DidNotReceive().AskQuestion(Arg.Any<IDiscordChannel>(), Arg.Is<IDiscordUser>(u => u.Id == old.Id), Arg.Any<string>(), Arg.Any<TimeSpan>());
 	}
 
@@ -1172,6 +1173,7 @@ public class GuildMemberEventHandlerTests
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().WaitForAnswer(default!, default!, default);
 		await _messageServiceMock.DidNotReceiveWithAnyArgs().AskQuestion(default!, default!, default!, default);
 		await member.Received(1).RemoveAsync("[New member] No answer");
+		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Is<IReadOnlyCollection<ulong>>(ids => ids.SequenceEqual(new[] { 1000UL })));
 		_botStateMock.Received(1).SetRegistrationStarted(member.Id, null);
 	}
 
