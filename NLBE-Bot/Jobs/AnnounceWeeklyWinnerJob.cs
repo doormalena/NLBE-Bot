@@ -8,7 +8,6 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -25,7 +24,9 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 
 	public async Task Execute(IDiscordGuild guild, DateTime now)
 	{
-		if (!ShouldAnnounceWeeklyWinner(now, _botState.LastWeeklyWinnerAnnouncement))
+		DateTime lastReset = WeeklyEvent.LastWeeklyReset(now.ToUniversalTime());
+
+		if (!ShouldAnnounceWeeklyWinner(lastReset, _botState.LastWeeklyWinnerAnnouncement))
 		{
 			return;
 		}
@@ -42,30 +43,28 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 		}
 
 		_logger.LogInformation("Weekly winner announcement started.");
-		await AnnounceWeeklyWinner(guild, now);
-	}
-
-	private static bool ShouldAnnounceWeeklyWinner(DateTime now, DateTime? lastAnnouncement)
-	{
-		// Run once per week, on Monday at or after 14:00, but only if not already run this week.
-		bool isMondayAtOrAfter14 = now.DayOfWeek == DayOfWeek.Monday && now.Hour >= 14;
-		bool notAlreadyAnnouncedThisWeek = !lastAnnouncement.HasValue ||
-			CultureInfo.InvariantCulture.Calendar.GetWeekOfYear(lastAnnouncement.Value, CalendarWeekRule.FirstFourDayWeek, DayOfWeek.Monday)
-			!= CultureInfo.InvariantCulture.Calendar.GetWeekOfYear(now, CalendarWeekRule.FirstFourDayWeek, DayOfWeek.Monday);
-
-		return isMondayAtOrAfter14 && notAlreadyAnnouncedThisWeek;
+		await AnnounceWeeklyWinner(guild, now, lastReset);
 	}
 
 	/// <summary>
-	/// A weekly event starts on the Monday of the week its message was posted and lasts one week, so only an event that
-	/// started last Monday ends today. An older event was not followed by a new one and must not be announced again.
+	/// The winner is announced once per week, at the weekly reset of Wargaming (Monday 12:00 UTC), or as soon as the bot
+	/// runs again when it was not running then.
 	/// </summary>
-	private static bool EndsToday(WeeklyEvent weeklyEvent, DateTime now)
+	private static bool ShouldAnnounceWeeklyWinner(DateTime lastReset, DateTime? lastAnnouncement)
 	{
-		return weeklyEvent.StartDate.Date == now.Date.AddDays(-7);
+		return !lastAnnouncement.HasValue || lastAnnouncement.Value.ToUniversalTime() < lastReset;
 	}
 
-	private async Task AnnounceWeeklyWinner(IDiscordGuild guild, DateTime now)
+	/// <summary>
+	/// A weekly event lasts from one weekly reset to the next, so only the event that started one week before the last reset
+	/// has ended. An older event was not followed by a new one and must not be announced again.
+	/// </summary>
+	private static bool EndedAtReset(WeeklyEvent weeklyEvent, DateTime lastReset)
+	{
+		return weeklyEvent.StartDate == lastReset.AddDays(-7);
+	}
+
+	private async Task AnnounceWeeklyWinner(IDiscordGuild guild, DateTime now, DateTime lastReset)
 	{
 		DateTime? lastSuccessfull = _botState.LastWeeklyWinnerAnnouncement; // Temporary store the last successful announce time.
 
@@ -88,9 +87,9 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 				return;
 			}
 
-			if (!EndsToday(weeklyEvent, now))
+			if (!EndedAtReset(weeklyEvent, lastReset))
 			{
-				_logger.LogInformation("Weekly winner not announced: the last weekly event ({TankName}) started on {StartDate:yyyy-MM-dd}, not last week, so no weekly event ends today.", weeklyEvent.Tank, weeklyEvent.StartDate);
+				_logger.LogInformation("Weekly winner not announced: the last weekly event ({TankName}) started on {StartDate:yyyy-MM-dd}, not in the week before the last weekly reset, so no weekly event has ended.", weeklyEvent.Tank, weeklyEvent.StartDate);
 				return;
 			}
 

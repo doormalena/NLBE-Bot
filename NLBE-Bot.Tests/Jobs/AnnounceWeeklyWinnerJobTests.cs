@@ -20,6 +20,9 @@ public class AnnounceWeeklyWinnerJobTests
 	private IDiscordGuild? _guildMock;
 	private AnnounceWeeklyWinnerJob? _job;
 
+	// A weekly reset of Wargaming: Monday 12:00 UTC.
+	private static readonly DateTime Reset = new(2025, 6, 23, 12, 0, 0, DateTimeKind.Utc);
+
 	[TestInitialize]
 	public void Setup()
 	{
@@ -45,20 +48,18 @@ public class AnnounceWeeklyWinnerJobTests
 	}
 
 	[TestMethod]
-	public async Task Execute_AnnouncesWeeklyWinner_WhenMondayAfter14_AndNotAnnouncedThisWeek()
+	public async Task Execute_AnnouncesWeeklyWinner_WhenTheWeeklyResetPassedAndNotAnnouncedSince()
 	{
 		// Arrange.
-		DateTime monday14 = new(2025, 6, 23, 14, 0, 0, DateTimeKind.Local); // Monday, 14:00, last announcement was a week ago.
-		DateTime lastAnnouncement = monday14.AddDays(-7);
-		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(lastAnnouncement);
+		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(Reset.AddDays(-7)); // Announced at the previous reset.
 		_weeklyEventServiceMock!.ReadWeeklyEvent(_guildMock!).Returns(Task.CompletedTask);
 
 		// Act.
-		await _job!.Execute(_guildMock!, monday14);
+		await _job!.Execute(_guildMock!, Reset);
 
 		// Assert.
 		await _weeklyEventServiceMock!.Received(1).ReadWeeklyEvent(_guildMock!);
-		_botStateMock.Received().LastWeeklyWinnerAnnouncement = monday14;
+		_botStateMock.Received().LastWeeklyWinnerAnnouncement = Reset;
 	}
 
 	[TestMethod]
@@ -73,19 +74,16 @@ public class AnnounceWeeklyWinnerJobTests
 		{
 			Player = "TestPlayer"
 		};
-		DateTime monday15 = new(2025, 6, 23, 15, 0, 0, DateTimeKind.Local);
 		WeeklyEvent weeklyEvent = new("TestTank", [mostDmgItem])
 		{
-			StartDate = monday15.Date.AddDays(-7).AddHours(14) // The event started last Monday.
+			StartDate = Reset.AddDays(-7) // The event started at the previous reset.
 		};
 		_weeklyEventServiceMock!.WeeklyEvent.Returns(weeklyEvent);
-
 		_weeklyEventServiceMock.WeHaveAWinner(_guildMock!, mostDmgItem, "TestTank").Returns(Task.CompletedTask); // Make WeHaveAWinner a no-op.
-
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null); // Set up state to trigger announcement.
 
 		// Act.
-		await _job!.Execute(_guildMock, monday15);
+		await _job!.Execute(_guildMock, Reset.AddMinutes(1));
 
 		// Assert.
 		await channelMock.Received().SendMessageAsync(Arg.Any<string>());
@@ -93,15 +91,13 @@ public class AnnounceWeeklyWinnerJobTests
 	}
 
 	[TestMethod]
-	public async Task Execute_DoesNotAnnounceWeeklyWinner_WhenNotMondayAfter14()
+	public async Task Execute_DoesNotAnnounce_WhenAlreadyAnnouncedSinceTheReset()
 	{
 		// Arrange.
-		DateTime tuesday14 = new(2025, 6, 24, 14, 0, 0, DateTimeKind.Local); // Tuesday, 14:00, last announcement was yesterday.
-		DateTime lastAnnouncement = tuesday14.AddDays(-1);
-		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(lastAnnouncement);
+		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(Reset.AddMinutes(1));
 
 		// Act.
-		await _job!.Execute(_guildMock!, tuesday14);
+		await _job!.Execute(_guildMock!, Reset.AddDays(1)); // Tuesday.
 
 		// Assert.
 		await _weeklyEventServiceMock!.DidNotReceive().ReadWeeklyEvent(_guildMock!);
@@ -109,14 +105,13 @@ public class AnnounceWeeklyWinnerJobTests
 	}
 
 	[TestMethod]
-	public async Task Execute_DoesNotAnnounce_WhenMondayBefore14()
+	public async Task Execute_DoesNotAnnounce_WhenTheWeeklyResetHasNotPassed()
 	{
 		// Arrange.
-		DateTime mondayBefore14 = new(2025, 6, 23, 13, 59, 0, DateTimeKind.Local); // Monday, 13:59.
-		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
+		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(Reset.AddDays(-7)); // Announced at the previous reset.
 
 		// Act.
-		await _job!.Execute(_guildMock!, mondayBefore14);
+		await _job!.Execute(_guildMock!, Reset.AddMinutes(-1)); // Monday 11:59 UTC.
 
 		// Assert.
 		await _weeklyEventServiceMock!.DidNotReceive().ReadWeeklyEvent(_guildMock!);
@@ -124,25 +119,25 @@ public class AnnounceWeeklyWinnerJobTests
 	}
 
 	[TestMethod]
-	public async Task Execute_DoesNotAnnounce_WhenAlreadyAnnouncedToday()
+	public async Task Execute_Announces_WhenTheBotWasNotRunningAtTheReset()
 	{
 		// Arrange.
-		DateTime monday15 = new(2025, 6, 23, 15, 0, 0, DateTimeKind.Local); // Monday, 15:00, last announcement is today.
-		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(monday15.Date);
+		DateTime wednesday = Reset.AddDays(2);
+		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(Reset.AddDays(-7)); // Announced at the previous reset.
 
 		// Act.
-		await _job!.Execute(_guildMock!, monday15);
+		await _job!.Execute(_guildMock!, wednesday);
 
 		// Assert.
-		await _weeklyEventServiceMock!.DidNotReceive().ReadWeeklyEvent(_guildMock!);
-		_botStateMock.DidNotReceive().LastWeeklyWinnerAnnouncement = Arg.Any<DateTime>();
+		await _weeklyEventServiceMock!.Received(1).ReadWeeklyEvent(_guildMock!);
+		_botStateMock.Received().LastWeeklyWinnerAnnouncement = wednesday;
 	}
 
 	[TestMethod]
 	public async Task Execute_Announces_WhenLastAnnouncementIsNull()
 	{
 		// Arrange.
-		DateTime monday15 = new(2025, 6, 23, 15, 0, 0, DateTimeKind.Local); // Monday, 15:00, last announcement is null.
+		DateTime monday15 = Reset.AddHours(3);
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
 
 		// Act.
@@ -158,7 +153,7 @@ public class AnnounceWeeklyWinnerJobTests
 	{
 		// Arrange.
 		Exception ex = new("Test exception");
-		DateTime monday15 = new(2025, 6, 23, 15, 0, 0, DateTimeKind.Local); // Monday, 15:00, last announcement is null.
+		DateTime monday15 = Reset.AddHours(3);
 		DateTime monday15Minus1Day = monday15.AddDays(-1);
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(monday15Minus1Day);
 		_weeklyEventServiceMock!.ReadWeeklyEvent(_guildMock!).Throws(ex);
@@ -180,7 +175,7 @@ public class AnnounceWeeklyWinnerJobTests
 	public async Task Execute_DoesNothing_WhenChannelIsNull()
 	{
 		// Arrange.
-		DateTime monday15 = new(2025, 6, 23, 15, 0, 0, DateTimeKind.Local);
+		DateTime monday15 = Reset.AddHours(3);
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
 		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns((IDiscordChannel?) null);
 
@@ -212,7 +207,7 @@ public class AnnounceWeeklyWinnerJobTests
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
 		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
 		_weeklyEventServiceMock!.WeeklyEvent.Returns((WeeklyEvent?) null);
-		DateTime monday15 = new(2025, 6, 23, 15, 0, 0, DateTimeKind.Local);
+		DateTime monday15 = Reset.AddHours(3);
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
 
 		// Act.
@@ -232,20 +227,21 @@ public class AnnounceWeeklyWinnerJobTests
 	[TestMethod]
 	[DataRow(-14, DisplayName = "Started two weeks ago")]
 	[DataRow(-450, DisplayName = "Started more than a year ago")]
-	[DataRow(0, DisplayName = "Started this week")]
+	[DataRow(0, DisplayName = "Started at this reset")]
+	[DataRow(-6, DisplayName = "Started at another time than a reset")]
 	public async Task Execute_DoesNotAnnounce_WhenTheWeeklyEventDidNotStartLastWeek(int startedDaysAgo)
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
 		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
-		DateTime monday15 = new(2025, 6, 23, 15, 0, 0, DateTimeKind.Local);
+		DateTime monday15 = Reset.AddHours(3);
 		WeeklyEventItem mostDmgItem = new(WeeklyEventType.Most_damage)
 		{
 			Player = "TestPlayer"
 		};
 		_weeklyEventServiceMock!.WeeklyEvent.Returns(new WeeklyEvent("TestTank", [mostDmgItem])
 		{
-			StartDate = monday15.Date.AddDays(startedDaysAgo).AddHours(14)
+			StartDate = Reset.AddDays(startedDaysAgo)
 		});
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
 
@@ -260,7 +256,7 @@ public class AnnounceWeeklyWinnerJobTests
 			LogLevel.Information,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("Weekly winner not announced: the last weekly event (TestTank) started on") &&
-								o.ToString()!.Contains("not last week, so no weekly event ends today.")),
+								o.ToString()!.Contains("not in the week before the last weekly reset, so no weekly event has ended.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
 	}
@@ -270,7 +266,7 @@ public class AnnounceWeeklyWinnerJobTests
 	{
 		// Arrange.
 		_optionsMock!.Value.Features.WeeklyEvent = false;
-		DateTime monday14 = new(2025, 6, 23, 14, 0, 0, DateTimeKind.Local);
+		DateTime monday14 = Reset.AddHours(2);
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
 
 		// Act.
