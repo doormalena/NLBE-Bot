@@ -8,6 +8,7 @@ using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
+using NLBE_Bot.Services;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -20,25 +21,20 @@ using WorldOfTanksBlitzApi.Models;
 
 internal class MessageEventHandler(IOptions<BotOptions> options,
 								   ILogger<MessageEventHandler> logger,
+								   BotServices services,
 								   IVehiclesRepository vehiclesRepository,
-								   IUserService userService,
 								   IDiscordMessageUtils discordMessageUtils,
-								   IWeeklyEventService weeklyEventService,
-								   IMapService mapService,
-								   IReplayService replayService,
-								   ITournamentService tournamentService,
-								   IHallOfFameService hallOfFameService,
-								   IMessageService messageService) : EventHandlerBase(options, logger), IMessageEventHandler
+								   IReplayService replayService) : EventHandlerBase(options, logger), IMessageEventHandler
 {
 	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
-	private readonly IUserService _userService = userService ?? throw new ArgumentNullException(nameof(userService));
+	private readonly IUserService _userService = services?.Users ?? throw new ArgumentNullException(nameof(services));
 	private readonly IDiscordMessageUtils _discordMessageUtils = discordMessageUtils ?? throw new ArgumentNullException(nameof(discordMessageUtils));
-	private readonly IWeeklyEventService _weeklyEventService = weeklyEventService ?? throw new ArgumentNullException(nameof(weeklyEventService));
-	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
+	private readonly IWeeklyEventService _weeklyEventService = services.WeeklyEvents;
+	private readonly IMapService _mapService = services.Maps;
 	private readonly IReplayService _replayService = replayService ?? throw new ArgumentNullException(nameof(replayService));
-	private readonly ITournamentService _tournamentService = tournamentService ?? throw new ArgumentNullException(nameof(tournamentService));
-	private readonly IHallOfFameService _hallOfFameService = hallOfFameService ?? throw new ArgumentNullException(nameof(hallOfFameService));
-	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
+	private readonly ITournamentService _tournamentService = services.Tournaments;
+	private readonly IHallOfFameService _hallOfFameService = services.HallOfFame;
+	private readonly IMessageService _messageService = services.Messages;
 	/// <summary>
 	/// The reaction on the rules message that accepts the rules.
 	/// </summary>

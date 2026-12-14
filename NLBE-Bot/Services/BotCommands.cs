@@ -26,7 +26,7 @@ internal class BotCommands(IDiscordClient discordClient,
 						   IOptions<BotOptions> options,
 						   IDiscordMessageUtils discordMessageUtils,
 						   IBotState botState,
-						   BotCommandServices services,
+						   BotServices services,
 						   WotbLookups lookups) : BaseCommandModule
 {
 	private const string HofChannelNotFound = "**Hall Of Fame kanaal kon niet gevonden worden!**";

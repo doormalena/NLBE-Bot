@@ -9,6 +9,7 @@ using NLBE_Bot.Configuration;
 using NLBE_Bot.EventHandlers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
+using NLBE_Bot.Services;
 using NSubstitute;
 using System.Globalization;
 using WorldOfTanksBlitzApi.Interfaces;
@@ -110,19 +111,24 @@ public class MessageEventHandlerTests
 		_handler = new MessageEventHandler(
 			_options,
 			_loggerMock,
+			new BotServices(_messageServiceMock, _userServiceMock, Substitute.For<IClanService>(), _mapServiceMock, _tournamentServiceMock, _hallOfFameServiceMock, _weeklyEventServiceMock),
 			_vehiclesRepositoryMock,
-			_userServiceMock,
 			_discordMessageUtilsMock,
-			_weeklyEventServiceMock,
-			_mapServiceMock,
-			_replayServiceMock,
-			_tournamentServiceMock,
-			_hallOfFameServiceMock,
-			_messageServiceMock
+			_replayServiceMock
 		);
 	}
 
 	#endregion
+
+	[TestMethod]
+	public void Constructor_Throws_WhenTheServicesAreMissing()
+	{
+		// Act.
+		ArgumentNullException exception = Assert.ThrowsExactly<ArgumentNullException>(() => new MessageEventHandler(_options, _loggerMock, null!, _vehiclesRepositoryMock, _discordMessageUtilsMock, _replayServiceMock));
+
+		// Assert.
+		Assert.AreEqual("services", exception.ParamName);
+	}
 
 	#region Register
 
