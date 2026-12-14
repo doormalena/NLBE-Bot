@@ -127,7 +127,7 @@ public class VerifyServerNicknamesJobTests
 		validMember.Username.Returns("Player");
 		_guildMock!.GetAllMembersAsync().Returns([invalidMember, validMember]);
 
-		InvalidOperationException ex = new("API error 407: INVALID_SEARCH");
+		InvalidOperationException ex = new("API error 504: SOURCE_NOT_AVAILABLE");
 		_userServiceMock!.GetWotbPlayerNameFromDisplayName("[NLBE] no such name").Returns(new WotbPlayerNameInfo("[NLBE]", "no such name"));
 		_userServiceMock.GetWotbPlayerNameFromDisplayName("[NLBE] Player").Returns(new WotbPlayerNameInfo("[NLBE]", "Player"));
 		_userServiceMock.GetExpectedNicknameAsync("no such name").Returns<string?>(x => throw ex);

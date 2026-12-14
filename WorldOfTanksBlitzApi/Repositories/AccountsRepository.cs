@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi;
+using WorldOfTanksBlitzApi.Exceptions;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
@@ -14,9 +15,20 @@ public class AccountsRepository(IWotbConnection connection) : IAccountsRepositor
 {
 	private readonly IWotbConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
 
+	/// <returns>The matching accounts; none when the API refuses the term because no player name can match it.</returns>
 	public async Task<IReadOnlyList<WotbAccountListItem>> SearchByNameAsync(SearchType searchType, string term, int maxResults = 20)
 	{
-		string jsonText = await SearchByName(term, searchType, maxResults);
+		string jsonText;
+
+		try
+		{
+			jsonText = await SearchByName(term, searchType, maxResults);
+		}
+		catch (WotbApiException ex) when (ex.IsInvalidSearchTerm)
+		{
+			return [];
+		}
+
 		WotbAccountList? response = JsonSerializer.Deserialize<WotbAccountList>(jsonText);
 
 		return response == null || response.Data == null ? [] : (IReadOnlyList<WotbAccountListItem>) response.Data;

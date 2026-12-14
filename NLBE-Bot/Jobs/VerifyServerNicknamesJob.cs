@@ -106,7 +106,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		}
 	}
 
-	/// <returns>Whether the member could be checked; an API error for one member (such as a nickname the API refuses to search for) skips only that member.</returns>
+	/// <returns>Whether the member could be checked; an API error for one member (such as a source the API can't reach) skips only that member.</returns>
 	private async Task<bool> TryEvaluateMember(IDiscordRole memberRole, NicknameCheckResults results, IDiscordMember member)
 	{
 		try

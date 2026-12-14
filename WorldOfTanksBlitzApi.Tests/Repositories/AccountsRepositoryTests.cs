@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Net.Http;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi;
+using WorldOfTanksBlitzApi.Exceptions;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 using WorldOfTanksBlitzApi.Repositories;
@@ -182,5 +183,30 @@ public class AccountsRepositoryTests
 
 		// Assert.
 		Assert.IsEmpty(result);
+	}
+
+	[TestMethod]
+	public async Task SearchByNameAsync_ReturnsEmpty_WhenTheApiRefusesTheSearchTerm()
+	{
+		// Arrange.
+		_mockConnection!.PostAsync(Arg.Any<string>(), Arg.Any<MultipartFormDataContent>())
+			.Returns<Task<string>>(_ => throw new WotbApiException(407, "INVALID_SEARCH"));
+
+		// Act.
+		IReadOnlyList<WotbAccountListItem> result = await _repository!.SearchByNameAsync(SearchType.StartsWith, "Name with spaces");
+
+		// Assert.
+		Assert.IsEmpty(result);
+	}
+
+	[TestMethod]
+	public async Task SearchByNameAsync_Rethrows_WhenTheApiReturnsAnotherError()
+	{
+		// Arrange.
+		_mockConnection!.PostAsync(Arg.Any<string>(), Arg.Any<MultipartFormDataContent>())
+			.Returns<Task<string>>(_ => throw new WotbApiException(504, "SOURCE_NOT_AVAILABLE"));
+
+		// Act & Assert.
+		await Assert.ThrowsExactlyAsync<WotbApiException>(() => _repository!.SearchByNameAsync(SearchType.StartsWith, "Name"));
 	}
 }
