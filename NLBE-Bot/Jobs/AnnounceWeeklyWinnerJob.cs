@@ -56,6 +56,15 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 		return isMondayAtOrAfter14 && notAlreadyAnnouncedThisWeek;
 	}
 
+	/// <summary>
+	/// A weekly event starts on the Monday of the week its message was posted and lasts one week, so only an event that
+	/// started last Monday ends today. An older event was not followed by a new one and must not be announced again.
+	/// </summary>
+	private static bool EndsToday(WeeklyEvent weeklyEvent, DateTime now)
+	{
+		return weeklyEvent.StartDate.Date == now.Date.AddDays(-7);
+	}
+
 	private async Task AnnounceWeeklyWinner(IDiscordGuild guild, DateTime now)
 	{
 		DateTime? lastSuccessfull = _botState.LastWeeklyWinnerAnnouncement; // Temporary store the last successful announce time.
@@ -76,6 +85,12 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 			if (weeklyEvent == null)
 			{
 				_logger.LogWarning("Weekly winner not announced: there is no weekly event in the weekly event channel. It is not retried this week.");
+				return;
+			}
+
+			if (!EndsToday(weeklyEvent, now))
+			{
+				_logger.LogInformation("Weekly winner not announced: the last weekly event ({TankName}) started on {StartDate:yyyy-MM-dd}, not last week, so no weekly event ends today.", weeklyEvent.Tank, weeklyEvent.StartDate);
 				return;
 			}
 

@@ -73,22 +73,23 @@ public class AnnounceWeeklyWinnerJobTests
 		{
 			Player = "TestPlayer"
 		};
+		DateTime monday15 = new(2025, 6, 23, 15, 0, 0, DateTimeKind.Local);
 		WeeklyEvent weeklyEvent = new("TestTank", [mostDmgItem])
 		{
-			StartDate = DateTime.Now.AddDays(-7)
+			StartDate = monday15.Date.AddDays(-7).AddHours(14) // The event started last Monday.
 		};
 		_weeklyEventServiceMock!.WeeklyEvent.Returns(weeklyEvent);
-
 
 		_weeklyEventServiceMock.WeHaveAWinner(_guildMock!, mostDmgItem, "TestTank").Returns(Task.CompletedTask); // Make WeHaveAWinner a no-op.
 
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null); // Set up state to trigger announcement.
 
 		// Act.
-		await _job!.Execute(_guildMock, DateTime.Now.Date.AddDays(-(int) DateTime.Now.DayOfWeek + (int) DayOfWeek.Monday).AddHours(15)); // Monday after 14:00.
+		await _job!.Execute(_guildMock, monday15);
 
 		// Assert.
 		await channelMock.Received().SendMessageAsync(Arg.Any<string>());
+		await _weeklyEventServiceMock.Received(1).WeHaveAWinner(Arg.Any<IDiscordGuild>(), mostDmgItem, "TestTank");
 	}
 
 	[TestMethod]
@@ -224,6 +225,42 @@ public class AnnounceWeeklyWinnerJobTests
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("there is no weekly event in the weekly event channel. It is not retried this week.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	[DataRow(-14, DisplayName = "Started two weeks ago")]
+	[DataRow(-450, DisplayName = "Started more than a year ago")]
+	[DataRow(0, DisplayName = "Started this week")]
+	public async Task Execute_DoesNotAnnounce_WhenTheWeeklyEventDidNotStartLastWeek(int startedDaysAgo)
+	{
+		// Arrange.
+		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		DateTime monday15 = new(2025, 6, 23, 15, 0, 0, DateTimeKind.Local);
+		WeeklyEventItem mostDmgItem = new(WeeklyEventType.Most_damage)
+		{
+			Player = "TestPlayer"
+		};
+		_weeklyEventServiceMock!.WeeklyEvent.Returns(new WeeklyEvent("TestTank", [mostDmgItem])
+		{
+			StartDate = monday15.Date.AddDays(startedDaysAgo).AddHours(14)
+		});
+		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
+
+		// Act.
+		await _job!.Execute(_guildMock, monday15);
+
+		// Assert.
+		await channelMock.DidNotReceive().SendMessageAsync(Arg.Any<string>());
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().WeHaveAWinner(default!, default!, default!);
+		_botStateMock.Received().LastWeeklyWinnerAnnouncement = monday15; // Not retried this week.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Weekly winner not announced: the last weekly event (TestTank) started on") &&
+								o.ToString()!.Contains("not last week, so no weekly event ends today.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
 	}

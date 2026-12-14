@@ -40,7 +40,7 @@ internal class WeeklyEvent
 		{
 			WeeklyEventItems.Add(new WeeklyEventItem(embedField));
 		}
-		StartDate = StartOfWeek(message.CreationTimestamp.DateTime);
+		StartDate = StartOfWeek(message.CreationTimestamp.LocalDateTime);
 	}
 
 	public IDiscordEmbed GenerateEmbed()
