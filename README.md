@@ -115,7 +115,7 @@ For development, use [user secrets](#development).
 | `NLBEBot:Features:Polls` | `false` | `nlbe deputypoll`. |
 | `NLBEBot:Features:ReactionTools` | `false` | `nlbe react` and `nlbe removereaction`. |
 | `NLBEBot:Features:Tournaments` | `false` | Tournament announcements and the tournament commands. |
-| `NLBEBot:Features:WeeklyEvent` | `false` | The weekly event and `nlbe weekly`. |
+| `NLBEBot:Features:WeeklyEvent` | `false` | The weekly event and `nlbe weekly`. An event runs from one Wargaming weekly reset (Monday 12:00 UTC) to the next; the winner then has 24 hours to choose the next tank by private message, otherwise the bot picks a random tier 8 or tier 9 tech tree tank. |
 
 A disabled feature ignores its Discord events, and its commands disappear from `nlbe help`.
 
@@ -172,6 +172,10 @@ Pull requests must pass the build, the tests and the [SonarCloud quality gate](h
 Every push to `main` runs the **Release** workflow (`.github/workflows/release.yml`). It calculates the version with GitVersion, runs the tests, builds the Windows package and tags the commit `v<version>`, so every merge gets its own version. The run then waits for approval in the `release` environment: open the run in the Actions tab and choose **Review deployments** → **Approve**. After approval, a GitHub release is created for that tag with the package and generated release notes. Reject the run, or leave it, to keep the version without a release; you can approve any waiting run later to publish exactly that version.
 
 The version follows the commit messages since the last tag: `feat!:` or `BREAKING CHANGE:` → major, `feat:` → minor, any other commit → patch. When two merges land shortly after each other, the second run can calculate the version the first just tagged; its tag job then fails, and **Re-run all jobs** gives it the next version.
+
+## Security
+
+Found a vulnerability? Report it privately as described in the [security policy](SECURITY.md), not in a public issue.
 
 ## License
 

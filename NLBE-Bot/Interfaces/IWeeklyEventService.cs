@@ -11,11 +11,13 @@ internal interface IWeeklyEventService
 		get; set;
 	}
 
-	public Task WeHaveAWinner(IDiscordGuild guild, WeeklyEventItem weeklyEventItemMostDMG, string tank);
+	public Task<bool> WeHaveAWinner(IDiscordGuild guild, WeeklyEventItem weeklyEventItemMostDMG, string tank);
 
 	public Task ReadWeeklyEvent(IDiscordGuild guild);
 
 	public Task<string> GetStringForWeeklyEvent(IDiscordGuild guild, WotInspectorBattle battle);
 
-	public Task CreateNewWeeklyEvent(string tank, IDiscordChannel weeklyEventChannel);
+	public Task<bool> CreateNewWeeklyEvent(string tank, IDiscordChannel weeklyEventChannel);
+
+	public Task<bool> StartRandomWeeklyEvent(IDiscordGuild guild, RandomTankReason reason);
 }

@@ -4,6 +4,7 @@ using DSharpPlus.Entities;
 using NLBE_Bot.Interfaces;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 internal class WeeklyEvent
 {
@@ -30,8 +31,8 @@ internal class WeeklyEvent
 	/// </summary>
 	internal static readonly TimeSpan WeeklyResetTimeOfDayUtc = TimeSpan.FromHours(12);
 
-	private const string DATETIME_FORMAT = "dd MMMM HHu";
-	private const string DATE_RANGE_SPLITTER = " tot ";
+	private const string DATETIME_FORMAT = "dddd d MMMM HH:mm";
+	private static readonly CultureInfo Dutch = CultureInfo.GetCultureInfo("nl-NL");
 
 	public WeeklyEvent(string tank, List<WeeklyEventItem> weeklyEventItems)
 	{
@@ -59,7 +60,8 @@ internal class WeeklyEvent
 		};
 
 		DateTime endDate = StartDate.AddDays(7);
-		string description = StartDate.ToLocalTime().ToString(DATETIME_FORMAT) + DATE_RANGE_SPLITTER + endDate.ToLocalTime().ToString(DATETIME_FORMAT).TrimStart('0');
+		string description = "Van " + StartDate.ToLocalTime().ToString(DATETIME_FORMAT, Dutch) + " tot " + endDate.ToLocalTime().ToString(DATETIME_FORMAT, Dutch) + "." +
+			"\nSpeel met deze tank, stuur je replays in en pak de topscores! De winnaar mag de tank van volgende week kiezen. 🏆";
 		newDiscEmbedBuilder.Description = description;
 
 		foreach (WeeklyEventItem weeklyEventItem in WeeklyEventItems)

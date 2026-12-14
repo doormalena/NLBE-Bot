@@ -2,9 +2,22 @@ namespace NLBE_Bot.Models;
 
 using DSharpPlus.Entities;
 using System;
+using System.Collections.Generic;
 
 public class WeeklyEventItem
 {
+	// The name of each category in the weekly event message, and the unit shown after a score.
+	private static readonly Dictionary<WeeklyEventType, (string Name, string Unit)> Texts = new()
+	{
+		[WeeklyEventType.Most_damage] = ("Meeste damage", "damage"),
+		[WeeklyEventType.Most_exp] = ("Meeste XP", "XP"),
+		[WeeklyEventType.Most_credits] = ("Meeste credits", "credits"),
+		[WeeklyEventType.Most_damage_bounced] = ("Meeste geblokkeerde damage", "geblokkeerd"),
+		[WeeklyEventType.Most_assist_damage] = ("Meeste assist-damage", "assist-damage"),
+		[WeeklyEventType.Most_destroyed] = ("Meeste vernietigde tanks", "vernietigd"),
+		[WeeklyEventType.Most_hits] = ("Meeste penetraties", "penetraties"),
+	};
+
 	public int Value
 	{
 		get; set;
@@ -43,8 +56,10 @@ public class WeeklyEventItem
 	{
 		foreach (WeeklyEventType enumerableItem in Enum.GetValues<WeeklyEventType>())
 		{
-			if (embedField.Name == enumerableItem.ToString().Replace('_', ' ') + ":")
+			// Messages posted before the names were translated use the English name of the type.
+			if (embedField.Name == GetName(enumerableItem) + ":" || embedField.Name == enumerableItem.ToString().Replace('_', ' ') + ":")
 			{
+				WeeklyEventType = enumerableItem;
 				string[] splitted = embedField.Value.Split(')');
 
 				if (splitted.Length > 1)
@@ -69,14 +84,22 @@ public class WeeklyEventItem
 		DEF def = new()
 		{
 			Inline = false,
-			Name = WeeklyEventType.ToString().Replace('_', ' ') + ":",
+			Name = GetName(WeeklyEventType) + ":",
 
 			Value = Player.Length > 0
-				? "[" + Player + "](" + Url + ") `" + Value + "` " + WeeklyEventType.ToString().Replace("Most_", string.Empty).Replace('_', ' ')
-				: "Bevat nog geen top score."
+				? "[" + Player + "](" + Url + ") `" + Value + "` " + Texts[WeeklyEventType].Unit
+				: "Nog geen topscore. Pak jij hem? \uD83D\uDCAA"
 		};
 
 		return def;
+	}
+
+	/// <summary>
+	/// The Dutch name of a category of the weekly event, e.g. "Meeste damage".
+	/// </summary>
+	internal static string GetName(WeeklyEventType type)
+	{
+		return Texts[type].Name;
 	}
 
 	public void Reset()

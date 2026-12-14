@@ -61,6 +61,10 @@ public class WeeklyEventTests
 		IDiscordEmbed embed = weeklyEvent.GenerateEmbed();
 
 		// Assert.
-		Assert.AreEqual(start.ToLocalTime().ToString("dd MMMM HHu") + " tot " + start.AddDays(7).ToLocalTime().ToString("dd MMMM HHu").TrimStart('0'), embed.Description);
+		CultureInfo dutch = CultureInfo.GetCultureInfo("nl-NL");
+		Assert.StartsWith("Van " + start.ToLocalTime().ToString("dddd d MMMM HH:mm", dutch) + " tot " + start.AddDays(7).ToLocalTime().ToString("dddd d MMMM HH:mm", dutch) + ".", embed.Description);
+		Assert.Contains("maandag 23 juni", embed.Description);
+		Assert.AreEqual("Meeste damage:", embed.Fields[0].Name);
+		Assert.Contains("Nog geen topscore", embed.Fields[0].Value);
 	}
 }
