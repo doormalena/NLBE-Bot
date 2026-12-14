@@ -10,7 +10,7 @@ NLBE-Bot runs as a Windows Service. It is connected to the NLBE Discord server t
 flowchart LR
     members(["Discord members<br/>and moderators"])
     discord["Discord<br/>(gateway + REST API)"]
-    bot["NLBE-Bot<br/>(.NET 10 Windows Service)"]
+    bot["NLBE-Bot<br/>(.NET 11 Windows Service)"]
     wg["Wargaming WotB API"]
     wi["WotInspector<br/>(replays)"]
     bs["Blitzstars<br/>(player statistics)"]

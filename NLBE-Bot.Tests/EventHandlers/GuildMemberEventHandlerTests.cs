@@ -1183,7 +1183,7 @@ public class GuildMemberEventHandlerTests
 
 		// Assert.
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().WaitForAnswer(default!, default!, default);
-		await _messageServiceMock.DidNotReceiveWithAnyArgs().AskQuestion(default!, default!, default!, default);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().AskQuestion(default!, default!, default!, default);
 		await member.Received(1).RemoveAsync("[New member] No answer");
 		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Is<IReadOnlyCollection<ulong>>(ids => ids.SequenceEqual(new[] { 1000UL })));
 		_botStateMock.Received(1).SetRegistrationStarted(member.Id, null);
@@ -1206,7 +1206,7 @@ public class GuildMemberEventHandlerTests
 
 		// Assert.
 		_botStateMock!.Received(1).SetWaitingForModerator(member.Id, true);
-		_botStateMock.Received(1).SetRegistrationStarted(member.Id, null);
+		_botStateMock!.Received(1).SetRegistrationStarted(member.Id, null);
 		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.StartsWith("<@&444444444> **Tester** (lid sinds 14-12-2026)") && s.Contains("Verwijder dit lid handmatig")));
 	}
 
