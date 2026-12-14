@@ -78,11 +78,85 @@ public class VerifyServerNicknamesJobTests
 		_loggerMock!.Received().Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v!.ToString()!.Contains("An error occurred while verifying all server nicknames; the check will be retried.")),
+			Arg.Is<object>(v => v!.ToString()!.Contains("An error occurred while verifying all server nicknames; the check will be retried at")),
 			ex,
 			Arg.Any<Func<object, Exception?, string>>());
 		Assert.AreEqual(_botStateMock!.LasTimeServerNicknamesWereVerified, yesterday);
 		AssertFinishedNotLogged();
+	}
+
+	[TestMethod]
+	public async Task Execute_WaitsForTheRetryDelay_AfterAFailure()
+	{
+		// Arrange.
+		DateTime failedAt = new(2026, 12, 14, 10, 0, 0);
+		_botStateMock!.LasTimeServerNicknamesWereVerified.Returns(failedAt.AddDays(-1));
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(x => throw new InvalidOperationException("fail"));
+
+		// Act.
+		await _job!.Execute(_guildMock!, failedAt);
+		await _job!.Execute(_guildMock!, failedAt + VerifyServerNicknamesJob.RetryDelay - TimeSpan.FromMinutes(1));
+		int callsBeforeTheDelay = _guildMock!.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IDiscordGuild.GetChannel));
+		await _job!.Execute(_guildMock!, failedAt + VerifyServerNicknamesJob.RetryDelay);
+
+		// Assert.
+		Assert.AreEqual(1, callsBeforeTheDelay);
+		_guildMock!.Received(2).GetChannel(_optionsMock!.Value.ChannelIds.BotTest);
+	}
+
+	[TestMethod]
+	public async Task Execute_SkipsOnlyThatMember_WhenTheApiFailsForTheirNickname()
+	{
+		// Arrange.
+		DateTime now = DateTime.Today;
+		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+
+		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
+		_guildMock!.GetRole(Arg.Any<ulong>()).Returns(memberRole);
+
+		IDiscordMember invalidMember = Substitute.For<IDiscordMember>();
+		invalidMember.Roles.Returns([memberRole]);
+		invalidMember.DisplayName.Returns("[NLBE] no such name");
+		invalidMember.Username.Returns("invalid");
+
+		IDiscordMember validMember = Substitute.For<IDiscordMember>();
+		validMember.Roles.Returns([memberRole]);
+		validMember.DisplayName.Returns("[NLBE] Player");
+		validMember.Username.Returns("Player");
+		_guildMock!.GetAllMembersAsync().Returns([invalidMember, validMember]);
+
+		InvalidOperationException ex = new("API error 407: INVALID_SEARCH");
+		_userServiceMock!.GetWotbPlayerNameFromDisplayName("[NLBE] no such name").Returns(new WotbPlayerNameInfo("[NLBE]", "no such name"));
+		_userServiceMock.GetWotbPlayerNameFromDisplayName("[NLBE] Player").Returns(new WotbPlayerNameInfo("[NLBE]", "Player"));
+		_userServiceMock.GetExpectedNicknameAsync("no such name").Returns<string?>(x => throw ex);
+		_userServiceMock.GetExpectedNicknameAsync("Player").Returns("[NLBE] Player");
+
+		// Act.
+		await _job!.Execute(_guildMock!, now);
+
+		// Assert.
+		await _userServiceMock.Received(1).GetExpectedNicknameAsync("Player");
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Nickname [NLBE] no such name of invalid could not be checked and is skipped.")),
+			ex,
+			Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("no changes were necessary (1 skipped)")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.DidNotReceive().Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Any<object>(),
+			Arg.Any<Exception?>(),
+			Arg.Any<Func<object, Exception?, string>>());
+		await _messageServcieMock!.DidNotReceive().SendPrivateMessage(invalidMember, Arg.Any<string>(), Arg.Any<string>());
+		Assert.AreEqual(now, _botStateMock!.LasTimeServerNicknamesWereVerified);
 	}
 
 	private void AssertFinishedNotLogged()

@@ -17,6 +17,7 @@ using NLBE_Bot.Logging;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using Serilog;
+using Serilog.Extensions.Logging;
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -83,7 +84,10 @@ public static class Program
 					options.IncludeScopes = true;
 					options.TimestampFormat = "HH:mm:ss ";
 				});
-				logging.AddSerilog(CreateFileLogger(hostContext.HostingEnvironment.ContentRootPath), dispose: true);
+				// Not AddSerilog: it adds a Trace filter for this provider that overrides every Logging:LogLevel rule, so
+				// DSharpPlus Trace (including the gateway login with the bot token) would reach the log files.
+				string contentRootPath = hostContext.HostingEnvironment.ContentRootPath;
+				logging.Services.AddSingleton<ILoggerProvider>(_ => new SerilogLoggerProvider(CreateFileLogger(contentRootPath), dispose: true));
 
 				if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
 				{
