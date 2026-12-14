@@ -7,6 +7,7 @@ using DSharpPlus.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot;
+using NLBE_Bot.Commands;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
@@ -21,6 +22,8 @@ using WorldOfTanksBlitzApi;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
+[RequireConfiguredServer]
+[RequireCommandsEnabled]
 internal class BotCommands(IDiscordClient discordClient,
 						   ILogger<BotCommands> logger,
 						   IOptions<BotOptions> options,
@@ -52,6 +55,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	private readonly IClanService _clanService = services.Clans;
 
 	[Command("Tournament")]
+	[RequireBotRoles(BotRole.TournamentDirectors)]
 	[Aliases("toernooi", "to", "toer", "t")]
 	[Description("Creëert het aanmelden van een nieuw toernooi." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "toernooi \"Quick Tournament\" \"Morgen 20u\" 6 8 10`\n" +
@@ -64,7 +68,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleTournament(IDiscordCommandContext ctx, string type, string wanneer, params string[] tiers_gesplitst_met_spatie)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel))
 			{
@@ -117,6 +121,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("Tournaments")]
+	[RequireBotRoles(BotRole.TournamentDirectors)]
 	[Aliases("toernooien", "trn")]
 	[Description("Geeft zowel de recente toernooien als de komende toernooien.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -127,7 +132,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleTournaments(IDiscordCommandContext ctx, params string[] optioneel_nummer)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
@@ -203,6 +208,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("Bonuscode")]
+	[AllowEveryone]
 	[Aliases("bc", "boncode", "bonscode", "bonc", "bonuscod", "bonusco", "bonusc", "bonus", "bonu", "bon", "bo", "b")]
 	[Description("Geeft de link om een bonuscode in te vullen (enkel nodig voor pc spelers, anderen kunnen dit via het spel doen).")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -213,7 +219,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleBonusCode(IDiscordCommandContext ctx)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name,
@@ -223,6 +229,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("Tagteams")]
+	[RequireBotRoles(BotRole.DiscordAdmin, BotRole.Administrator, BotRole.TournamentDirectors)]
 	[Aliases("tt", "tagt", "tagte", "tagtea", "tgt", "tgte", "tgtea", "tgteam", "tte", "ttea", "tteam")]
 	[Description("Tagt alle gebruikers die zich voor het bepaalde toernooi aangemeld hebben.\n" +
 		"Voer deze commando uit in het kanaal waar het bericht geplaatst moet worden. " +
@@ -235,7 +242,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleTagTeams(IDiscordCommandContext ctx, params string[] optioneel_wat_je_wilt_zeggen)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 			//remove message
@@ -274,6 +281,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("Teams")]
+	[RequireBotRoles(BotRole.Nlbe, BotRole.Nlbe2, BotRole.DiscordAdmin, BotRole.Deputy, BotRole.Administrator, BotRole.TournamentDirectors)]
 	[Aliases("te", "tea", "team")]
 	[Description("Geeft de teams voor het gegeven toernooi." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "teams` --> geeft de teams van het meest recente bericht in Toernooi-aanmelden\n`" + Constants.Prefix + "teams 1` --> geeft de teams van het meest recente bericht in Toernooi-aanmelden\n`" + Constants.Prefix + "teams 2` --> geeft de teams van het 2de meest recente bericht in Toernooi-aanmelden")]
@@ -285,7 +293,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleTeams(IDiscordCommandContext ctx, params string[] optioneel_hoeveelste_toernooi_startende_vanaf_1_wat_de_recentste_voorstelt)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 			List<Tier>? tiers = await _tournamentService.ReadTeams(ctx.Channel, caller, ctx.Guild.Name, optioneel_hoeveelste_toernooi_startende_vanaf_1_wat_de_recentste_voorstelt);
@@ -400,6 +408,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("Deputypoll")]
+	[RequireBotRoles(BotRole.Deputy, BotRole.DeputyNlbe, BotRole.DeputyNlbe2, BotRole.DiscordAdmin)]
 	[Aliases("dp", "dpo", "dpol", "dpoll", "depoll", "deppoll", "depupoll", "deputpoll")]
 	[Description("Creëert een nieuwe poll ivm de kandidaat/inactieve clanleden.\n\n" +
 		"De mogelijke Tags zijn:\n`nlbe`\n`nlbe2`\n`all` (= algemene deputies rol)\n\n" +
@@ -414,7 +423,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleDeputyPoll(IDiscordCommandContext ctx, string tag, string subject, string speler_naam, params string[] optioneel_clan_naam_indien_nieuwe_kandidaat)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.Deputies), _logger, "Deputies channel", out IDiscordChannel deputiesChannel) ||
 				Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel) ||
@@ -657,6 +666,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("Map")]
+	[AllowEveryone]
 	[Aliases("m", "ma", "maps")]
 	[Description("Laadt de map in de chat." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "map` --> geeft de lijst van mappen\n`" + Constants.Prefix + "map list` --> geeft de lijst van mappen\n`" + Constants.Prefix + "map mines` --> geeft de map \"Mines\"")]
@@ -668,7 +678,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleMapLoader(IDiscordCommandContext ctx, params string[] map)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 			Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
@@ -713,6 +723,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("React")]
+	[RequireBotRoles(BotRole.DiscordAdmin, BotRole.Deputy, BotRole.Administrator, BotRole.TournamentDirectors)]
 	[Aliases("reageer", "r", "re", "rea", "reag", "reage", "reagee")]
 	[Description("Geeft een reactie op het gegeven bericht in het gegeven kanaal met de gegeven emoji." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "reageer toernooi-aanmelden 1 :two:`--> zorgt ervoor dat de bot in toernooi-aanmelden bij het meest recente bericht de emoji :two: zet\n`" + Constants.Prefix + "reageer polls 4 :tada:` --> zorgt ervoor dat de bot in polls bij het 4de meest recente bericht de emoji :tada: zet")]
@@ -724,7 +735,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleRespond(IDiscordCommandContext ctx, string naam_van_kanaal, int hoeveelste_bericht, string emoji)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			// Confirm command start
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
@@ -785,6 +796,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("RemoveReaction")]
+	[RequireBotRoles(BotRole.DiscordAdmin, BotRole.Deputy, BotRole.Administrator, BotRole.TournamentDirectors)]
 	[Aliases("verwijderreactie", "vr", "v", "ve", "ver", "verw", "verwi", "verwij", "verwijd", "verwijde", "verwijder", "verwijderr", "verwijderre", "verwijderrea", "verwijderreac", "verwijderreact", "verwijderreacti", "verwijdereactie")]
 	[Description("Verwijdert een reactie van het gegeven bericht in het gegeven kanaal met de gegeven emoji." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "verwijderreactie toernooi-aanmelden 1 :two:`--> zorgt ervoor dat de bot in toernooi-aanmelden bij het meest recente bericht de emoji :two: verwijdert\n`" + Constants.Prefix + "verwijderreactie polls 4 :tada:` --> zorgt ervoor dat de bot in polls bij het 4de meest recente bericht de emoji :tada: verwijdert")]
@@ -796,7 +808,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleRemoveResponse(IDiscordCommandContext ctx, string naam_van_kanaal, string hoeveelste_bericht, string emoji)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
 			{
@@ -957,6 +969,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("Help")]
+	[AllowEveryone]
 	[Aliases("h", "he", "hel")]
 	[Description("Geeft alle commando's of geeft uitleg voor het gegeven commando." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "help`\n`" + Constants.Prefix + "help teams`")]
@@ -968,7 +981,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleHelp(IDiscordCommandContext ctx, params string[] optioneel_commando)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
@@ -993,7 +1006,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	private async Task ShowCommandList(IDiscordCommandContext ctx, IDiscordMember caller)
 	{
 		IEnumerable<string> commandNames = ctx.CommandsNext.RegisteredCommands.Values
-			.Where(command => HasPermission(caller, command))
+			.Where(command => RequireBotRolesAttribute.IsAllowed(caller, command, _options.RoleIds))
 			.Select(command => command.Name)
 			.Distinct();
 		StringBuilder sb = new();
@@ -1141,6 +1154,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("Ignore")]
+	[RequireBotRoles(BotRole.DiscordAdmin, BotRole.Deputy, BotRole.Administrator, BotRole.TournamentDirectors)]
 	[Description("Negeert alle commando's behalve deze commando zelf tot de gebruiker dit weer inschakelt. Indien \"event\" of \"events\" als parameter meegegeven wordt, negeert hij de events. Je kan de events met dezelfde commando terug inschakelen.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task Ignore(CommandContext ctx, params string[] options)
@@ -1150,7 +1164,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	public async Task HandleIgnore(IDiscordCommandContext ctx, params string[] options)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
@@ -1176,6 +1190,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("User")]
+	[AllowEveryone]
 	[Aliases("gebruiker", "speler", "spele", "spel", "spe", "sp", "s", "g", "ge", "geb", "gebr", "gebru", "gebrui", "gebruik", "gebruike", "gbruiker", "gbruikr", "gbrkr")]
 	[Description("Geeft info over een speler.\n-i --> op ID zoeken (zoekt ook buiten de discord server)\nAnders zoekt de bot op basis van de originele gebruikersnamen van de personen in deze server." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "gebruiker 1`\n`" + Constants.Prefix + "gebruiker sjt`")]
@@ -1187,7 +1202,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	public async Task HandlePlayer(IDiscordCommandContext ctx, params string[] optioneel_zoeken_op_id__zoekterm)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 			List<string> temp = GetSearchTermAndCondition(optioneel_zoeken_op_id__zoekterm);
@@ -1380,6 +1395,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("UserList")]
+	[AllowEveryone]
 	[Aliases("gebruikerslijst", "gl")]
 	[Description("Geeft alle members van de server als format: username#discriminator.\n-u --> username\n-d --> discriminator\n-n --> nickname\n-! --> not\n-b --> geeft bijnamen ipv standaard format (enkel voor de weergave, niet voor de filtering)\n-o --> sorteert op datum van creatie van WarGaming account (de niet gevonden accounts sorteert ie alfabetisch)\n-c --> sorteert op clanjoindatum (de niet gevonden accounts sorteert ie alfabetisch)"
 	+ "Bijvoorbeeld:\n`" + Constants.Prefix + "gl -n [NLBE]` --> geeft alle leden waarbij \"[NLBE]\" in de bijnaam voorkomt (die dus de NLBE rol hebben)\n" +
@@ -1397,7 +1413,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandlePlayerList(IDiscordCommandContext ctx, params string[] optioneel_optie_met_als_default_ud__waarde)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 			const int COLUMNS = 3;
@@ -1555,6 +1571,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("Clan")]
+	[AllowEveryone]
 	[Aliases("c", "cl", "cla")]
 	[Description("Geeft info over de clan.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -1565,7 +1582,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleClan(IDiscordCommandContext ctx, string name)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
@@ -1587,6 +1604,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("Clanmembers")]
+	[AllowEveryone]
 	[Aliases("cm", "clanm", "clanme", "clanmem", "clanmembe", "clanmember")]
 	[Description("Geeft spelers van de clan.\n-s --> duid discordmembers aan\n-d --> sorteren op laatst actief")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -1597,7 +1615,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleClanMembers(IDiscordCommandContext ctx, params string[] optioneel_discordmembers_aanduiden_en_of_sorteren_op_laatst_actief__clan_naam)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 			string searchTerm = "";
@@ -1651,6 +1669,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("PlayerInfo")]
+	[AllowEveryone]
 	[Aliases("spelerinfo", "si")]
 	[Description("Geeft wotb info van een account.\n-i --> zoekt op spelerID")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -1661,7 +1680,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandlePlayerInfo(IDiscordCommandContext ctx, params string[] optioneel_zoeken_op_ID__ign_naam)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 			// -i --> zoek op ID
@@ -1711,6 +1730,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("ResetHOF")]
+	[RequireBotRoles(BotRole.Administrator, BotRole.DiscordAdmin)]
 	[Aliases("res", "rese", "rest", "rst", "rset", "reset")]
 	[Description("Verwijdert alle opgeslagen replays in de Hall Of Fame.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -1721,7 +1741,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleResetHof(IDiscordCommandContext ctx)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
 			{
@@ -1803,6 +1823,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("MigrateHOF")]
+	[RequireBotRoles(BotRole.Administrator, BotRole.DiscordAdmin)]
 	[Aliases("migreerhof")]
 	[Description("Plaatst de Hall Of Fame berichten opnieuw als deze bot, zodat ze weer aangepast kunnen worden. Nodig nadat de bot vervangen is. " +
 				 "Daarna worden de resultaten met een HOF-positie die niet in de HOF staan toegevoegd, en worden gemiste replays alsnog gecontroleerd. " +
@@ -1815,7 +1836,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleMigrateHof(IDiscordCommandContext ctx)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
@@ -1901,6 +1922,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("RemovePlayerHOF")]
+	[RequireBotRoles(BotRole.DiscordAdmin, BotRole.Deputy)]
 	[Aliases("verwijderspelerhof")]
 	[Description("Verwijdert een bepaalde persoon van de HOF. (Hoofdlettergevoelig)")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -1911,7 +1933,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleRemovePlayerFromHOF(IDiscordCommandContext ctx, string naam)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
 			{
@@ -1996,6 +2018,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("RenamePlayerHOF")]
+	[RequireBotRoles(BotRole.DiscordAdmin, BotRole.Deputy)]
 	[Aliases("hernoemspelerhof")]
 	[Description("Verandert de naam in de HOF naar een andere naam. (Hoofdlettergevoelig)")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -2006,7 +2029,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleRenamePlayerHOF(IDiscordCommandContext ctx, string oldName, string niewe_naam)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
 			{
@@ -2045,6 +2068,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("hof")]
+	[RequireBotRoles(BotRole.Nlbe, BotRole.Nlbe2)]
 	[Aliases("hf")]
 	[Description("Geeft een lijst van de spelers die in de Hall of Fame voorkomen.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -2055,7 +2079,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleHof(IDiscordCommandContext ctx)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 			List<Tuple<string, List<TankHof>>> playerList = await _hallOfFameService.GetTankHofsPerPlayer(ctx.Guild);
@@ -2092,6 +2116,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("hofplayer")]
+	[RequireBotRoles(BotRole.Nlbe, BotRole.Nlbe2)]
 	[Aliases("hofp", "hp", "hofplaye", "hofplay", "hofpla", "hofpl", "hfplayer")]
 	[Description("Geeft een lijst van plekken dat de speler in de Hall Of Fame gehaald heeft.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -2102,7 +2127,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleHofPlayer(IDiscordCommandContext ctx, string name)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			name = name.Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
@@ -2203,6 +2228,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	[Command("Weekly")]
+	[RequireBotRoles(BotRole.Administrator, BotRole.DiscordAdmin)]
 	[Description("Start het proces van het instellen van de tank voor het wekelijkse event.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task Weekly(CommandContext ctx, params string[] options)
@@ -2212,7 +2238,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleWeekly(IDiscordCommandContext ctx, params string[] options)
 	{
-		await ExecuteIfAllowedAsync(ctx, async caller =>
+		await RunCommandAsync(ctx, async caller =>
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.WeeklyEvent), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel))
 			{
@@ -2269,74 +2295,37 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	/// <summary>
-	/// Runs the command inside a logging scope (command, user, channel, correlation ID) when commands are not ignored,
-	/// the guild is the configured server and the member has permission, and logs that outcome.
+	/// Runs the command inside a logging scope (command, user, channel, correlation ID) and logs its start and end.
+	/// Whether it may run at all (configured server, commands not ignored, required roles) is checked by CommandsNext
+	/// before, through the check attributes in NLBE_Bot.Commands; a failed check is handled by <see cref="EventHandlers.CommandEventHandler"/>.
 	/// Errors are not caught here: CommandsNext reports them to <see cref="EventHandlers.CommandEventHandler"/>.
-	/// The action gets the member who ran the command; a command without a member (a private message) is never allowed.
+	/// The action gets the member who ran the command.
 	/// </summary>
-	private async Task ExecuteIfAllowedAsync(IDiscordCommandContext ctx, Func<IDiscordMember, Task> action)
+	private async Task RunCommandAsync(IDiscordCommandContext ctx, Func<IDiscordMember, Task> action)
 	{
 		string? commandName = ctx.Command?.Name;
-		IDiscordMember? member = ctx.Member;
 		using IDisposable? scope = _logger.BeginInteractionScope("Command", new InteractionContext(ctx.Guild.Id, ctx.Channel.Id, ctx.Member?.Id, ctx.Member?.Username, ctx.Message.Id), commandName);
 
-		// The ignore command itself must keep working, or ignoring commands (which is saved in the bot state) could never be undone.
-		if (_botState.IgnoreCommands && !string.Equals(commandName, nameof(Ignore), StringComparison.OrdinalIgnoreCase))
+		if (ctx.Member is not IDiscordMember member)
 		{
-			_logger.LogInformation("Command {CommandName} ignored: commands are disabled (nlbe ignore commands).", commandName);
+			// Private messages are disabled in CommandsNext, and the role checks need a member; this should not happen.
+			_logger.LogWarning("Command {CommandName} not run: it was not sent by a member of the server.", commandName);
 			return;
 		}
 
-		if (ctx.Guild.Id != _options.ServerId)
-		{
-			_logger.LogDebug("Command {CommandName} ignored: guild {GuildId} is not the configured server.", commandName, ctx.Guild.Id);
-			return;
-		}
-
-		// Declarative CommandsNext checks could replace the ignore and permission checks: see issue #69.
-		if (!HasPermission(member, ctx.Command))
-		{
-			_logger.LogInformation("Command {CommandName} denied: {Username} does not have a required role.", commandName, ctx.Member?.Username);
-			await _messageService.SayTheUserIsNotAllowed(ctx.Channel);
-			return;
-		}
-
-		_logger.LogInformation("Command {CommandName} started by {Username} in {ChannelName}: {Content}", commandName, ctx.Member?.Username, ctx.Channel.Name, ctx.Message.Content);
+		_logger.LogInformation("Command {CommandName} started by {Username} in {ChannelName}: {Content}", commandName, member.Username, ctx.Channel.Name, ctx.Message.Content);
 		long started = System.Diagnostics.Stopwatch.GetTimestamp();
 
 		await action(member);
 
 		_logger.LogInformation("Command {CommandName} finished in {ElapsedMs:F0} ms.", commandName, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
 	}
+
 	/// <summary>
 	/// Gets an emoji the bot itself uses; it always exists, so a missing one is a bug.
 	/// </summary>
 	private IDiscordEmoji GetRequiredEmoji(string name)
 	{
 		return _discordMessageUtils.GetDiscordEmoji(name) ?? throw new InvalidOperationException($"Emoji {name} does not exist.");
-	}
-
-	private bool HasPermission([NotNullWhen(true)] IDiscordMember? member, [NotNullWhen(true)] IDiscordCommand? command)
-	{
-		RoleIdsOptions roles = _options.RoleIds;
-
-		return member != null && command != null && command.Name.ToLower() switch
-		{
-			"help" or "map" or "user" or "userlist" or "clan" or "clanmembers" or "playerinfo" or "bonuscode" => true, // These commands are allowed for everyone.
-			"tournament" or "tournaments" => HasAnyRole(member, roles.TournamentDirectors),
-			"teams" => HasAnyRole(member, roles.Nlbe, roles.Nlbe2, roles.DiscordAdmin, roles.Deputy, roles.Administrator, roles.TournamentDirectors),
-			"tagteams" => HasAnyRole(member, roles.DiscordAdmin, roles.Administrator, roles.TournamentDirectors),
-			"hof" or "hofplayer" => HasAnyRole(member, roles.Nlbe, roles.Nlbe2),
-			"resethof" or "migratehof" or "weekly" or "updategebruikers" => HasAnyRole(member, roles.Administrator, roles.DiscordAdmin),
-			"removeplayerhof" or "renameplayerhof" => HasAnyRole(member, roles.DiscordAdmin, roles.Deputy),
-			"deputypoll" => HasAnyRole(member, roles.Deputy, roles.DeputyNlbe, roles.DeputyNlbe2, roles.DiscordAdmin),
-			_ => HasAnyRole(member, roles.DiscordAdmin, roles.Deputy, roles.Administrator, roles.TournamentDirectors),
-		};
-	}
-
-	private static bool HasAnyRole(IDiscordMember member, params ulong[] roleIds)
-	{
-		// An optional role that is not configured (0) never matches.
-		return member.Roles.Any(role => role.Id != 0 && roleIds.Contains(role.Id));
 	}
 }

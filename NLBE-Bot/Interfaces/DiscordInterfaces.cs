@@ -3,6 +3,7 @@ namespace NLBE_Bot.Interfaces;
 using DSharpPlus;
 using DSharpPlus.AsyncEvents;
 using DSharpPlus.CommandsNext;
+using DSharpPlus.CommandsNext.Attributes;
 using DSharpPlus.Entities;
 using DSharpPlus.EventArgs;
 using DSharpPlus.Net.Models;
@@ -272,6 +273,14 @@ internal interface IDiscordCommand
 		get;
 	}
 	public string? Description
+	{
+		get;
+	}
+
+	/// <summary>
+	/// The checks CommandsNext runs before the command, including those of its class.
+	/// </summary>
+	public IReadOnlyList<CheckBaseAttribute> ExecutionChecks
 	{
 		get;
 	}
