@@ -51,15 +51,8 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		{
 			// A tier emoji (index > 0) always exists.
 			IDiscordEmoji tierEmoji = _discordMessageUtils.GetDiscordEmoji(emojiAsEmoji) ?? throw new InvalidOperationException($"Emoji {emojiAsEmoji} does not exist.");
-			bool botReactedWithThisEmoji = false;
 			IReadOnlyList<IDiscordUser> userListOfThisEmoji = await message.GetReactionsAsync(tierEmoji);
-			foreach (IDiscordUser user in userListOfThisEmoji)
-			{
-				if (user.Id.Equals(_options.BotUserId))
-				{
-					botReactedWithThisEmoji = true;
-				}
-			}
+			bool botReactedWithThisEmoji = userListOfThisEmoji.Any(user => user.Id.Equals(_options.BotUserId));
 			if (botReactedWithThisEmoji)
 			{
 				IDiscordMember? member = await toernooiAanmeldenChannel.Guild.GetMemberAsync(userID);
@@ -150,13 +143,13 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			deflist.Add(new DEF { Name = "Toernooi beschrijving", Value = description, Inline = false });
 		}
 
-		EmbedOptions options = new()
+		EmbedOptions embedOptions = new()
 		{
 			Title = titel,
 			Fields = deflist,
 			ImageUrl = tournament.Logo?.Original ?? string.Empty,
 		};
-		await _messageService.CreateEmbed(channel, options);
+		await _messageService.CreateEmbed(channel, embedOptions);
 	}
 
 	private static void AddField(List<DEF> fields, string name, string? value)
@@ -285,32 +278,26 @@ internal class TournamentService(ILogger<TournamentService> logger,
 	private async Task<string> GetOrganisator(IDiscordMessage message)
 	{
 		IReadOnlyList<IDiscordEmbed> embeds = message.Embeds;
+
 		if (embeds.Count > 0)
 		{
-			foreach (IDiscordEmbed anEmbed in embeds)
-			{
-				foreach (DiscordEmbedField field in anEmbed.Fields)
-				{
-					if (field.Name.ToLower().Equals("organisator"))
-					{
-						return field.Value;
-					}
-				}
-			}
+			DiscordEmbedField? organisatorField = embeds.SelectMany(embed => embed.Fields).FirstOrDefault(field => field.Name.ToLower().Equals("organisator"));
+			return organisatorField != null ? organisatorField.Value : string.Empty;
 		}
-		else
+
+		if (message.Author != null)
 		{
-			if (message.Author != null)
+			IDiscordMember? member = await _userService.GetDiscordMember(message.Channel.Guild, message.Author.Id);
+
+			if (member != null)
 			{
-				IDiscordMember? member = await _userService.GetDiscordMember(message.Channel.Guild, message.Author.Id);
-				if (member != null)
-				{
-					return member.DisplayName;
-				}
+				return member.DisplayName;
 			}
 		}
+
 		return string.Empty;
 	}
+
 	public async Task<List<Tier>?> ReadTeams(IDiscordChannel channel, IDiscordMember member, string guildName, string[] parameters_as_in_hoeveelste_team)
 	{
 		if (Guard.ReturnIfNull(channel.Guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel) ||
@@ -482,13 +469,13 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		teams = EditWhenRedundance(teams);
 		teams.Sort((x, y) => x.Index.CompareTo(y.Index));
 
-		EmbedOptions options = new()
+		EmbedOptions embedOptions = new()
 		{
 			Title = "Teams",
 			Description = teams.Count > 0 ? string.Empty : "Geen teams",
 			Fields = await CreateTeamFields(teams, channel.Guild),
 		};
-		await _messageService.CreateEmbed(channel, options);
+		await _messageService.CreateEmbed(channel, embedOptions);
 	}
 
 	private async Task<string> GetSignUpAuthorName(IDiscordMessage signUpMessage)
@@ -525,117 +512,100 @@ internal class TournamentService(ILogger<TournamentService> logger,
 
 	private static List<Tier> EditWhenRedundance(List<Tier> teams)
 	{
-		if (teams.Count > 1)
-		{
-			List<Tier> newTeams = [];
-			int aCounter = 0;
-			foreach (Tier aTeam in teams)
-			{
-				Tier newTeam = new();
-				foreach (Tuple<ulong, string> aDeelnemer in aTeam.Deelnemers)
-				{
-					bool neverFound = true;
-					int bCounter = 0;
-					int amountFound = 0;
-					foreach (Tier bTeam in teams)
-					{
-						if (aCounter != bCounter)
-						{
-							foreach (Tuple<ulong, string> bDeelnemer in bTeam.Deelnemers)
-							{
-								if (aDeelnemer.Equals(bDeelnemer))
-								{
-									neverFound = false;
-									amountFound++;
-								}
-							}
-						}
-						bCounter++;
-					}
-					if (neverFound)
-					{
-						newTeam.AddDeelnemer("**" + aDeelnemer.Item2 + "**", aDeelnemer.Item1);
-						newTeam.Uniekelingen.Add(aDeelnemer.Item2);
-					}
-					else if (amountFound == 1)
-					{
-						newTeam.AddDeelnemer("`" + aDeelnemer.Item2.Replace("\\", string.Empty) + "`", aDeelnemer.Item1);
-					}
-					else
-					{
-						newTeam.AddDeelnemer(aDeelnemer.Item2, aDeelnemer.Item1);
-					}
-				}
-				newTeam.Datum = aTeam.Datum;
-				newTeam.Organisator = aTeam.Organisator;
-				newTeam.TierNummer = aTeam.TierNummer;
-				newTeam.Index = aTeam.Index;
-				newTeams.Add(newTeam);
-				aCounter++;
-			}
-			return newTeams;
-		}
-		else
+		if (teams.Count <= 1)
 		{
 			return teams;
 		}
+
+		return [.. teams.Select((team, index) => MarkParticipants(teams, team, index))];
 	}
-	public async Task<List<Tuple<ulong, string>>> GetIndividualParticipants(List<Tier> teams, IDiscordGuild guild)
+
+	/// <summary>
+	/// Copies a team, marking its participants: bold when no other team has them, code-formatted when exactly one other team has them.
+	/// </summary>
+	private static Tier MarkParticipants(List<Tier> teams, Tier team, int teamIndex)
 	{
-		List<Tuple<ulong, string>> participants = [];
-		if (teams != null)
+		Tier newTeam = new();
+
+		foreach (Tuple<ulong, string> participant in team.Deelnemers)
 		{
-			if (teams.Count > 0)
+			int amountFound = teams.Where((otherTeam, otherIndex) => otherIndex != teamIndex)
+								   .SelectMany(otherTeam => otherTeam.Deelnemers)
+								   .Count(otherParticipant => participant.Equals(otherParticipant));
+
+			if (amountFound == 0)
 			{
-				participants.Add(new Tuple<ulong, string>(0, teams[0].Organisator));
-				foreach (Tier team in teams)
-				{
-					foreach (Tuple<ulong, string> participant in team.Deelnemers)
-					{
-						string temp = string.Empty;
-						try
-						{
-							IDiscordMember? tempMember = await guild.GetMemberAsync(participant.Item1);
-							if (tempMember != null && tempMember.DisplayName != null && tempMember.DisplayName.Length > 0)
-							{
-								temp = tempMember.DisplayName;
-							}
-						}
-						catch (Exception ex)
-						{
-							// Expected when the participant left the server; the stored name is used instead.
-							_logger.LogDebug(ex, "Member {UserId} not found; using the stored name {Name}.", participant.Item1, participant.Item2);
-						}
-
-						temp = string.IsNullOrEmpty(temp) ? participant.Item2 : participant.Item2.RemoveSyntax();
-						bool alreadyInList = false;
-						foreach (Tuple<ulong, string> participantX in participants)
-						{
-							if ((participantX.Item1.Equals(participant.Item1) && participant.Item1 > 0) || participantX.Item2.Equals(participant.Item2.RemoveSyntax()))
-							{
-								alreadyInList = true;
-								break;
-							}
-						}
-						if (!alreadyInList)
-						{
-							participants.Add(new Tuple<ulong, string>(participant.Item1, temp));
-						}
-					}
-				}
-
-				return participants.AsEnumerable().OrderBy(x => x.Item2).ToList();
+				newTeam.AddDeelnemer("**" + participant.Item2 + "**", participant.Item1);
+				newTeam.Uniekelingen.Add(participant.Item2);
+			}
+			else if (amountFound == 1)
+			{
+				newTeam.AddDeelnemer("`" + participant.Item2.Replace("\\", string.Empty) + "`", participant.Item1);
 			}
 			else
 			{
-				return participants;
+				newTeam.AddDeelnemer(participant.Item2, participant.Item1);
 			}
 		}
-		else
+
+		newTeam.Datum = team.Datum;
+		newTeam.Organisator = team.Organisator;
+		newTeam.TierNummer = team.TierNummer;
+		newTeam.Index = team.Index;
+		return newTeam;
+	}
+
+	public async Task<List<Tuple<ulong, string>>> GetIndividualParticipants(List<Tier> teams, IDiscordGuild guild)
+	{
+		List<Tuple<ulong, string>> participants = [];
+
+		if (teams == null || teams.Count == 0)
 		{
 			return participants;
 		}
+
+		participants.Add(new Tuple<ulong, string>(0, teams[0].Organisator));
+
+		foreach (Tuple<ulong, string> participant in teams.SelectMany(team => team.Deelnemers))
+		{
+			string name = await GetParticipantName(guild, participant);
+
+			if (!IsListed(participants, participant))
+			{
+				participants.Add(new Tuple<ulong, string>(participant.Item1, name));
+			}
+		}
+
+		return [.. participants.OrderBy(x => x.Item2)];
 	}
+
+	private async Task<string> GetParticipantName(IDiscordGuild guild, Tuple<ulong, string> participant)
+	{
+		string displayName = string.Empty;
+
+		try
+		{
+			IDiscordMember? member = await guild.GetMemberAsync(participant.Item1);
+
+			if (member != null && member.DisplayName != null && member.DisplayName.Length > 0)
+			{
+				displayName = member.DisplayName;
+			}
+		}
+		catch (Exception ex)
+		{
+			// Expected when the participant left the server; the stored name is used instead.
+			_logger.LogDebug(ex, "Member {UserId} not found; using the stored name {Name}.", participant.Item1, participant.Item2);
+		}
+
+		return string.IsNullOrEmpty(displayName) ? participant.Item2 : participant.Item2.RemoveSyntax();
+	}
+
+	private static bool IsListed(List<Tuple<ulong, string>> participants, Tuple<ulong, string> participant)
+	{
+		return participants.Exists(listed => (listed.Item1.Equals(participant.Item1) && participant.Item1 > 0) || listed.Item2.Equals(participant.Item2.RemoveSyntax()));
+	}
+
 	public bool CheckIfAllWithinRange(string[] tiers, int min, int max)
 	{
 		bool allWithinRange = true;
