@@ -1037,7 +1037,7 @@ public class GuildMemberEventHandlerTests
 			Arg.Is<object>(o => o!.ToString()!.Contains("Could not post the departure of alex in the OldMembers channel")),
 			Arg.Is<Exception>(e => e!.Message == "403"),
 			Arg.Any<Func<object, Exception?, string>>());
-		_loggerMock.DidNotReceive().Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.DidNotReceive().Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	/// <summary>
