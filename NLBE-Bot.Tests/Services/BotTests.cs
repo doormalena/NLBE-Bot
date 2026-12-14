@@ -45,7 +45,7 @@ public class BotTests
 		_discordClientMock.UseCommandsNext(Arg.Any<CommandsNextConfiguration>()).Returns(_commandsNextMock);
 		_discordClientMock.GetCommandsNext().Returns(_commandsNextMock);
 
-		_options = Options.Create(new BotOptions());
+		_options = Options.Create(new BotOptions { Features = new() { Polls = false } });
 		_bot = new(_discordClientMock, _eventHandlersMock, _loggerMock, _publicIpMock, _serviceProviderMock, _botStateMock, _options);
 		_bot!.StartedSignal = new TaskCompletionSource<bool>();
 	}

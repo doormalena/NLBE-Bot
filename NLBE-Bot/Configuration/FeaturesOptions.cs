@@ -7,12 +7,12 @@ namespace NLBE_Bot.Configuration;
 internal class FeaturesOptions
 {
 	/// <summary>
-	/// The Poll and Deputypoll commands.
+	/// The Deputypoll command. On by default: the NLBE and development servers both have the deputy channels and roles.
 	/// </summary>
 	public bool Polls
 	{
 		get; set;
-	}
+	} = true;
 
 	/// <summary>
 	/// The Reageer and Verwijderreactie commands, used to add or remove reactions on messages through the bot.
