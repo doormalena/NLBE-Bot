@@ -327,48 +327,60 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 			// Tournament sign-ups are handled separately, so a missing tournament channel never blocks accepting the rules.
 			if (channel.Id == _options.ChannelIds.TournamentSignUp)
 			{
-				if (!_options.Features.Tournaments)
-				{
-					LogFeatureDisabled(nameof(FeaturesOptions.Tournaments), "Tournament sign-up reaction");
-				}
-				else if (!Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel))
-				{
-					_logger.LogInformation("{Username} signed up for a tournament with {Emoji}.", user.Username, emoji.Name);
-					// The message of a reaction event lacks its author and embeds when it is not in the cache (posted before the bot started).
-					IDiscordMessage messageTmp = await tournamentSignUpChannel.GetMessageAsync(message.Id);
-					await _tournamentService.GenerateLogMessage(messageTmp, tournamentSignUpChannel, user.Id, _discordMessageUtils.GetDiscordEmoji(emoji.Name)?.ToString() ?? string.Empty);
-				}
-
+				await HandleTournamentSignUpReactionAddedAsync(message, guild, user, emoji);
 				return;
 			}
 
-			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Rules), _logger, "Rules channel", out IDiscordChannel rulesChannel) ||
-				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.General), _logger, "General channel", out IDiscordChannel generalChannel) ||
-				Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.Members), _logger, "Members rol", out IDiscordRole membersRole))
-			{
-				return;
-			}
-
-			if (channel.Id == rulesChannel.Id)
-			{
-				if (emoji.GetDiscordName() == RulesReadEmoji)
-				{
-					await AcceptRulesAsync(message, emoji, guild, generalChannel, membersRole);
-				}
-				else
-				{
-					_logger.LogDebug("Removed reaction {Emoji} of {Username} in the rules channel: only {RulesEmoji} accepts the rules.", emoji.GetDiscordName(), user.Username, RulesReadEmoji);
-					IReadOnlyList<IDiscordUser> users = await message.GetReactionsAsync(emoji);
-					foreach (IDiscordUser u in users)
-					{
-						if (!u.IsBot)
-						{
-							await message.DeleteReactionAsync(emoji, u);
-						}
-					}
-				}
-			}
+			await HandleRulesReactionAddedAsync(message, guild, channel, user, emoji);
 		}, channelId: channel.Id, userId: user.Id, username: user.Username, messageId: message.Id);
+	}
+
+	private async Task HandleTournamentSignUpReactionAddedAsync(IDiscordMessage message, IDiscordGuild guild, IDiscordUser user, IDiscordEmoji emoji)
+	{
+		if (!_options.Features.Tournaments)
+		{
+			LogFeatureDisabled(nameof(FeaturesOptions.Tournaments), "Tournament sign-up reaction");
+			return;
+		}
+
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel))
+		{
+			return;
+		}
+
+		_logger.LogInformation("{Username} signed up for a tournament with {Emoji}.", user.Username, emoji.Name);
+		// The message of a reaction event lacks its author and embeds when it is not in the cache (posted before the bot started).
+		IDiscordMessage messageTmp = await tournamentSignUpChannel.GetMessageAsync(message.Id);
+		await _tournamentService.GenerateLogMessage(messageTmp, tournamentSignUpChannel, user.Id, _discordMessageUtils.GetDiscordEmoji(emoji.Name)?.ToString() ?? string.Empty);
+	}
+
+	private async Task HandleRulesReactionAddedAsync(IDiscordMessage message, IDiscordGuild guild, IDiscordChannel channel, IDiscordUser user, IDiscordEmoji emoji)
+	{
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Rules), _logger, "Rules channel", out IDiscordChannel rulesChannel) ||
+			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.General), _logger, "General channel", out IDiscordChannel generalChannel) ||
+			Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.Members), _logger, "Members rol", out IDiscordRole membersRole))
+		{
+			return;
+		}
+
+		if (channel.Id != rulesChannel.Id)
+		{
+			return;
+		}
+
+		if (emoji.GetDiscordName() == RulesReadEmoji)
+		{
+			await AcceptRulesAsync(message, emoji, guild, generalChannel, membersRole);
+			return;
+		}
+
+		_logger.LogDebug("Removed reaction {Emoji} of {Username} in the rules channel: only {RulesEmoji} accepts the rules.", emoji.GetDiscordName(), user.Username, RulesReadEmoji);
+		IReadOnlyList<IDiscordUser> users = await message.GetReactionsAsync(emoji);
+
+		foreach (IDiscordUser u in users.Where(u => !u.IsBot))
+		{
+			await message.DeleteReactionAsync(emoji, u);
+		}
 	}
 
 	/// <summary>
@@ -575,57 +587,66 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 			}
 
 			_logger.LogInformation("{Username} withdrew a tournament sign-up ({Emoji}).", user.Username, emoji.Name);
-			bool removeInLog = true;
 			// The message of a reaction event lacks its author and embeds when it is not in the cache (posted before the bot started).
 			IDiscordMessage messageTmp = await tournamentSignUpChannel.GetMessageAsync(message.Id);
 
+			// Sign-ups of other users' messages are not logged by the bot, so there is nothing to remove.
 			if (messageTmp.Author != null && !messageTmp.Author.Id.Equals(_options.BotUserId))
 			{
-				removeInLog = false;
+				return;
 			}
 
-			if (removeInLog)
-			{
-				//check if reaction has to be added by bot (from 0 reactions to 1 reaction)
-				IReadOnlyList<IDiscordUser> users = await message.GetReactionsAsync(emoji);
-				if (users == null || users.Count == 0)
-				{
-					await message.CreateReactionAsync(emoji);
-				}
-
-				//remove in log
-				IReadOnlyList<IDiscordMessage> logMessages = await logChannel.GetMessagesAsync(100);
-				Dictionary<DateTime, List<IDiscordMessage>> sortedMessages = _discordMessageUtils.SortMessages(logMessages);
-
-				foreach (KeyValuePair<DateTime, List<IDiscordMessage>> messageList in sortedMessages)
-				{
-					try
-					{
-						if (message.CreationTimestamp.LocalDateTime.CompareDateTime(messageList.Key))
-						{
-							foreach (IDiscordMessage aMessage in messageList.Value)
-							{
-								IDiscordMember? member = await _userService.GetDiscordMember(guild, user.Id);
-								if (member != null)
-								{
-									string[] splitted = aMessage.Content.Split(Constants.LOG_SPLIT_CHAR);
-									string theEmoji = _discordMessageUtils.GetEmojiAsString(emoji.Name);
-									if (splitted[2].Replace("\\", string.Empty).ToLower().Equals(member.DisplayName.ToLower()) && _discordMessageUtils.GetEmojiAsString(splitted[3]).Equals(theEmoji))
-									{
-										await aMessage.Inner.DeleteAsync("Log updated: reaction was removed from message in Toernooi-aanmelden for this user.");
-										_logger.LogInformation("Removed the tournament log entry of {Username}.", member.Username);
-									}
-								}
-							}
-						}
-					}
-					catch (Exception ex)
-					{
-						_logger.LogError(ex, "Error while removing the tournament log entry of {Username}.", user.Username);
-					}
-				}
-			}
+			await RemoveTournamentSignUpLogEntriesAsync(message, guild, user, emoji, logChannel);
 		}, channelId: channel.Id, userId: user.Id, username: user.Username, messageId: message.Id);
+	}
+
+	private async Task RemoveTournamentSignUpLogEntriesAsync(IDiscordMessage message, IDiscordGuild guild, IDiscordUser user, IDiscordEmoji emoji, IDiscordChannel logChannel)
+	{
+		//check if reaction has to be added by bot (from 0 reactions to 1 reaction)
+		IReadOnlyList<IDiscordUser> users = await message.GetReactionsAsync(emoji);
+
+		if (users == null || users.Count == 0)
+		{
+			await message.CreateReactionAsync(emoji);
+		}
+
+		//remove in log
+		IReadOnlyList<IDiscordMessage> logMessages = await logChannel.GetMessagesAsync(100);
+		Dictionary<DateTime, List<IDiscordMessage>> sortedMessages = _discordMessageUtils.SortMessages(logMessages);
+
+		foreach (KeyValuePair<DateTime, List<IDiscordMessage>> messageList in sortedMessages.Where(pair => message.CreationTimestamp.LocalDateTime.CompareDateTime(pair.Key)))
+		{
+			try
+			{
+				foreach (IDiscordMessage aMessage in messageList.Value)
+				{
+					await RemoveTournamentLogEntryAsync(aMessage, guild, user, emoji);
+				}
+			}
+			catch (Exception ex)
+			{
+				_logger.LogError(ex, "Error while removing the tournament log entry of {Username}.", user.Username);
+			}
+		}
+	}
+
+	private async Task RemoveTournamentLogEntryAsync(IDiscordMessage logMessage, IDiscordGuild guild, IDiscordUser user, IDiscordEmoji emoji)
+	{
+		IDiscordMember? member = await _userService.GetDiscordMember(guild, user.Id);
+
+		if (member == null)
+		{
+			return;
+		}
+
+		string[] splitted = logMessage.Content.Split(Constants.LOG_SPLIT_CHAR);
+		string theEmoji = _discordMessageUtils.GetEmojiAsString(emoji.Name);
+
+		if (splitted[2].Replace("\\", string.Empty).ToLower().Equals(member.DisplayName.ToLower()) && _discordMessageUtils.GetEmojiAsString(splitted[3]).Equals(theEmoji))
+		{
+			await logMessage.Inner.DeleteAsync("Log updated: reaction was removed from message in Toernooi-aanmelden for this user.");
+			_logger.LogInformation("Removed the tournament log entry of {Username}.", member.Username);
+		}
 	}
 
 	private async Task HandleWeeklyEventDM(IDiscordChannel channel, IDiscordMessage lastMessage, IDiscordUser author, IDiscordChannel weeklyEventChannel)

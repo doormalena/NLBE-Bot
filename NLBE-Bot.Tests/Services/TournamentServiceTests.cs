@@ -1,5 +1,6 @@
 namespace NLBE_Bot.Tests.Services;
 
+using DSharpPlus.Entities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
@@ -558,6 +559,131 @@ public class TournamentServiceTests
 		// Assert.
 		await message.DidNotReceiveWithAnyArgs().GetReactionsAsync(default!);
 		await _logChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<string>());
+	}
+
+	[TestMethod]
+	public async Task ReadTeams_MarksParticipantsByHowManyTeamsTheyAreIn_WhenSomeoneElsePostedTheSignUpMessage()
+	{
+		// Arrange.
+		IDiscordChannel channel = SetupTeamChannels();
+		IDiscordMessage signUpMessage = CreateMessage(5, DateTimeOffset.UtcNow, string.Empty);
+		_signUpChannelMock!.GetMessagesAsync(1).Returns([signUpMessage]);
+		IDiscordEmoji tier8 = CreateEmoji(Emoj.GetName(8));
+		IDiscordEmoji tier9 = CreateEmoji(Emoj.GetName(9));
+		IDiscordEmoji tier7 = CreateEmoji(Emoj.GetName(7));
+		IDiscordUser alice = CreateUser(11, "alice");
+		IDiscordUser bob = CreateUser(12, "bob");
+		IDiscordUser carol = CreateUser(13, "carol");
+		_discordMessageUtilsMock!.SortReactions(signUpMessage).Returns(new Dictionary<IDiscordEmoji, List<IDiscordUser>>
+		{
+			[tier8] = [alice, bob, carol],
+			[tier9] = [alice, bob],
+			[tier7] = [alice],
+		});
+		_guildMock!.GetMemberAsync(Arg.Any<ulong>()).Returns((IDiscordMember?) null);
+		_discordClientMock!.Guilds.Returns(new Dictionary<ulong, IDiscordGuild> { [ServerId] = _guildMock! });
+
+		// Act.
+		await _service!.ReadTeams(channel, _memberMock!, "NLBE", []);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(channel, Arg.Is<EmbedOptions>(options =>
+			options.Fields.Count == 3 &&
+			options.Fields.Any(field => field.Name == "Tier " + Emoj.GetName(8) && field.Value.Contains("alice") && field.Value.Contains("`bob`") && field.Value.Contains("**carol**")) &&
+			options.Fields.Any(field => field.Name == "Tier " + Emoj.GetName(7) && field.Value.Contains("**alice**") == false)), Arg.Any<IDiscordMessage?>());
+	}
+
+	[TestMethod]
+	public async Task GenerateLogMessage_UsesTheOrganisatorField_WhenTheMessageHasEmbeds()
+	{
+		// Arrange.
+		SetupTeamChannels();
+		string tier = Emoj.GetName(8);
+		IDiscordEmoji tierEmoji = CreateEmoji(tier);
+		_discordMessageUtilsMock!.GetDiscordEmoji(tier).Returns(tierEmoji);
+		IDiscordMessage message = CreateMessage(BotUserId, DateTimeOffset.UtcNow, string.Empty);
+		IDiscordUser bot = CreateUser(BotUserId, "bot");
+		message.GetReactionsAsync(tierEmoji).Returns([bot]);
+		IDiscordMember alice = Substitute.For<IDiscordMember>();
+		alice.DisplayName.Returns("Alice");
+		_guildMock!.GetMemberAsync(42).Returns(alice);
+		IDiscordEmbed embed = Substitute.For<IDiscordEmbed>();
+		embed.Fields.Returns(new DiscordEmbedBuilder().AddField("Tier", "8").AddField("Organisator", "Zed").Build().Fields);
+		IDiscordMessage reloaded = CreateMessage(BotUserId, DateTimeOffset.UtcNow, string.Empty);
+		reloaded.Embeds.Returns([embed]);
+		_signUpChannelMock!.GetMessageAsync(message.Id).Returns(reloaded);
+
+		// Act.
+		await _service!.GenerateLogMessage(message, _signUpChannelMock, 42, tier);
+
+		// Assert.
+		await _logChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(content => content.EndsWith("|Teams|Alice|" + tier + "|Zed|42")));
+	}
+
+	[TestMethod]
+	public async Task GenerateLogMessage_UsesAnEmptyOrganisator_WhenTheEmbedsHaveNoOrganisatorField()
+	{
+		// Arrange.
+		SetupTeamChannels();
+		string tier = Emoj.GetName(8);
+		IDiscordEmoji tierEmoji = CreateEmoji(tier);
+		_discordMessageUtilsMock!.GetDiscordEmoji(tier).Returns(tierEmoji);
+		IDiscordMessage message = CreateMessage(BotUserId, DateTimeOffset.UtcNow, string.Empty);
+		IDiscordUser bot = CreateUser(BotUserId, "bot");
+		message.GetReactionsAsync(tierEmoji).Returns([bot]);
+		IDiscordMember alice = Substitute.For<IDiscordMember>();
+		alice.DisplayName.Returns("Alice");
+		_guildMock!.GetMemberAsync(42).Returns(alice);
+		IDiscordEmbed embed = Substitute.For<IDiscordEmbed>();
+		embed.Fields.Returns(new DiscordEmbedBuilder().AddField("Tier", "8").Build().Fields);
+		IDiscordMessage reloaded = CreateMessage(BotUserId, DateTimeOffset.UtcNow, string.Empty);
+		reloaded.Embeds.Returns([embed]);
+		_signUpChannelMock!.GetMessageAsync(message.Id).Returns(reloaded);
+
+		// Act.
+		await _service!.GenerateLogMessage(message, _signUpChannelMock, 42, tier);
+
+		// Assert.
+		await _logChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(content => content.EndsWith("|Teams|Alice|" + tier + "||42")));
+	}
+
+	[TestMethod]
+	public async Task GetIndividualParticipants_ReturnsNoParticipants_WhenThereAreNoTeams()
+	{
+		// Arrange.
+		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
+
+		// Act.
+		List<Tuple<ulong, string>> fromNull = await _service!.GetIndividualParticipants(null!, guild);
+		List<Tuple<ulong, string>> fromEmpty = await _service.GetIndividualParticipants([], guild);
+
+		// Assert.
+		Assert.IsEmpty(fromNull);
+		Assert.IsEmpty(fromEmpty);
+	}
+
+	[TestMethod]
+	public async Task GetIndividualParticipants_ReturnsEachParticipantOnceSortedByName_WhenTheyAreInSeveralTeams()
+	{
+		// Arrange.
+		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
+		IDiscordMember bobMember = Substitute.For<IDiscordMember>();
+		bobMember.DisplayName.Returns("Bob");
+		guild.GetMemberAsync(12).Returns(bobMember);
+		guild.GetMemberAsync(13).Returns<IDiscordMember?>(_ => throw new InvalidOperationException("Gone."));
+		Tier first = new() { Organisator = "Org" };
+		first.AddDeelnemer("Zoe", 11);
+		first.AddDeelnemer("Bob", 12);
+		first.AddDeelnemer("Gone", 13);
+		Tier second = new() { Organisator = "Org" };
+		second.AddDeelnemer("Bob", 12);
+		second.AddDeelnemer("Org", 14);
+
+		// Act.
+		List<Tuple<ulong, string>> result = await _service!.GetIndividualParticipants([first, second], guild);
+
+		// Assert.
+		CollectionAssert.AreEqual(new List<Tuple<ulong, string>> { new(12, "Bob"), new(13, "Gone"), new(0, "Org"), new(11, "Zoe") }, result);
 	}
 
 	private IDiscordChannel SetupTeamChannels()
