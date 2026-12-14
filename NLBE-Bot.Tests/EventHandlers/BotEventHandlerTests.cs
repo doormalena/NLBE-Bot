@@ -451,18 +451,44 @@ public class BotEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleSocketClosed_AbnormalClosure()
+	[DataRow(4000)]
+	[DataRow(1001)]
+	[DataRow(5000)]
+	public async Task HandleSocketClosed_LogsWarning_WhenDSharpPlusReconnects(int closeCode)
 	{
 		// Act.
-		await _handler!.HandleSocketClosed(4000, "Closed by test");
+		await _handler!.HandleSocketClosed(closeCode, "Closed by test");
 
 		// Assert.
-		_loggerMock!.Received().Log(
-				LogLevel.Error,
-				Arg.Any<EventId>(),
-				Arg.Is<object>(v => v!.ToString()!.Contains("Socket closed unexpectedly.")),
-				Arg.Any<Exception>(),
-				Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString()!.Contains("DSharpPlus reconnects.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock.DidNotReceive().Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Any<object>(),
+			Arg.Any<Exception?>(),
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	[DataRow(4004)]
+	[DataRow(4014)]
+	public async Task HandleSocketClosed_LogsError_WhenDSharpPlusDoesNotReconnect(int closeCode)
+	{
+		// Act.
+		await _handler!.HandleSocketClosed(closeCode, "Closed by test");
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString()!.Contains("DSharpPlus does not reconnect")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
