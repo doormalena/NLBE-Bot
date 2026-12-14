@@ -134,10 +134,21 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         VERSION: ${{ needs.package.outputs.version }}
+      # Every merge is tagged, but not every tag is released: the notes start at the last published release
+      # with a lower version, not at the previous tag, so they include the changes of the unreleased versions.
       # --verify-tag: publish the tag created for this commit, never create one here.
-      run: >-
-        gh release create "v$VERSION" NLBE-Bot-$VERSION-win-x64.zip
-        --repo "$GITHUB_REPOSITORY"
-        --verify-tag
-        --title "v$VERSION"
-        --generate-notes
+      run: |
+        previous=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName' \
+          | { grep -E '^v[0-9]+(\.[0-9]+)*$' || true; } \
+          | { cat; echo "v$VERSION"; } | sort -V | uniq | grep -B1 -x "v$VERSION" | grep -vx "v$VERSION" || true)
+        notes_start=()
+        if [ -n "$previous" ]; then
+          echo "Release notes start at the last release before v$VERSION: $previous."
+          notes_start=(--notes-start-tag "$previous")
+        fi
+        gh release create "v$VERSION" "NLBE-Bot-$VERSION-win-x64.zip" \
+          --repo "$GITHUB_REPOSITORY" \
+          --verify-tag \
+          --title "v$VERSION" \
+          --generate-notes \
+          "${notes_start[@]}"
