@@ -1,10 +1,13 @@
 namespace NLBE_Bot.Helpers;
 
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
 public static class DiscordStringExtensions
 {
+	private const string MarkdownCharacters = "\\*~`|>#[]()";
+
 	public static string AdaptToChat(this string text)
 	{
 		if (string.IsNullOrEmpty(text))
@@ -18,6 +21,49 @@ public static class DiscordStringExtensions
 		}
 
 		return text.Replace("_", "\\_");
+	}
+
+	/// <summary>
+	/// Makes text from an untrusted source, such as the player name or title in a replay, safe to show in Discord: control
+	/// and formatting characters are removed (line breaks become spaces), markdown is escaped, and a zero-width space after
+	/// each <c>@</c> keeps mentions such as <c>@everyone</c> or <c>&lt;@123&gt;</c> from notifying anyone. Underscores are
+	/// left alone: <see cref="AdaptToChat"/> handles them.
+	/// </summary>
+	public static string EscapeUserText(this string text)
+	{
+		if (string.IsNullOrEmpty(text))
+		{
+			return string.Empty;
+		}
+
+		StringBuilder sb = new(text.Length);
+
+		foreach (char c in text)
+		{
+			if (char.IsControl(c) || char.GetUnicodeCategory(c) == UnicodeCategory.Format)
+			{
+				if (c is '\n' or '\r' or '\t')
+				{
+					sb.Append(' ');
+				}
+
+				continue;
+			}
+
+			if (MarkdownCharacters.Contains(c))
+			{
+				sb.Append('\\');
+			}
+
+			sb.Append(c);
+
+			if (c == '@')
+			{
+				sb.Append('\u200B');
+			}
+		}
+
+		return sb.ToString();
 	}
 
 	public static string AdaptLink(this string text)

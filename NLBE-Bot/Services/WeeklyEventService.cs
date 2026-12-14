@@ -89,7 +89,7 @@ internal class WeeklyEventService(IUserService userService,
 						}
 						try
 						{
-							await generalChannel.SendMessageAsync("Feliciteer **" + weeklyEventItemMostDMG.Player.Replace(Constants.UNDERSCORE_REPLACEMENT_CHAR, '_').AdaptToChat() + "** want hij heeft het wekelijkse event gewonnen! **Proficiat!**" +
+							await generalChannel.SendMessageAsync("Feliciteer **" + weeklyEventItemMostDMG.Player.Replace(Constants.UNDERSCORE_REPLACEMENT_CHAR, '_').EscapeUserText().AdaptToChat() + "** want hij heeft het wekelijkse event gewonnen! **Proficiat!**" +
 																	"\n" +
 																	"`" + tank + "` met `" + weeklyEventItemMostDMG.Value + "` damage" +
 																	"\n\n" +
@@ -136,7 +136,7 @@ internal class WeeklyEventService(IUserService userService,
 
 		if (WeeklyEvent == null)
 		{
-			_logger.LogError("No weekly event loaded; the replay score of {PlayerName} was not checked.", battle.PlayerName);
+			_logger.LogError("No weekly event loaded; the replay score of {PlayerName} was not checked.", ReplayFile.CleanText(battle.PlayerName));
 			return weeklyEventTypes;
 		}
 
@@ -167,11 +167,11 @@ internal class WeeklyEventService(IUserService userService,
 
 			if (weeklyEventTypes.Count > 0)
 			{
-				_logger.LogInformation("New weekly event best score(s) by {PlayerName}: {Categories}.", battle.PlayerName, string.Join(", ", weeklyEventTypes));
+				_logger.LogInformation("New weekly event best score(s) by {PlayerName}: {Categories}.", ReplayFile.CleanText(battle.PlayerName), string.Join(", ", weeklyEventTypes));
 			}
 			else
 			{
-				_logger.LogInformation("Replay of {PlayerName} in the weekly event tank did not beat any best score.", battle.PlayerName);
+				_logger.LogInformation("Replay of {PlayerName} in the weekly event tank did not beat any best score.", ReplayFile.CleanText(battle.PlayerName));
 			}
 
 			await UpdateLastWeeklyEvent();

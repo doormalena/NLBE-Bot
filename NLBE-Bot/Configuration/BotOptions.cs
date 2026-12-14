@@ -90,6 +90,13 @@ internal class BotOptions : IValidatableObject
 		get; set;
 	} = new();
 
+	[Required]
+	[ValidateObjectMembers]
+	public ReplaysOptions Replays
+	{
+		get; set;
+	} = new();
+
 	/// <summary>
 	/// BlitzKit is the fallback for tanks the WotB API doesn't know.
 	/// </summary>

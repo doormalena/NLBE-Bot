@@ -186,11 +186,12 @@ public class ReplayServiceTests
 	{
 		// Arrange.
 		IDiscordAttachment attachment = Substitute.For<IDiscordAttachment>();
-		_discordAttachmentServiceMock!.ReadReplayAsync(attachment, "title")
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		_discordAttachmentServiceMock!.ReadReplayAsync(attachment, member, "title")
 			.Returns(Task.FromResult<WotInspectorBattle?>(new WotInspectorBattle { Title = "title" }));
 
 		// Act.
-		WotInspectorBattle? result = await _replayService!.GetReplayInfo("title", attachment);
+		WotInspectorBattle? result = await _replayService!.GetReplayInfo("title", attachment, member);
 
 		// Assert.
 		Assert.IsNotNull(result);

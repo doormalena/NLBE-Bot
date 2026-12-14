@@ -124,6 +124,10 @@ A disabled feature ignores its Discord events, and its commands disappear from `
 | `NLBEBot:ClanIds` | `[ 865, 48814 ]` | The Wargaming IDs of the NLBE clans. Only replays of their members get into the Hall of Fame. |
 | `NLBEBot:DiscordTimeOutInSeconds` | `30` | How long the bot waits for a reply, such as a choice from a list. |
 | `NLBEBot:NewPlayerWaitTimeInDays` | `1` | How long a new member has to answer the registration questions before being removed from the server. |
+| `NLBEBot:Replays:MaxSizeInBytes` | `5242880` (5 MB) | The largest attachment read as a replay. Larger ones are refused before they are downloaded. |
+| `NLBEBot:Replays:MaxConcurrentReads` | `2` | How many replays are read at the same time; others wait their turn (up to 2 minutes). |
+| `NLBEBot:Replays:MaxPerMemberPerMinute` | `5` | How many replays one member can have read per minute. |
+| `NLBEBot:Replays:DownloadTimeoutInSeconds`, `NLBEBot:Replays:UploadTimeoutInSeconds` | `30`, `60` | Timeouts of the download from Discord and the upload to WotInspector. |
 | `NLBEBot:Alerts:*` | | Errors posted in Discord, see [Logs and monitoring](#logs-and-monitoring). |
 | `NLBEBot:WotbApi:BaseUri`, `NLBEBot:WotInspectorApi:BaseUri` | EU endpoints | API addresses. |
 

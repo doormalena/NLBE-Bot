@@ -1,33 +1,170 @@
 namespace NLBE_Bot.Services;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NLBE_Bot.Configuration;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
+using NLBE_Bot.Models;
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
-public class AttachmentService(HttpClient httpClient, ILogger<AttachmentService> logger, IBattleRepository battleRepository) : IAttachmentService
+/// <summary>
+/// Reads replays that members post. A replay is untrusted input, so its size, its format and the number of replays read
+/// at the same time and per member are limited before it is downloaded and uploaded to WotInspector.
+/// </summary>
+internal class AttachmentService(HttpClient httpClient, ILogger<AttachmentService> logger, IBattleRepository battleRepository, IOptions<BotOptions> options) : IAttachmentService
 {
+	internal static readonly TimeSpan QueueTimeout = TimeSpan.FromMinutes(2);
+	private static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
+	private static readonly CultureInfo Dutch = CultureInfo.GetCultureInfo("nl-NL");
+
 	private readonly HttpClient _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
 	private readonly ILogger<AttachmentService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IBattleRepository _battleRepository = battleRepository ?? throw new ArgumentNullException(nameof(battleRepository));
+	private readonly ReplaysOptions _replays = options?.Value?.Replays ?? throw new ArgumentNullException(nameof(options));
+	private readonly SemaphoreSlim _reads = new(options?.Value?.Replays?.MaxConcurrentReads ?? 1);
+	private readonly Dictionary<ulong, List<DateTimeOffset>> _recentReads = [];
 
+	public Task<WotInspectorBattle?> ReadReplayAsync(IDiscordAttachment attachment, IDiscordMember member, string title)
+	{
+		return ReadReplayAsync(attachment, member, title, QueueTimeout);
+	}
+
+	/// <param name="queueTimeout">How long to wait for a turn when <see cref="ReplaysOptions.MaxConcurrentReads"/> replays are being read.</param>
+	internal async Task<WotInspectorBattle?> ReadReplayAsync(IDiscordAttachment attachment, IDiscordMember member, string title, TimeSpan queueTimeout)
+	{
+		ArgumentNullException.ThrowIfNull(attachment);
+		ArgumentNullException.ThrowIfNull(member);
+
+		string fileName = ReplayFile.CleanFileName(attachment.FileName);
+
+		if (attachment.FileSize > _replays.MaxSizeInBytes)
+		{
+			throw Refuse(member, fileName, attachment.FileSize, "larger than the maximum",
+				$"Deze replay is te groot ({FormatSize(attachment.FileSize)}; het maximum is {FormatSize(_replays.MaxSizeInBytes)}). Een replay is meestal kleiner dan 1 MB.");
+		}
+
+		if (!TryCountRead(member.Id, DateTimeOffset.UtcNow))
+		{
+			throw Refuse(member, fileName, attachment.FileSize, "too many replays from this member",
+				$"Je hebt de afgelopen minuut al {_replays.MaxPerMemberPerMinute} replay(s) gestuurd. Wacht even en stuur de replay dan opnieuw.");
+		}
+
+		if (!await _reads.WaitAsync(queueTimeout))
+		{
+			throw Refuse(member, fileName, attachment.FileSize, "too many replays waiting to be read",
+				"De bot is druk bezig met andere replays. Stuur de replay over een paar minuten opnieuw.");
+		}
+
+		try
+		{
+			(_, byte[] content) = await DownloadAttachmentAsync(attachment);
+
+			if (!ReplayFile.HasZipSignature(content))
+			{
+				throw Refuse(member, fileName, content.Length, "not a replay (no zip archive)",
+					"Dit bestand is geen geldige replay van World of Tanks Blitz.");
+			}
+
+			return await _battleRepository.GetBattleAsync(fileName, content, title);
+		}
+		catch (InvalidDataException)
+		{
+			// Discord reported a smaller size than it sent.
+			throw Refuse(member, fileName, attachment.FileSize, "larger than the maximum while downloading",
+				$"Deze replay is te groot; het maximum is {FormatSize(_replays.MaxSizeInBytes)}.");
+		}
+		catch (OperationCanceledException ex)
+		{
+			// HttpClient reports a timeout as a cancellation.
+			_logger.LogWarning(ex, "Replay {FileName} from {Username} could not be read in time.", fileName, member.Username);
+			return null;
+		}
+		finally
+		{
+			_reads.Release();
+		}
+	}
+
+	/// <summary>
+	/// Downloads the attachment, at most <see cref="ReplaysOptions.MaxSizeInBytes"/> and within
+	/// <see cref="ReplaysOptions.DownloadTimeoutInSeconds"/>, whatever size Discord reports.
+	/// </summary>
+	/// <exception cref="InvalidDataException">The attachment is larger than the maximum.</exception>
 	public async Task<(string FileName, byte[] Content)> DownloadAttachmentAsync(IDiscordAttachment attachment)
 	{
 		ArgumentNullException.ThrowIfNull(attachment);
 
-		// The URL is signed (?ex=…&is=…&hm=…), so it is neither logged nor used as the file name.
-		_logger.LogDebug("Downloading attachment {FileName}.", attachment.FileName);
+		string fileName = ReplayFile.CleanFileName(attachment.FileName);
 
-		byte[] content = await _httpClient.GetByteArrayAsync(attachment.Url);
-		return (attachment.FileName, content);
+		// The URL is signed (?ex=…&is=…&hm=…), so it is neither logged nor used as the file name.
+		_logger.LogDebug("Downloading attachment {FileName}.", fileName);
+
+		using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(_replays.DownloadTimeoutInSeconds));
+		using HttpResponseMessage response = await _httpClient.GetAsync(attachment.Url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+		response.EnsureSuccessStatusCode();
+
+		if (response.Content.Headers.ContentLength > _replays.MaxSizeInBytes)
+		{
+			throw new InvalidDataException($"The attachment is {response.Content.Headers.ContentLength} bytes; the maximum is {_replays.MaxSizeInBytes}.");
+		}
+
+		await using Stream stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+		using MemoryStream buffer = new();
+		byte[] chunk = new byte[81920];
+		int read;
+
+		while ((read = await stream.ReadAsync(chunk, timeout.Token)) > 0)
+		{
+			if (buffer.Length + read > _replays.MaxSizeInBytes)
+			{
+				throw new InvalidDataException($"The attachment is larger than the maximum of {_replays.MaxSizeInBytes} bytes.");
+			}
+
+			buffer.Write(chunk, 0, read);
+		}
+
+		return (fileName, buffer.ToArray());
 	}
 
-	public async Task<WotInspectorBattle?> ReadReplayAsync(IDiscordAttachment attachment, string title)
+	private bool TryCountRead(ulong memberId, DateTimeOffset now)
 	{
-		(string fileName, byte[] content) = await DownloadAttachmentAsync(attachment);
-		return await _battleRepository.GetBattleAsync(fileName, content, title);
+		lock (_recentReads)
+		{
+			if (!_recentReads.TryGetValue(memberId, out List<DateTimeOffset>? reads))
+			{
+				reads = [];
+				_recentReads[memberId] = reads;
+			}
+
+			reads.RemoveAll(time => now - time >= RateWindow);
+
+			if (reads.Count >= _replays.MaxPerMemberPerMinute)
+			{
+				return false;
+			}
+
+			reads.Add(now);
+			return true;
+		}
+	}
+
+	private ReplayRefusedException Refuse(IDiscordMember member, string fileName, long size, string reason, string message)
+	{
+		_logger.LogInformation("Replay {FileName} ({Size} bytes) from {Username} refused: {Reason}.", fileName, size, member.Username, reason);
+		return new ReplayRefusedException(message);
+	}
+
+	internal static string FormatSize(long bytes)
+	{
+		return string.Format(Dutch, "{0:0.#} MB", bytes / 1024d / 1024d);
 	}
 }

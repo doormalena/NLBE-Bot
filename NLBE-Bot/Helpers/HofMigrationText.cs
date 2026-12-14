@@ -40,10 +40,10 @@ internal static class HofMigrationText
 		sb.AppendLine();
 		sb.AppendLine($"Resultaten met een HOF-positie: **{restore.Restored} toevoegen**, {restore.AlreadyPresent} staan er al in, {restore.NotGoodEnough} niet meer goed genoeg, {restore.Failed} onleesbaar.");
 		AppendList(sb, restore.RestoredEntries.Select(item =>
-			$"- {item.Entry.Speler.AdaptToChat()}: {item.Entry.Tank} (tier {item.Entry.Tier}), {item.Entry.Damage} dmg → plaats {item.Position}"));
+			$"- {item.Entry.Speler.EscapeUserText().AdaptToChat()}: {item.Entry.Tank} (tier {item.Entry.Tier}), {item.Entry.Damage} dmg → plaats {item.Position}"));
 		sb.AppendLine($"Gemiste replays: **{restore.UploadsProcessed} controleren**, {restore.UploadsSkipped} overslaan (geen NLBE-lid meer).");
 		AppendList(sb, restore.MissedUploads.Select(upload =>
-			$"- {upload.Username.AdaptToChat()}, {upload.Posted:dd-MM-yyyy HH:mm}: {upload.FileName.AdaptToChat()}"));
+			$"- {upload.Username.AdaptToChat()}, {upload.Posted:dd-MM-yyyy HH:mm}: {ReplayFile.CleanFileName(upload.FileName).EscapeUserText().AdaptToChat()}"));
 
 		if (restore.UploadsProcessed > 0)
 		{
