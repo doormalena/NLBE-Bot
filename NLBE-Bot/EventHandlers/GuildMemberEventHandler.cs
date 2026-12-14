@@ -2,6 +2,7 @@ namespace NLBE_Bot.EventHandlers;
 
 using DSharpPlus;
 using DSharpPlus.EventArgs;
+using DSharpPlus.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
@@ -418,6 +419,12 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			_botState!.SetRegistrationStarted(member.Id, null);
 			_botState.SetWaitingForModerator(member.Id, false);
 
+			if (member.IsBot)
+			{
+				_logger.LogDebug("{Username} is a bot; no departure message in the OldMembers channel.", member.Username);
+				return;
+			}
+
 			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.OldMembers), _logger, "Old Members channel", out IDiscordChannel oudLedenChannel) ||
 				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Welcome), _logger, "Welcome channel", out IDiscordChannel welcomeChannel))
 			{
@@ -466,7 +473,14 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 				Fields = fields,
 			};
 
-			await _messageService.CreateEmbed(oudLedenChannel, embedOptions);
+			try
+			{
+				await _messageService.CreateEmbed(oudLedenChannel, embedOptions);
+			}
+			catch (Exception ex) when (ex is UnauthorizedException or UnauthorizedAccessException)
+			{
+				_logger.LogWarning(ex, "Could not post the departure of {Username} in the OldMembers channel ({ChannelId}): the bot has no access. Give the bot's role View Channel, Send Messages and Embed Links there.", member.Username, oudLedenChannel.Id);
+			}
 		}, userId: member.Id, username: member.Username);
 	}
 

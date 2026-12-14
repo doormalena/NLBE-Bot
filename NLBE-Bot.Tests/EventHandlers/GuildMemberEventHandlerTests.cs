@@ -1005,6 +1005,63 @@ public class GuildMemberEventHandlerTests
 		));
 	}
 
+	[TestMethod]
+	public async Task HandleMemberRemoved_PostsNoDepartureMessage_WhenTheMemberIsABot()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordMember member) = ArrangeDeparture(out _);
+		member.IsBot.Returns(true);
+
+		// Act.
+		await _handler!.HandleMemberRemoved(guild, member);
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!);
+		_botStateMock!.Received(1).SetRegistrationStarted(member.Id, null);
+	}
+
+	[TestMethod]
+	public async Task HandleMemberRemoved_LogsAWarning_WhenTheBotHasNoAccessToTheOldMembersChannel()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordMember member) = ArrangeDeparture(out IDiscordChannel oldMembersChannel);
+		_messageServiceMock!.CreateEmbed(oldMembersChannel, Arg.Any<EmbedOptions>()).Returns<Task<IDiscordMessage>>(_ => throw new UnauthorizedAccessException("403"));
+
+		// Act.
+		await _handler!.HandleMemberRemoved(guild, member);
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Could not post the departure of alex in the OldMembers channel")),
+			Arg.Is<Exception>(e => e!.Message == "403"),
+			Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock.DidNotReceive().Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	/// <summary>
+	/// A member without roles leaving the server, with the OldMembers and welcome channels present.
+	/// </summary>
+	private (IDiscordGuild Guild, IDiscordMember Member) ArrangeDeparture(out IDiscordChannel oldMembersChannel)
+	{
+		oldMembersChannel = Substitute.For<IDiscordChannel>();
+		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
+		guild.Id.Returns(_options!.Value.ServerId);
+		guild.GetChannel(_options.Value.ChannelIds.OldMembers).Returns(oldMembersChannel);
+		guild.GetChannel(_options.Value.ChannelIds.Welcome).Returns(Substitute.For<IDiscordChannel>());
+		guild.Roles.Returns(new Dictionary<ulong, IDiscordRole>());
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Username.Returns("alex");
+		member.Id.Returns(100ul);
+		member.Roles.Returns([]);
+
+		_botStateMock = Substitute.For<IBotState>();
+		_handler!.Register(_discordClientMock!, _botStateMock);
+		return (guild, member);
+	}
+
 	#region CatchUpRegistrations
 
 	private const ulong OtherRoleId = 777;

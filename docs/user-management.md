@@ -202,7 +202,9 @@ Examples, for a member with the `Nlbe2` role (role name `NLBE2`): `Player`, `[] 
 
 ```mermaid
 flowchart TD
-    start(["GuildMemberRemoved"]) --> guard{"Old-members and welcome<br/>channels found?"}
+    start(["GuildMemberRemoved"]) --> bot{"A bot?"}
+    bot -->|yes| endBot(["Done: no message (Debug log)"])
+    bot -->|no| guard{"Old-members and welcome<br/>channels found?"}
     guard -->|no| stopCfg(["Stop (Warning)"])
     guard -->|yes| roles["Build a list of the member's roles"]
     roles --> noob{"Had the Noob role?<br/>(left during registration)"}
@@ -210,6 +212,7 @@ flowchart TD
     noob -->|no| embed
     clean --> embed["Embed in the old-members channel:<br/>'&lt;user&gt; heeft de server verlaten'<br/>Bijnaam, Gebruiker, GebruikersID, Rollen"]
     embed --> done(["Done (Information log)"])
+    embed -->|"no access (403)"| noAccess(["Warning: give the bot's role access<br/>to the old-members channel"])
 ```
 
 ## Daily nickname check
