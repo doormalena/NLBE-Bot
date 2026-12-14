@@ -151,6 +151,8 @@ If channel permission overrides are used, make sure the bot keeps these permissi
 
 After connecting, the bot checks the configured channels and roles against the tables above and logs a warning for every channel or role that doesn't exist, every missing permission and every managed role that is not below the bot's role. When everything is in place, it logs `Permission check passed`.
 
+Discord hides the name of a channel the bot is not allowed to see (it sends `___hidden___`), so that warning names the channel ID instead: open `https://discord.com/channels/<server ID>/<channel ID>` with an account that can see the channel and give the bot's role the listed permissions there.
+
 ### Replacing the bot application
 
 Discord only lets a bot edit messages it posted itself. When a new bot application replaces the old one:

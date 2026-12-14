@@ -17,6 +17,11 @@ using System.Linq;
 internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<AlertsOptions> alertsOptions, ILogger<PermissionCheckService> logger) : IPermissionCheckService
 {
 	private const Permissions ShowEmbeds = Permissions.AccessChannels | Permissions.SendMessages | Permissions.EmbedLinks;
+
+	/// <summary>
+	/// The name Discord gives a channel the bot is not allowed to see.
+	/// </summary>
+	private const string HiddenChannelName = "___hidden___";
 	private const Permissions GuildPermissions = Permissions.ManageRoles | Permissions.ManageNicknames | Permissions.KickMembers;
 
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
@@ -81,7 +86,15 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 			return 0;
 		}
 
-		_logger.LogWarning("The bot is missing the permission(s) {MissingPermissions} in channel {ChannelName} ({Setting}).", missing, channel.Name, setting);
+		if (channel.Name == HiddenChannelName)
+		{
+			_logger.LogWarning("The bot cannot see channel {ChannelId} of setting {Setting}, so Discord hides its name. Give the bot's role {MissingPermissions} in that channel.", channelId, setting, missing);
+		}
+		else
+		{
+			_logger.LogWarning("The bot is missing the permission(s) {MissingPermissions} in channel {ChannelName} ({ChannelId}) of setting {Setting}.", missing, channel.Name, channelId, setting);
+		}
+
 		return 1;
 	}
 
