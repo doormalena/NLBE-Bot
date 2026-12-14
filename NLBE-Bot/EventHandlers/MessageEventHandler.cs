@@ -478,7 +478,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 		if (member == null)
 		{
-			_logger.LogWarning("Rules accepted by {Username}, who is no longer a member of the server.", user.Username);
+			_logger.LogInformation("Rules accepted by {Username}, who is no longer a member of the server; only their reaction was removed.", user.Username);
 		}
 		else if (member.Roles?.Any(role => role.Id.Equals(_options.RoleIds.Noob)) == true)
 		{

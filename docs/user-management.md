@@ -144,7 +144,7 @@ flowchart TD
     ok -->|yes| each["For every user who reacted with :ok:"]
     each --> removeOk["Remove their reaction"]
     removeOk --> member{"Still a member?"}
-    member -->|no| warn(["Warning: no longer a member"])
+    member -->|no| left(["Only the reaction removed: no longer a member"])
     member -->|yes| registering{"Still registering?<br/>(Noob role)"}
     registering -->|yes| notYet(["Not given the Members role yet:<br/>registration asks for the rules afterwards"])
     registering -->|no| revoke["Remove MustReadRules (if they have it)"]
