@@ -15,6 +15,7 @@ using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -46,6 +47,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	private readonly IBlitzstarsService _handler = lookups?.Blitzstars ?? throw new ArgumentNullException(nameof(lookups));
 	private readonly IAccountsRepository _accountRepository = lookups.Accounts;
 	private readonly IClansRepository _clanRepository = lookups.Clans;
+	private readonly IVehiclesRepository _vehiclesRepository = lookups.Vehicles;
 	private readonly IMessageService _messageService = services?.Messages ?? throw new ArgumentNullException(nameof(services));
 	private readonly IMapService _mapService = services.Maps;
 	private readonly IHallOfFameService _hallOfFameService = services.HallOfFame;
@@ -2247,21 +2249,73 @@ internal class BotCommands(IDiscordClient discordClient,
 
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
-			if (options.Length > 0)
-			{
-				string tankName = string.Join(' ', options);
-				_logger.LogInformation("Starting a new weekly event with tank {TankName}.", tankName);
-				await _weeklyEventHandler.CreateNewWeeklyEvent(tankName, weeklyEventChannel);
-			}
-			else
-			{
-				await caller.SendMessageAsync("Hoi! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank. \uD83D\uDE80"); //deze triggert OOK het dmchannelcreated event
-				_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = caller.Id, LastEventDate = DateTime.Now };
-				_logger.LogInformation("Asked {Username} by private message which tank to use for the next weekly event.", caller.Username);
-			}
+			bool done = options.Length > 0
+				? await StartWeeklyEventWithTank(ctx, caller, weeklyEventChannel, string.Join(' ', options))
+				: await AskForWeeklyEventTank(ctx, caller);
 
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			if (done)
+			{
+				await _messageService.ConfirmCommandExecuted(ctx.Message);
+			}
 		});
+	}
+
+	private async Task<bool> StartWeeklyEventWithTank(IDiscordCommandContext ctx, IDiscordMember caller, IDiscordChannel weeklyEventChannel, string tankName)
+	{
+		Dictionary<string, WotbVehicle>? allVehicles = await _vehiclesRepository.GetAllAsync();
+
+		if (allVehicles == null)
+		{
+			_logger.LogWarning("Weekly event not started: the WoTB vehicle list could not be loaded.");
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "Oeps, ik kan de lijst met tanks nu niet ophalen. Probeer het over een paar minuten nog eens!");
+			return false;
+		}
+
+		string? chosenTank = allVehicles.Values.Select(v => v.Name).FirstOrDefault(name => string.Equals(name, tankName, StringComparison.OrdinalIgnoreCase));
+
+		if (string.IsNullOrEmpty(chosenTank))
+		{
+			_logger.LogInformation("Weekly event not started: no tank named {TankName}.", tankName);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "Ik ken geen tank met de naam `" + tankName + "`. Controleer de naam en probeer het opnieuw.");
+			return false;
+		}
+
+		_logger.LogInformation("Starting a new weekly event with tank {TankName}.", chosenTank);
+
+		if (!await _weeklyEventHandler.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel))
+		{
+			_logger.LogError("Weekly event with tank {TankName} could not be posted in the weekly event channel.", chosenTank);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "Het wekelijkse event met de **" + chosenTank + "** kon niet geplaatst worden. Controleer het weekly event-kanaal en probeer het opnieuw.");
+			return false;
+		}
+
+		if (_botState.WeeklyEventWinner != null)
+		{
+			_logger.LogInformation("Cleared the pending weekly event winner {UserId}: the event was started by {Username}.", _botState.WeeklyEventWinner.UserId, caller.Username);
+			_botState.WeeklyEventWinner = null;
+		}
+
+		return true;
+	}
+
+	private async Task<bool> AskForWeeklyEventTank(IDiscordCommandContext ctx, IDiscordMember caller)
+	{
+		WeeklyEventWinner? pending = _botState.WeeklyEventWinner;
+
+		if (pending != null && pending.UserId != 0 && pending.UserId != caller.Id)
+		{
+			string deadline = WeeklyEventService.GetChoiceDeadline(pending.LastEventDate).ToString("dddd HH:mm", CultureInfo.GetCultureInfo("nl-NL"));
+			IDiscordMember? chooser = await ctx.Guild.GetMemberAsync(pending.UserId);
+			string chooserName = chooser?.DisplayName ?? "Een ander lid";
+			_logger.LogInformation("Weekly event tank not asked: member {UserId} is still choosing until {Deadline}.", pending.UserId, deadline);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + chooserName + "** is nog bezig met het kiezen van de tank, tot " + deadline + ". Wacht tot die keuze gemaakt is, of start het event met `" + Constants.Prefix + "weekly <tank>`.");
+			return false;
+		}
+
+		await caller.SendMessageAsync("Hoi! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank. \uD83D\uDE80"); //deze triggert OOK het dmchannelcreated event
+		_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = caller.Id, LastEventDate = DateTime.UtcNow };
+		_logger.LogInformation("Asked {Username} by private message which tank to use for the next weekly event.", caller.Username);
+		return true;
 	}
 
 	private static List<string> GetSearchTermAndCondition(params string[] parameter)
