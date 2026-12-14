@@ -76,7 +76,7 @@ public class UnixTimestampConverterTests
 		string json = @"{""Timestamp"":""not-a-number""}";
 
 		// Act & Assert.
-		Assert.ThrowsException<JsonException>(() =>
+		Assert.ThrowsExactly<JsonException>(() =>
 		{
 			JsonSerializer.Deserialize<TimestampWrapper>(json);
 		});
@@ -89,7 +89,7 @@ public class UnixTimestampConverterTests
 		string json = @"{""Timestamp"":92233720368547758070}"; // This number is larger than long.MaxValue (9,223,372,036,854,775,807)
 
 		// Act & Assert.
-		Assert.ThrowsException<JsonException>(() =>
+		Assert.ThrowsExactly<JsonException>(() =>
 		{
 			JsonSerializer.Deserialize<TimestampWrapper>(json);
 		});

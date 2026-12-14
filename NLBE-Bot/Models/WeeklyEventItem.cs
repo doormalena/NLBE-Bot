@@ -13,12 +13,12 @@ public class WeeklyEventItem
 	public string Player
 	{
 		get; set;
-	}
+	} = string.Empty;
 
 	public string Url
 	{
 		get; set;
-	}
+	} = string.Empty;
 
 	public WeeklyEventType WeeklyEventType
 	{

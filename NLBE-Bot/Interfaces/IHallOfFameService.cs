@@ -4,24 +4,65 @@ using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using WorldOfTanksBlitzApi.Tools.Replays;
 
 internal interface IHallOfFameService
 {
-	public Task<Tuple<string, IDiscordMessage>> Handle(string titel, object discAttach, IDiscordChannel channel, string guildName, ulong guildID, string iets, IDiscordMember member);
-
-	public Task<Tuple<string, IDiscordMessage>> GoHOFDetails(WGBattle replayInfo, IDiscordChannel channel, IDiscordMember member, string guildName, ulong guildID);
+	public Task<Tuple<string, IDiscordMessage?>> Handle(string title, IDiscordAttachment attachment, IDiscordChannel channel, IDiscordGuild guild, IDiscordMember member, IDiscordMessage lastCreatedDiscordMessage);
 
 	public Task<bool> CreateOrCleanHOFMessages(IDiscordChannel HOFchannel, List<Tuple<int, IDiscordMessage>> tiersFound);
 
 	public Task EditHOFMessage(IDiscordMessage message, List<Tuple<string, List<TankHof>>> tierHOF);
 
-	public Task<List<Tuple<string, List<TankHof>>>> GetTankHofsPerPlayer(ulong guildID);
+	public Task<List<Tuple<string, List<TankHof>>>> GetTankHofsPerPlayer(IDiscordGuild guild);
 
 	public List<Tuple<string, List<TankHof>>> ConvertHOFMessageToTupleListAsync(IDiscordMessage message, int TIER);
 
 	public List<IDiscordMessage> GetTierMessages(int tier, IReadOnlyList<IDiscordMessage> messages);
 
-	public Task HofAfterUpload(Tuple<string, IDiscordMessage> returnedTuple, IDiscordMessage uploadMessage);
+	/// <summary>
+	/// Reposts the Hall of Fame tier messages as this bot when another bot posted any of them, and deletes the old ones.
+	/// </summary>
+	/// <returns>The number of reposted messages, 0 when there was nothing to migrate, or null when the channel is missing.</returns>
+	public Task<int?> MigrateHOFMessages(IDiscordGuild guild);
 
+	/// <summary>
+	/// Counts the tier messages <see cref="MigrateHOFMessages"/> would repost, without changing anything.
+	/// </summary>
+	/// <returns>The counts, or null when the channel is missing.</returns>
+	public Task<HofMigrationPreview?> PreviewMigration(IDiscordGuild guild);
+
+	/// <summary>
+	/// Restores the Hall of Fame from the mastery replays channel, since the bot joined the server: adds the entries of the
+	/// bot's results that report a Hall of Fame position but never reached it, and checks the replay uploads the bot never
+	/// finished. The usual rules apply: a replay that is in the Hall of Fame is skipped, and a full tank only takes a replay
+	/// with more damage than its lowest entry. Run it after <see cref="MigrateHOFMessages"/>.
+	/// </summary>
+	/// <param name="preview">When <c>true</c>, only works out what would be restored: no message is changed or posted.</param>
+	/// <returns>What was (or would be) restored, or null when the mastery replays channel or the bot's own member is missing.</returns>
+	public Task<HofRestoreResult?> RestoreMissingEntries(IDiscordGuild guild, bool preview = false);
+
+	/// <summary>
+	/// Checks the replay uploads in the mastery replays channel that the bot never finished, for example because it was offline
+	/// or hung. Skipped while the Hall of Fame still has tier messages of another bot (see <see cref="MigrateHOFMessages"/>).
+	/// </summary>
+	/// <param name="since">From when to read the channel.</param>
+	/// <param name="until">Uploads posted from then on are handled as they come in.</param>
+	/// <returns>What was checked, or null when nothing was checked.</returns>
+	public Task<HofRestoreResult?> ProcessMissedUploads(IDiscordGuild guild, DateTimeOffset since, DateTimeOffset until);
+
+	/// <summary>
+	/// Offers an entry to the Hall of Fame of its tank.
+	/// </summary>
+	/// <param name="replayId">The WotInspector ID of the replay, to recognize it in the Hall of Fame.</param>
+	/// <param name="snapshot">The Hall of Fame as read for a series of entries; <c>null</c> to read it for this entry only.</param>
+	public Task<HofEntryResult> AddEntry(IDiscordGuild guild, TankHof entry, string replayId, HofSnapshot? snapshot = null);
+
+	/// <summary>
+	/// Checks a replay uploaded by a clan member for the Hall of Fame and reacts on the upload when done.
+	/// </summary>
+	/// <param name="shortenAfter">How long the full result stays before it is shortened.</param>
+	/// <returns><c>false</c> when the message has no replay.</returns>
+	public Task<bool> ProcessUpload(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member, TimeSpan shortenAfter);
+
+	public Task HofAfterUpload(Tuple<string, IDiscordMessage?> returnedTuple, IDiscordMessage uploadMessage, TimeSpan? shortenAfter = null);
 }

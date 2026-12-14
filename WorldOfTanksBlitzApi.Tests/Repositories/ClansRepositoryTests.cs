@@ -29,7 +29,7 @@ public class ClansRepositoryTests
 		IReadOnlyList<WotbClanListItem> result = await _repository!.SearchByNameAsync(SearchType.Exact, "ClanTest");
 
 		// Assert.
-		Assert.AreEqual(1, result.Count);
+		Assert.HasCount(1, result);
 		Assert.AreEqual("ClanTest", result[0].Name);
 		Assert.AreEqual(456, result[0].ClanId);
 	}
@@ -45,7 +45,7 @@ public class ClansRepositoryTests
 		IReadOnlyList<WotbClanListItem> result = await _repository!.SearchByNameAsync(SearchType.Exact, "ClanTest");
 
 		// Assert.
-		Assert.AreEqual(0, result.Count);
+		Assert.IsEmpty(result);
 	}
 
 	[TestMethod]
@@ -88,7 +88,7 @@ public class ClansRepositoryTests
 		Assert.AreEqual("Victory or nothing!", result.Motto);
 		Assert.AreEqual("A test clan.", result.Description);
 		Assert.IsNotNull(result.Members);
-		Assert.AreEqual(3, result.Members.Count);
+		Assert.HasCount(3, result.Members);
 		Assert.AreEqual(12345, result.Members[0].AccountId);
 		Assert.AreEqual("commander", result.Members[0].Role);
 		Assert.AreEqual(new DateTime(2024, 1, 29, 20, 02, 29, DateTimeKind.Utc), result.Members[0].JoinedAt);
@@ -101,10 +101,11 @@ public class ClansRepositoryTests
 	}
 
 	[TestMethod]
-	public async Task GetByIdAsync_ReturnsNull_WhenDataIsMissing()
+	[DataRow("{\"data\": null}")]
+	[DataRow("{\"data\":{}}")]
+	public async Task GetByIdAsync_ReturnsNull_WhenDataIsMissing(string json)
 	{
 		// Arrange.
-		string json = "{\"data\":{}}";
 		_mockConnection!.PostAsync(Arg.Any<string>(), Arg.Any<MultipartFormDataContent>()).Returns(json);
 
 		// Act.

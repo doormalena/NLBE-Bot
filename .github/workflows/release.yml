@@ -1,0 +1,109 @@
+# Builds the release package for every push to main. After approval in the
+# "release" environment, the commit is tagged and a GitHub release with the
+# package is created. Pull requests only build the package, to check it.
+
+name: Release
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.gitversion.outputs.GitVersion_MajorMinorPatch }}
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0  # GitVersion needs the full history and tags
+
+    - name: "Install .NET"
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.x
+
+    - name: "Install GitVersion"
+      uses: gittools/actions/gitversion/setup@220647997b450f3e9364b6cf6a357197f17d924b # v4.7.2
+      with:
+        versionSpec: '6.8.x'
+
+    - name: "Determine version"
+      id: gitversion
+      uses: gittools/actions/gitversion/execute@220647997b450f3e9364b6cf6a357197f17d924b # v4.7.2
+
+    - name: "Check that the version is not released yet"
+      run: |
+        if git rev-parse -q --verify "refs/tags/v$GitVersion_MajorMinorPatch" > /dev/null; then
+          echo "::error::Tag v$GitVersion_MajorMinorPatch already exists. Use a feat: or fix: commit to bump the version."
+          exit 1
+        fi
+
+    - name: "Test"
+      # A test that runs longer than 5 minutes is treated as hung: the run fails and a dump is written.
+      run: dotnet test --blame-hang-timeout 5m
+
+    - name: "Upload hang dumps"
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: hang-dumps
+        path: "**/TestResults/**/*.dmp"
+        if-no-files-found: ignore
+
+    - name: "Publish"
+      # The release is versioned without a pre-release label, because the
+      # commit is tagged with exactly this version after approval.
+      run: >-
+        dotnet publish NLBE-Bot/NLBE-Bot.csproj
+        -c Release -r win-x64 --self-contained false -o publish
+        -p:Version=$GitVersion_MajorMinorPatch
+        -p:AssemblyVersion=$GitVersion_AssemblySemVer
+        -p:FileVersion=$GitVersion_AssemblySemFileVer
+        -p:InformationalVersion=$GitVersion_MajorMinorPatch+Sha.$GitVersion_ShortSha
+        -p:IncludeSourceRevisionInInformationalVersion=false
+
+    - name: "Create package"
+      run: cd publish && zip -r "../NLBE-Bot-$GitVersion_MajorMinorPatch-win-x64.zip" .
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: release-package
+        path: NLBE-Bot-*-win-x64.zip
+        if-no-files-found: error
+
+  release:
+    needs: package
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # Required reviewers on this environment must approve before the tag and release are created.
+    environment: release
+    permissions:
+      contents: write
+
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: release-package
+
+    - name: "Tag and create GitHub release"
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ needs.package.outputs.version }}
+      run: >-
+        gh release create "v$VERSION" NLBE-Bot-$VERSION-win-x64.zip
+        --repo "$GITHUB_REPOSITORY"
+        --target "$GITHUB_SHA"
+        --title "v$VERSION"
+        --generate-notes

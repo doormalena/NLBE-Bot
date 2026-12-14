@@ -2,6 +2,7 @@ namespace NLBE_Bot.Tests.EventHandlers;
 
 using DSharpPlus.AsyncEvents;
 using DSharpPlus.CommandsNext;
+using DSharpPlus.CommandsNext.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -59,9 +60,9 @@ public class CommandEventHandlerTests
 
 		// Assert.
 		_loggerMock!.Received().Log(
-			LogLevel.Information,
+			LogLevel.Debug,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o.ToString()!.Contains("testcmd")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("testcmd")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -75,14 +76,21 @@ public class CommandEventHandlerTests
 		contextMock.GuildId.Returns(123UL); // Not a valid guild ID
 
 		// Act.
-		await _handler!.HandleCommandError(contextMock, null, null);
+		await _handler!.HandleCommandError(contextMock, null!, null!);
 
 		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Debug,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Command error ignored: guild 123 is not the configured server.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>()
+		);
 		_loggerMock!.DidNotReceive().Log(
-			Arg.Any<LogLevel>(),
+			Arg.Is<LogLevel>(level => level > LogLevel.Debug),
 			Arg.Any<EventId>(),
 			Arg.Any<object>(),
-			null,
+			Arg.Any<Exception?>(),
 			Arg.Any<Func<object, Exception?, string>>()
 		);
 	}
@@ -96,7 +104,7 @@ public class CommandEventHandlerTests
 		contextMock.SendUnauthorizedMessageAsync().Returns(Task.CompletedTask);
 
 		// Act.
-		await _handler!.HandleCommandError(contextMock, null, new Exception("Unauthorized access"));
+		await _handler!.HandleCommandError(contextMock, null!, new Exception("Unauthorized access"));
 
 		// Assert.
 		await contextMock.Received(1).SendUnauthorizedMessageAsync();
@@ -131,8 +139,103 @@ public class CommandEventHandlerTests
 		_loggerMock!.Received().Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v.ToString()!.Contains("testcmd")),
+			Arg.Is<object>(v => v!.ToString()!.Contains("testcmd")),
 			ex,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleCommandError_LogsInformationAndMarksFailed_WhenArgumentsAreInvalid()
+	{
+		// Arrange.
+		IDiscordCommandContext contextMock = CreateContextWithMessage("nlbe map");
+		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
+		commandMock.Name.Returns("map");
+		ArgumentException ex = new("Could not find a suitable overload for the command.");
+
+		// Act.
+		await _handler!.HandleCommandError(contextMock, commandMock, ex);
+
+		// Assert.
+		await contextMock.Received(1).AddErrorReactionAsync(Arg.Any<IDiscordEmoji>());
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString()! == "Command map not executed: Could not find a suitable overload for the command. Message: nlbe map"),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+		AssertNoErrorLogged();
+	}
+
+	[TestMethod]
+	public async Task HandleCommandError_LogsInformation_WhenChecksFailed()
+	{
+		// Arrange.
+		IDiscordCommandContext contextMock = CreateContextWithMessage("nlbe poll");
+		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
+		commandMock.Name.Returns("poll");
+		ChecksFailedException ex = new(null!, null!, []);
+
+		// Act.
+		await _handler!.HandleCommandError(contextMock, commandMock, ex);
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString()!.StartsWith("Command poll not executed:")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+		AssertNoErrorLogged();
+	}
+
+	[TestMethod]
+	public async Task HandleCommandError_LogsErrorAndWarning_WhenMarkingTheCommandAsFailedFails()
+	{
+		// Arrange.
+		IDiscordCommandContext contextMock = CreateContextWithMessage("nlbe hof");
+		contextMock.Message.Id.Returns(42UL);
+		InvalidOperationException reactionException = new("Message deleted");
+		contextMock.DeleteInProgressReactionAsync(Arg.Any<IDiscordEmoji>()).Returns(Task.FromException(reactionException));
+		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
+		commandMock.Name.Returns("hof");
+		Exception ex = new("Some error");
+
+		// Act.
+		await _handler!.HandleCommandError(contextMock, commandMock, ex);
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString()! == "Error with command hof."),
+			ex,
+			Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString()! == "Could not mark command hof as failed on message 42."),
+			reactionException,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	private static IDiscordCommandContext CreateContextWithMessage(string content)
+	{
+		IDiscordCommandContext contextMock = Substitute.For<IDiscordCommandContext>();
+		contextMock.GuildId.Returns(1000000UL);
+		IDiscordMessage messageMock = Substitute.For<IDiscordMessage>();
+		messageMock.Content.Returns(content);
+		contextMock.Message.Returns(messageMock);
+		return contextMock;
+	}
+
+	private void AssertNoErrorLogged()
+	{
+		_loggerMock!.DidNotReceive().Log(
+			Arg.Is<LogLevel>(level => level >= LogLevel.Warning),
+			Arg.Any<EventId>(),
+			Arg.Any<object>(),
+			Arg.Any<Exception?>(),
 			Arg.Any<Func<object, Exception?, string>>());
 	}
 }

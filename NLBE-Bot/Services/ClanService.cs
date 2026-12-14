@@ -14,10 +14,12 @@ using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
 internal class ClanService(IMessageService messageService,
-						   IClansRepository clanRepository) : IClanService
+						   IClansRepository clanRepository,
+						   ILogger<ClanService> logger) : IClanService
 {
 	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
 	private readonly IClansRepository _clanRepository = clanRepository ?? throw new ArgumentNullException(nameof(clanRepository));
+	private readonly ILogger<ClanService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
 	public async Task ShowClanInfo(IDiscordChannel channel, WotbClanInfo clan)
 	{
@@ -84,7 +86,7 @@ internal class ClanService(IMessageService messageService,
 		await _messageService.CreateEmbed(channel, embedOptions);
 	}
 
-	public async Task<WotbClanListItem> SearchForClan(IDiscordChannel channel, IDiscordMember member, string guildName, string name, bool loadMembers, IDiscordUser user, IDiscordCommand command)
+	public async Task<WotbClanListItem?> SearchForClan(IDiscordChannel channel, IDiscordMember member, string guildName, string name, bool loadMembers, IDiscordUser user)
 	{
 		IReadOnlyList<WotbClanListItem> clans = await _clanRepository.SearchByNameAsync(SearchType.StartsWith, name, loadMembers);
 		int aantalClans = clans.Count;
@@ -95,21 +97,26 @@ internal class ClanService(IMessageService messageService,
 
 		if (clanList.Count > 1)
 		{
+			// The tags all match the search term, so the name and member count tell the clans apart.
 			StringBuilder sbFound = new();
 			for (int i = 0; i < clanList.Count; i++)
 			{
-				sbFound.AppendLine(i + 1 + ". `" + clanList[i].Tag + "`");
+				sbFound.AppendLine(i + 1 + ". **" + clanList[i].Tag + "** - " + clanList[i].Name + " (" + clanList[i].MembersCount + " leden)");
 			}
 			if (sbFound.Length < 1024)
 			{
-				int index = await _messageService.WaitForReply(channel, user, name, clanList.Count);
+				// The tags are the same, so the clan is chosen by its name.
+				int index = await _messageService.WaitForReply(channel, user, sbFound.ToString(), [.. clanList.Select(clan => clan.Name)]);
 				if (index >= 0)
 				{
 					return clanList[index];
 				}
+
+				_logger.LogInformation("Clan search for {SearchTerm} ended without a clan: no clan was chosen from {Count} matching tags.", name, clanList.Count);
 			}
 			else
 			{
+				_logger.LogInformation("Clan search for {SearchTerm} ended without a clan: {Count} matching tags are too many to choose from.", name, clanList.Count);
 				await _messageService.SayBeMoreSpecific(channel);
 			}
 		}
@@ -119,6 +126,7 @@ internal class ClanService(IMessageService messageService,
 		}
 		else if (clanList.Count == 0)
 		{
+			_logger.LogInformation("Clan search for {SearchTerm} found no clan with that tag among {Count} result(s).", name, aantalClans);
 			await _messageService.SendMessage(channel, member, guildName, "**Clan(" + name + ") is niet gevonden! (In een lijst van " + aantalClans + " clans)**");
 		}
 

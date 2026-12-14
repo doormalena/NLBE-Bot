@@ -294,6 +294,12 @@ dotnet_diagnostic.IDE0100.severity = error
 ### Remove unnecessary discard.
 dotnet_diagnostic.IDE0110.severity = error
 
+## Code-quality rules.
+### Avoid potentially expensive logging (CA1873).
+# Off: the bot writes a few log lines per Discord interaction and their arguments are cheap property reads, so
+# [LoggerMessage] methods or IsEnabled checks around every log call would add code without a measurable gain.
+dotnet_diagnostic.CA1873.severity = none
+
 ## Formatting rules.
 dotnet_diagnostic.IDE0055.severity = error
 

@@ -9,5 +9,10 @@ public interface IAccountsRepository
 {
 	public Task<IReadOnlyList<WotbAccountListItem>> SearchByNameAsync(SearchType searchType, string term, int maxResults = 20);
 
-	public Task<WotbAccountInfo> GetByIdAsync(long accountId);
+	public Task<WotbAccountInfo?> GetByIdAsync(long accountId);
+
+	/// <summary>
+	/// Returns the player's statistics per tank; empty when the account has none or does not exist.
+	/// </summary>
+	public Task<IReadOnlyList<WotbTankStatistics>> GetTankStatisticsAsync(long accountId);
 }

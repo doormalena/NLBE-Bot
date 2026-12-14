@@ -17,11 +17,22 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0  # Fetches full history including all branches
   
     - name: "Install .NET"
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 9.0.x
+        dotnet-version: 10.0.x
+
+    - name: "Install GitVersion"
+      uses: gittools/actions/gitversion/setup@220647997b450f3e9364b6cf6a357197f17d924b # v4.7.2
+      with:
+        versionSpec: '6.8.x'
+
+    - name: "Determine version"
+      id: gitversion
+      uses: gittools/actions/gitversion/execute@220647997b450f3e9364b6cf6a357197f17d924b # v4.7.2
 
     - name: "Install SonarScanner"
       run: dotnet tool install --global dotnet-sonarscanner
@@ -32,16 +43,31 @@ jobs:
     - name: "Configure SonarCloud"
       env:
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-      run: dotnet sonarscanner begin /o:"doormalena" /k:"NLBE-Bot" /d:sonar.token=$SONAR_TOKEN /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml /d:sonar.coverage.exclusions=*.Tests/**/*
+      run: dotnet sonarscanner begin /o:"doormalena" /k:"NLBE-Bot" /v:"${{ env.GitVersion_SemVer }}" /d:sonar.token=$SONAR_TOKEN /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml /d:sonar.coverage.exclusions=*.Tests/**/*
 
     - name: "Restore dependencies"
       run: dotnet restore
 
     - name: "Build"
-      run: dotnet build --no-restore --no-incremental
+      run: >-
+        dotnet build --no-restore --no-incremental
+        -p:Version=${{ env.GitVersion_SemVer }}
+        -p:AssemblyVersion=${{ env.GitVersion_AssemblySemVer }}
+        -p:FileVersion=${{ env.GitVersion_AssemblySemFileVer }}
+        -p:InformationalVersion=${{ env.GitVersion_InformationalVersion }}
+        -p:IncludeSourceRevisionInInformationalVersion=false
 
     - name: "Test"
-      run: dotnet-coverage collect "dotnet test --no-build" -f xml -o "coverage.xml"
+      # A test that runs longer than 5 minutes is treated as hung: the run fails and a dump is written.
+      run: dotnet-coverage collect "dotnet test --no-build --blame-hang-timeout 5m" -f xml -o "coverage.xml"
+
+    - name: "Upload hang dumps"
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: hang-dumps
+        path: "**/TestResults/**/*.dmp"
+        if-no-files-found: ignore
 
     - name: "Publish SonarCloud results"
       env:

@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.14.36202.13
+# Visual Studio Version 18
+VisualStudioVersion = 18.8.12023.21
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NLBE-Bot", "NLBE-Bot\NLBE-Bot.csproj", "{0403FB1E-D9FA-818D-F61F-E7764C974118}"
 EndProject
@@ -9,9 +9,25 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NLBE-Bot.Tests", "NLBE-Bot.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WorldOfTanksBlitzApi", "WorldOfTanksBlitzApi\WorldOfTanksBlitzApi.csproj", "{F2F30C37-C63A-444A-8BB7-52AF93F60A64}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "JsonObjectConverter", "JsonObjectConverter\JsonObjectConverter.csproj", "{89385A6A-D25F-4721-92D2-8E995EDABCC3}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WorldOfTanksBlitzApi.Tests", "WorldOfTanksBlitzApi.Tests\WorldOfTanksBlitzApi.Tests.csproj", "{95F8F033-C77E-461C-8C75-8DF9690E8FE6}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Docs", "Docs", "{EFC43976-16A8-446C-80CE-F279C48857EF}"
+	ProjectSection(SolutionItems) = preProject
+		docs\architecture.md = docs\architecture.md
+		docs\discord-application-setup-guide.md = docs\discord-application-setup-guide.md
+		docs\user-management.md = docs\user-management.md
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{6065EDE8-D6C3-4B32-B46B-6DAAE0EA3775}"
+	ProjectSection(SolutionItems) = preProject
+		.editorconfig = .editorconfig
+		.gitattributes = .gitattributes
+		.gitignore = .gitignore
+		CLAUDE.md = CLAUDE.md
+		GitVersion.yml = GitVersion.yml
+		LICENSE = LICENSE
+		README.md = README.md
+	EndProjectSection
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -31,10 +47,6 @@ Global
 		{F2F30C37-C63A-444A-8BB7-52AF93F60A64}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{F2F30C37-C63A-444A-8BB7-52AF93F60A64}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{F2F30C37-C63A-444A-8BB7-52AF93F60A64}.Release|Any CPU.Build.0 = Release|Any CPU
-		{89385A6A-D25F-4721-92D2-8E995EDABCC3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{89385A6A-D25F-4721-92D2-8E995EDABCC3}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{89385A6A-D25F-4721-92D2-8E995EDABCC3}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{89385A6A-D25F-4721-92D2-8E995EDABCC3}.Release|Any CPU.Build.0 = Release|Any CPU
 		{95F8F033-C77E-461C-8C75-8DF9690E8FE6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{95F8F033-C77E-461C-8C75-8DF9690E8FE6}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{95F8F033-C77E-461C-8C75-8DF9690E8FE6}.Release|Any CPU.ActiveCfg = Release|Any CPU

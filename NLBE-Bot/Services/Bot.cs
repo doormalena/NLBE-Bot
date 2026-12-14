@@ -4,8 +4,11 @@ using DSharpPlus.CommandsNext;
 using DSharpPlus.Entities;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,21 +17,44 @@ internal class Bot(IDiscordClient discordClient,
 				   ILogger<Bot> logger,
 				   IPublicIpAddress publicIpAddress,
 				   IServiceProvider provider,
-				   IBotState botState) : BackgroundService
+				   IBotState botState,
+				   IOptions<BotOptions> options) : BackgroundService
 {
+	internal static readonly string[] PollCommands = ["Poll", "Deputypoll"];
+	internal static readonly string[] ReactionToolCommands = ["React", "RemoveReaction"];
+	internal static readonly string[] TournamentCommands = ["Tournament", "Tournaments", "Tagteams", "Teams"];
+	internal static readonly string[] WeeklyEventCommands = ["Weekly"];
+
 	private readonly IDiscordClient _discordClient = discordClient ?? throw new ArgumentNullException(nameof(discordClient));
 	private readonly IBotEventHandlers _eventHandlers = eventHandlers ?? throw new ArgumentNullException(nameof(eventHandlers));
 	private readonly ILogger<Bot> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IPublicIpAddress _publicIpAddress = publicIpAddress ?? throw new ArgumentNullException(nameof(publicIpAddress));
 	private readonly IServiceProvider _provider = provider ?? throw new ArgumentNullException(nameof(provider));
 	private readonly IBotState _botState = botState ?? throw new ArgumentNullException(nameof(botState));
+	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
+
+	internal TaskCompletionSource<bool>? StartedSignal
+	{
+		get; set;
+	}
 
 	protected override async Task ExecuteAsync(CancellationToken stoppingToken)
 	{
-		_logger.LogInformation("NLBE Bot is starting.");
+		_logger.LogInformation("NLBE Bot {Version} is starting.", Constants.Version);
+		FeaturesOptions features = _options.Features;
+		_logger.LogInformation("Features: Polls={Polls}, ReactionTools={ReactionTools}, Tournaments={Tournaments}, WeeklyEvent={WeeklyEvent}.",
+			features.Polls, features.ReactionTools, features.Tournaments, features.WeeklyEvent);
+		StartedSignal?.TrySetResult(true);
 
 		string ipAddress = await _publicIpAddress.GetPublicIpAddressAsync();
-		_logger.LogInformation("Ensure the public ip address {IpAddress} is allowed to access the WarGaming application.", ipAddress);
+		if (string.IsNullOrEmpty(ipAddress))
+		{
+			_logger.LogWarning("Public IP address unknown; ensure the server's public IP address is allowed to access the Wargaming application.");
+		}
+		else
+		{
+			_logger.LogInformation("Ensure the public IP address {IpAddress} is allowed to access the Wargaming application.", ipAddress);
+		}
 
 		try
 		{
@@ -42,7 +68,9 @@ internal class Bot(IDiscordClient discordClient,
 				Services = _provider
 			};
 
-			_discordClient.UseCommandsNext(commandsConfig).RegisterCommands<BotCommands>();
+			ICommandsNextExtension commands = _discordClient.UseCommandsNext(commandsConfig);
+			commands.RegisterCommands<BotCommands>();
+			UnregisterDisabledCommands(commands);
 			_eventHandlers.Register(_discordClient, _botState);
 
 			DiscordActivity activity = new(Constants.Prefix, ActivityType.ListeningTo);
@@ -52,11 +80,14 @@ internal class Bot(IDiscordClient discordClient,
 		}
 		catch (OperationCanceledException ex)
 		{
-			_logger.LogInformation(ex, "NLBE Bot was cancelled gracefully.");
+			// The Information line "NLBE Bot is stopped." follows below.
+			_logger.LogDebug(ex, "NLBE Bot was cancelled gracefully.");
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "NLBE Bot experienced an unrecoverable exception.");
+			_logger.LogCritical(ex, "NLBE Bot experienced an unrecoverable exception; the bot is offline and the host stops.");
+			// Stops the host (after disconnecting below), so the Windows service recovery can restart it.
+			throw new InvalidOperationException("NLBE Bot stopped after an unrecoverable exception while connecting to or running on Discord.", ex);
 		}
 		finally
 		{
@@ -66,10 +97,28 @@ internal class Bot(IDiscordClient discordClient,
 			}
 			catch (Exception ex)
 			{
-				_logger.LogError(ex, "An error occurred while disconnecting the Discord client gracefully. Cause: {Message}", ex.Message);
+				_logger.LogError(ex, "An error occurred while disconnecting the Discord client gracefully.");
 			}
 
 			_logger.LogInformation("NLBE Bot is stopped.");
+		}
+	}
+
+	private void UnregisterDisabledCommands(ICommandsNextExtension commands)
+	{
+		FeaturesOptions features = _options.Features;
+		List<string> disabledCommands =
+		[
+			.. features.Polls ? [] : PollCommands,
+			.. features.ReactionTools ? [] : ReactionToolCommands,
+			.. features.Tournaments ? [] : TournamentCommands,
+			.. features.WeeklyEvent ? [] : WeeklyEventCommands,
+		];
+
+		if (disabledCommands.Count > 0)
+		{
+			commands.UnregisterCommands([.. disabledCommands]);
+			_logger.LogInformation("Disabled commands: {Commands}.", string.Join(", ", disabledCommands));
 		}
 	}
 }

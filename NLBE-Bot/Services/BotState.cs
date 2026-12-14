@@ -1,18 +1,22 @@
 namespace NLBE_Bot.Services;
 
+using Microsoft.Extensions.Logging;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-internal class BotState(string stateFile = "botstate.json", bool autoSave = true) : IBotState
+internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.json", bool autoSave = true) : IBotState
 {
+	private readonly ILogger<BotState> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly string _stateFile = stateFile ?? throw new ArgumentNullException(nameof(stateFile));
 	private readonly bool _autoSave = autoSave;
 	private readonly Lock _lock = new();
+	private readonly SemaphoreSlim _saveLock = new(1, 1);
 	private BotStateData _data = new();
 
 	public bool IgnoreCommands
@@ -29,10 +33,7 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 			lock (_lock)
 			{
 				_data.IgnoreCommands = value;
-				if (_autoSave)
-				{
-					Task.Run(() => SaveAsync());
-				}
+				SaveIfEnabled();
 			}
 		}
 	}
@@ -51,16 +52,13 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 			lock (_lock)
 			{
 				_data.IgnoreEvents = value;
-				if (_autoSave)
-				{
-					Task.Run(() => SaveAsync());
-				}
+				SaveIfEnabled();
 			}
 		}
 	}
 
 
-	public WeeklyEventWinner WeeklyEventWinner
+	public WeeklyEventWinner? WeeklyEventWinner
 	{
 		get
 		{
@@ -74,30 +72,7 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 			lock (_lock)
 			{
 				_data.WeeklyEventWinner = value;
-				if (_autoSave)
-				{
-					Task.Run(() => SaveAsync());
-				}
-			}
-		}
-	}
-
-	private IDiscordMessage _lastCreatedDiscordMessage;
-
-	public IDiscordMessage LastCreatedDiscordMessage
-	{
-		get
-		{
-			lock (_lock)
-			{
-				return _lastCreatedDiscordMessage;
-			}
-		}
-		set
-		{
-			lock (_lock)
-			{
-				_lastCreatedDiscordMessage = value;
+				SaveIfEnabled();
 			}
 		}
 	}
@@ -116,10 +91,7 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 			lock (_lock)
 			{
 				_data.LasTimeServerNicknamesWereVerified = value;
-				if (_autoSave)
-				{
-					Task.Run(() => SaveAsync());
-				}
+				SaveIfEnabled();
 			}
 		}
 	}
@@ -138,36 +110,138 @@ internal class BotState(string stateFile = "botstate.json", bool autoSave = true
 			lock (_lock)
 			{
 				_data.LastWeeklyWinnerAnnouncement = value;
-				if (_autoSave)
-				{
-					Task.Run(() => SaveAsync());
-				}
+				SaveIfEnabled();
 			}
+		}
+	}
+
+	public DateTimeOffset? LastMissedUploadsCheck
+	{
+		get
+		{
+			lock (_lock)
+			{
+				return _data.LastMissedUploadsCheck;
+			}
+		}
+		set
+		{
+			lock (_lock)
+			{
+				_data.LastMissedUploadsCheck = value;
+				SaveIfEnabled();
+			}
+		}
+	}
+
+	public IReadOnlyCollection<ulong> GetMembersWaitingForModerator()
+	{
+		lock (_lock)
+		{
+			return [.. _data.MembersWaitingForModerator];
+		}
+	}
+
+	public void SetWaitingForModerator(ulong memberId, bool isWaiting)
+	{
+		lock (_lock)
+		{
+			bool isListed = _data.MembersWaitingForModerator.Contains(memberId);
+
+			if (isWaiting == isListed)
+			{
+				return;
+			}
+
+			if (isWaiting)
+			{
+				_data.MembersWaitingForModerator.Add(memberId);
+			}
+			else
+			{
+				_data.MembersWaitingForModerator.Remove(memberId);
+			}
+
+			SaveIfEnabled();
+		}
+	}
+
+	private void SaveIfEnabled()
+	{
+		if (_autoSave)
+		{
+			Task.Run(SaveInBackgroundAsync);
+		}
+	}
+
+	/// <summary>
+	/// Saves the state in the background. Nobody awaits it, so a failure is logged here instead of being lost.
+	/// </summary>
+	internal async Task SaveInBackgroundAsync()
+	{
+		try
+		{
+			await SaveAsync();
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Bot state could not be saved to {StateFile}.", _stateFile);
 		}
 	}
 
 	public async Task SaveAsync()
 	{
-		string json = JsonSerializer.Serialize(_data);
-		await File.WriteAllTextAsync(_stateFile, json);
+		// Saves run one at a time and each writes the state as it is then, so the last save always has the latest state.
+		await _saveLock.WaitAsync();
+
+		try
+		{
+			string json;
+
+			lock (_lock)
+			{
+				json = JsonSerializer.Serialize(_data);
+			}
+
+			await File.WriteAllTextAsync(_stateFile, json);
+		}
+		finally
+		{
+			_saveLock.Release();
+		}
 	}
 
 	public async Task LoadAsync()
 	{
 		if (!File.Exists(_stateFile))
 		{
+			_logger.LogInformation("Bot state file {StateFile} not found; starting with the default state.", _stateFile);
 			return;
 		}
 
 		using FileStream stream = new(_stateFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 		using StreamReader reader = new(stream);
 		string json = await reader.ReadToEndAsync();
+		BotStateData? data;
 
-		if (string.IsNullOrWhiteSpace(json))
+		try
 		{
+			data = string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<BotStateData>(json);
+		}
+		catch (JsonException ex)
+		{
+			// Startup fails on this; Program.Run writes it to the log file.
+			throw new InvalidDataException($"Bot state file {_stateFile} is corrupt; fix or remove it before starting the bot.", ex);
+		}
+
+		if (data == null)
+		{
+			_logger.LogInformation("Bot state file {StateFile} is empty; starting with the default state.", _stateFile);
 			return;
 		}
 
-		_data = JsonSerializer.Deserialize<BotStateData>(json);
+		_data = data;
+		_logger.LogInformation("Bot state loaded from {StateFile}: IgnoreEvents={IgnoreEvents}, IgnoreCommands={IgnoreCommands}, members waiting for a moderator: {WaitingCount}.",
+			_stateFile, data.IgnoreEvents, data.IgnoreCommands, data.MembersWaitingForModerator.Count);
 	}
 }

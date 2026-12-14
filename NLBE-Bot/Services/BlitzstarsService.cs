@@ -1,357 +1,109 @@
 namespace NLBE_Bot.Services;
 
-using Microsoft.Extensions.Options;
-using Newtonsoft.Json;
-using NLBE_Bot.Blitzstars;
-using NLBE_Bot.Configuration;
+using Microsoft.Extensions.Logging;
 using NLBE_Bot.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using WorldOfTanksBlitzApi.Interfaces;
+using WorldOfTanksBlitzApi.Models;
 
-internal class BlitzstarsService(IOptions<BotOptions> options,
-								 IApiRequester apiRequester) : IBlitzstarsService
+/// <summary>
+/// Calculates the battles of a player in the last 90 days the way Blitzstars does: per tank, the difference between
+/// the current statistics and the snapshot Blitzstars took at the start of the period.
+/// </summary>
+internal class BlitzstarsService(IAccountsRepository accountsRepository,
+								 IBlitzstarsRepository blitzstarsRepository,
+								 TimeProvider timeProvider,
+								 ILogger<BlitzstarsService> logger) : IBlitzstarsService
 {
-	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
-	private readonly IApiRequester _apiRequester = apiRequester ?? throw new ArgumentNullException(nameof(apiRequester));
+	private const int PeriodInDays = 90;
 
-	public List<Tank> Filter90DaysStats(List<Tank> tankHistories)
-	{
-		List<Tank> list = [];
-		foreach (Tank tankHistory in tankHistories)
-		{
-			DateTime dateTime = ConvertToDateTime(tankHistory.last_battle_time);
-			TimeSpan diff = DateTime.Now - dateTime;
-			if (diff.TotalDays < 91)
-			{
-				list.Add(tankHistory);
-			}
-		}
-		return list.Distinct().ToList();
-	}
+	/// <summary>
+	/// The <see cref="BlitzstarsTankHistory.UpdateType"/> of a snapshot taken after a game update.
+	/// </summary>
+	private const int SnapshotAfterUpdate = 30;
 
-	public List<Tank> Filter60DaysStats(List<Tank> tankHistories)
+	/// <summary>
+	/// A tank Blitzstars started to track within the period counts from zero battles this long before its first snapshot.
+	/// </summary>
+	private static readonly TimeSpan FirstSnapshotLead = TimeSpan.FromDays(10);
+
+	private readonly IAccountsRepository _accountsRepository = accountsRepository ?? throw new ArgumentNullException(nameof(accountsRepository));
+	private readonly IBlitzstarsRepository _blitzstarsRepository = blitzstarsRepository ?? throw new ArgumentNullException(nameof(blitzstarsRepository));
+	private readonly TimeProvider _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+	private readonly ILogger<BlitzstarsService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
+	public async Task<int> Get90DayBattles(long accountId)
 	{
-		var list = new List<Tank>();
-		foreach (var tankHistory in tankHistories)
+		IReadOnlyList<BlitzstarsTankHistory>? histories = await _blitzstarsRepository.GetTankHistoriesAsync(accountId);
+
+		if (histories == null)
 		{
-			var dateTime = ConvertToDateTime(tankHistory.last_battle_time);
-			var diff = DateTime.Now - dateTime;
-			if (diff.TotalDays < 61)
-			{
-				list.Add(tankHistory);
-			}
-		}
-		return list.Distinct().ToList();
-	}
-	public List<Tank> Filter30DaysStats(List<Tank> tankHistories)
-	{
-		var list = new List<Tank>();
-		foreach (var tankHistory in tankHistories)
-		{
-			var dateTime = ConvertToDateTime(tankHistory.last_battle_time);
-			var diff = DateTime.Now - dateTime;
-			if (diff.TotalDays < 31)
-			{
-				list.Add(tankHistory);
-			}
-		}
-		return list.Distinct().ToList();
-	}
-	public List<TankHistory> Filter90DaysStats(List<TankHistory> tankHistories)
-	{
-		var list = new List<TankHistory>();
-		foreach (var tankHistory in tankHistories)
-		{
-			var dateTime = ConvertToDateTime(tankHistory.last_battle_time);
-			var diff = DateTime.Now - dateTime;
-			if (diff.TotalDays < 91)
-			{
-				list.Add(tankHistory);
-			}
-		}
-		return list.Distinct().ToList();
-	}
-	public List<TankHistory> Filter60DaysStats(List<TankHistory> tankHistories)
-	{
-		var list = new List<TankHistory>();
-		foreach (var tankHistory in tankHistories)
-		{
-			var dateTime = ConvertToDateTime(tankHistory.last_battle_time);
-			var diff = DateTime.Now - dateTime;
-			if (diff.TotalDays < 61)
-			{
-				list.Add(tankHistory);
-			}
-		}
-		return list.Distinct().ToList();
-	}
-	public List<TankHistory> Filter30DaysStats(List<TankHistory> tankHistories)
-	{
-		var list = new List<TankHistory>();
-		foreach (var tankHistory in tankHistories)
-		{
-			var dateTime = ConvertToDateTime(tankHistory.last_battle_time);
-			var diff = DateTime.Now - dateTime;
-			if (diff.TotalDays < 31)
-			{
-				list.Add(tankHistory);
-			}
-		}
-		return list.Distinct().ToList();
-	}
-	public DateTime ConvertToDateTime(long tankHistoryLastBattleTime)
-	{
-		DateTime aDatetime = new DateTime(1970, 1, 1).AddSeconds(tankHistoryLastBattleTime).ToUniversalTime();
-		if (IsWinter(aDatetime))
-		{
-			aDatetime = aDatetime.AddHours(1.0);
+			_logger.LogInformation("Blitzstars has no tank history for the account, so it has 0 battles in the last 90 days.");
+			return 0;
 		}
 
-		return aDatetime;
-	}
-	private bool IsWinter(DateTime aDatetime)
-	{
-		DateTime dateTime1 = new(aDatetime.Year, 10, 1);
-		List<DateTime> dateTimeList1 = [];
-		for (int index = 0; index < 31; ++index)
-		{
-			if (dateTime1.DayOfWeek == DayOfWeek.Sunday)
-			{
-				dateTimeList1.Add(dateTime1);
-			}
+		IReadOnlyList<WotbTankStatistics> tankStatistics = await _accountsRepository.GetTankStatisticsAsync(accountId);
 
-			dateTime1 = dateTime1.AddDays(1.0);
-		}
-		dateTime1 = dateTimeList1[dateTimeList1.Count - 1];
-		DateTime dateTime2 = new(aDatetime.Year, 3, 1);
-		List<DateTime> dateTimeList2 = [];
-		for (int index = 0; index < 31; ++index)
-		{
-			if (dateTime2.DayOfWeek == DayOfWeek.Sunday)
-			{
-				dateTimeList2.Add(dateTime2);
-			}
+		// Blitzstars and WotB timestamps are UTC, so the period must be measured in UTC too.
+		DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
+		DateTime periodStart = now.AddDays(-PeriodInDays);
 
-			dateTime2 = dateTime2.AddDays(1.0);
-		}
-		dateTime2 = dateTimeList2[dateTimeList2.Count - 1];
-		return aDatetime >= dateTime1 || dateTime2 < aDatetime;
+		// Tanks without a Blitzstars history are ignored.
+		return histories
+			.GroupBy(history => history.TankId)
+			.Sum(tank => GetBattlesInPeriod(GetSnapshots([.. tank], tankStatistics, periodStart), now, periodStart));
 	}
 
-	public Dictionary<int, PlayerTankAndTankHistory> Combine(List<Vehicle> vehicleOfPlayers, List<TankHistory> tankHistoryList)
+	/// <summary>
+	/// The snapshots of one tank, oldest first, ending with its current statistics.
+	/// </summary>
+	private static TankSnapshot[] GetSnapshots(List<BlitzstarsTankHistory> histories, IReadOnlyList<WotbTankStatistics> tankStatistics, DateTime periodStart)
 	{
-		var ptathList = new Dictionary<int, PlayerTankAndTankHistory>();
-		foreach (var tankHistory in tankHistoryList)
-		{
-			if (!ptathList.Keys.Contains(tankHistory.tank_id))
-			{
-				var single = vehicleOfPlayers.Where(vop => vop.tank_id == tankHistory.tank_id);
-				var x = tankHistoryList.Where(thl => thl.tank_id == tankHistory.tank_id);
-				var ptath = new PlayerTankAndTankHistory()
-				{
-					PlayerTank = single.Count() > 0 ? single.ElementAt(0) : new Vehicle() { tank_id = x.ElementAt(0).tank_id, all = new All() },
-					TnkHistoryList = x.ToList()
-				};
-				ptathList.Add(tankHistory.tank_id, ptath);
-			}
-		}
-		return H(ptathList);
-	}
+		long tankId = histories[0].TankId;
+		List<TankSnapshot> snapshots = [.. histories.Select(history => new TankSnapshot(history.LastBattleTime, history.All?.Battles ?? 0, history.Id, history.UpdateType))];
 
-	private static Dictionary<int, PlayerTankAndTankHistory> H(Dictionary<int, PlayerTankAndTankHistory> dict)
-	{
-		const long a = 1525392024000;
-		var t = DateTimeNow() / 1E3 - 864E4;
-		if (a / 1E3 > t - 864E3)
+		// Blitzstars returns the snapshots oldest first, so this is the first one it took.
+		if (histories[0].LastBattleTime > periodStart)
 		{
-			return dict;
-		}
-		foreach (var i in dict.Values)
-		{
-			if (i.TnkHistoryList[0].last_battle_time > t + 864E3)
-			{
-				i.TnkHistoryList.Add(new TankHistory()
-				{
-					account_id = i.TnkHistoryList[0].account_id,
-					last_battle_time = (long) Math.Round(i.TnkHistoryList[0].last_battle_time - 864E3),
-					region = i.TnkHistoryList[0].region,
-					tank_id = i.TnkHistoryList[0].tank_id,
-					all = new All()
-				});
-				i.TnkHistoryList = i.TnkHistoryList.OrderBy(x => x.last_battle_time).ThenByDescending(x => x._id).ToList();
-			}
-		}
-		return dict;
-	}
-
-	private static TankHistory N(int e, TankHistory[] a)
-	{
-		var t = DateTimeNow() / 1E3;
-		var i = t - 24 * e * 60 * 60;
-		var accumulated = t;
-		TankHistory returnTankHistory = null;
-		for (var index = 0; index < a.Length; index++)
-		{
-			if (a[index].last_battle_time > i && a[index].last_battle_time < accumulated)
-			{
-				if (index > 0 && a[index - 1] != null)
-				{
-					var e2 = a[index].last_battle_time - 86400;
-					var l = a[index].last_battle_time - 604800;
-					var n = 30 == a[index].update_type || 30 == a[index - 1].update_type;
-					if (e2 > i && n || l > i)
-					{
-						if (returnTankHistory == null || returnTankHistory.tank_id == 0)
-						{
-							returnTankHistory = a[index - 1];
-						}
-						continue;
-					}
-				}
-				if (returnTankHistory == null || returnTankHistory.tank_id == 0)
-				{
-					returnTankHistory = a[index];
-				}
-				continue;
-			}
-			if (returnTankHistory == null)
-			{
-				returnTankHistory = new TankHistory()
-				{
-					last_battle_time = (long) t
-				};
-			}
-		}
-		return returnTankHistory;
-	}
-	public int Get90DayBattles(long accountId)
-	{
-		var response = _apiRequester.GetRequest("https://www.blitzstars.com/api/tankhistories/for/" + accountId);
-		var tankHistories = JsonConvert.DeserializeObject<List<TankHistory>>(response);
-		var responseVehicles = _apiRequester.GetRequest("https://api.wotblitz.eu/wotb/tanks/stats/?application_id=" + _options.WotbApi.ApplicationId + "&account_id=" + accountId);
-		responseVehicles = Regex.Replace(responseVehicles, "\"data\":{\"([0-9]*)\"", "\"data\":{\"Vehicles\"", RegexOptions.NonBacktracking);
-		var playerVehicleData = JsonConvert.DeserializeObject<PlayerVehicle>(responseVehicles);
-		var combined = Combine(playerVehicleData.data.Vehicles.ToList(), tankHistories);
-		var dict = new Dictionary<int, TankHistory[]>();
-
-		while (combined.Count > 0)
-		{
-			var firstValue = combined.First().Value;
-			List<TankHistory> fullArray = [];
-			fullArray.Add(new TankHistory(firstValue.PlayerTank));
-			for (var i = 0; i < firstValue.TnkHistoryList.Count; i++)
-			{
-				fullArray.Add(firstValue.TnkHistoryList[i]);
-			}
-			// fullArray.Sort((e,a)=>e.last_battle_time > a.last_battle_time ? 1 : -1);
-			fullArray = fullArray.OrderBy(x => x.last_battle_time).ThenByDescending(x => x._id).ToList();
-			dict.Add(fullArray[0].tank_id, fullArray.ToArray());
-			combined.Remove(firstValue.PlayerTank.tank_id);
+			snapshots.Add(new TankSnapshot(histories[0].LastBattleTime - FirstSnapshotLead, 0));
 		}
 
-		var v = V(dict);
-		v = v.OrderBy(x => x.Key).ToDictionary((keyItem) => keyItem.Key, (valueItem) => valueItem.Value);
-		var battles30d = 0;
-		var battles60d = 0;
-		var battles90d = 0;
-		var tankInfoList = new List<TankInfo>();
-		var tankInfoList30 = new Dictionary<int, TankInfo>();
-		var tankInfoList60 = new Dictionary<int, TankInfo>();
-		var tankInfoList90 = new Dictionary<int, TankInfo>();
-		foreach (var tankInfo in v.Values)
-		{
-			bool added = false;
-			if (tankInfo.Period30d != null)
-			{
-				battles30d += tankInfo.Period30d.all.battles;
-				tankInfoList.Add(tankInfo);
-				tankInfoList30.Add(tankInfo.Live.tank_id, tankInfo);
-				added = true;
-			}
-			if (tankInfo.Period60d != null)
-			{
-				battles60d += tankInfo.Period60d.all.battles;
-				tankInfoList60.Add(tankInfo.Live.tank_id, tankInfo);
-				if (!added)
-				{
-					tankInfoList.Add(tankInfo);
-					added = true;
-				}
-			}
-			if (tankInfo.Period90d != null)
-			{
-				battles90d += tankInfo.Period90d.all.battles;
-				tankInfoList90.Add(tankInfo.Live.tank_id, tankInfo);
-				if (!added)
-				{
-					tankInfoList.Add(tankInfo);
-				}
-			}
-		}
-		return battles90d;
+		// A tank missing from the WotB statistics gets an empty snapshot at the Unix epoch, so its latest Blitzstars snapshot counts as current.
+		WotbTankStatistics? current = tankStatistics.FirstOrDefault(statistics => statistics.TankId == tankId);
+		snapshots.Add(new TankSnapshot(current?.LastBattleTime ?? DateTime.UnixEpoch, current?.All?.Battles ?? 0));
+
+		return [.. snapshots.OrderBy(snapshot => snapshot.LastBattleTime).ThenByDescending(snapshot => snapshot.Id, StringComparer.Ordinal)];
 	}
-	private static Dictionary<int, TankInfo> V(Dictionary<int, TankHistory[]> e)
+
+	private static int GetBattlesInPeriod(TankSnapshot[] snapshots, DateTime now, DateTime periodStart)
 	{
-		var t = new Dictionary<int, TankInfo>();
-		foreach (var s in e)
-		{
-			t.Add(s.Key, R(s.Value));
-		}
-		return t;
+		int first = Array.FindIndex(snapshots, snapshot => snapshot.LastBattleTime > periodStart && snapshot.LastBattleTime < now);
+
+		// A tank without snapshots in the period wasn't played in it.
+		return first < 0 ? 0 : snapshots[^1].Battles - snapshots[StartSnapshotIndex(snapshots, first, periodStart)].Battles;
 	}
-	private static TankInfo R(TankHistory[] e)
+
+	/// <summary>
+	/// Uses the previous snapshot as the start when the first snapshot in the period is more than a day (after a game
+	/// update) or a week into the period.
+	/// </summary>
+	private static int StartSnapshotIndex(TankSnapshot[] snapshots, int first, DateTime periodStart)
 	{
-		return new TankInfo()
+		if (first == 0)
 		{
-			Live = e[e.Length - 1],
-			Period30d = D(e[e.Length - 1], N(30, e)),
-			Period60d = D(e[e.Length - 1], N(60, e)),
-			Period90d = D(e[e.Length - 1], N(90, e)),
-			History = e
-		};
-	}
-	private static TankHistory D(TankHistory e, TankHistory a)
-	{
-		if (e == null || e.tank_id == 0 || a == null || a.tank_id == 0)
-		{
-			return null;
+			return first;
 		}
 
-		var l = new TankHistory()
-		{
-			last_battle_time = e.last_battle_time,
-			battle_life_time = e.battle_life_time - a.battle_life_time,
-			tier = e.tier,
-			tank_id = e.tank_id,
-			all = new All(),
-			start_record = a,
-			end_record = e,
-			start_date = a.last_battle_time,
-			end_date = e.last_battle_time
-		};
-		l.all.spotted = e.all.spotted - a.all.spotted;
-		l.all.hits = e.all.hits - a.all.hits;
-		l.all.wins = e.all.wins - a.all.wins;
-		l.all.win_and_survived = e.all.win_and_survived - a.all.win_and_survived;
-		l.all.losses = e.all.losses - a.all.losses;
-		l.all.capture_points = e.all.capture_points - a.all.capture_points;
-		l.all.battles = e.all.battles - a.all.battles;
-		l.all.damage_dealt = e.all.damage_dealt - a.all.damage_dealt;
-		l.all.damage_received = e.all.damage_received - a.all.damage_received;
-		l.all.shots = e.all.shots - a.all.shots;
-		l.all.xp = e.all.xp - a.all.xp;
-		l.all.survived_battles = e.all.survived_battles - a.all.survived_battles;
-		l.all.frags = e.all.frags - a.all.frags;
-		l.all.frags8p = e.all.frags8p - a.all.frags8p;
-		l.all.dropped_capture_points = e.all.dropped_capture_points - a.all.dropped_capture_points;
-		return l;
+		DateTime lastBattleTime = snapshots[first].LastBattleTime;
+		bool afterUpdate = snapshots[first].UpdateType == SnapshotAfterUpdate || snapshots[first - 1].UpdateType == SnapshotAfterUpdate;
+		bool moreThanADayIn = lastBattleTime.AddDays(-1) > periodStart;
+		bool moreThanAWeekIn = lastBattleTime.AddDays(-7) > periodStart;
+
+		return (moreThanADayIn && afterUpdate) || moreThanAWeekIn ? first - 1 : first;
 	}
-	private static long DateTimeNow()
-	{
-		// return DateTimeOffset.Now.ToUnixTimeMilliseconds();
-		var datum = new DateTime(1970, 1, 1);
-		return (long) DateTime.Now.Subtract(datum).TotalMilliseconds;
-	}
+
+	private sealed record TankSnapshot(DateTime LastBattleTime, int Battles, string? Id = null, int? UpdateType = null);
 }

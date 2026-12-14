@@ -482,3 +482,9 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# NLBE-Bot runtime state
+botstate.json
+
+# Claude Code agent worktrees
+.claude/worktrees/

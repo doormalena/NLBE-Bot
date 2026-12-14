@@ -4,13 +4,14 @@ using DSharpPlus;
 using DSharpPlus.EventArgs;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using NLBE_Bot;
 using NLBE_Bot.Configuration;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
+using NLBE_Bot.Services;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Data;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -26,19 +27,26 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 									   IUserService userService,
 									   IMessageService messageService,
 									   IAccountsRepository accountRepository,
-									   IClansRepository clanRepository) : IGuildMemberEventHandler
+									   IClansRepository clanRepository) : EventHandlerBase(options, logger), IGuildMemberEventHandler
 {
+	/// <summary>
+	/// How often a new member is asked for their player name, or to choose an account, before registration stops.
+	/// </summary>
+	internal const int MaxRegistrationAttempts = 5;
+
 	private readonly ILogger<GuildMemberEventHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 	private readonly IChannelService _channelService = channelService ?? throw new ArgumentNullException(nameof(channelService));
 	private readonly IUserService _userService = userService ?? throw new ArgumentNullException(nameof(userService));
 	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
 	private readonly IAccountsRepository _accountRepository = accountRepository ?? throw new ArgumentNullException(nameof(accountRepository));
 	private readonly IClansRepository _clanRepository = clanRepository ?? throw new ArgumentNullException(nameof(clanRepository));
 
-	private IBotState _botState;
+	/// <summary>
+	/// The members whose registration is running, by member ID.
+	/// </summary>
+	private readonly ConcurrentDictionary<ulong, byte> _registrationsInProgress = new();
 
-	public void Register(IDiscordClient client, IBotState botState)
+	public override void Register(IDiscordClient client, IBotState botState)
 	{
 		_ = client ?? throw new ArgumentNullException(nameof(client));
 		_botState = botState ?? throw new ArgumentNullException(nameof(botState));
@@ -57,8 +65,8 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	private async Task OnMemberUpdated(DiscordClient _, GuildMemberUpdateEventArgs e)
 	{
-		ReadOnlyCollection<IDiscordRole> rolesAfter = e.RolesAfter.Select(r => (IDiscordRole) new DiscordRoleWrapper(r)).ToList().AsReadOnly();
-		await HandleMemberUpdated(new DiscordGuildWrapper(e.Guild), new DiscordMemberWrapper(e.Member), rolesAfter, e.NicknameAfter);
+		// e.Member is the member after the update, so its roles are e.RolesAfter.
+		await HandleMemberUpdated(new DiscordGuildWrapper(e.Guild), new DiscordMemberWrapper(e.Member), e.NicknameAfter);
 	}
 
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -69,177 +77,206 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 	internal async Task HandleMemberAdded(IDiscordClient sender, IDiscordGuild guild, IDiscordMember member)
 	{
-		await ExecuteIfAllowedAsync(guild, async () =>
+		await ExecuteIfAllowedAsync("GuildMemberAdded", guild, () => RegisterAsync(sender, guild, member, resume: false), userId: member.Id, username: member.Username);
+	}
+
+	/// <summary>
+	/// The registrations resumed by the last <see cref="CatchUpRegistrations"/>; they can take days, so it does not wait for them.
+	/// </summary>
+	internal Task ResumedRegistrations
+	{
+		get; private set;
+	} = Task.CompletedTask;
+
+	/// <summary>
+	/// Registers the members whose registration was missed or interrupted while the bot was offline, hung or restarted: members
+	/// without any role joined while the bot was offline, and members with the Noob role whose registration is not running.
+	/// Members whose registration stopped after too many attempts wait for a moderator and are not asked again.
+	/// </summary>
+	public async Task CatchUpRegistrations(IDiscordClient client, IDiscordGuild guild)
+	{
+		await ExecuteIfAllowedAsync("Startup:MissedRegistrations", guild, async () =>
 		{
-			IDiscordChannel welkomChannel = await _channelService.GetWelkomChannel();
+			IReadOnlyCollection<IDiscordMember> members = await guild.GetAllMembersAsync();
+			HashSet<ulong> noobs = [.. members.Where(member => HasRole(member, _options.RoleIds.Noob)).Select(member => member.Id)];
 
-			if (welkomChannel == null)
+			// A member a moderator helped no longer has the Noob role, or left the server.
+			foreach (ulong memberId in _botState!.GetMembersWaitingForModerator().Where(memberId => !noobs.Contains(memberId)))
 			{
-				_logger.LogWarning("Could not find the welcome channel. Cannot process newly added member {MemberName} ({MemberId})", member.DisplayName, member.Id);
-				return;
+				_botState.SetWaitingForModerator(memberId, false);
 			}
 
-			IDiscordUser user = await sender.GetUserAsync(member.Id);
+			HashSet<ulong> waitingForModerator = [.. _botState.GetMembersWaitingForModerator()];
+			List<IDiscordMember> missed = [.. members.Where(member => !member.IsBot &&
+																	!_registrationsInProgress.ContainsKey(member.Id) &&
+																	(!member.Roles.Any() || (noobs.Contains(member.Id) && !waitingForModerator.Contains(member.Id))))];
 
-			if (user == null)
-			{
-				_logger.LogWarning("Could not find the user. Cannot process newly added member {MemberName} ({MemberId})", member.DisplayName, member.Id);
-				return;
-			}
+			_logger.LogInformation("Checked {MemberCount} members for missed registrations: {Count} found, {WaitingCount} waiting for a moderator.", members.Count, missed.Count, waitingForModerator.Count);
 
-			IDiscordRole noobRole = guild.GetRole(_options.RoleIds.Noob);
-
-			if (noobRole == null)
-			{
-				_logger.LogWarning("Noob role not found. Cannot process newly added member {MemberName} ({MemberId})", member.DisplayName, member.Id);
-				return;
-			}
-
-			await member.GrantRoleAsync(noobRole);
-
-			IDiscordChannel regelsChannel = await _channelService.GetRegelsChannel();
-			await welkomChannel.SendMessageAsync(member.Mention + " welkom op de NLBE discord server. Beantwoord eerst de vraag en lees daarna de " + (regelsChannel != null ? regelsChannel.Mention : "#regels") + " aub.");
-
-			IReadOnlyList<WotbAccountListItem> searchResults = [];
-			bool resultFound = false;
-			StringBuilder sbDescription = new();
-			int counter = 0;
-			bool firstTime = true;
-
-			while (!resultFound)
-			{
-				string question = user.Mention + " Wat is je gebruikersnaam van je wargaming account?";
-				if (firstTime)
-				{
-					firstTime = false;
-				}
-				else
-				{
-					question = "**We konden dit Wargamingaccount niet vinden, probeer opnieuw! (Hoofdlettergevoelig)**\n" + question;
-				}
-
-				string ign = await _messageService.AskQuestion(welkomChannel, user, guild, question);
-				searchResults = await _accountRepository.SearchByNameAsync(SearchType.StartsWith, ign);
-
-				if (searchResults == null || searchResults.Count <= 0)
-				{
-					continue;
-				}
-
-				resultFound = true;
-				foreach (WotbAccountListItem tempAccount in searchResults)
-				{
-					WotbAccountInfo accountInfo = await _accountRepository.GetByIdAsync(searchResults[0].AccountId);
-
-					if (accountInfo == null)
-					{
-						_logger.LogWarning("Account info not found for account ID {AccountId} while processing member {MemberName} ({MemberId})", searchResults[0].AccountId, member.DisplayName, member.Id);
-						continue;
-					}
-
-					WotbAccountClanInfo tempAccountClanInfo = await _clanRepository.GetAccountClanInfoAsync(accountInfo.AccountId);
-					string tempClanName = tempAccountClanInfo?.Clan.Tag;
-
-					sbDescription.AppendLine(++counter + ". " + accountInfo.Nickname + " " + (!string.IsNullOrEmpty(tempClanName) ? '`' + tempClanName + '`' : string.Empty));
-				}
-			}
-
-			int selectedAccount = 0;
-			if (searchResults.Count > 1)
-			{
-				selectedAccount = -1;
-				while (selectedAccount == -1)
-				{
-					selectedAccount = await _messageService.WaitForReply(welkomChannel, user, sbDescription.ToString(), counter);
-				}
-			}
-
-			WotbAccountListItem account = searchResults[selectedAccount];
-			WotbAccountClanInfo accountClanInfo = await _clanRepository.GetAccountClanInfoAsync(account.AccountId);
-
-			string clanName = string.Empty;
-
-			if (accountClanInfo.Clan != null && accountClanInfo.Clan.Tag != null)
-			{
-				if (accountClanInfo.ClanId.Equals(Constants.NLBE_CLAN_ID) || accountClanInfo.ClanId.Equals(Constants.NLBE2_CLAN_ID)) // TODO: move to configuration
-				{
-					await member.SendMessageAsync("Indien je echt van **" + accountClanInfo.Clan.Tag + "** bent dan moet je even vragen of iemand jouw de **" + accountClanInfo.Clan.Tag + "** rol wilt geven.");
-				}
-				else
-				{
-					clanName = accountClanInfo.Clan.Tag;
-				}
-			}
-
-			_userService.ChangeMemberNickname(member, "[" + clanName + "] " + account.Nickname).Wait();
-			await member.SendMessageAsync("We zijn er bijna. Als je nog even de regels wilt lezen in **#regels** dan zijn we klaar.");
-
-			IDiscordRole rulesNotReadRole = guild.GetRole(_options.RoleIds.MustReadRules);
-
-			if (rulesNotReadRole != null)
-			{
-				await member.RevokeRoleAsync(noobRole);
-				await member.GrantRoleAsync(rulesNotReadRole);
-			}
-
-			await CleanWelcomeChannel(guild, member, noobRole);
+			// Started side by side: a registration waits days for an answer.
+			ResumedRegistrations = Task.WhenAll(missed.Select(member =>
+				ExecuteIfAllowedAsync("Startup:ResumeRegistration", guild, () => RegisterAsync(client, guild, member, resume: noobs.Contains(member.Id)), userId: member.Id, username: member.Username)));
 		});
 	}
 
-	internal async Task HandleMemberUpdated(IDiscordGuild guild, IDiscordMember member, IReadOnlyList<IDiscordRole> rolesAfter, string nicknameAfter)
+	/// <param name="resume">Whether the member already has the Noob role from an earlier, interrupted registration.</param>
+	private async Task RegisterAsync(IDiscordClient sender, IDiscordGuild guild, IDiscordMember member, bool resume)
 	{
-		await ExecuteIfAllowedAsync(guild, async () =>
+		if (!_registrationsInProgress.TryAdd(member.Id, 0))
 		{
-			try
+			_logger.LogDebug("The registration of {Username} is already running.", member.Username);
+			return;
+		}
+
+		try
+		{
+			await RegisterNewMemberAsync(sender, guild, member, resume);
+		}
+		finally
+		{
+			_registrationsInProgress.TryRemove(member.Id, out _);
+		}
+	}
+
+	private async Task RegisterNewMemberAsync(IDiscordClient sender, IDiscordGuild guild, IDiscordMember member, bool resume)
+	{
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Welcome), _logger, "Welcome channel", out IDiscordChannel welcomeChannel) ||
+			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Rules), _logger, "Rules channel", out IDiscordChannel rulesChannel) ||
+			Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.Noob), _logger, "Noob role", out IDiscordRole noobRole) ||
+			Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.MustReadRules), _logger, "MustReadRules role", out IDiscordRole rulesNotReadRole) ||
+			Guard.ReturnIfNull(await sender.GetUserAsync(member.Id), _logger, "User", out IDiscordUser user))
+		{
+			_logger.LogError("Registration of {Username} not started: a required channel, role or the Discord user is missing. A moderator must register them by hand.", member.Username);
+			return;
+		}
+
+		if (resume)
+		{
+			_logger.LogInformation("Resuming the registration of {Username}: it was interrupted.", member.Username);
+			await welcomeChannel.SendMessageAsync($"{member.Mention} door een storing van de bot is je registratie niet afgerond. We proberen het opnieuw.");
+		}
+		else
+		{
+			_logger.LogInformation("Member {Username} joined the server; starting registration.", member.Username);
+			await member.GrantRoleAsync(noobRole);
+			_logger.LogDebug("Gave {Username} the Noob role.", member.Username);
+			await welcomeChannel.SendMessageAsync($"{member.Mention} welkom op de NLBE Discord-server! 👋\nBeantwoord eerst de vraag over je WoTB-spelersnaam en neem daarna even de tijd om de regels in {rulesChannel.Mention} goed door te lezen. Veel plezier!");
+		}
+
+		IReadOnlyList<WotbAccountListItem>? searchResults = await FindMatchingAccountsAsync(welcomeChannel, user, guild);
+		WotbAccountListItem? selectedAccount = searchResults == null ? null : await SelectAccountAsync(searchResults, welcomeChannel, user);
+
+		if (selectedAccount == null)
+		{
+			return; // The reason was logged; the member keeps the Noob role (or was removed for not answering).
+		}
+
+		_logger.LogDebug("Member {Username} identified as WoTB player {PlayerName} ({AccountId}).", member.Username, selectedAccount.Nickname, selectedAccount.AccountId);
+		await ProcessAccountInfoAsync(selectedAccount, member);
+
+		await TrySendPrivateMessageAsync(member, "We zijn er bijna!\nNeem nog even een moment om de regels in **#regels** door te nemen, dan ben je helemaal klaar ✅.");
+		await member.RevokeRoleAsync(noobRole);
+		await member.GrantRoleAsync(rulesNotReadRole);
+		_logger.LogInformation("Registration of {Username} finished as WoTB player {PlayerName} ({AccountId}): Noob role replaced by MustReadRules; waiting for the rules to be accepted.",
+			member.Username, selectedAccount.Nickname, selectedAccount.AccountId);
+
+		// Note: we do not remove the MustReadRules role here. When the user reacts on the rules message (see MessageEventHandler.HandleMessageReactionAdded):
+		// - The MustReadRules role will be removed.
+		// - The member will get the Members role.
+		// - The username will be updated (if needed).
+		// - The user will be welcomed in the general channel.
+
+		await _channelService.CleanChannelAsync(welcomeChannel, member);
+	}
+
+	/// <summary>
+	/// Sends a private message that the registration does not depend on. Members can block private messages from server members,
+	/// so a failure is logged and the registration continues.
+	/// </summary>
+	private async Task TrySendPrivateMessageAsync(IDiscordMember member, string message)
+	{
+		try
+		{
+			await member.SendMessageAsync(message);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not send a private message to {Username} (they may block private messages from server members); the registration continues without it.", member.Username);
+		}
+	}
+
+	private static bool HasRole(IDiscordMember member, ulong roleId)
+	{
+		// Compare IDs: the wrappers are created on every access, so two wrappers of the same role are different objects.
+		return member.Roles.Any(role => role.Id == roleId);
+	}
+
+	/// <summary>
+	/// Keeps the clan tag in a member's nickname in line with their clan role, for example when a deputy gives or takes the
+	/// <c>Nlbe</c>/<c>Nlbe2</c> role or the member changes their nickname (see <see cref="IUserService.GetNicknameMatchingClanRole"/>).
+	/// Discord raises this event for any change to a member (roles, nickname, avatar, timeout), and again after the bot changes the
+	/// nickname; by then the nickname matches, so nothing more happens.
+	/// </summary>
+	/// <param name="member">The member after the update.</param>
+	/// <param name="nickname">The member's server nickname after the update; <c>null</c> or empty when they have none.</param>
+	internal async Task HandleMemberUpdated(IDiscordGuild guild, IDiscordMember member, string? nickname)
+	{
+		await ExecuteIfAllowedAsync("GuildMemberUpdated", guild, async () =>
+		{
+			IEnumerable<IDiscordRole> roles = member.Roles;
+
+			// Members who are still registering (Noob) or never registered (no roles) get their nickname from the registration. A member
+			// without a server nickname shows their Discord name, which is not ours to tag; the daily nickname check reports it.
+			if (roles.Any(role => role.Id.Equals(_options.RoleIds.Noob)) || !roles.Any() || string.IsNullOrEmpty(nickname))
 			{
-				IEnumerable<IDiscordRole> roles = member.Roles;
+				_logger.LogDebug("Update of {Username} skipped: still registering, no roles or no server nickname.", member.Username);
+				return;
+			}
 
-				// TODO: why do we check rolesAfter and nicknameAfter? Filtering out changes that do not effect the name of the member?
-				if (roles.Any(role => role.Id.Equals(_options.RoleIds.Noob)) || !roles.Any() || rolesAfter.Count == 0 || string.IsNullOrEmpty(nicknameAfter))
-				{
-					return;
-				}
+			string editedName = _userService.GetNicknameMatchingClanRole(member);
 
-				string editedName = _userService.UpdateName(member, member.DisplayName); // TODO: what does this do? Does this update the display name based on the nickname or something else?
+			if (!string.IsNullOrEmpty(editedName) && !editedName.Equals(member.DisplayName, StringComparison.Ordinal))
+			{
+				_logger.LogInformation("Nickname {Nickname} of {Username} does not follow the server rules; correcting it.", member.DisplayName, member.Username);
 
-				if (!string.IsNullOrEmpty(editedName) && !editedName.Equals(member.DisplayName, StringComparison.Ordinal))
+				try
 				{
 					await _userService.ChangeMemberNickname(member, editedName);
 				}
+				catch (UnauthorizedAccessException ex)
+				{
+					// Members ranked above the bot, and the server owner, can't be renamed by the bot.
+					_logger.LogWarning(ex, "Not allowed to change the nickname of {Username} to {Nickname}: their role is above the bot's role or they own the server.", member.Username, editedName);
+				}
 			}
-			catch (Exception ex)
+			else
 			{
-				_logger.LogError(ex, "An error occured while processing the updated member. {DisplayName} ({Id})", member.DisplayName, member.Id);
+				_logger.LogDebug("Nickname {Nickname} of {Username} already follows the server rules; nothing to change.", member.DisplayName, member.Username);
 			}
-		});
+		}, userId: member.Id, username: member.Username);
 	}
 
 	internal async Task HandleMemberRemoved(IDiscordGuild guild, IDiscordMember member)
 	{
-		await ExecuteIfAllowedAsync(guild, async () =>
+		await ExecuteIfAllowedAsync("GuildMemberRemoved", guild, async () =>
 		{
-			IDiscordChannel oudLedenChannel = await _channelService.GetOudLedenChannel();
-
-			if (oudLedenChannel == null)
-			{
-				_logger.LogWarning("Could not find the Oud Leden channel. Cannot log member removal for {MemberName} ({MemberId})", member.DisplayName, member.Id);
-				return;
-			}
-
 			IReadOnlyDictionary<ulong, IDiscordRole> serverRoles = guild.Roles;
+			IEnumerable<IDiscordRole> roles = member.Roles;
+			string roleList = GetCommaSeperatedRoleList(serverRoles, roles);
 
-			if (serverRoles == null || serverRoles.Count <= 0)
+			// Logged before the channel checks, so a departure is always logged.
+			_logger.LogInformation("Member {Username} ({Nickname}) left the server. Roles: {Roles}.", member.Username, member.DisplayName, roleList);
+
+			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.OldMembers), _logger, "Old Members channel", out IDiscordChannel oudLedenChannel) ||
+				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Welcome), _logger, "Welcome channel", out IDiscordChannel welcomeChannel))
 			{
-				_logger.LogWarning("Could not find server roles. Cannot log member removal for {MemberName} ({MemberId})", member.DisplayName, member.Id);
 				return;
 			}
-
-			IEnumerable<IDiscordRole> roles = member.Roles;
 
 			if (roles.Any(role => role.Id.Equals(_options.RoleIds.Noob)))
 			{
-				IDiscordRole noobRole = guild.GetRole(_options.RoleIds.Noob);
-				await CleanWelcomeChannel(guild, member, noobRole);
+				_logger.LogInformation("Member {Username} left during registration; cleaning up the welcome channel.", member.Username);
+				await _channelService.CleanChannelAsync(welcomeChannel, member);
 			}
 
 			List<DEF> fields = [];
@@ -269,7 +306,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			{
 				Inline = true,
 				Name = "Rollen:",
-				Value = GetCommaSeperatedRoleList(serverRoles, roles)
+				Value = roleList
 			});
 
 			EmbedOptions embedOptions = new()
@@ -279,7 +316,192 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			};
 
 			await _messageService.CreateEmbed(oudLedenChannel, embedOptions);
-		});
+		}, userId: member.Id, username: member.Username);
+	}
+
+	/// <summary>
+	/// Asks for the WoTB player name until it matches at least one account. Returns <c>null</c> when the member did not
+	/// answer in time (they are removed from the server), gave an empty answer, or after <see cref="MaxRegistrationAttempts"/> attempts.
+	/// </summary>
+	private async Task<IReadOnlyList<WotbAccountListItem>?> FindMatchingAccountsAsync(IDiscordChannel channel, IDiscordUser user, IDiscordGuild guild)
+	{
+		for (int attempt = 1; attempt <= MaxRegistrationAttempts; attempt++)
+		{
+			string question = attempt == 1
+				? $"{user.Mention} Wat is je WoTB-spelersnaam?"
+				: $"**We konden je opgegeven WoTB-spelersnaam niet vinden. Kun je het nog eens proberen?** \n{user.Mention} Wat is je WoTB-spelersnaam?";
+
+			string? playerName = await _messageService.AskQuestion(channel, user, question, TimeSpan.FromDays(_options.NewPlayerWaitTimeInDays));
+
+			if (playerName == null)
+			{
+				await RemoveUnresponsiveMemberAsync(channel, user, guild);
+				return null;
+			}
+
+			if (string.IsNullOrWhiteSpace(playerName))
+			{
+				_logger.LogInformation("Registration of {Username} stopped: no player name given.", user.Username);
+				_botState!.SetWaitingForModerator(user.Id, true);
+				return null;
+			}
+
+			IReadOnlyList<WotbAccountListItem> searchResults = await _accountRepository.SearchByNameAsync(SearchType.StartsWith, playerName);
+
+			if (searchResults.Count > 0)
+			{
+				_logger.LogInformation("{Username} answered player name {PlayerName}: {Count} matching WoTB account(s).", user.Username, playerName, searchResults.Count);
+				return searchResults;
+			}
+
+			_logger.LogInformation("{Username} answered player name {PlayerName}: no matching WoTB account (attempt {Attempt} of {MaxAttempts}).", user.Username, playerName, attempt, MaxRegistrationAttempts);
+		}
+
+		await StopRegistrationAsync(channel, user, "no matching WoTB player name");
+		return null;
+	}
+
+	/// <summary>
+	/// Removes a new member who did not answer within <see cref="BotOptions.NewPlayerWaitTimeInDays"/> and cleans the channel.
+	/// </summary>
+	private async Task RemoveUnresponsiveMemberAsync(IDiscordChannel channel, IDiscordUser user, IDiscordGuild guild)
+	{
+		await _messageService.SayNoResponse(channel);
+		_logger.LogInformation("No answer from {Username} within {WaitDays} day(s); removing them from the server.", user.Username, _options.NewPlayerWaitTimeInDays);
+		IDiscordMember? member = await guild.GetMemberAsync(user.Id);
+
+		if (member != null)
+		{
+			await KickOrBanAndUnbanAsync(member, user, guild);
+		}
+		else
+		{
+			_logger.LogInformation("{Username} already left the server.", user.Username);
+		}
+
+		await _channelService.CleanChannelAsync(channel);
+	}
+
+	/// <summary>
+	/// Kicks the member; when kicking fails, bans and immediately unbans them instead.
+	/// </summary>
+	private async Task KickOrBanAndUnbanAsync(IDiscordMember member, IDiscordUser user, IDiscordGuild guild)
+	{
+		try
+		{
+			await member.RemoveAsync("[New member] No answer");
+			_logger.LogInformation("Kicked {Username} for not answering.", member.Username);
+			return;
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not kick {Username}; trying a ban followed by an unban instead.", member.Username);
+		}
+
+		try
+		{
+			await guild.BanMemberAsync(member);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Could not remove {Username} from the server: kicking and banning both failed. Check the Kick Members and Ban Members permissions and the bot's role position.", member.Username);
+			return;
+		}
+
+		try
+		{
+			await guild.UnbanMemberAsync(user);
+			_logger.LogInformation("Removed {Username} by a ban followed by an unban.", member.Username);
+			return;
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not unban {Username} through the guild; retrying through the user.", member.Username);
+		}
+
+		try
+		{
+			await user.UnbanAsync(guild);
+			_logger.LogInformation("Removed {Username} by a ban followed by an unban.", member.Username);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "{Username} was banned but could not be unbanned; unban them manually.", member.Username);
+		}
+	}
+
+	private async Task StopRegistrationAsync(IDiscordChannel channel, IDiscordUser user, string reason)
+	{
+		_logger.LogWarning("Registration of {Username} stopped after {MaxAttempts} attempts: {Reason}. They keep the Noob role until a moderator helps them.", user.Username, MaxRegistrationAttempts, reason);
+		_botState!.SetWaitingForModerator(user.Id, true);
+		await channel.SendMessageAsync($"{user.Mention} Het is niet gelukt om je WoTB-account te vinden. Een moderator helpt je zo snel mogelijk verder.");
+	}
+	private async Task<WotbAccountListItem?> SelectAccountAsync(IReadOnlyList<WotbAccountListItem> accounts, IDiscordChannel channel, IDiscordUser user)
+	{
+		if (accounts.Count == 1)
+		{
+			return accounts[0];
+		}
+
+		StringBuilder sb = new();
+		int counter = 0;
+
+		for (int i = 0; i < accounts.Count; i++)
+		{
+			WotbAccountListItem account = accounts[i];
+			WotbAccountInfo? accountInfo = await _accountRepository.GetByIdAsync(account.AccountId);
+			WotbAccountClanInfo? clanInfo = null;
+
+			if (accountInfo != null)
+			{
+				clanInfo = await _clanRepository.GetAccountClanInfoAsync(accountInfo.AccountId);
+			}
+
+			string? clanTag = clanInfo?.Clan?.Tag;
+			string clan = (!string.IsNullOrEmpty(clanTag) ? $" `{clanTag}`" : string.Empty);
+			sb.AppendLine($"{(++counter)}. {accountInfo?.Nickname}{clan}");
+		}
+
+		_logger.LogDebug("Asking {Username} to choose one of {Count} matching accounts.", user.Username, counter);
+
+		for (int attempt = 1; attempt <= MaxRegistrationAttempts; attempt++)
+		{
+			int selected = await _messageService.WaitForReply(channel, user, sb.ToString(), [.. accounts.Select(account => account.Nickname)]);
+
+			if (selected >= 0 && selected < accounts.Count)
+			{
+				return accounts[selected];
+			}
+
+			_logger.LogDebug("{Username} gave no valid choice (attempt {Attempt} of {MaxAttempts}).", user.Username, attempt, MaxRegistrationAttempts);
+		}
+
+		await StopRegistrationAsync(channel, user, "no valid account choice");
+		return null;
+	}
+
+	private async Task ProcessAccountInfoAsync(WotbAccountListItem account, IDiscordMember member)
+	{
+		string clanTag = string.Empty;
+		WotbAccountClanInfo? clanInfo = await _clanRepository.GetAccountClanInfoAsync(account.AccountId);
+
+		if (clanInfo == null)
+		{
+			_logger.LogDebug("No clan information for WoTB player {PlayerName} ({AccountId}); the nickname of {Username} is set without a clan tag.", account.Nickname, account.AccountId, member.Username);
+		}
+		else if (clanInfo.ClanId.HasValue && _options.ClanIds.Contains(clanInfo.ClanId.Value))
+		{
+			// The bot cannot verify that the member owns this WoTB account (anyone can give any player name), so a deputy
+			// checks it before giving the clan role.
+			_logger.LogInformation("{Username} is in clan {ClanTag}; asked to request the clan role from a deputy.", member.Username, clanInfo.Clan.Tag);
+			await TrySendPrivateMessageAsync(member, "Indien je echt van **" + clanInfo.Clan.Tag + "** bent dan moet je even vragen of iemand jouw de **" + clanInfo.Clan.Tag + "** rol wilt geven.");
+		}
+		else if (clanInfo.Clan != null && clanInfo.Clan.Tag != null)
+		{
+			clanTag = clanInfo.Clan.Tag;
+		}
+
+		await _userService.ChangeMemberNickname(member, UserService.FormatNickname(clanTag, account.Nickname));
 	}
 
 	private static string GetCommaSeperatedRoleList(IReadOnlyDictionary<ulong, IDiscordRole> serverRoles, IEnumerable<IDiscordRole> memberRoles)
@@ -309,39 +531,5 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		}
 
 		return sbRoles.ToString();
-	}
-
-	private async Task CleanWelcomeChannel(IDiscordGuild guild, IDiscordMember member, IDiscordRole noobRole)
-	{
-		IReadOnlyCollection<IDiscordMember> allMembers = await guild.GetAllMembersAsync();
-		bool atLeastOneOtherPlayerWithNoobRole = false;
-
-		foreach (var _ in from IDiscordMember m in allMembers
-						  where m.Roles.Contains(noobRole)
-						  select new
-						  {
-						  })
-		{
-			atLeastOneOtherPlayerWithNoobRole = true;
-		}
-
-		if (atLeastOneOtherPlayerWithNoobRole)
-		{
-			await _channelService.CleanWelkomChannel(member.Id);
-		}
-		else
-		{
-			await _channelService.CleanWelkomChannel();
-		}
-	}
-
-	private async Task ExecuteIfAllowedAsync(IDiscordGuild guild, Func<Task> action)
-	{
-		if (_botState.IgnoreEvents || guild.Id != _options.ServerId)
-		{
-			return;
-		}
-
-		await action();
 	}
 }
