@@ -435,7 +435,7 @@ public class BotEventHandlerTests
 	}
 
 	[TestMethod]
-	public void HandleSocketErrored_LogsError()
+	public void HandleSocketErrored_LogsWarning_WhenTheSocketFails()
 	{
 		// Arrange.
 		Exception exception = new("socket failed");
@@ -445,9 +445,9 @@ public class BotEventHandlerTests
 
 		// Assert.
 		_loggerMock!.Received(1).Log(
-			LogLevel.Error,
+			LogLevel.Warning,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Gateway connection error.")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Gateway connection error")),
 			exception,
 			Arg.Any<Func<object, Exception?, string>>());
 	}
