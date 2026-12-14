@@ -22,6 +22,13 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 	/// </summary>
 	internal const string DefaultBotName = "NLBE-Bot";
 
+	/// <summary>
+	/// How long a failed check waits before it runs again, so a lasting failure is not repeated on every heartbeat.
+	/// </summary>
+	internal static readonly TimeSpan RetryDelay = TimeSpan.FromHours(1);
+
+	private DateTime? _retryNotBefore;
+
 	private readonly IUserService _userService = userService ?? throw new ArgumentNullException(nameof(userService));
 	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
 	private readonly IBotState _botState = botState ?? throw new ArgumentNullException(nameof(botState));
@@ -32,6 +39,12 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 	{
 		if (!ShouldVerifyServerNicknames(now, _botState.LasTimeServerNicknamesWereVerified))
 		{
+			return;
+		}
+
+		if (now < _retryNotBefore)
+		{
+			_logger.LogDebug("Daily nickname check waits until {RetryAt} after a failure.", _retryNotBefore);
 			return;
 		}
 
@@ -69,21 +82,42 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			IReadOnlyCollection<IDiscordMember> members = await guild.GetAllMembersAsync();
 			List<IDiscordMember> invalidPlayerMatches = [];
 			Dictionary<IDiscordMember, string> invalidPlayerClanMatches = [];
+			int skipped = 0;
 
 			_logger.LogInformation("Checking the nicknames of {MemberCount} server members.", members.Count);
 
 			foreach (IDiscordMember member in members)
 			{
-				await EvaluateMember(memberRole, invalidPlayerMatches, invalidPlayerClanMatches, member);
+				if (!await TryEvaluateMember(memberRole, invalidPlayerMatches, invalidPlayerClanMatches, member))
+				{
+					skipped++;
+				}
 			}
 
-			await NotifyNicknameIssues(bottestChannel, guild, invalidPlayerMatches, invalidPlayerClanMatches);
+			await NotifyNicknameIssues(bottestChannel, guild, invalidPlayerMatches, invalidPlayerClanMatches, skipped);
+			_retryNotBefore = null;
 			return true;
 		}
 		catch (Exception ex)
 		{
 			_botState.LasTimeServerNicknamesWereVerified = lastSuccessfull; // Reset the last successful verification time to the last known good state.
-			_logger.LogError(ex, "An error occurred while verifying all server nicknames; the check will be retried.");
+			_retryNotBefore = now + RetryDelay;
+			_logger.LogError(ex, "An error occurred while verifying all server nicknames; the check will be retried at {RetryAt}.", _retryNotBefore);
+			return false;
+		}
+	}
+
+	/// <returns>Whether the member could be checked; an API error for one member (such as a nickname the API refuses to search for) skips only that member.</returns>
+	private async Task<bool> TryEvaluateMember(IDiscordRole memberRole, List<IDiscordMember> invalidPlayerMatches, Dictionary<IDiscordMember, string> invalidPlayerClanMatches, IDiscordMember member)
+	{
+		try
+		{
+			await EvaluateMember(memberRole, invalidPlayerMatches, invalidPlayerClanMatches, member);
+			return true;
+		}
+		catch (InvalidOperationException ex)
+		{
+			_logger.LogWarning(ex, "Nickname {Nickname} of {Username} could not be checked and is skipped.", member.DisplayName, member.Username);
 			return false;
 		}
 	}
@@ -110,12 +144,12 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		}
 	}
 
-	private async Task NotifyNicknameIssues(IDiscordChannel bottestChannel, IDiscordGuild guild, List<IDiscordMember> invalidPlayerMatches, Dictionary<IDiscordMember, string> invalidPlayerClanMatches)
+	private async Task NotifyNicknameIssues(IDiscordChannel bottestChannel, IDiscordGuild guild, List<IDiscordMember> invalidPlayerMatches, Dictionary<IDiscordMember, string> invalidPlayerClanMatches, int skipped)
 	{
 		if (invalidPlayerClanMatches.Count + invalidPlayerMatches.Count == 0)
 		{
 			await bottestChannel.SendMessageAsync("De gebruikersbijnamen zijn nagekeken; geen wijzigingen waren nodig.");
-			_logger.LogInformation("All nicknames have been reviewed; no changes were necessary.");
+			_logger.LogInformation("All nicknames have been reviewed; no changes were necessary ({Skipped} skipped).", skipped);
 			return;
 		}
 
@@ -167,8 +201,8 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			}
 		}
 
-		_logger.LogInformation("Nickname check summary: {Changed} changed, {Failed} failed, {NotAllowed} not allowed, {NotFound} without matching WoTB player, {PrivateMessagesSent} private messages sent.",
-			changed, failed, notAllowed, invalidPlayerMatches.Count, privateMessagesSent);
+		_logger.LogInformation("Nickname check summary: {Changed} changed, {Failed} failed, {NotAllowed} not allowed, {NotFound} without matching WoTB player, {Skipped} skipped, {PrivateMessagesSent} private messages sent.",
+			changed, failed, notAllowed, invalidPlayerMatches.Count, skipped, privateMessagesSent);
 	}
 
 	private async Task<bool> SendPrivateMessageToUpdateNickname(IDiscordMember member, IDiscordGuild guild)
