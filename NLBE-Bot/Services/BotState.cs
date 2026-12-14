@@ -166,6 +166,44 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 		}
 	}
 
+	public DateTimeOffset? GetRegistrationStarted(ulong memberId)
+	{
+		lock (_lock)
+		{
+			return _data.RegistrationsStarted.TryGetValue(memberId, out DateTimeOffset started) ? started : null;
+		}
+	}
+
+	public IReadOnlyCollection<ulong> GetMembersRegistering()
+	{
+		lock (_lock)
+		{
+			return [.. _data.RegistrationsStarted.Keys];
+		}
+	}
+
+	public void SetRegistrationStarted(ulong memberId, DateTimeOffset? started)
+	{
+		lock (_lock)
+		{
+			bool changed = started.HasValue
+				? !_data.RegistrationsStarted.TryGetValue(memberId, out DateTimeOffset current) || current != started.Value
+				: _data.RegistrationsStarted.Remove(memberId);
+
+			if (!changed)
+			{
+				return;
+			}
+
+			if (started.HasValue)
+			{
+				_data.RegistrationsStarted[memberId] = started.Value;
+			}
+
+			SaveIfEnabled();
+		}
+	}
+
 	private void SaveIfEnabled()
 	{
 		if (_autoSave)
@@ -241,7 +279,7 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 		}
 
 		_data = data;
-		_logger.LogInformation("Bot state loaded from {StateFile}: IgnoreEvents={IgnoreEvents}, IgnoreCommands={IgnoreCommands}, members waiting for a moderator: {WaitingCount}.",
-			_stateFile, data.IgnoreEvents, data.IgnoreCommands, data.MembersWaitingForModerator.Count);
+		_logger.LogInformation("Bot state loaded from {StateFile}: IgnoreEvents={IgnoreEvents}, IgnoreCommands={IgnoreCommands}, members waiting for a moderator: {WaitingCount}, registrations running: {RegisteringCount}.",
+			_stateFile, data.IgnoreEvents, data.IgnoreCommands, data.MembersWaitingForModerator.Count, data.RegistrationsStarted.Count);
 	}
 }

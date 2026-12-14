@@ -234,6 +234,56 @@ public class BotStateTests
 	}
 
 	[TestMethod]
+	public void SetRegistrationStarted_RemembersAndForgetsTheStart()
+	{
+		// Arrange.
+		BotState state = new(_loggerMock, Path.GetTempFileName(), autoSave: false);
+		DateTimeOffset started = new(2026, 12, 14, 7, 0, 0, TimeSpan.Zero);
+
+		// Act.
+		state.SetRegistrationStarted(1, started);
+		state.SetRegistrationStarted(1, started);
+		state.SetRegistrationStarted(2, started);
+		state.SetRegistrationStarted(2, null);
+		state.SetRegistrationStarted(3, null);
+
+		// Assert.
+		Assert.AreEqual(started, state.GetRegistrationStarted(1));
+		Assert.IsNull(state.GetRegistrationStarted(2));
+		CollectionAssert.AreEqual(new ulong[] { 1 }, state.GetMembersRegistering().ToArray());
+	}
+
+	[TestMethod]
+	public async Task SetRegistrationStarted_SavesTheState_WhenAutoSaveIsOn()
+	{
+		// Arrange.
+		string tempFile = Path.GetTempFileName();
+		BotState state = new(_loggerMock, tempFile);
+		DateTimeOffset started = new(2026, 12, 14, 7, 0, 0, TimeSpan.Zero);
+
+		try
+		{
+			// Act.
+			state.SetRegistrationStarted(42, started);
+			BotState loaded = new(_loggerMock, tempFile, autoSave: false);
+
+			// The save runs in the background; wait until it is written.
+			for (int attempt = 0; attempt < 100 && loaded.GetRegistrationStarted(42) == null; attempt++)
+			{
+				await Task.Delay(20, TestContext.CancellationToken);
+				loaded = await TryLoadAsync(tempFile);
+			}
+
+			// Assert.
+			Assert.AreEqual(started, loaded.GetRegistrationStarted(42));
+		}
+		finally
+		{
+			await DeleteWhenSavedAsync(tempFile);
+		}
+	}
+
+	[TestMethod]
 	public async Task SetWaitingForModerator_SavesTheState_WhenAutoSaveIsOn()
 	{
 		// Arrange.
@@ -377,7 +427,7 @@ public class BotStateTests
 			_loggerMock.Received(1).Log(
 				LogLevel.Information,
 				Arg.Any<EventId>(),
-				Arg.Is<object>(v => v!.ToString()! == $"Bot state loaded from {tempFile}: IgnoreEvents=True, IgnoreCommands=False, members waiting for a moderator: 2."),
+				Arg.Is<object>(v => v!.ToString()! == $"Bot state loaded from {tempFile}: IgnoreEvents=True, IgnoreCommands=False, members waiting for a moderator: 2, registrations running: 0."),
 				null,
 				Arg.Any<Func<object, Exception?, string>>());
 		}

@@ -21,7 +21,7 @@ A Discord bot for the NLBE World of Tanks Blitz community server. It runs as a W
 ## Features
 
 - **Member management:** welcomes new members, links their Discord account to their in-game player, gives them the member role after they accept the rules, and checks every day that nicknames still match their World of Tanks Blitz player.
-- **Catching up after downtime:** on startup and after a reconnect, the bot registers members who joined or whose registration was interrupted while it was offline, accepts the rules for members who reacted meanwhile, and checks replay uploads it missed (see [Catching up after downtime](docs/user-management.md#catching-up-after-downtime)).
+- **Catching up after downtime:** on startup and after a reconnect, the bot registers members who joined while it was offline and resumes interrupted registrations without asking again, lists members who waited too long in the Bot Test channel, accepts the rules for members who reacted meanwhile, and checks replay uploads it missed (see [Catching up after downtime](docs/user-management.md#catching-up-after-downtime)).
 - **Replays and Hall of Fame:** posts the results of uploaded `.wotbreplay` files and keeps the Hall of Fame per tier up to date.
 - **Player and clan info:** `nlbe user`, `nlbe userlist`, `nlbe playerinfo`, `nlbe clan`, `nlbe clanmembers`.
 - **Other commands:** `nlbe map`, `nlbe bonuscode`. Run `nlbe help` in Discord for the full list.

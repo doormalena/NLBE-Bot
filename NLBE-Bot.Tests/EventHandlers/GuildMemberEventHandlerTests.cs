@@ -30,6 +30,10 @@ public class GuildMemberEventHandlerTests
 	private IClansRepository? _clansRepository;
 	private GuildMemberEventHandler? _handler;
 	private IBotState? _botStateMock;
+	private TimeProvider? _timeProvider;
+
+	/// <summary>The fixed time of the tests.</summary>
+	private static readonly DateTimeOffset Now = new(2026, 12, 14, 6, 0, 0, TimeSpan.Zero);
 
 	[TestInitialize]
 	public void Setup()
@@ -58,6 +62,7 @@ public class GuildMemberEventHandlerTests
 		_messageServiceMock = Substitute.For<IMessageService>();
 		_accountsRepository = Substitute.For<IAccountsRepository>();
 		_clansRepository = Substitute.For<IClansRepository>();
+		_timeProvider = new FixedTimeProvider(Now);
 
 		_handler = new GuildMemberEventHandler(
 			_loggerMock,
@@ -66,7 +71,8 @@ public class GuildMemberEventHandlerTests
 			_userServiceMock,
 			_messageServiceMock,
 			_accountsRepository,
-			_clansRepository
+			_clansRepository,
+			_timeProvider
 		);
 	}
 
@@ -1067,32 +1073,168 @@ public class GuildMemberEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task CatchUpRegistrations_RegistersMembersWithoutRoles_AndResumesInterruptedRegistrations()
+	public async Task CatchUpRegistrations_WelcomesNewMembers_ResumesStartedRegistrationsSilently_AndListsMembersWhoWaitedTooLong()
 	{
 		// Arrange.
 		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember joinedWhileOffline, IDiscordUser user, _) = ArrangeRegistration();
+		IDiscordChannel botTestChannel = ArrangeBotTestChannel(guild);
+		joinedWhileOffline.Roles.Returns([]);
+		joinedWhileOffline.JoinedAt.Returns(Now.AddHours(-1));
+
 		IDiscordMember interrupted = CreateMember(1001, "Interrupted", _options!.Value.RoleIds.Noob);
 		IDiscordUser interruptedUser = Substitute.For<IDiscordUser>();
 		_discordClientMock!.GetUserAsync(interrupted.Id).Returns(Task.FromResult(interruptedUser));
-		joinedWhileOffline.Roles.Returns([]);
+		_botStateMock!.GetRegistrationStarted(interrupted.Id).Returns(Now.AddHours(-2));
+
+		IDiscordMember old = CreateMember(1004, "Old", _options.Value.RoleIds.Noob);
+		old.JoinedAt.Returns(new DateTimeOffset(2023, 1, 20, 20, 5, 50, TimeSpan.Zero));
+
 		IDiscordMember member = CreateMember(1002, "Member", OtherRoleId);
 		IDiscordMember bot = CreateMember(1003, "Bot", true);
-		guild.GetAllMembersAsync().Returns([joinedWhileOffline, interrupted, member, bot]);
-		_botStateMock!.GetMembersWaitingForModerator().Returns([]);
+		guild.GetAllMembersAsync().Returns([joinedWhileOffline, interrupted, old, member, bot]);
+		_botStateMock.GetMembersWaitingForModerator().Returns([]);
+		_botStateMock.GetMembersRegistering().Returns([]);
+		welcomeChannel.GetMessagesAsync().Returns(Task.FromResult<IReadOnlyList<IDiscordMessage>>([]));
 		_messageServiceMock!.AskQuestion(welcomeChannel, Arg.Any<IDiscordUser>(), Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>(string.Empty));
+		_messageServiceMock.WaitForAnswer(welcomeChannel, Arg.Any<IDiscordUser>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>(string.Empty));
 
 		// Act.
 		await _handler!.CatchUpRegistrations(_discordClientMock, guild);
 		await _handler.ResumedRegistrations;
 
 		// Assert.
-		await _messageServiceMock.Received(1).AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>());
-		await _messageServiceMock.Received(1).AskQuestion(welcomeChannel, interruptedUser, Arg.Any<string>(), Arg.Any<TimeSpan>());
-		await _messageServiceMock.Received(2).AskQuestion(welcomeChannel, Arg.Any<IDiscordUser>(), Arg.Any<string>(), Arg.Any<TimeSpan>());
+		await _messageServiceMock.Received(1).AskQuestion(welcomeChannel, user, Arg.Any<string>(), TimeSpan.FromDays(1));
 		await joinedWhileOffline.Received(1).GrantRoleAsync(Arg.Any<IDiscordRole>());
-		await interrupted.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
+		_botStateMock.Received(1).SetRegistrationStarted(joinedWhileOffline.Id, Now);
 		await welcomeChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("welkom op de NLBE Discord-server")));
-		await welcomeChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("door een storing van de bot is je registratie niet afgerond")));
+
+		await _messageServiceMock.Received(1).WaitForAnswer(welcomeChannel, interruptedUser, TimeSpan.FromHours(22));
+		await _messageServiceMock.DidNotReceive().AskQuestion(welcomeChannel, interruptedUser, Arg.Any<string>(), Arg.Any<TimeSpan>());
+		await interrupted.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
+		await welcomeChannel.DidNotReceive().SendMessageAsync(Arg.Is<string>(s => s!.Contains("door een storing")));
+
+		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("**1** lid heeft de registratie niet afgerond") &&
+																			  s.Contains("- **Old**: lid sinds 20-01-2023 (1423 dagen)") &&
+																			  s.Contains("overweeg ze van de server te verwijderen")));
+		_botStateMock.Received(1).SetWaitingForModerator(old.Id, true);
+		await _messageServiceMock.DidNotReceive().AskQuestion(Arg.Any<IDiscordChannel>(), Arg.Is<IDiscordUser>(u => u.Id == old.Id), Arg.Any<string>(), Arg.Any<TimeSpan>());
+	}
+
+	[TestMethod]
+	public async Task CatchUpRegistrations_AsksAgain_WhenTheMemberPostedWhileTheRegistrationWasInterrupted()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, _) = ArrangeRegistration();
+		member.Roles.Returns([]);
+		_botStateMock!.GetRegistrationStarted(member.Id).Returns(Now.AddHours(-2));
+		_botStateMock.GetMembersWaitingForModerator().Returns([]);
+		_botStateMock.GetMembersRegistering().Returns([1000UL]);
+		guild.GetAllMembersAsync().Returns([member]);
+
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.Id.Returns(1000UL);
+		IDiscordMessage answer = Substitute.For<IDiscordMessage>();
+		answer.Author.Returns(author);
+		answer.CreationTimestamp.Returns(Now.AddHours(-1));
+		welcomeChannel.GetMessagesAsync().Returns(Task.FromResult<IReadOnlyList<IDiscordMessage>>([answer]));
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>(string.Empty));
+
+		// Act.
+		await _handler!.CatchUpRegistrations(_discordClientMock!, guild);
+		await _handler.ResumedRegistrations;
+
+		// Assert.
+		await welcomeChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("door een storing van de bot is je antwoord niet verwerkt")));
+		await _messageServiceMock.Received(1).AskQuestion(welcomeChannel, user, Arg.Any<string>(), TimeSpan.FromDays(1));
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().WaitForAnswer(default!, default!, default);
+		await member.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
+	}
+
+	[TestMethod]
+	public async Task CatchUpRegistrations_RemovesTheMemberWithoutWaiting_WhenTheDeadlinePassedWhileTheBotWasOffline()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, _) = ArrangeRegistration();
+		member.Roles.Returns([]);
+		user.Id.Returns(1000UL);
+		_botStateMock!.GetRegistrationStarted(member.Id).Returns(Now.AddDays(-2));
+		_botStateMock.GetMembersWaitingForModerator().Returns([]);
+		_botStateMock.GetMembersRegistering().Returns([1000UL]);
+		guild.GetAllMembersAsync().Returns([member]);
+		guild.GetMemberAsync(user.Id).Returns(Task.FromResult<IDiscordMember?>(member));
+		welcomeChannel.GetMessagesAsync().Returns(Task.FromResult<IReadOnlyList<IDiscordMessage>>([]));
+
+		// Act.
+		await _handler!.CatchUpRegistrations(_discordClientMock!, guild);
+		await _handler.ResumedRegistrations;
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().WaitForAnswer(default!, default!, default);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().AskQuestion(default!, default!, default!, default);
+		await member.Received(1).RemoveAsync("[New member] No answer");
+		_botStateMock.Received(1).SetRegistrationStarted(member.Id, null);
+	}
+
+	[TestMethod]
+	public async Task HandleMemberAdded_AsksAModeratorToRemoveTheMember_WhenTheBotCannotRemoveThem()
+	{
+		// Arrange.
+		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, _) = ArrangeRegistration();
+		IDiscordChannel botTestChannel = ArrangeBotTestChannel(guild);
+		member.JoinedAt.Returns(Now);
+		user.Id.Returns(1000UL);
+		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>(null));
+		guild.GetMemberAsync(user.Id).Returns(Task.FromResult<IDiscordMember?>(member));
+		member.RemoveAsync(Arg.Any<string>()).Returns(_ => throw new InvalidOperationException("kick failed"));
+		guild.BanMemberAsync(member).Returns(_ => throw new InvalidOperationException("ban failed"));
+
+		// Act.
+		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
+
+		// Assert.
+		_botStateMock!.Received(1).SetWaitingForModerator(member.Id, true);
+		_botStateMock.Received(1).SetRegistrationStarted(member.Id, null);
+		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("**Tester** (lid sinds 14-12-2026)") && s.Contains("Verwijder dit lid handmatig")));
+	}
+
+	[TestMethod]
+	public async Task CatchUpRegistrations_ForgetsStartedRegistrations_WhenTheMemberRegisteredOrLeft()
+	{
+		// Arrange.
+		(IDiscordGuild guild, _, _, _, _) = ArrangeRegistration();
+		IDiscordMember registered = CreateMember(1001, "Registered", OtherRoleId);
+		guild.GetAllMembersAsync().Returns([registered]);
+		_botStateMock!.GetMembersWaitingForModerator().Returns([]);
+		_botStateMock.GetMembersRegistering().Returns([1001UL, 1002UL]);
+
+		// Act.
+		await _handler!.CatchUpRegistrations(_discordClientMock!, guild);
+
+		// Assert.
+		_botStateMock.Received(1).SetRegistrationStarted(1001UL, null);
+		_botStateMock.Received(1).SetRegistrationStarted(1002UL, null);
+	}
+
+	[TestMethod]
+	public void SplitIntoMessages_StartsANewMessage_WhenTheNextLineDoesNotFit()
+	{
+		// Arrange.
+		string longLine = new('x', 1000);
+
+		// Act.
+		List<string> messages = GuildMemberEventHandler.SplitIntoMessages(["header", longLine, longLine]);
+
+		// Assert.
+		Assert.HasCount(2, messages);
+		Assert.AreEqual("header\n" + longLine, messages[0]);
+		Assert.AreEqual(longLine, messages[1]);
+	}
+
+	private IDiscordChannel ArrangeBotTestChannel(IDiscordGuild guild)
+	{
+		IDiscordChannel botTestChannel = Substitute.For<IDiscordChannel>();
+		guild.GetChannel(_options!.Value.ChannelIds.BotTest).Returns(botTestChannel);
+		return botTestChannel;
 	}
 
 	[TestMethod]
@@ -1211,18 +1353,20 @@ public class GuildMemberEventHandlerTests
 	{
 		// Act & Assert.
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			  new GuildMemberEventHandler(null!, _options!, _channelServiceMock!, _userServiceMock!, _messageServiceMock!, _accountsRepository!, _clansRepository!));
+			  new GuildMemberEventHandler(null!, _options!, _channelServiceMock!, _userServiceMock!, _messageServiceMock!, _accountsRepository!, _clansRepository!, _timeProvider!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			  new GuildMemberEventHandler(_loggerMock!, null!, _channelServiceMock!, _userServiceMock!, _messageServiceMock!, _accountsRepository!, _clansRepository!));
+			  new GuildMemberEventHandler(_loggerMock!, null!, _channelServiceMock!, _userServiceMock!, _messageServiceMock!, _accountsRepository!, _clansRepository!, _timeProvider!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			  new GuildMemberEventHandler(_loggerMock!, _options!, null!, _userServiceMock!, _messageServiceMock!, _accountsRepository!, _clansRepository!));
+			  new GuildMemberEventHandler(_loggerMock!, _options!, null!, _userServiceMock!, _messageServiceMock!, _accountsRepository!, _clansRepository!, _timeProvider!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			  new GuildMemberEventHandler(_loggerMock!, _options!, _channelServiceMock!, null!, _messageServiceMock!, _accountsRepository!, _clansRepository!));
+			  new GuildMemberEventHandler(_loggerMock!, _options!, _channelServiceMock!, null!, _messageServiceMock!, _accountsRepository!, _clansRepository!, _timeProvider!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			  new GuildMemberEventHandler(_loggerMock!, _options!, _channelServiceMock!, _userServiceMock!, null!, _accountsRepository!, _clansRepository!));
+			  new GuildMemberEventHandler(_loggerMock!, _options!, _channelServiceMock!, _userServiceMock!, null!, _accountsRepository!, _clansRepository!, _timeProvider!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			  new GuildMemberEventHandler(_loggerMock!, _options!, _channelServiceMock!, _userServiceMock!, _messageServiceMock!, null!, _clansRepository!));
+			  new GuildMemberEventHandler(_loggerMock!, _options!, _channelServiceMock!, _userServiceMock!, _messageServiceMock!, null!, _clansRepository!, _timeProvider!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-				  new GuildMemberEventHandler(_loggerMock!, _options!, _channelServiceMock!, _userServiceMock!, _messageServiceMock!, _accountsRepository!, null!));
+				  new GuildMemberEventHandler(_loggerMock!, _options!, _channelServiceMock!, _userServiceMock!, _messageServiceMock!, _accountsRepository!, null!, _timeProvider!));
+		Assert.ThrowsExactly<ArgumentNullException>(() =>
+				  new GuildMemberEventHandler(_loggerMock!, _options!, _channelServiceMock!, _userServiceMock!, _messageServiceMock!, _accountsRepository!, _clansRepository!, null!));
 	}
 }

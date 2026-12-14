@@ -304,6 +304,13 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		channel = channel ?? throw new ArgumentNullException(nameof(channel));
 
 		await channel.SendMessageAsync(question);
+		return await WaitForAnswer(channel, user, timeout);
+	}
+
+	public async Task<string?> WaitForAnswer(IDiscordChannel channel, IDiscordUser user, TimeSpan timeout)
+	{
+		channel = channel ?? throw new ArgumentNullException(nameof(channel));
+
 		IDiscordInteractivityResult<IDiscordMessage> message = await channel.GetNextMessageAsync(user, timeout);
 
 		if (message.TimedOut)

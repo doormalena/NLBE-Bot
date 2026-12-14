@@ -46,4 +46,16 @@ internal interface IBotState
 	public IReadOnlyCollection<ulong> GetMembersWaitingForModerator();
 
 	public void SetWaitingForModerator(ulong memberId, bool isWaiting);
+
+	/// <summary>
+	/// When the registration of a member who has not finished it started, so that after a restart the bot neither asks them again
+	/// nor gives them a new deadline; <c>null</c> when the bot did not start a registration for them.
+	/// </summary>
+	public DateTimeOffset? GetRegistrationStarted(ulong memberId);
+
+	/// <returns>A copy of the IDs of the members whose registration started and has not finished.</returns>
+	public IReadOnlyCollection<ulong> GetMembersRegistering();
+
+	/// <param name="started">When the registration started; <c>null</c> when it finished or stopped.</param>
+	public void SetRegistrationStarted(ulong memberId, DateTimeOffset? started);
 }
