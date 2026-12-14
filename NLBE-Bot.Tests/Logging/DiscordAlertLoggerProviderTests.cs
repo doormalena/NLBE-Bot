@@ -101,6 +101,19 @@ public class DiscordAlertLoggerProviderTests
 	}
 
 	[TestMethod]
+	public void Log_DoesNotQueue_WhenDSharpPlusReportsAClosedConnection()
+	{
+		// Arrange.
+		ILogger logger = _provider!.CreateLogger("DSharpPlus.BaseDiscordClient");
+
+		// Act.
+		logger.LogCritical(DSharpPlus.LoggerEvents.ConnectionClose, "Connection terminated ({CloseCode}, '{CloseMessage}'), reconnecting", 4000, "");
+
+		// Assert.
+		Assert.IsFalse(_queue!.Reader.TryRead(out _));
+	}
+
+	[TestMethod]
 	public void Log_QueuesOtherDSharpPlusErrors()
 	{
 		// Arrange.

@@ -294,17 +294,33 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 		}
 	}
 
+	private const int NormalClosure = 1000;
+
 	internal Task HandleSocketClosed(int closeCode, string closeMessage)
 	{
-		if (closeCode != 1000) // Abnormal closure
-		{
-			_logger.LogError("Socket closed unexpectedly. Code: {CloseCode}. Reason: {CloseMessage}.", closeCode, closeMessage);
-		}
-		else
+		if (closeCode == NormalClosure)
 		{
 			_logger.LogInformation("Socket closed normally. Code: {CloseCode}. Reason: {CloseMessage}.", closeCode, closeMessage);
 		}
+		else if (IsReconnectedByDSharpPlus(closeCode))
+		{
+			// Discord closes the connection now and then (e.g. code 4000); DSharpPlus reconnects by itself, so nothing to act on.
+			_logger.LogWarning("Socket closed unexpectedly. Code: {CloseCode}. Reason: {CloseMessage}. DSharpPlus reconnects.", closeCode, closeMessage);
+		}
+		else
+		{
+			_logger.LogError("Socket closed unexpectedly. Code: {CloseCode}. Reason: {CloseMessage}. DSharpPlus does not reconnect for this code: check the token, the gateway intents and the bot's settings in the Discord Developer Portal.", closeCode, closeMessage);
+		}
 
 		return Task.CompletedTask;
+	}
+
+	/// <summary>
+	/// With AutoReconnect, DSharpPlus reconnects after any close code below 4001 or from 5000 up. Codes 4001 to 4999 (e.g. 4004,
+	/// authentication failed, or 4014, disallowed intents) need someone to fix the bot's configuration.
+	/// </summary>
+	internal static bool IsReconnectedByDSharpPlus(int closeCode)
+	{
+		return closeCode < 4001 || closeCode >= 5000;
 	}
 }

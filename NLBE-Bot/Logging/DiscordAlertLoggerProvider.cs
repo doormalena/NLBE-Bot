@@ -50,12 +50,14 @@ internal sealed class DiscordAlertLoggerProvider(AlertQueue queue, IOptionsMonit
 	}
 
 	/// <summary>
-	/// DSharpPlus logs a rate-limited request as an error, but waits and sends it again by itself: nothing to act on, so it
-	/// is only written to the log, not alerted.
+	/// DSharpPlus logs a rate-limited request as an error, but waits and sends it again by itself; and it logs a closed
+	/// connection as critical, even when it reconnects by itself. Neither is alerted: a close that DSharpPlus does not recover
+	/// from is alerted by <see cref="EventHandlers.BotEventHandler"/> instead.
 	/// </summary>
-	internal static bool IsRetriedRequest(string category, EventId eventId)
+	internal static bool IsHandledByDSharpPlus(string category, EventId eventId)
 	{
-		return eventId == LoggerEvents.RatelimitHit && category.StartsWith("DSharpPlus", StringComparison.Ordinal);
+		return (eventId == LoggerEvents.RatelimitHit || eventId == LoggerEvents.ConnectionClose) &&
+			   category.StartsWith("DSharpPlus", StringComparison.Ordinal);
 	}
 
 	internal void Enqueue(string category, LogLevel level, string message, string template, Exception? exception)
@@ -101,7 +103,7 @@ internal sealed class DiscordAlertLoggerProvider(AlertQueue queue, IOptionsMonit
 
 		public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
 		{
-			if (!IsEnabled(logLevel) || IsRetriedRequest(category, eventId))
+			if (!IsEnabled(logLevel) || IsHandledByDSharpPlus(category, eventId))
 			{
 				return;
 			}
