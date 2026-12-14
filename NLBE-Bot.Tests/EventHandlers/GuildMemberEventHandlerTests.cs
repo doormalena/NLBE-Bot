@@ -17,6 +17,9 @@ using WorldOfTanksBlitzApi.Models;
 [TestClass]
 public class GuildMemberEventHandlerTests
 {
+	private static readonly ulong[] OldWelcomeMessageIds = [1004UL];
+	private static readonly ulong[] NewWelcomeMessageIds = [1000UL];
+
 	private const long NlbeClanId = 865;
 	private const long Nlbe2ClanId = 48814;
 
@@ -1129,7 +1132,7 @@ public class GuildMemberEventHandlerTests
 																			  s.Contains("- **Old**: lid sinds 20-01-2023 (1423 dagen)") &&
 																			  s.Contains("overweeg ze van de server te verwijderen")));
 		_botStateMock.Received(1).SetWaitingForModerator(old.Id, true);
-		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Is<IReadOnlyCollection<ulong>>(ids => ids.SequenceEqual(new[] { 1004UL })));
+		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Is<IReadOnlyCollection<ulong>>(ids => ids.SequenceEqual(OldWelcomeMessageIds)));
 		await _messageServiceMock.DidNotReceive().AskQuestion(Arg.Any<IDiscordChannel>(), Arg.Is<IDiscordUser>(u => u.Id == old.Id), Arg.Any<string>(), Arg.Any<TimeSpan>());
 	}
 
@@ -1185,7 +1188,7 @@ public class GuildMemberEventHandlerTests
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().WaitForAnswer(default!, default!, default);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().AskQuestion(default!, default!, default!, default);
 		await member.Received(1).RemoveAsync("[New member] No answer");
-		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Is<IReadOnlyCollection<ulong>>(ids => ids.SequenceEqual(new[] { 1000UL })));
+		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Is<IReadOnlyCollection<ulong>>(ids => ids.SequenceEqual(NewWelcomeMessageIds)));
 		_botStateMock.Received(1).SetRegistrationStarted(member.Id, null);
 	}
 

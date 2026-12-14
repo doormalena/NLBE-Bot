@@ -1,6 +1,7 @@
 namespace NLBE_Bot.Helpers;
 
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -83,9 +84,9 @@ public static class DiscordStringExtensions
 
 			if (!string.IsNullOrEmpty(line))
 			{
-				foreach (Match item in regex.Matches(tempString))
+				foreach (string url in regex.Matches(tempString).Select(match => match.Value))
 				{
-					tempString = tempString.Replace(item.Value, "[" + item.Value + "](" + item.Value + ")");
+					tempString = tempString.Replace(url, "[" + url + "](" + url + ")");
 				}
 			}
 
