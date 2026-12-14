@@ -103,6 +103,12 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	private TimeSpan WaitTime => TimeSpan.FromDays(_options.NewPlayerWaitTimeInDays);
 
 	/// <summary>
+	/// Mentions the Discord admin role, so the members who can act on a request in the BotTest channel are notified. The role is
+	/// only notified when it is mentionable or the bot has Mention Everyone.
+	/// </summary>
+	private string DiscordAdminMention => $"<@&{_options.RoleIds.DiscordAdmin}>";
+
+	/// <summary>
 	/// Catches up on registrations the bot missed or that were interrupted while it was offline, hung or restarted, without asking
 	/// anyone twice:
 	/// <list type="bullet">
@@ -189,7 +195,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			return;
 		}
 
-		List<string> lines = [$"**{members.Count}** {(members.Count == 1 ? "lid heeft" : "leden hebben")} de registratie niet afgerond en wacht al langer dan {_options.NewPlayerWaitTimeInDays} dag(en). De bot vraagt ze niet opnieuw; overweeg ze van de server te verwijderen:"];
+		List<string> lines = [$"{DiscordAdminMention} **{members.Count}** {(members.Count == 1 ? "lid heeft" : "leden hebben")} de registratie niet afgerond en wacht al langer dan {_options.NewPlayerWaitTimeInDays} dag(en). De bot vraagt ze niet opnieuw; overweeg ze van de server te verwijderen:"];
 		lines.AddRange(members.OrderBy(member => member.JoinedAt).Select(member =>
 			$"- **{member.Username}**: lid sinds {member.JoinedAt:dd-MM-yyyy} ({(int) (now - member.JoinedAt).TotalDays} dagen)"));
 
@@ -579,7 +585,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			return;
 		}
 
-		await botTestChannel.SendMessageAsync($"**{member.Username}** (lid sinds {member.JoinedAt:dd-MM-yyyy}) heeft niet binnen {_options.NewPlayerWaitTimeInDays} dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer het recht Kick Members en de positie van de rol van de bot). Verwijder dit lid handmatig.");
+		await botTestChannel.SendMessageAsync($"{DiscordAdminMention} **{member.Username}** (lid sinds {member.JoinedAt:dd-MM-yyyy}) heeft niet binnen {_options.NewPlayerWaitTimeInDays} dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer het recht Kick Members en de positie van de rol van de bot). Verwijder dit lid handmatig.");
 	}
 
 	/// <summary>
