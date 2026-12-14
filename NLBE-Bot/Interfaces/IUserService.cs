@@ -20,6 +20,13 @@ internal interface IUserService
 	/// </summary>
 	public string GetNicknameMatchingClanRole(IDiscordMember member);
 
+	/// <summary>
+	/// Applies the rule of <see cref="GetNicknameMatchingClanRole"/> to <paramref name="nickname"/> instead of the member's current
+	/// nickname, for example to the nickname the WoTB API expects: the clan role decides the NLBE tags, so the bot does not set a
+	/// nickname that its own clan role check would undo.
+	/// </summary>
+	public string ApplyClanRole(IDiscordMember member, string nickname);
+
 	public WotbPlayerNameInfo GetWotbPlayerNameFromDisplayName(string displayName);
 
 	/// <summary>Returns the nickname the server rules require for the WoTB player with exactly this name (<c>[CLAN] PlayerName</c>), or <c>null</c> when no such player exists.</summary>

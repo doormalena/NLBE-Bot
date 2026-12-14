@@ -216,6 +216,10 @@ flowchart TD
 
 Once a day, the bot checks that every member's nickname still matches an existing WoTB player and their current clan tag. Players change clans and names, so nicknames go out of date.
 
+The clan role decides the NLBE tags, as in the [member-updated flow](#member-updated): the check applies `UserService.ApplyClanRole` to the nickname the WoTB API expects. A member in an NLBE clan in the game but without the clan role keeps `[] Player`, and a member with a clan role keeps that role's tag whatever their clan in the game. Otherwise the check and the member-updated flow would undo each other's change. When the clan in the game differs from the clan role, the check reports it in the BotTest channel, so a deputy can give or take the role; the bot never changes roles itself.
+
+A WoTB API error for one member (for example `INVALID_SEARCH` for a nickname with spaces or brackets in the player name) skips only that member, with a warning that names the nickname. When the check fails as a whole, it waits an hour (`VerifyServerNicknamesJob.RetryDelay`) before it tries again.
+
 The job starts on Discord heartbeats (about every 40 seconds). `BotEventHandler` skips the first heartbeat after startup, loads the guild and runs each job in its own logging scope. The job decides for itself whether it is time to run: once per calendar day, compared with `IBotState.LasTimeServerNicknamesWereVerified`.
 
 ```mermaid
@@ -247,11 +251,13 @@ sequenceDiagram
                 US->>WG: SearchByNameAsync(Exact, name, 1)
                 opt account found
                     US->>WG: GetAccountClanInfoAsync
+                    J->>US: ApplyClanRole(member, expected)
                 end
             end
+            J->>MS: Report clan role mismatches in the BotTest channel
             J->>US: ChangeMemberNickname (tag mismatches)
             J->>MS: Private messages + report in the BotTest channel
-            Note over J,S: On an exception the timestamp is restored,<br/>so the next heartbeat tries again
+            Note over J,S: On an exception the timestamp is restored,<br/>and the check waits an hour before it tries again
         end
     end
 ```
@@ -269,13 +275,20 @@ flowchart TD
     eligible -->|yes| parse["Player name from the nickname<br/>'[TAG] Name' → 'Name'"]
     parse --> exact["UserService.GetExpectedNicknameAsync<br/>(exact search + clan info)"]
     exact -->|not found| notFound["List: no matching player"]
-    exact -->|found| clanInfo["Expected<br/>'[TAG] Nickname'"]
-    clanInfo --> same{"Nickname =<br/>expected?"}
+    exact -->|"API error"| skipped["Skip the member (Warning)"]
+    skipped --> loop
+    exact -->|found| clanInfo["In the game<br/>'[TAG] Nickname'"]
+    clanInfo --> role["UserService.ApplyClanRole:<br/>the clan role decides the NLBE tags"]
+    role --> roleSame{"Differs from<br/>the game?"}
+    roleSame -->|yes| roleMismatch["List: clan role mismatch"]
+    roleSame -->|no| same
+    roleMismatch --> same{"Nickname =<br/>expected?"}
     same -->|yes| loop
     same -->|no| mismatch["List: expected nickname"]
     notFound & mismatch --> loop
 
-    loop -->|all checked| any{"Any issues?"}
+    loop -->|all checked| reportR["BotTest: for each clan role mismatch,<br/>clan in the game vs. clan role"]
+    reportR --> any{"Any issues?"}
     any -->|no| okMsg(["BotTest: 'geen wijzigingen<br/>waren nodig'"])
     any -->|yes| fix["For each mismatch:<br/>ChangeMemberNickname"]
     fix -->|changed| reportC["BotTest: nickname changed<br/>from … to …"]
@@ -283,9 +296,9 @@ flowchart TD
     fix -->|"UnauthorizedAccessException<br/>(role above the bot, owner)"| dm1["Private message:<br/>please change your nickname"]
     reportC & countF & dm1 --> nf["For each not-found member:<br/>private message"]
     nf --> reportN["BotTest: no matching WoTB player;<br/>private message sent / could not be sent"]
-    reportN --> summary(["Information log: changed, failed,<br/>not allowed, not found, messages sent"])
+    reportN --> summary(["Information log: changed, failed, not allowed,<br/>not found, skipped, clan role mismatches, messages sent"])
 
-    mark -.->|exception| restore(["Restore the previous timestamp<br/>Error log → retry on the next heartbeat"])
+    mark -.->|exception| restore(["Restore the previous timestamp<br/>Error log → retry after an hour"])
 ```
 
 ## Catching up after downtime
