@@ -720,7 +720,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}
 
 		// The winner is cleared before posting: a second message cannot start a second event, and a failed post is left to a moderator instead of a random tank on top of it.
-		_botState.WeeklyEventWinner = null;
+		_botState!.WeeklyEventWinner = null;
 		await channel.SendMessageAsync("Top keuze! \uD83C\uDF89 De **" + chosenTank + "** wordt de tank van het nieuwe wekelijkse event. Ik zet hem meteen klaar!");
 
 		if (!await _weeklyEventService.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel))
