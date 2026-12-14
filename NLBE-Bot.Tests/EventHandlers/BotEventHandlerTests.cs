@@ -2,6 +2,7 @@ namespace NLBE_Bot.Tests.EventHandlers;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.EventHandlers;
 using NLBE_Bot.Interfaces;
@@ -339,8 +340,8 @@ public class BotEventHandlerTests
 		await _handler!.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now);
 
 		// Assert.
-		_loggerMock!.Received(1).BeginScope(Arg.Is<Dictionary<string, object>>(s => (string) s!["Event"] == "Job:VerifyServerNicknames"));
-		_loggerMock!.Received(1).BeginScope(Arg.Is<Dictionary<string, object>>(s => (string) s!["Event"] == "Job:AnnounceWeeklyWinner"));
+		_loggerMock!.Received(1).BeginScope(Arg.Is<Dictionary<string, object>>(s => (string) s![LoggingScopes.EventKey] == "Job:VerifyServerNicknames"));
+		_loggerMock!.Received(1).BeginScope(Arg.Is<Dictionary<string, object>>(s => (string) s![LoggingScopes.EventKey] == "Job:AnnounceWeeklyWinner"));
 	}
 
 	[TestMethod]
