@@ -86,7 +86,7 @@ public class BotCommandsTests
 			_options,
 			_discordMessageUtilsMock,
 			_botStateMock,
-			new BotCommandServices(_messageServiceMock, _userServiceMock, _clanServiceMock, _mapServiceMock, _tournamentServiceMock, _hallOfFameServiceMock, _weeklyEventServiceMock),
+			new BotServices(_messageServiceMock, _userServiceMock, _clanServiceMock, _mapServiceMock, _tournamentServiceMock, _hallOfFameServiceMock, _weeklyEventServiceMock),
 			new WotbLookups(_accountsRepositoryMock, _clansRepositoryMock, _blitzstarsServiceMock)
 		);
 

@@ -5,15 +5,15 @@ using System;
 using WorldOfTanksBlitzApi.Interfaces;
 
 /// <summary>
-/// The domain services the commands of <see cref="BotCommands"/> delegate to.
+/// The domain services the commands of <see cref="BotCommands"/> and the <see cref="EventHandlers.MessageEventHandler"/> delegate to.
 /// </summary>
-internal sealed class BotCommandServices(IMessageService messageService,
-										 IUserService userService,
-										 IClanService clanService,
-										 IMapService mapService,
-										 ITournamentService tournamentService,
-										 IHallOfFameService hallOfFameService,
-										 IWeeklyEventService weeklyEventService)
+internal sealed class BotServices(IMessageService messageService,
+								 IUserService userService,
+								 IClanService clanService,
+								 IMapService mapService,
+								 ITournamentService tournamentService,
+								 IHallOfFameService hallOfFameService,
+								 IWeeklyEventService weeklyEventService)
 {
 	public IMessageService Messages { get; } = messageService ?? throw new ArgumentNullException(nameof(messageService));
 	public IUserService Users { get; } = userService ?? throw new ArgumentNullException(nameof(userService));
