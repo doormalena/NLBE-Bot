@@ -42,6 +42,7 @@ public class GuildMemberEventHandlerTests
 		{
 			ChannelIds = new()
 			{
+				Deputies = 5555555555,
 				OldMembers = 1234567890,
 				Rules = 9876543210,
 				Welcome = 1122334455
@@ -1088,7 +1089,7 @@ public class GuildMemberEventHandlerTests
 	{
 		// Arrange.
 		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember joinedWhileOffline, IDiscordUser user, _) = ArrangeRegistration();
-		IDiscordChannel botTestChannel = ArrangeBotTestChannel(guild);
+		IDiscordChannel deputiesChannel = ArrangeDeputiesChannel(guild);
 		joinedWhileOffline.Roles.Returns([]);
 		joinedWhileOffline.JoinedAt.Returns(Now.AddHours(-1));
 
@@ -1124,7 +1125,7 @@ public class GuildMemberEventHandlerTests
 		await interrupted.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
 		await welcomeChannel.DidNotReceive().SendMessageAsync(Arg.Is<string>(s => s!.Contains("door een storing")));
 
-		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.StartsWith("<@&444444444> **1** lid heeft de registratie niet afgerond") &&
+		await deputiesChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.StartsWith("**1** lid heeft de registratie niet afgerond") &&
 																			  s.Contains("- **Old**: lid sinds 20-01-2023 (1423 dagen)") &&
 																			  s.Contains("overweeg ze van de server te verwijderen")));
 		_botStateMock.Received(1).SetWaitingForModerator(old.Id, true);
@@ -1240,6 +1241,13 @@ public class GuildMemberEventHandlerTests
 		Assert.HasCount(2, messages);
 		Assert.AreEqual("header\n" + longLine, messages[0]);
 		Assert.AreEqual(longLine, messages[1]);
+	}
+
+	private IDiscordChannel ArrangeDeputiesChannel(IDiscordGuild guild)
+	{
+		IDiscordChannel deputiesChannel = Substitute.For<IDiscordChannel>();
+		guild.GetChannel(_options!.Value.ChannelIds.Deputies).Returns(deputiesChannel);
+		return deputiesChannel;
 	}
 
 	private IDiscordChannel ArrangeBotTestChannel(IDiscordGuild guild)

@@ -142,7 +142,6 @@ public class BotOptionsValidationTests
 
 	[TestMethod]
 	[DataRow(nameof(FeaturesOptions.Polls), "ChannelIds:DeputiesPolls")]
-	[DataRow(nameof(FeaturesOptions.Polls), "ChannelIds:Deputies")]
 	[DataRow(nameof(FeaturesOptions.Polls), "RoleIds:DeputyNlbe")]
 	[DataRow(nameof(FeaturesOptions.Polls), "RoleIds:DeputyNlbe2")]
 	[DataRow(nameof(FeaturesOptions.ReactionTools), "ChannelIds:Log")]
@@ -225,6 +224,7 @@ public class BotOptionsValidationTests
 			ChannelIds = new()
 			{
 				BotTest = 1,
+				Deputies = 10,
 				General = 2,
 				HallOfFame = 3,
 				MasteryReplays = 5,
