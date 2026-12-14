@@ -640,6 +640,139 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
+	public async Task HandleMessageReactionRemoved_ReAddsTheReaction_WhenNoUsersRemain()
+	{
+		// Arrange.
+		(IDiscordChannel _, IDiscordChannel logChannel, IDiscordMessage message, IDiscordEmoji emoji, IDiscordUser user) = SetupSignUpReactionRemoval(_options.Value.BotUserId);
+		message.GetReactionsAsync(emoji).Returns([]);
+		logChannel.GetMessagesAsync(100).Returns([]);
+
+		// Act.
+		await _handler.HandleMessageReactionRemoved(message, _guildMock, _tournamentSignUpChannelMock, user, emoji);
+
+		// Assert.
+		await message.Received(1).CreateReactionAsync(emoji);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionRemoved_LeavesTheLogAlone_WhenSomeoneElsePostedTheSignUpMessage()
+	{
+		// Arrange.
+		(IDiscordChannel _, IDiscordChannel logChannel, IDiscordMessage message, IDiscordEmoji emoji, IDiscordUser user) = SetupSignUpReactionRemoval(5UL);
+
+		// Act.
+		await _handler.HandleMessageReactionRemoved(message, _guildMock, _tournamentSignUpChannelMock, user, emoji);
+
+		// Assert.
+		await logChannel.DidNotReceive().GetMessagesAsync(Arg.Any<int>());
+		await message.DidNotReceive().CreateReactionAsync(emoji);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionRemoved_KeepsTheLogEntry_WhenItBelongsToAnotherMemberOrNobodyIsFound()
+	{
+		// Arrange.
+		(IDiscordChannel _, IDiscordChannel logChannel, IDiscordMessage message, IDiscordEmoji emoji, IDiscordUser user) = SetupSignUpReactionRemoval(_options.Value.BotUserId);
+		message.GetReactionsAsync(emoji).Returns([Substitute.For<IDiscordUser>()]);
+		message.CreationTimestamp.Returns(new DateTimeOffset(2026, 5, 1, 20, 0, 0, TimeSpan.Zero));
+		IDiscordMessage logMessage = Substitute.For<IDiscordMessage>();
+		logMessage.Content.Returns("Teams|Bob|:eight:|Org|1");
+		DateTime key = message.CreationTimestamp.LocalDateTime;
+		_discordMessageUtilsMock.SortMessages(Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns(new Dictionary<DateTime, List<IDiscordMessage>> { [key] = [logMessage] });
+		_discordMessageUtilsMock.GetEmojiAsString(Arg.Any<string>()).Returns(call => call.Arg<string>());
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.DisplayName.Returns("Alice");
+		_userServiceMock.GetDiscordMember(_guildMock, user.Id).Returns(member, (IDiscordMember?) null);
+		emoji.Name.Returns(":eight:");
+
+		// Act.
+		await _handler.HandleMessageReactionRemoved(message, _guildMock, _tournamentSignUpChannelMock, user, emoji);
+		await _handler.HandleMessageReactionRemoved(message, _guildMock, _tournamentSignUpChannelMock, user, emoji);
+
+		// Assert.
+		await _userServiceMock.Received(2).GetDiscordMember(_guildMock, user.Id);
+		_loggerMock.DidNotReceive().Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionRemoved_LogsErrorAndContinues_WhenALogEntryCannotBeRead()
+	{
+		// Arrange.
+		(IDiscordChannel _, IDiscordChannel logChannel, IDiscordMessage message, IDiscordEmoji emoji, IDiscordUser user) = SetupSignUpReactionRemoval(_options.Value.BotUserId);
+		message.GetReactionsAsync(emoji).Returns([Substitute.For<IDiscordUser>()]);
+		message.CreationTimestamp.Returns(new DateTimeOffset(2026, 5, 1, 20, 0, 0, TimeSpan.Zero));
+		IDiscordMessage logMessage = Substitute.For<IDiscordMessage>();
+		logMessage.Content.Returns(_ => throw new InvalidOperationException("Unreadable."));
+		_discordMessageUtilsMock.SortMessages(Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns(new Dictionary<DateTime, List<IDiscordMessage>> { [new DateTimeOffset(2026, 5, 1, 20, 0, 0, TimeSpan.Zero).LocalDateTime] = [logMessage] });
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		_userServiceMock.GetDiscordMember(_guildMock, user.Id).Returns(member);
+		emoji.Name.Returns(":eight:");
+
+		// Act.
+		await _handler.HandleMessageReactionRemoved(message, _guildMock, _tournamentSignUpChannelMock, user, emoji);
+
+		// Assert.
+		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_DoesNothing_WhenTheTournamentChannelIsMissing()
+	{
+		// Arrange.
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentSignUp).Returns((IDiscordChannel?) null);
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
+
+		// Act.
+		await _handler.HandleMessageReactionAdded(message, _guildMock, _tournamentSignUpChannelMock, user, emoji);
+
+		// Assert.
+		await _tournamentServiceMock.DidNotReceiveWithAnyArgs().GenerateLogMessage(default!, default!, default, default!);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_IgnoresChannelsOtherThanTheRulesChannel()
+	{
+		// Arrange.
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		IDiscordChannel otherChannel = Substitute.For<IDiscordChannel>();
+		otherChannel.Id.Returns(123UL);
+		IDiscordRole membersRole = Substitute.For<IDiscordRole>();
+		_guildMock.GetRole(_options.Value.RoleIds.Members).Returns(membersRole);
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
+		emoji.GetDiscordName().Returns(":ok:");
+
+		// Act.
+		await _handler.HandleMessageReactionAdded(message, _guildMock, otherChannel, user, emoji);
+
+		// Assert.
+		await message.DidNotReceiveWithAnyArgs().GetReactionsAsync(default!);
+		await message.DidNotReceiveWithAnyArgs().DeleteReactionAsync(default!, default!);
+	}
+
+	private (IDiscordChannel SignUpChannel, IDiscordChannel LogChannel, IDiscordMessage Message, IDiscordEmoji Emoji, IDiscordUser User) SetupSignUpReactionRemoval(ulong signUpAuthorId)
+	{
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		IDiscordChannel logChannel = Substitute.For<IDiscordChannel>();
+		_guildMock.GetChannel(_options.Value.ChannelIds.Log).Returns(logChannel);
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.Id.Returns(123UL);
+		IDiscordMessage signUpMessage = Substitute.For<IDiscordMessage>();
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.Id.Returns(signUpAuthorId);
+		signUpMessage.Author.Returns(author);
+		_tournamentSignUpChannelMock.GetMessageAsync(message.Id).Returns(signUpMessage);
+		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		user.Id.Returns(999UL);
+		return (_tournamentSignUpChannelMock, logChannel, message, emoji, user);
+	}
+
+	[TestMethod]
 	public async Task HandleMessageReactionRemoved_IgnoresNonTournamentChannel()
 	{
 		// Arrange
