@@ -65,7 +65,7 @@ The week starts and ends at the Wargaming weekly reset, Monday 12:00 UTC (13:00 
 
 ## Replays and scores
 
-Members post a `.wotbreplay` in the replay results channel (or in the mastery replays channel, where clan members' replays go through the Hall of Fame). The bot reads the replay and posts the result; see the replay handling in [Architecture](architecture.md). When the weekly event is enabled, the bot also checks the replay against the running event, and every time it counts, the event message is edited. A replay is scored once, in the same step that builds the result message (also when the Hall of Fame or the catch-up of missed uploads builds it). When the feature is off, no score is calculated at all.
+Members post a `.wotbreplay` in the replay results channel (or in the mastery replays channel, where clan members' replays go through the Hall of Fame). The bot reads the replay and posts the result; see the replay handling in [Architecture](architecture.md). When the weekly event is enabled, the bot also checks the replay against the running event, and every time it counts, the event message is edited. A replay is scored once, in the same step that builds the result message (also when the Hall of Fame or the catch-up of missed uploads builds it). When the feature is off, no score is calculated at all (the check is in `WeeklyEventService.GetStringForWeeklyEvent`).
 
 A replay counts for the event when all of these are true:
 

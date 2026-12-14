@@ -371,6 +371,12 @@ internal class WeeklyEventService(IUserService userService,
 
 	public async Task<string> GetStringForWeeklyEvent(IDiscordGuild guild, WotInspectorBattle battle)
 	{
+		if (!_options.Features.WeeklyEvent)
+		{
+			_logger.LogDebug("Weekly event is disabled; replay {BattleId} is not scored.", battle.Id);
+			return string.Empty;
+		}
+
 		await ReadWeeklyEvent(guild);
 		WotbVehicle? vehicle = await _vehiclesRepository.GetByIdAsync(battle.VehicleDescr);
 

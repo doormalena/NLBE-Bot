@@ -48,6 +48,10 @@ public class WeeklyEventServiceTests
 				BotTest = BotTestChannelId,
 				General = GeneralChannelId,
 				WeeklyEvent = WeeklyEventChannelId
+			},
+			Features = new()
+			{
+				WeeklyEvent = true
 			}
 		});
 
@@ -606,6 +610,22 @@ public class WeeklyEventServiceTests
 		// Assert.
 		Assert.IsEmpty(result);
 		VerifyLogged(LogLevel.Warning, "Vehicle 7 of replay");
+	}
+
+	[TestMethod]
+	public async Task GetStringForWeeklyEvent_ReturnsNothingAndReadsNothing_WhenTheFeatureIsOff()
+	{
+		// Arrange.
+		IOptions<BotOptions> options = Options.Create(new BotOptions() { ChannelIds = new() { WeeklyEvent = WeeklyEventChannelId } });
+		WeeklyEventService service = new(_userServiceMock!, _botStateMock!, _loggerMock!, options, _vehiclesRepositoryMock!);
+
+		// Act.
+		string result = await service.GetStringForWeeklyEvent(_guildMock!, new WotInspectorBattle());
+
+		// Assert.
+		Assert.AreEqual(string.Empty, result);
+		await _weeklyEventChannelMock!.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
+		await _vehiclesRepositoryMock!.DidNotReceiveWithAnyArgs().GetByIdAsync(default);
 	}
 
 	[TestMethod]
