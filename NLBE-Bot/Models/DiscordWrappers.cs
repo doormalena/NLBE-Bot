@@ -5,6 +5,7 @@ using DSharpPlus.AsyncEvents;
 using DSharpPlus.CommandsNext;
 using DSharpPlus.Entities;
 using DSharpPlus.EventArgs;
+using DSharpPlus.Exceptions;
 using DSharpPlus.Interactivity;
 using DSharpPlus.Interactivity.Extensions;
 using DSharpPlus.Net.Models;
@@ -493,10 +494,23 @@ internal class DiscordGuildWrapper(DiscordGuild guild) : IDiscordGuild
 		return [.. members.Select(m => (IDiscordMember) new DiscordMemberWrapper(m))];
 	}
 
-	public async Task<IDiscordMember?> GetMemberAsync(ulong userId)
+	public Task<IDiscordMember?> GetMemberAsync(ulong userId) => GetMemberOrNullAsync(id => _guild.GetMemberAsync(id), userId);
+
+	/// <summary>
+	/// Gets a member, or null when the user is not a member of the server: DSharpPlus throws <see cref="NotFoundException"/> (404)
+	/// for that, while the callers of <see cref="IDiscordGuild.GetMemberAsync"/> check for null.
+	/// </summary>
+	internal static async Task<IDiscordMember?> GetMemberOrNullAsync(Func<ulong, Task<DiscordMember>> getMember, ulong userId)
 	{
-		DiscordMember member = await _guild.GetMemberAsync(userId);
-		return member != null ? new DiscordMemberWrapper(member) : null;
+		try
+		{
+			DiscordMember? member = await getMember(userId);
+			return member != null ? new DiscordMemberWrapper(member) : null;
+		}
+		catch (NotFoundException)
+		{
+			return null;
+		}
 	}
 
 	public IDiscordMember? CurrentMember => _guild.CurrentMember != null ? new DiscordMemberWrapper(_guild.CurrentMember) : null;

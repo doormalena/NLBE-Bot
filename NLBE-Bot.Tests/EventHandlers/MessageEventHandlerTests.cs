@@ -977,6 +977,39 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
+	public async Task CatchUpRulesAcceptances_RemovesTheReactionWithoutAnError_WhenTheUserLeftTheServer()
+	{
+		// Arrange.
+		RulesAcceptance rules = ArrangeRulesAcceptance("[] Player", new WotbPlayerNameInfo("[]", "Player"));
+		rules.User.Username.Returns("LeftUser");
+		_guildMock.GetMemberAsync(rules.User.Id).Returns((IDiscordMember?) null);
+		IDiscordReaction okReaction = Substitute.For<IDiscordReaction>();
+		okReaction.Emoji.Returns(rules.Emoji);
+		rules.Message.Reactions.Returns([okReaction]);
+		_rulesChannelMock.GetMessagesAsync(100).Returns([rules.Message]);
+
+		// Act.
+		await _handler.CatchUpRulesAcceptances(_guildMock);
+
+		// Assert.
+		await rules.Message.Received(1).DeleteReactionAsync(rules.Emoji, rules.User);
+		await rules.Member.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
+		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
+		_loggerMock.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.Contains("Rules accepted by LeftUser, who is no longer a member of the server")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock.DidNotReceive().Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Any<object>(),
+			Arg.Any<Exception?>(),
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
 	public async Task CatchUpRulesAcceptances_DoesNothing_WhenTheRulesChannelIsMissing()
 	{
 		// Arrange.
