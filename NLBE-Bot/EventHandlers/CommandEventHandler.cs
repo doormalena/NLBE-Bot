@@ -66,7 +66,7 @@ internal class CommandEventHandler(ILogger<CommandEventHandler> logger,
 
 		if (exception.Message.Contains("unauthorized", StringComparison.CurrentCultureIgnoreCase))
 		{
-			_logger.LogWarning(exception, "Command {CommandName} failed: the bot is not authorized to perform an action.", command?.Name);
+			_logger.LogError(exception, "Command {CommandName} failed: the bot is not authorized to perform an action.", command?.Name);
 			await context.SendUnauthorizedMessageAsync();
 		}
 		else if (command != null)

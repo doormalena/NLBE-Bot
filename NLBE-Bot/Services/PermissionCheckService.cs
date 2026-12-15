@@ -36,7 +36,7 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 
 		if (bot == null)
 		{
-			_logger.LogWarning("Permission check skipped: the bot is not a member of guild {GuildId}.", guild.Id);
+			_logger.LogError("Permission check skipped: the bot is not a member of guild {GuildId}.", guild.Id);
 			return 1;
 		}
 
@@ -50,7 +50,7 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 		}
 		else
 		{
-			_logger.LogWarning("Permission check found {ProblemCount} problem(s); see the warnings above and the Discord application setup guide.", problems);
+			_logger.LogError("Permission check found {ProblemCount} problem(s); see the errors above in the log file and the Discord application setup guide.", problems);
 		}
 
 		return problems;
@@ -65,7 +65,7 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 			return 0;
 		}
 
-		_logger.LogWarning("The bot is missing the server permission(s) {MissingPermissions}.", missing);
+		_logger.LogError("The bot is missing the server permission(s) {MissingPermissions}.", missing);
 		return 1;
 	}
 
@@ -75,7 +75,7 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 
 		if (channel == null)
 		{
-			_logger.LogWarning("Channel {ChannelId} of setting {Setting} does not exist in the server.", channelId, setting);
+			_logger.LogError("Channel {ChannelId} of setting {Setting} does not exist in the server.", channelId, setting);
 			return 1;
 		}
 
@@ -88,11 +88,11 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 
 		if (channel.Name == HiddenChannelName)
 		{
-			_logger.LogWarning("The bot cannot see channel {ChannelId} of setting {Setting}, so Discord hides its name. Give the bot's role {MissingPermissions} in that channel.", channelId, setting, missing);
+			_logger.LogError("The bot cannot see channel {ChannelId} of setting {Setting}, so Discord hides its name. Give the bot's role {MissingPermissions} in that channel.", channelId, setting, missing);
 		}
 		else
 		{
-			_logger.LogWarning("The bot is missing the permission(s) {MissingPermissions} in channel {ChannelName} ({ChannelId}) of setting {Setting}.", missing, channel.Name, channelId, setting);
+			_logger.LogError("The bot is missing the permission(s) {MissingPermissions} in channel {ChannelName} ({ChannelId}) of setting {Setting}.", missing, channel.Name, channelId, setting);
 		}
 
 		return 1;
@@ -104,7 +104,7 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 
 		if (role == null)
 		{
-			_logger.LogWarning("Role {RoleId} of setting {Setting} does not exist in the server.", roleId, setting);
+			_logger.LogError("Role {RoleId} of setting {Setting} does not exist in the server.", roleId, setting);
 			return 1;
 		}
 
@@ -113,7 +113,7 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 			return 0;
 		}
 
-		_logger.LogWarning("Role {RoleName} ({Setting}) is not below the bot's highest role; the bot can't give or take it, or change the nicknames of its members.", role.Name, setting);
+		_logger.LogError("Role {RoleName} ({Setting}) is not below the bot's highest role; the bot can't give or take it, or change the nicknames of its members.", role.Name, setting);
 		return 1;
 	}
 

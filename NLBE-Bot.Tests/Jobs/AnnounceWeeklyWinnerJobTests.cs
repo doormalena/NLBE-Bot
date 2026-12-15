@@ -268,14 +268,14 @@ public class AnnounceWeeklyWinnerJobTests
 		// Assert.
 		await _weeklyEventServiceMock!.DidNotReceive().ReadWeeklyEvent(_guildMock!);
 		_loggerMock!.Received().Log(
-			LogLevel.Warning,
+			LogLevel.Error,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("Bot Test channel is missing; the action is skipped. Check its configured ID.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
 		_loggerMock!.Received(1).Log(
-			LogLevel.Warning,
+			LogLevel.Error,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("Weekly winner not announced: the Bot Test channel 1234 is missing. It is not retried this week.")),
 			null,
