@@ -41,6 +41,7 @@ public class BotCommandsRegistrationTests
 			.AddSingleton(Substitute.For<IWeeklyEventService>())
 			.AddSingleton(Substitute.For<ICatchUpService>())
 			.AddSingleton<BotServices>()
+			.AddSingleton<BotRuntime>()
 			.AddSingleton<WotbLookups>()
 			.BuildServiceProvider();
 

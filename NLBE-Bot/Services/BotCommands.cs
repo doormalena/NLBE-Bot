@@ -29,8 +29,7 @@ internal class BotCommands(IDiscordClient discordClient,
 						   ILogger<BotCommands> logger,
 						   IOptions<BotOptions> options,
 						   IDiscordMessageUtils discordMessageUtils,
-						   IBotState botState,
-						   ICatchUpService catchUpService,
+						   BotRuntime runtime,
 						   BotServices services,
 						   WotbLookups lookups) : BaseCommandModule
 {
@@ -44,7 +43,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	private readonly ILogger<BotCommands> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 	private readonly IDiscordMessageUtils _discordMessageUtils = discordMessageUtils ?? throw new ArgumentNullException(nameof(discordMessageUtils));
-	private readonly IBotState _botState = botState ?? throw new ArgumentNullException(nameof(botState));
+	private readonly IBotState _botState = runtime?.State ?? throw new ArgumentNullException(nameof(runtime));
 	private readonly IBlitzstarsService _handler = lookups?.Blitzstars ?? throw new ArgumentNullException(nameof(lookups));
 	private readonly IAccountsRepository _accountRepository = lookups.Accounts;
 	private readonly IClansRepository _clanRepository = lookups.Clans;
@@ -56,7 +55,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	private readonly IWeeklyEventService _weeklyEventHandler = services.WeeklyEvents;
 	private readonly IUserService _userService = services.Users;
 	private readonly IClanService _clanService = services.Clans;
-	private readonly ICatchUpService _catchUpService = catchUpService ?? throw new ArgumentNullException(nameof(catchUpService));
+	private readonly ICatchUpService _catchUpService = runtime.CatchUp;
 
 	[Command("Tournament")]
 	[RequireBotRoles(BotRole.TournamentDirectors)]

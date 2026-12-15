@@ -138,7 +138,9 @@ public static class Program
 				services.AddHostedService<DiscordAlertService>();
 				services.AddSingleton<BotServices>();
 				services.AddSingleton<WotbLookups>();
+				services.AddSingleton<BotRuntime>();
 				services.AddSingleton<BotCommands>();
+				services.AddSingleton<BotJobs>();
 				services.AddSingleton<IBotEventHandlers, BotEventHandler>();
 				services.AddSingleton<ICatchUpService, CatchUpService>();
 				services.AddSingleton<IWeeklyEventService, WeeklyEventService>();

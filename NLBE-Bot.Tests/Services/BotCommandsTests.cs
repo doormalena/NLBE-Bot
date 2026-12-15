@@ -90,8 +90,7 @@ public class BotCommandsTests
 			_loggerMock,
 			_options,
 			_discordMessageUtilsMock,
-			_botStateMock,
-			_catchUpServiceMock,
+			new BotRuntime(_botStateMock, _catchUpServiceMock),
 			new BotServices(_messageServiceMock, _userServiceMock, _clanServiceMock, _mapServiceMock, _tournamentServiceMock, _hallOfFameServiceMock, _weeklyEventServiceMock),
 			new WotbLookups(_accountsRepositoryMock, _clansRepositoryMock, _blitzstarsServiceMock, _vehiclesRepositoryMock)
 		);

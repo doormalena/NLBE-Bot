@@ -7,6 +7,7 @@ using NLBE_Bot.Configuration;
 using NLBE_Bot.EventHandlers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Jobs;
+using NLBE_Bot.Services;
 using NSubstitute;
 using System;
 
@@ -19,6 +20,7 @@ public class BotEventHandlerTests
 	private IMessageEventHandler? _messageHandlerMock;
 	private IVerifyServerNicknamesJob? _verifyServerNicknamesJobMock;
 	private IAnnounceWeeklyWinnerJob? _announceWeeklyWinnerJobMock;
+	private BotJobs? _jobs;
 	private IPermissionCheckService? _permissionCheckServiceMock;
 	private ICatchUpService? _catchUpServiceMock;
 	private IDiscordConnectionState? _connectionStateMock;
@@ -47,6 +49,7 @@ public class BotEventHandlerTests
 		_messageHandlerMock = Substitute.For<IMessageEventHandler>();
 		_verifyServerNicknamesJobMock = Substitute.For<IVerifyServerNicknamesJob>();
 		_announceWeeklyWinnerJobMock = Substitute.For<IAnnounceWeeklyWinnerJob>();
+		_jobs = new BotJobs(_verifyServerNicknamesJobMock, _announceWeeklyWinnerJobMock);
 		_permissionCheckServiceMock = Substitute.For<IPermissionCheckService>();
 		_catchUpServiceMock = Substitute.For<ICatchUpService>();
 		_connectionStateMock = Substitute.For<IDiscordConnectionState>();
@@ -59,7 +62,7 @@ public class BotEventHandlerTests
 		_discordClientMock.GetGuildAsync(_optionsMock.Value.ServerId).Returns(_guildMock);
 		_discordClientMock.GetCommandsNext().Returns(_commandsNextMock);
 
-		_handler = new(_commandHandlerMock, _guildMemberHandlerMock, _messageHandlerMock, _verifyServerNicknamesJobMock, _announceWeeklyWinnerJobMock, _permissionCheckServiceMock, _catchUpServiceMock, _connectionStateMock, _loggerMock, _optionsMock);
+		_handler = new(_commandHandlerMock, _guildMemberHandlerMock, _messageHandlerMock, _jobs, _permissionCheckServiceMock, _catchUpServiceMock, _connectionStateMock, _loggerMock, _optionsMock);
 	}
 
 	[TestMethod]
@@ -516,22 +519,20 @@ public class BotEventHandlerTests
 	{
 		// Act & Assert.
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			  new BotEventHandler(null!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
+			  new BotEventHandler(null!, _guildMemberHandlerMock!, _messageHandlerMock!, _jobs!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, null!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, null!, _messageHandlerMock!, _jobs!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, null!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, null!, _jobs!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, null!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, null!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, null!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _jobs!, _permissionCheckServiceMock!, null!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, null!, _connectionStateMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _jobs!, _permissionCheckServiceMock!, _catchUpServiceMock!, null!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _catchUpServiceMock!, null!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _jobs!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, null!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, null!, _optionsMock!));
-		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, null!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _jobs!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, null!));
 	}
 }

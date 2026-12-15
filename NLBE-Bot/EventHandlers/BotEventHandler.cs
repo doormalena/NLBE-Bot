@@ -10,6 +10,7 @@ using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Jobs;
 using NLBE_Bot.Models;
+using NLBE_Bot.Services;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -19,8 +20,7 @@ using System.Threading.Tasks;
 internal class BotEventHandler(ICommandEventHandler commandHandler,
 								IGuildMemberEventHandler guildMemberHandler,
 								IMessageEventHandler messageHandler,
-								IVerifyServerNicknamesJob verifyServerNicknamesJob,
-								IAnnounceWeeklyWinnerJob announceWeeklyWinnerJob,
+								BotJobs jobs,
 								IPermissionCheckService permissionCheckService,
 								ICatchUpService catchUpService,
 								IDiscordConnectionState connectionState,
@@ -30,8 +30,8 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	private readonly ICommandEventHandler _commandHandler = commandHandler ?? throw new ArgumentNullException(nameof(commandHandler));
 	private readonly IGuildMemberEventHandler _guildMemberHandler = guildMemberHandler ?? throw new ArgumentNullException(nameof(guildMemberHandler));
 	private readonly IMessageEventHandler _messageHandler = messageHandler ?? throw new ArgumentNullException(nameof(messageHandler));
-	private readonly IVerifyServerNicknamesJob _verifyServerNicknamesJob = verifyServerNicknamesJob ?? throw new ArgumentNullException(nameof(verifyServerNicknamesJob));
-	private readonly IAnnounceWeeklyWinnerJob _announceWeeklyWinnerJob = announceWeeklyWinnerJob ?? throw new ArgumentNullException(nameof(announceWeeklyWinnerJob));
+	private readonly IVerifyServerNicknamesJob _verifyServerNicknamesJob = jobs?.VerifyServerNicknames ?? throw new ArgumentNullException(nameof(jobs));
+	private readonly IAnnounceWeeklyWinnerJob _announceWeeklyWinnerJob = jobs.AnnounceWeeklyWinner;
 	private readonly IPermissionCheckService _permissionCheckService = permissionCheckService ?? throw new ArgumentNullException(nameof(permissionCheckService));
 	private readonly ICatchUpService _catchUpService = catchUpService ?? throw new ArgumentNullException(nameof(catchUpService));
 	private readonly IDiscordConnectionState _connectionState = connectionState ?? throw new ArgumentNullException(nameof(connectionState));
