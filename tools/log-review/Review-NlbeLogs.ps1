@@ -4,7 +4,8 @@
 	open GitHub issues for new bugs.
 
 .DESCRIPTION
-	Meant to run daily from a scheduled task. The digest only holds warnings, errors and how often each message was
+	Meant to run daily from a scheduled task. It reads the bot's logs and the updater's logs (a failed, refused or rolled-back
+	deployment is logged at Error by the updater, so it ends up in the digest). The digest only holds warnings, errors and how often each message was
 	logged, grouped by message with the numbers replaced, and with anything that looks like a secret masked. Claude can
 	only read the digest and the code, and list or create issues (label from-logs); it does not change code.
 
@@ -12,7 +13,7 @@
 	so nothing about the machine or the server is in the repository.
 
 .PARAMETER LogFolder
-	The folder with the bot's nlbe-bot-*.log files, for example the logs folder of the server share.
+	The folder with the bot's nlbe-bot-*.log files and the updater's nlbe-deploy-*.log files (see tools/deploy), for example the logs folder of the server share.
 
 .PARAMETER RepoFolder
 	A checkout of this repository; Claude runs there to read the code.
@@ -73,7 +74,7 @@ try {
 	Write-Host "Reviewing the logs from $since to $now."
 
 	$linePattern = '^(?<time>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} [+-]\d{2}:\d{2}) \[(?<level>\w{3})\] (?<source>[\w.]+): (?<message>.*?)(?: \{".*\})?$'
-	$files = Get-ChildItem $LogFolder -Filter 'nlbe-bot-*.log' |
+	$files = Get-ChildItem $LogFolder -File | Where-Object { $_.Name -like 'nlbe-bot-*.log' -or $_.Name -like 'nlbe-deploy-*.log' } |
 		Where-Object { $_.LastWriteTime -ge $since.LocalDateTime } |
 		Sort-Object Name
 
@@ -153,6 +154,7 @@ try {
 You review the daily log digest of NLBE-Bot, a Discord bot in production. The digest is in $digestFile; read it, and read the code in this repository where needed to understand a message.
 
 Goal: spot bugs and misbehaviour (errors, exceptions, warnings that point to a bug, loops or retries, values that look wrong, counts that are unusually high). Expected and harmless: DSharpPlus RatelimitHit/RatelimitPreemptive during bulk commands, heartbeats, members not found in the nickname check, "is not in the WotB API; using BlitzKit".
+Lines from source "Deploy" come from the server updater (tools/deploy): a refused release, a failed start or a rollback always deserves an issue (what failed, which version); a "could not be checked" warning now and then is a network hiccup.
 
 1. List the open issues: gh issue list --repo $Repo --state open --limit 100
 2. For each new problem that is not covered by an open issue, create one: gh issue create --repo $Repo --label from-logs --title "<conventional, English>" --body "<what was logged (count, first/last time), the likely cause with file references, and a suggested fix>". Group related lines into one issue. At most 5 issues per run. Don't create issues for expected messages or for one-off network hiccups.
