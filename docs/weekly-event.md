@@ -225,17 +225,16 @@ Moderators with the `Administrator` or `DiscordAdmin` role can use `nlbe weekly`
 
 | Command | What happens |
 |---|---|
-| `nlbe weekly Tiger I` | A new event with that tank (all words after `weekly` are the name) is posted in the weekly event channel at once. |
-| `nlbe weekly` | The bot asks the moderator by private message: `Hoi! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank. 🚀` The moderator then chooses like a winner (same conversation, same deadline rules: the random tank if no valid name is sent in time). |
+| `nlbe weekly Tiger I` | The tank is looked up in the WoTB vehicle list (case ignored; an unknown name gets an answer and nothing is started). A new event with that tank (all words after `weekly` are the name) is posted in the weekly event channel at once, and a winner who was still being asked is cleared, so the deadline job does not start a random event on top of it. |
+| `nlbe weekly` | The bot asks the moderator by private message: `Hoi! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank. 🚀` The moderator then chooses like a winner (same conversation, same deadline rules: the random tank if no valid name is sent in time). This is how a moderator takes over the choice. It is refused while another member is still choosing: the bot then names that member and the deadline. |
 
 The command message gets the usual reactions (in progress, then done). Use it to start the first event, to start an event after a failed random pick, or to correct a tank.
 
 Mind these points:
 
-- The name is not checked. Type it exactly as the WoTB tank name: a replay only counts when the tank name in the replay equals the event title (case ignored).
 - A new event message becomes the running event immediately, and starts at the last reset. It does not remove an earlier message: the old event simply is no longer the latest event message.
-- The command does not clear a winner who is still being asked. If one is waiting, the deadline job still picks a random tank when the time is over, and that new event replaces yours. Wait for the choice (or the deadline) first, or ask the winner to choose.
-- When the event message cannot be posted, the error is logged (and posted as an alert), but the moderator sees the command as done and gets nothing in the channel. Check the weekly event channel.
+- When the event message cannot be posted, the error is logged (and posted as an alert) and the moderator gets an answer saying so; the command message does not get the "done" reaction. A pending winner is then kept.
+- `nlbe weekly` without a tank does not replace another member who is still choosing; wait for that choice or the deadline, or start the event with a tank name.
 
 ## What moderators see
 

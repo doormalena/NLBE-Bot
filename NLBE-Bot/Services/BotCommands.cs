@@ -15,6 +15,7 @@ using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -46,6 +47,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	private readonly IBlitzstarsService _handler = lookups?.Blitzstars ?? throw new ArgumentNullException(nameof(lookups));
 	private readonly IAccountsRepository _accountRepository = lookups.Accounts;
 	private readonly IClansRepository _clanRepository = lookups.Clans;
+	private readonly IVehiclesRepository _vehiclesRepository = lookups.Vehicles;
 	private readonly IMessageService _messageService = services?.Messages ?? throw new ArgumentNullException(nameof(services));
 	private readonly IMapService _mapService = services.Maps;
 	private readonly IHallOfFameService _hallOfFameService = services.HallOfFame;
@@ -1731,8 +1733,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("ResetHOF")]
 	[RequireBotRoles(BotRole.Administrator, BotRole.DiscordAdmin)]
-	[Aliases("res", "rese", "rest", "rst", "rset", "reset")]
-	[Description("Verwijdert alle opgeslagen replays in de Hall Of Fame.")]
+	[Description("Verwijdert alle opgeslagen replays in de Hall Of Fame. Toont eerst wat er gereset wordt; pas na het antwoord 'ja' wordt er iets aangepast.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task ResetHof(CommandContext ctx)
 	{
@@ -1755,6 +1756,17 @@ internal class BotCommands(IDiscordClient discordClient,
 
 			if (tiersFound != null)
 			{
+				string preview = "**Voorbeeld van `nlbe resethof`: er is nog niets aangepast.**\n" +
+					$"Alle opgeslagen replays worden uit de Hall Of Fame verwijderd: {tiersFound.Count} bestaand(e) tier-bericht(en) worden leeggemaakt, ontbrekende tier-berichten worden aangemaakt en overtollige worden verwijderd. " +
+					"Daarna zijn ze alleen te herstellen met `nlbe migratehof`, uit de oude resultaten in de replaykanalen." +
+					HofMigrationText.ConfirmationLine(HofConfirmationTimeoutInMinutes);
+
+				if (!await AskHofConfirmation(ctx, caller, preview, "reset"))
+				{
+					await _messageService.ConfirmCommandExecuted(ctx.Message);
+					return;
+				}
+
 				_logger.LogInformation("Resetting the Hall of Fame: found {TierMessageCount} existing tier message(s).", tiersFound.Count);
 
 				if (await _hallOfFameService.CreateOrCleanHOFMessages(hallOfFameChannel, tiersFound))
@@ -1878,17 +1890,26 @@ internal class BotCommands(IDiscordClient discordClient,
 			return false;
 		}
 
-		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, HofMigrationText.Preview(migration, restore, HofConfirmationTimeoutInMinutes));
+		return await AskHofConfirmation(ctx, caller, HofMigrationText.Preview(migration, restore, HofConfirmationTimeoutInMinutes), "migration");
+	}
+
+	/// <summary>
+	/// Posts a preview and waits for the caller to answer <c>ja</c> within <see cref="HofConfirmationTimeoutInMinutes"/> minutes.
+	/// Anything else, or no answer, cancels. Shared by <c>nlbe migratehof</c> and <c>nlbe resethof</c>.
+	/// </summary>
+	private async Task<bool> AskHofConfirmation(IDiscordCommandContext ctx, IDiscordMember caller, string preview, string action)
+	{
+		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, preview);
 		IDiscordInteractivityResult<IDiscordMessage> reply = await ctx.Channel.GetNextMessageAsync(ctx.User, TimeSpan.FromMinutes(HofConfirmationTimeoutInMinutes));
 
 		if (reply.TimedOut || !string.Equals(reply.Result?.Content?.Trim(), HofMigrationText.ConfirmationWord, StringComparison.OrdinalIgnoreCase))
 		{
-			_logger.LogInformation("Hall of Fame migration cancelled: {Username} did not confirm the preview.", caller.Username);
+			_logger.LogInformation("Hall of Fame {Action} cancelled: {Username} did not confirm the preview.", action, caller.Username);
 			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Geannuleerd: er is niets aangepast.**");
 			return false;
 		}
 
-		_logger.LogInformation("Hall of Fame migration confirmed by {Username}.", caller.Username);
+		_logger.LogInformation("Hall of Fame {Action} confirmed by {Username}.", action, caller.Username);
 		return true;
 	}
 
@@ -1961,7 +1982,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 				await _hallOfFameService.EditHOFMessage(message, remaining);
 				_logger.LogInformation("Removed {PlayerName} from the tier {Tier} Hall of Fame.", naam, tier);
-				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + naam + " werd verwijdert uit tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)) + "**");
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + naam + " werd verwijderd uit tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)) + "**");
 				return true;
 			});
 
@@ -2054,7 +2075,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				places.ForEach(place => place.Speler = niewe_naam);
 				await _hallOfFameService.EditHOFMessage(message, tupleList);
 				_logger.LogInformation("Renamed {OldName} to {NewName} in the tier {Tier} Hall of Fame.", oldName, niewe_naam, tier);
-				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + oldName + " werd verandert naar " + niewe_naam + " in tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)) + "**");
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + oldName + " werd veranderd naar " + niewe_naam + " in tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)) + "**");
 				return true;
 			});
 
@@ -2247,21 +2268,73 @@ internal class BotCommands(IDiscordClient discordClient,
 
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
-			if (options.Length > 0)
-			{
-				string tankName = string.Join(' ', options);
-				_logger.LogInformation("Starting a new weekly event with tank {TankName}.", tankName);
-				await _weeklyEventHandler.CreateNewWeeklyEvent(tankName, weeklyEventChannel);
-			}
-			else
-			{
-				await caller.SendMessageAsync("Hoi! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank. \uD83D\uDE80"); //deze triggert OOK het dmchannelcreated event
-				_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = caller.Id, LastEventDate = DateTime.Now };
-				_logger.LogInformation("Asked {Username} by private message which tank to use for the next weekly event.", caller.Username);
-			}
+			bool done = options.Length > 0
+				? await StartWeeklyEventWithTank(ctx, caller, weeklyEventChannel, string.Join(' ', options))
+				: await AskForWeeklyEventTank(ctx, caller);
 
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			if (done)
+			{
+				await _messageService.ConfirmCommandExecuted(ctx.Message);
+			}
 		});
+	}
+
+	private async Task<bool> StartWeeklyEventWithTank(IDiscordCommandContext ctx, IDiscordMember caller, IDiscordChannel weeklyEventChannel, string tankName)
+	{
+		Dictionary<string, WotbVehicle>? allVehicles = await _vehiclesRepository.GetAllAsync();
+
+		if (allVehicles == null)
+		{
+			_logger.LogWarning("Weekly event not started: the WoTB vehicle list could not be loaded.");
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "Oeps, ik kan de lijst met tanks nu niet ophalen. Probeer het over een paar minuten nog eens!");
+			return false;
+		}
+
+		string? chosenTank = allVehicles.Values.Select(v => v.Name).FirstOrDefault(name => string.Equals(name, tankName, StringComparison.OrdinalIgnoreCase));
+
+		if (string.IsNullOrEmpty(chosenTank))
+		{
+			_logger.LogInformation("Weekly event not started: no tank named {TankName}.", tankName);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "Ik ken geen tank met de naam `" + tankName + "`. Controleer de naam en probeer het opnieuw.");
+			return false;
+		}
+
+		_logger.LogInformation("Starting a new weekly event with tank {TankName}.", chosenTank);
+
+		if (!await _weeklyEventHandler.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel))
+		{
+			_logger.LogError("Weekly event with tank {TankName} could not be posted in the weekly event channel.", chosenTank);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "Het wekelijkse event met de **" + chosenTank + "** kon niet geplaatst worden. Controleer het weekly event-kanaal en probeer het opnieuw.");
+			return false;
+		}
+
+		if (_botState.WeeklyEventWinner != null)
+		{
+			_logger.LogInformation("Cleared the pending weekly event winner {UserId}: the event was started by {Username}.", _botState.WeeklyEventWinner.UserId, caller.Username);
+			_botState.WeeklyEventWinner = null;
+		}
+
+		return true;
+	}
+
+	private async Task<bool> AskForWeeklyEventTank(IDiscordCommandContext ctx, IDiscordMember caller)
+	{
+		WeeklyEventWinner? pending = _botState.WeeklyEventWinner;
+
+		if (pending != null && pending.UserId != 0 && pending.UserId != caller.Id)
+		{
+			string deadline = WeeklyEventService.GetChoiceDeadline(pending.LastEventDate).ToString("dddd HH:mm", CultureInfo.GetCultureInfo("nl-NL"));
+			IDiscordMember? chooser = await ctx.Guild.GetMemberAsync(pending.UserId);
+			string chooserName = chooser?.DisplayName ?? "Een ander lid";
+			_logger.LogInformation("Weekly event tank not asked: member {UserId} is still choosing until {Deadline}.", pending.UserId, deadline);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + chooserName + "** is nog bezig met het kiezen van de tank, tot " + deadline + ". Wacht tot die keuze gemaakt is, of start het event met `" + Constants.Prefix + "weekly <tank>`.");
+			return false;
+		}
+
+		await caller.SendMessageAsync("Hoi! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank. \uD83D\uDE80"); //deze triggert OOK het dmchannelcreated event
+		_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = caller.Id, LastEventDate = DateTime.UtcNow };
+		_logger.LogInformation("Asked {Username} by private message which tank to use for the next weekly event.", caller.Username);
+		return true;
 	}
 
 	private static List<string> GetSearchTermAndCondition(params string[] parameter)
