@@ -334,6 +334,101 @@ public class MessageEventHandlerTests
 		await _weeklyEventServiceMock.Received(1)
 			.CreateNewWeeklyEvent("Panther", weeklyEventChannel!);
 	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_WeeklyEventDM_MatchesTankWithoutRegardToCase()
+	{
+		// Arrange
+		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, _) = ArrangeWinnerChoice(" panther ");
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await _weeklyEventServiceMock.Received(1).CreateNewWeeklyEvent("Panther", weeklyEventChannel);
+		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("**Panther**")));
+		Assert.IsNull(botState.WeeklyEventWinner);
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_WeeklyEventDM_AsksForAnotherTank_WhenTheTankWasUsedRecently()
+	{
+		// Arrange
+		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, _) = ArrangeWinnerChoice("Panther");
+		_weeklyEventServiceMock.IsRecentWeeklyEventTankAsync("Panther", weeklyEventChannel).Returns(true);
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("al aan de beurt") && s.Contains("andere tank")));
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
+		Assert.IsNotNull(botState.WeeklyEventWinner);
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_WeeklyEventDM_TellsWinnerAndBotTest_WhenTheEventCannotBePosted()
+	{
+		// Arrange
+		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, IDiscordChannel botTestChannel) = ArrangeWinnerChoice("Panther");
+		_weeklyEventServiceMock.CreateNewWeeklyEvent("Panther", weeklyEventChannel).Returns(false);
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("niet gelukt") && s.Contains("moderator")));
+		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("**Panther**") && s.Contains(Constants.Prefix + "weekly Panther")));
+		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), null, Arg.Any<Func<object, Exception?, string>>());
+		Assert.IsNull(botState.WeeklyEventWinner);
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_WeeklyEventDM_StillTellsWinner_WhenTheEventCannotBePostedAndBotTestIsMissing()
+	{
+		// Arrange
+		(_, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, _) = ArrangeWinnerChoice("Panther");
+		_weeklyEventServiceMock.CreateNewWeeklyEvent("Panther", weeklyEventChannel).Returns(false);
+		_guildMock!.GetChannel(_options.Value.ChannelIds.BotTest).Returns((IDiscordChannel?) null);
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("niet gelukt")));
+	}
+
+	private (IBotState BotState, IDiscordChannel DmChannel, IDiscordMessage Message, IDiscordChannel WeeklyEventChannel, IDiscordChannel BotTestChannel) ArrangeWinnerChoice(string content)
+	{
+		IBotState botState = Substitute.For<IBotState>();
+		botState.WeeklyEventWinner = new WeeklyEventWinner
+		{
+			UserId = 123,
+			LastEventDate = DateTime.UnixEpoch
+		};
+		_handler.Register(_discordClientMock, botState);
+
+		IDiscordChannel dmChannel = Substitute.For<IDiscordChannel>();
+		dmChannel.IsPrivate.Returns(true);
+
+		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
+		msg.Author.IsBot.Returns(false);
+		msg.Author.Id.Returns(123UL);
+		msg.CreationTimestamp.Returns(DateTimeOffset.UtcNow);
+		msg.Content.Returns(content);
+
+		_vehiclesRepositoryMock.GetAllAsync().Returns(new Dictionary<string, WotbVehicle>
+		{
+			{ "101", new WotbVehicle { TankId = 101, Name = "Panther" } },
+			{ "102", new WotbVehicle { TankId = 102, Name = "Panzer" } }
+		});
+
+		IDiscordChannel weeklyEventChannel = _guildMock!.GetChannel(_options.Value.ChannelIds.WeeklyEvent)!;
+		IDiscordChannel botTestChannel = _guildMock.GetChannel(_options.Value.ChannelIds.BotTest)!;
+		_weeklyEventServiceMock.CreateNewWeeklyEvent(Arg.Any<string>(), Arg.Any<IDiscordChannel>()).Returns(true);
+
+		return (botState, dmChannel, msg, weeklyEventChannel, botTestChannel);
+	}
 	[TestMethod]
 	public async Task HandleDirectMessage_WeeklyEventDM_TooManyMatches_ShowsWarning()
 	{

@@ -158,7 +158,7 @@ internal class WeeklyEventService(IUserService userService,
 	{
 		try
 		{
-			DateTime now = DateTime.Now;
+			DateTime now = DateTime.UtcNow;
 			await winner.SendMessageAsync("Hoi " + winner.Mention + "! 🎉\n\n" +
 										  "Gefeliciteerd, je hebt het wekelijkse event met de **" + tank + "** gewonnen met maar liefst **" + weeklyEventItemMostDMG.Value + "** damage!\n" +
 										  "Als winnaar mag jij de tank voor het volgende wekelijkse event kiezen. Stuur me gewoon de naam van de tank. Kan ik hem niet vinden, dan help ik je op weg.\n" +
@@ -255,6 +255,14 @@ internal class WeeklyEventService(IUserService userService,
 		}
 
 		return candidates[RandomNumberGenerator.GetInt32(candidates.Count)];
+	}
+
+	/// <summary>
+	/// Whether <paramref name="tank"/> was one of the last weekly events.
+	/// </summary>
+	public async Task<bool> IsRecentWeeklyEventTankAsync(string tank, IDiscordChannel weeklyEventChannel)
+	{
+		return (await GetRecentTanksAsync(weeklyEventChannel)).Contains(tank);
 	}
 
 	private async Task<HashSet<string>> GetRecentTanksAsync(IDiscordChannel weeklyEventChannel)
