@@ -356,6 +356,24 @@ public class MessageServiceTests
 	}
 
 	[TestMethod]
+	public async Task ConfirmCommandFailed_ShouldRemoveInProgressAndAddErrorReaction()
+	{
+		// Arrange.
+		IDiscordMessage messageMock = Substitute.For<IDiscordMessage>();
+		IDiscordEmoji inProgressEmoji = Substitute.For<IDiscordEmoji>();
+		IDiscordEmoji errorEmoji = Substitute.For<IDiscordEmoji>();
+		_discordMessageUtilsMock!.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION).Returns(inProgressEmoji);
+		_discordMessageUtilsMock.GetDiscordEmoji(Constants.ERROR_REACTION).Returns(errorEmoji);
+
+		// Act.
+		await _service!.ConfirmCommandFailed(messageMock);
+
+		// Assert.
+		await messageMock.Received(1).DeleteReactionsEmojiAsync(inProgressEmoji);
+		await messageMock.Received(1).CreateReactionAsync(errorEmoji);
+	}
+
+	[TestMethod]
 	public async Task SayTheUserIsNotAllowed_ShouldSendEmbed_WhenNoException()
 	{
 		// Arrange.
