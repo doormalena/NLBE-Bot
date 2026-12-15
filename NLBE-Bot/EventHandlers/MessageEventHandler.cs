@@ -92,15 +92,14 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		await ExecuteIfAllowedAsync("MessageCreated", guild, async () =>
 		{
 			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.MasteryReplays), _logger, "Mastery Replays channel", out IDiscordChannel masteryChannel) ||
-				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.ReplayResults), _logger, "Replay Results channel", out IDiscordChannel replayChannel) ||
-				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel))
+				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.ReplayResults), _logger, "Replay Results channel", out IDiscordChannel replayChannel))
 			{
 				return;
 			}
 
 			if (!author.IsBot)
 			{
-				await ProcessSubmittedReplay(guild, channel, message, author, masteryChannel, replayChannel, botTestChannel);
+				await ProcessSubmittedReplay(guild, channel, message, author, masteryChannel, replayChannel);
 			}
 		}, channelId: channel.Id, userId: author.Id, username: author.Username, messageId: message.Id);
 	}
@@ -141,15 +140,16 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				return;
 			}
 
-			await HandleWeeklyEventDM(channel, message, author, weeklyEventChannel);
+			await HandleWeeklyEventDM(channel, message, author, weeklyEventChannel, guild.GetChannel(_options.ChannelIds.BotTest));
 		}, channelId: channel.Id, userId: author.Id, username: author.Username, messageId: message.Id);
 	}
 
 	private async Task ProcessSubmittedReplay(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message,
 											  IDiscordUser author, IDiscordChannel masteryChannel,
-											  IDiscordChannel replayChannel, IDiscordChannel botTestChannel)
+											  IDiscordChannel replayChannel)
 	{
-		List<ulong> allowedChannelIds = [masteryChannel.Id, replayChannel.Id, botTestChannel.Id];
+		// Replays are only read in the replay channels; testing replays is done in a dev/test environment, not in Bot Test.
+		List<ulong> allowedChannelIds = [masteryChannel.Id, replayChannel.Id];
 
 		if (!allowedChannelIds.Contains(channel.Id))
 		{
@@ -235,7 +235,6 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 	private async Task PostReplayResultAsync(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, WotInspectorBattle battle)
 	{
-		string eventDescription = await GetWeeklyEventDescription(guild, battle);
 		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
 		maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map);
 
@@ -243,31 +242,12 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		{
 			Thumbnail = map?.ImageUrl,
 			Title = "Resultaat",
-			Description = await _replayService.GetDescriptionForReplay(guild, battle, -1, eventDescription),
+			Description = await _replayService.GetDescriptionForReplay(guild, battle, -1),
 			IsForReplay = true,
 		};
 		await _messageService.CreateEmbed(channel, embedOptions, message);
 		await _messageService.ConfirmCommandExecuted(message);
 		_logger.LogInformation("Replay result posted: {Title}, player {PlayerName}, vehicle {VehicleId}, map {MapId}, {Damage} damage.", ReplayFile.CleanText(battle.Title), ReplayFile.CleanText(battle.PlayerName), battle.VehicleDescr, battle.MapId, battle.DamageMade);
-	}
-
-	private async Task<string> GetWeeklyEventDescription(IDiscordGuild guild, WotInspectorBattle battle)
-	{
-		if (!_options.Features.WeeklyEvent)
-		{
-			LogFeatureDisabled(nameof(FeaturesOptions.WeeklyEvent), "Weekly event score of replay");
-			return string.Empty;
-		}
-
-		try
-		{
-			return await _weeklyEventService.GetStringForWeeklyEvent(guild, battle);
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Error while getting the weekly event description for the replay.");
-			return string.Empty;
-		}
 	}
 
 	internal async Task HandleMessageDeleted(IDiscordMessage message, IDiscordGuild guild, IDiscordChannel channel)
@@ -646,7 +626,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}
 	}
 
-	private async Task HandleWeeklyEventDM(IDiscordChannel channel, IDiscordMessage lastMessage, IDiscordUser author, IDiscordChannel weeklyEventChannel)
+	private async Task HandleWeeklyEventDM(IDiscordChannel channel, IDiscordMessage lastMessage, IDiscordUser author, IDiscordChannel weeklyEventChannel, IDiscordChannel? botTestChannel)
 	{
 		if (_botState!.WeeklyEventWinner == null || _botState.WeeklyEventWinner.UserId == 0)
 		{
@@ -660,7 +640,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 			return;
 		}
 
-		if (lastMessage.CreationTimestamp <= _botState.WeeklyEventWinner.LastEventDate)
+		if (lastMessage.CreationTimestamp.UtcDateTime <= _botState.WeeklyEventWinner.LastEventDate)
 		{
 			_logger.LogDebug("Direct message ignored: sent before the last weekly event.");
 			return;
@@ -676,15 +656,12 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}
 
 		List<string> tanks = allVehicles.Select(v => v.Value.Name).ToList();
-		string? chosenTank = tanks.Find(tank => tank == lastMessage.Content);
+		string? chosenTank = tanks.Find(tank => string.Equals(tank, lastMessage.Content.Trim(), StringComparison.OrdinalIgnoreCase));
 
 		if (!string.IsNullOrEmpty(chosenTank))
 		{
 			//tank was chosen
-			_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}.", author.Username, chosenTank);
-			await channel.SendMessageAsync("Top keuze! \uD83C\uDF89 De **" + chosenTank + "** wordt de tank van het nieuwe wekelijkse event. Ik zet hem meteen klaar!");
-			await _weeklyEventService.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel);
-			_botState.WeeklyEventWinner = null;//dit vermijdt dat deze event telkens opnieuw zal opgeroepen worden + dat anderen het zomaar kunnen aanpassen
+			await HandleChosenWeeklyEventTank(channel, author, weeklyEventChannel, botTestChannel, chosenTank);
 			return;
 		}
 
@@ -708,8 +685,34 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				sb.Append(tank + Environment.NewLine);
 			}
 			sb.AppendLine("```");
-			await channel.SendMessageAsync("Ik heb deze tanks gevonden. **Kopieer** de naam van de juiste tank en stuur hem naar me terug (let op de hoofdletters):");
+			await channel.SendMessageAsync("Ik heb deze tanks gevonden. **Kopieer** de naam van de juiste tank en stuur hem naar me terug:");
 			await channel.SendMessageAsync(sb.ToString());
+		}
+	}
+
+	private async Task HandleChosenWeeklyEventTank(IDiscordChannel channel, IDiscordUser author, IDiscordChannel weeklyEventChannel, IDiscordChannel? botTestChannel, string chosenTank)
+	{
+		_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}.", author.Username, chosenTank);
+		if (await _weeklyEventService.IsRecentWeeklyEventTankAsync(chosenTank, weeklyEventChannel))
+		{
+			_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}, which was one of the recent weekly events; asked for another tank.", author.Username, chosenTank);
+			await channel.SendMessageAsync("De **" + chosenTank + "** was de afgelopen weken al aan de beurt. Kies je een andere tank? \uD83D\uDE42");
+			return;
+		}
+
+		// The winner is cleared before posting: a second message cannot start a second event, and a failed post is left to a moderator instead of a random tank on top of it.
+		_botState!.WeeklyEventWinner = null;
+		await channel.SendMessageAsync("Top keuze! \uD83C\uDF89 De **" + chosenTank + "** wordt de tank van het nieuwe wekelijkse event. Ik zet hem meteen klaar!");
+
+		if (!await _weeklyEventService.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel))
+		{
+			_logger.LogError("The weekly event with the tank {TankName}, chosen by winner {Username}, could not be posted; a moderator has to start it.", chosenTank, author.Username);
+			await channel.SendMessageAsync("Oeps, het is me niet gelukt om het event met de **" + chosenTank + "** te plaatsen. Geen zorgen, een moderator zet het voor je klaar!");
+
+			if (botTestChannel != null)
+			{
+				await botTestChannel.SendMessageAsync("Ik kon het wekelijkse event met de **" + chosenTank + "**, gekozen door " + author.Username + ", niet plaatsen. Start het met `" + Constants.Prefix + "weekly " + chosenTank + "`.");
+			}
 		}
 	}
 }

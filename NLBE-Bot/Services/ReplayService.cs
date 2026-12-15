@@ -39,12 +39,8 @@ internal class ReplayService(ILogger<ReplayService> logger,
 
 		try
 		{
-			string weeklyEventDescription = await _weeklyEventHandler.GetStringForWeeklyEvent(guild, battle);
-
-			if (weeklyEventDescription.Length > 0)
-			{
-				sb.AppendLine(weeklyEventDescription);
-			}
+			// The weekly event description already ends with a new line.
+			sb.Append(await _weeklyEventHandler.GetStringForWeeklyEvent(guild, battle));
 		}
 		catch (Exception ex)
 		{

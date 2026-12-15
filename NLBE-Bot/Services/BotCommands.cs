@@ -2104,8 +2104,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 			List<Tuple<string, List<TankHof>>> playerList = await _hallOfFameService.GetTankHofsPerPlayer(ctx.Guild);
-			playerList = [.. playerList.OrderBy(x => x.Item2.Count)];
-			playerList.Reverse();
+			playerList = [.. playerList.OrderByDescending(x => x.Item2.Count).ThenBy(x => x.Item1, StringComparer.OrdinalIgnoreCase)];
 			StringBuilder sb = new("```");
 			bool firstTime = true;
 			foreach (Tuple<string, List<TankHof>> player in playerList)
