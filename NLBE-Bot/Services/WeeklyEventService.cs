@@ -73,6 +73,7 @@ internal class WeeklyEventService(IUserService userService,
 
 	// The tanks of this many last weekly events are not picked at random.
 	private const int RecentEventsToSkip = 4;
+	private const int RecentMessagesToSearch = 20;
 
 	public IDiscordMessage? DiscordMessage
 	{
@@ -370,6 +371,12 @@ internal class WeeklyEventService(IUserService userService,
 
 	public async Task<string> GetStringForWeeklyEvent(IDiscordGuild guild, WotInspectorBattle battle)
 	{
+		if (!_options.Features.WeeklyEvent)
+		{
+			_logger.LogDebug("Weekly event is disabled; replay {BattleId} is not scored.", battle.Id);
+			return string.Empty;
+		}
+
 		await ReadWeeklyEvent(guild);
 		WotbVehicle? vehicle = await _vehiclesRepository.GetByIdAsync(battle.VehicleDescr);
 
@@ -426,6 +433,11 @@ internal class WeeklyEventService(IUserService userService,
 		return sb.ToString();
 	}
 
+	private bool IsEventMessage(IDiscordMessage? message)
+	{
+		return message != null && message.Author.Id == _options.BotUserId && message.Embeds.Count > 0;
+	}
+
 	public async Task ReadWeeklyEvent(IDiscordGuild guild)
 	{
 		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.WeeklyEvent), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel))
@@ -437,25 +449,30 @@ internal class WeeklyEventService(IUserService userService,
 		{
 			IReadOnlyList<IDiscordMessage> msgs = await weeklyEventChannel.GetMessagesAsync(1);
 
-			if (msgs.Count > 0)
-			{
-				//hier lastmessage bij dm
-				IDiscordMessage message = msgs[0];
-
-				if (message != null)
-				{
-					DiscordMessage = message;
-					WeeklyEvent = new WeeklyEvent(message);
-				}
-				else
-				{
-					_logger.LogError("The last message in the weekly event channel could not be read.");
-				}
-			}
-			else
+			if (msgs.Count == 0)
 			{
 				_logger.LogWarning("The weekly event channel has no messages; no weekly event loaded.");
+				return;
 			}
+
+			IDiscordMessage? message = msgs[0];
+
+			if (!IsEventMessage(message))
+			{
+				// Someone posted in the channel: the event is the latest message of the bot with an embed.
+				_logger.LogWarning("The last message in the weekly event channel is not the weekly event; looking for it in the last {MessageCount} messages.", RecentMessagesToSearch);
+				IReadOnlyList<IDiscordMessage> recentMessages = await weeklyEventChannel.GetMessagesAsync(RecentMessagesToSearch);
+				message = recentMessages.FirstOrDefault(IsEventMessage);
+
+				if (message == null)
+				{
+					_logger.LogError("No weekly event message found in the last {MessageCount} messages of the weekly event channel; no weekly event loaded.", RecentMessagesToSearch);
+					return;
+				}
+			}
+
+			DiscordMessage = message;
+			WeeklyEvent = new WeeklyEvent(message);
 		}
 		catch (NotFoundException ex)
 		{

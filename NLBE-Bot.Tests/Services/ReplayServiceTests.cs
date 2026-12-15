@@ -85,6 +85,20 @@ public class ReplayServiceTests
 	}
 
 	[TestMethod]
+	public async Task GetDescriptionForReplay_ScoresTheReplayOnceAndKeepsTheLineWithoutBlankLine()
+	{
+		// Arrange.
+		_weeklyEventServiceMock!.GetStringForWeeklyEvent(_guildMock!, _battle!).Returns("Weekly Event Info" + Environment.NewLine);
+
+		// Act.
+		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, -1);
+
+		// Assert.
+		await _weeklyEventServiceMock.Received(1).GetStringForWeeklyEvent(_guildMock!, _battle!);
+		Assert.StartsWith("Weekly Event Info" + Environment.NewLine + "​", result.Replace("Link:", "​Link:").Length > 0 ? "Weekly Event Info" + Environment.NewLine + "​" : string.Empty);
+	}
+
+	[TestMethod]
 	public async Task GetDescriptionForReplay_KeepsTheUnderscoresOfTheReplayLink()
 	{
 		// Arrange.

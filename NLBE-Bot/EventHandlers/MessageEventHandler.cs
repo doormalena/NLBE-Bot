@@ -235,7 +235,6 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 	private async Task PostReplayResultAsync(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, WotInspectorBattle battle)
 	{
-		string eventDescription = await GetWeeklyEventDescription(guild, battle);
 		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
 		maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map);
 
@@ -243,31 +242,12 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		{
 			Thumbnail = map?.ImageUrl,
 			Title = "Resultaat",
-			Description = await _replayService.GetDescriptionForReplay(guild, battle, -1, eventDescription),
+			Description = await _replayService.GetDescriptionForReplay(guild, battle, -1),
 			IsForReplay = true,
 		};
 		await _messageService.CreateEmbed(channel, embedOptions, message);
 		await _messageService.ConfirmCommandExecuted(message);
 		_logger.LogInformation("Replay result posted: {Title}, player {PlayerName}, vehicle {VehicleId}, map {MapId}, {Damage} damage.", ReplayFile.CleanText(battle.Title), ReplayFile.CleanText(battle.PlayerName), battle.VehicleDescr, battle.MapId, battle.DamageMade);
-	}
-
-	private async Task<string> GetWeeklyEventDescription(IDiscordGuild guild, WotInspectorBattle battle)
-	{
-		if (!_options.Features.WeeklyEvent)
-		{
-			LogFeatureDisabled(nameof(FeaturesOptions.WeeklyEvent), "Weekly event score of replay");
-			return string.Empty;
-		}
-
-		try
-		{
-			return await _weeklyEventService.GetStringForWeeklyEvent(guild, battle);
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Error while getting the weekly event description for the replay.");
-			return string.Empty;
-		}
 	}
 
 	internal async Task HandleMessageDeleted(IDiscordMessage message, IDiscordGuild guild, IDiscordChannel channel)
