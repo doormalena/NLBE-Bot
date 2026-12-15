@@ -187,30 +187,27 @@ Use a test Discord server and put its IDs in `appsettings.Development.json`.
 | `NLBE-Bot` | The bot: Windows service host, commands, event handlers, jobs and services. |
 | `WorldOfTanksBlitzApi` | Client for the Wargaming World of Tanks Blitz API and WotInspector. |
 | `NLBE-Bot.Tests`, `WorldOfTanksBlitzApi.Tests` | MSTest unit tests. |
+| `tools`, `tools.Tests` | PowerShell scripts and their Pester tests. |
 
 Pull requests must pass the build, the tests and the [SonarCloud quality gate](https://sonarcloud.io/summary/new_code?id=NLBE-Bot). Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, …): they determine the version. [CLAUDE.md](CLAUDE.md) describes the architecture and conventions in more detail. The [architecture](docs/architecture.md) and [user management](docs/user-management.md) documents show the design in diagrams.
 
 ### PowerShell
 
-The scripts in `tools/` are checked like the C# code: [PSScriptAnalyzer](https://github.com/PowerShell/PSScriptAnalyzer) analyses every `*.ps1` and `*.psm1` file (settings in `PSScriptAnalyzerSettings.psd1`) and [Pester](https://pester.dev) 5 runs every `*.Tests.ps1` file in the repository, so a new test file is picked up without changing CI. Install the modules once (PowerShell 7):
+The scripts live in `tools/`; their [Pester](https://pester.dev) tests live in `tools.Tests/`, mirroring `tools/` the way `NLBE-Bot.Tests` mirrors `NLBE-Bot` (`tools/deploy/Deploy-NlbeBot.ps1` is tested by `tools.Tests/deploy/Deploy-NlbeBot.Tests.ps1`). Install Pester 5 and [PSScriptAnalyzer](https://github.com/PowerShell/PSScriptAnalyzer) once (PowerShell 7):
 
 ```pwsh
 Install-Module Pester -RequiredVersion 5.9.2 -Scope CurrentUser -Force -SkipPublisherCheck
 Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
 ```
 
-Then, from the repository root:
+Then run the tests from VS Code (the *Pester Tests* extension) or from the repository root:
 
 ```pwsh
-Invoke-Pester -Path tools -Output Detailed                                   # the tests only
-Invoke-ScriptAnalyzer -Path . -Recurse -Settings PSScriptAnalyzerSettings.psd1  # the analysis only
-
-# Everything CI does: analysis, tests, coverage and the reports in powershell-reports/.
-Import-Module ./tools/ci/PowerShellChecks.psm1 -Force
-Invoke-PowerShellCheck -Verbosity Detailed
+Invoke-Pester -Path tools.Tests -Output Detailed
+Invoke-ScriptAnalyzer -Path . -Recurse -Settings PSScriptAnalyzerSettings.psd1
 ```
 
-Code coverage of the scripts (without the `*.Tests.ps1` files) is written to `powershell-reports/powershell-coverage-jacoco.xml`. A PSScriptAnalyzer error or a failed test fails the build; warnings are reported (GitHub code scanning, SonarCloud) without failing it.
+The build (`dotnet.yml`) installs the same modules, runs `Invoke-ScriptAnalyzer` (an error fails the build, warnings do not) and every `*.Tests.ps1` under `tools.Tests/` (none is fine) with code coverage of `tools/**/*.ps1`. SonarCloud analyses the PowerShell files itself and receives the Pester coverage.
 
 ## Releasing
 
