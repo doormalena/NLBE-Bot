@@ -219,7 +219,16 @@ flowchart TD
 
 Once a day, the bot checks that every member's nickname still matches an existing WoTB player and their current clan tag. Players change clans and names, so nicknames go out of date.
 
-The clan role decides the NLBE tags, as in the [member-updated flow](#member-updated): the check applies `UserService.ApplyClanRole` to the nickname the WoTB API expects. A member in an NLBE clan in the game but without the clan role keeps `[] Player`, and a member with a clan role keeps that role's tag whatever their clan in the game. Otherwise the check and the member-updated flow would undo each other's change. When the clan in the game differs from the clan role, the check reports it in the Deputies channel, so a deputy can give or take the role; the bot never changes roles itself.
+The clan role decides the NLBE tags, as in the [member-updated flow](#member-updated): the check applies `UserService.ApplyClanRole` to the nickname the WoTB API expects. A member in an NLBE clan in the game but without the clan role keeps `[] Player`, and a member with a clan role keeps that role's tag whatever their clan in the game. Otherwise the check and the member-updated flow would undo each other's change. When the clan in the game differs from the clan role, the check reports it in the Deputies channel, so a deputy can give or take the role; the bot never changes roles itself. The report names the situation and the action:
+
+| Situation | Action in the report |
+|---|---|
+| Clan role, no clan in the game (`[] Player`) | Take the clan role away, or add the player to the clan of the role in the game. |
+| Clan role, another NLBE clan in the game | Replace the clan role with that clan's role, or add the player to the clan of the role in the game. |
+| Clan role, a clan outside NLBE in the game | Take the clan role away, or add the player to the clan of the role in the game. |
+| No clan role, an NLBE clan in the game | Give that clan's role. |
+
+Each report also says what the nickname shows until then, for example: "**Player** heeft op Discord de clanrol **NLBE**, maar zit in het spel niet (meer) in een clan (**[] Player**). Neem de clanrol **NLBE** af, of voeg de speler in het spel toe aan clan **NLBE**. Tot die tijd houdt de bijnaam de clantag van de rol (**[NLBE] Player**)."
 
 A WoTB API error for one member (for example `INVALID_SEARCH` for a nickname with spaces or brackets in the player name) skips only that member, with a warning that names the nickname. When the check fails as a whole, it waits an hour (`VerifyServerNicknamesJob.RetryDelay`) before it tries again.
 
