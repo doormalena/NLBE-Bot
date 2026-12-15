@@ -43,7 +43,7 @@ jobs:
     - name: "Configure SonarCloud"
       env:
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-      run: dotnet sonarscanner begin /o:"doormalena" /k:"NLBE-Bot" /v:"${{ env.GitVersion_SemVer }}" /d:sonar.token=$SONAR_TOKEN /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml /d:sonar.coverage.exclusions=*.Tests/**/*,**/*.Tests.ps1 /d:sonar.externalIssuesReportPaths=powershell-reports/powershell-sonar-issues.json /d:sonar.coverageReportPaths=powershell-reports/powershell-sonar-coverage.xml
+      run: dotnet sonarscanner begin /o:"doormalena" /k:"NLBE-Bot" /v:"${{ env.GitVersion_SemVer }}" /d:sonar.token=$SONAR_TOKEN /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml /d:sonar.coverage.exclusions=*.Tests/**/*,tools.Tests/**/* /d:sonar.coverage.jacoco.xmlReportPaths=pester-coverage.xml /d:sonar.externalIssuesReportPaths=analyzer-issues.json
 
     - name: "Restore dependencies"
       run: dotnet restore
@@ -61,16 +61,43 @@ jobs:
       # A test that runs longer than 5 minutes is treated as hung: the run fails and a dump is written.
       run: dotnet-coverage collect "dotnet test --no-build --blame-hang-timeout 5m" -f xml -o "coverage.xml"
 
-    - name: "Test PowerShell"
-      # PSScriptAnalyzer issues and Pester coverage for SonarCloud, which has no PowerShell analyzer of its own: the
-      # reports are imported through the begin step above. Fails on an analyzer error or a failed Pester test.
+    - name: "Install Pester and PSScriptAnalyzer"
       shell: pwsh
       run: |
         Set-PSRepository PSGallery -InstallationPolicy Trusted
         Install-Module Pester -RequiredVersion 5.9.2 -Scope CurrentUser -Force -SkipPublisherCheck
         Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
-        Import-Module ./tools/ci/PowerShellChecks.psm1 -Force
-        Invoke-PowerShellCheck
+
+    - name: "Analyse PowerShell"
+      # An analyzer error fails the build; the findings are also imported into SonarCloud (generic external issues).
+      shell: pwsh
+      run: |
+        $results = Invoke-ScriptAnalyzer -Path . -Recurse -Settings PSScriptAnalyzerSettings.psd1
+        $results | Format-Table RuleName, Severity, ScriptName, Line, Message -AutoSize | Out-String -Width 200
+        $issues = foreach ($r in $results) {
+          @{ engineId = 'PSScriptAnalyzer'; ruleId = $r.RuleName; type = 'CODE_SMELL'
+             severity = if ($r.Severity -eq 'Error') { 'MAJOR' } else { 'MINOR' }
+             primaryLocation = @{ message = $r.Message; filePath = [IO.Path]::GetRelativePath($PWD, $r.ScriptPath).Replace('\', '/')
+                                  textRange = @{ startLine = $r.Line } } }
+        }
+        @{ issues = @($issues) } | ConvertTo-Json -Depth 6 | Set-Content analyzer-issues.json
+        if ($results.Where({ $_.Severity -eq 'Error' })) { throw 'PSScriptAnalyzer found errors.' }
+
+    - name: "Test PowerShell"
+      # Runs every *.Tests.ps1 under tools.Tests; passes when there are none.
+      shell: pwsh
+      run: |
+        if (-not (Get-ChildItem tools.Tests -Recurse -Filter *.Tests.ps1 -ErrorAction Ignore)) { return }
+        $config = New-PesterConfiguration
+        $config.Run.Path = 'tools.Tests'
+        $config.Run.Exit = $true
+        $config.Output.Verbosity = 'Detailed'
+        $config.CodeCoverage.Enabled = $true
+        $config.CodeCoverage.Path = 'tools/**/*.ps1'
+        $config.CodeCoverage.OutputFormat = 'JaCoCo'
+        $config.CodeCoverage.OutputPath = 'pester-coverage.xml'
+        $config.TestResult.Enabled = $true
+        Invoke-Pester -Configuration $config
 
     - name: "Upload hang dumps"
       if: failure()

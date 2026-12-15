@@ -1,4 +1,4 @@
-# PSScriptAnalyzer settings for every PowerShell file in the repository (see tools/ci/PowerShellChecks.psm1).
+# PSScriptAnalyzer settings for every PowerShell file in the repository (see the PowerShell section in the README).
 @{
 	Severity     = @('Error', 'Warning')
 	ExcludeRules = @(
