@@ -49,17 +49,18 @@ Commands have English names; the former Dutch names still work as aliases. The b
 	```
 
 4. Set the secrets of the service, see [Secrets](#secrets). The service must exist first, because they are stored in its registry key.
-5. Start the service: `sc.exe start "NLBE-Bot"`.
+6. Start the service: `sc.exe start "NLBE-Bot"`.
 6. Check the log (see [Logs and monitoring](#logs-and-monitoring)): it shows the public IP address, which must be allowed in the Wargaming application.
 
 **Upgrading from a version before .NET 11:** install the [.NET 11 Runtime](https://dotnet.microsoft.com/download/dotnet/11.0) on the server before deploying, because the package is framework-dependent and will not start without it.
 
 To update:
 
-1. Stop the service: `sc.exe stop "NLBE-Bot"`.
-2. Back up the whole folder (for example copy it next to it with the date in the name). It holds `botstate.json` and the logs, which the package does not.
-3. Remove the files of the old version that the new one does not use. An older version can leave files behind, such as DLLs that moved into the .NET shared framework; they are not overwritten, and can make the bot fail to start or load the wrong version. The safe way is to extract the new release into an emptied folder, keeping only `botstate.json` and the `logs\` folder of the old one. Alternatively, compare the folder with the contents of the package and delete what is not in it.
-4. Extract the new release into the folder. The package contains `appsettings.json` and `appsettings.Production.json`, so **changes made to these files on the server are overwritten**. The production configuration is kept in the repository: `appsettings.Production.json` there is what is deployed, so make a change (an ID, a log level) in the repository and release it instead of on the server. If you must change something on the server temporarily (for example a log level), write it down and put it back after every update, or use an environment variable (see [Configuration](#configuration)), which is not overwritten.
+1. Verify the package before you use it, see [Verifying a package](#verifying-a-package). Stop when the verification fails.
+2. Stop the service: `sc.exe stop "NLBE-Bot"`.
+3. Back up the whole folder (for example copy it next to it with the date in the name). It holds `botstate.json` and the logs, which the package does not.
+4. Remove the files of the old version that the new one does not use. An older version can leave files behind, such as DLLs that moved into the .NET shared framework; they are not overwritten, and can make the bot fail to start or load the wrong version. The safe way is to extract the new release into an emptied folder, keeping only `botstate.json` and the `logs\` folder of the old one. Alternatively, compare the folder with the contents of the package and delete what is not in it.
+5. Extract the new release into the folder. The package contains `appsettings.json` and `appsettings.Production.json`, so **changes made to these files on the server are overwritten**. The production configuration is kept in the repository: `appsettings.Production.json` there is what is deployed, so make a change (an ID, a log level) in the repository and release it instead of on the server. If you must change something on the server temporarily (for example a log level), write it down and put it back after every update, or use an environment variable (see [Configuration](#configuration)), which is not overwritten.
 5. Start the service: `sc.exe start "NLBE-Bot"`, and check the log.
 
 Keep `botstate.json`: it holds the bot's runtime state, including whether commands or events are ignored. [#78](https://github.com/doormalena/NLBE-Bot/issues/78) will automate the deployment, so these manual steps are only needed until then.
@@ -192,9 +193,61 @@ Pull requests must pass the build, the tests and the [SonarCloud quality gate](h
 
 ## Releasing
 
-Every push to `main` runs the **Release** workflow (`.github/workflows/release.yml`). It calculates the version with GitVersion, runs the tests, builds the Windows package and tags the commit `v<version>`, so every merge gets its own version. The run then waits for approval in the `release` environment: open the run in the Actions tab and choose **Review deployments** → **Approve**. After approval, a GitHub release is created for that tag with the package and generated release notes. Reject the run, or leave it, to keep the version without a release; you can approve any waiting run later to publish exactly that version.
+Every push to `main` runs the **Release** workflow (`.github/workflows/release.yml`). It calculates the version with GitVersion, runs the tests, builds the Windows package and tags the commit `v<version>`, so every merge gets its own version. The run then waits for approval in the `release` environment: open the run in the Actions tab and choose **Review deployments** → **Approve**. After approval, a GitHub release is created for that tag with the package and generated release notes. The package of a push to `main` is attested (build provenance) by the `attest` job, the only job with `id-token` and `attestations` write permission, and the `release` job verifies that attestation before it creates the release; see [Verifying a package](#verifying-a-package). Reject the run, or leave it, to keep the version without a release; you can approve any waiting run later to publish exactly that version.
 
 The version follows the commit messages since the last tag: `feat!:` or `BREAKING CHANGE:` → major, `feat:` → minor, any other commit → patch. When two merges land shortly after each other, the second run can calculate the version the first just tagged; its tag job then fails, and **Re-run all jobs** gives it the next version.
+
+## Verifying a package
+
+The release workflow attests every package it builds on `main` with a [GitHub artifact attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds) (build provenance, signed with Sigstore). It proves that the file was built by `.github/workflows/release.yml` of this repository from `main`, and was not replaced or altered afterwards. It is not an Authenticode signature: Windows does not show it. Verify the package with the [GitHub CLI](https://cli.github.com/) before you install it, and do not install it when the command fails:
+
+```pwsh
+gh attestation verify NLBE-Bot-<version>-win-x64.zip --repo doormalena/NLBE-Bot --signer-workflow github.com/doormalena/NLBE-Bot/.github/workflows/release.yml --source-ref refs/heads/main
+```
+
+This needs network access to GitHub and a signed-in CLI (`gh auth login`), or a `GH_TOKEN`: `gh` asks for a token for every online verification, even though the repository is public.
+
+To verify without any GitHub account or token, download the attestation from the public API (no authentication needed) and verify offline with `--bundle`; `gh` still fetches the public Sigstore trusted root, which needs no login either. The API returns each bundle as a link to a Snappy-compressed JSON file, so the snippet below decompresses it (`gh` itself cannot download without a token):
+
+```pwsh
+$package = 'NLBE-Bot-<version>-win-x64.zip'
+$digest = (Get-FileHash $package -Algorithm SHA256).Hash.ToLower()
+$attestations = (Invoke-RestMethod "https://api.github.com/repos/doormalena/NLBE-Bot/attestations/sha256:$digest").attestations
+
+function Expand-Snappy([byte[]] $s) { # Snappy block format
+	$i = 0; $len = 0; $shift = 0
+	do { $c = $s[$i++]; $len = $len -bor (([int] ($c -band 0x7f)) -shl $shift); $shift += 7 } while ($c -band 0x80)
+	$o = New-Object byte[] $len; $p = 0
+	while ($i -lt $s.Length) {
+		$t = [int] $s[$i++]; $k = $t -band 3
+		if ($k -eq 0) {
+			$n = $t -shr 2
+			if ($n -ge 60) { $e = $n - 59; $n = 0; for ($j = 0; $j -lt $e; $j++) { $n = $n -bor ([int] $s[$i++] -shl (8 * $j)) } }
+			$n++; [Array]::Copy($s, $i, $o, $p, $n); $i += $n; $p += $n
+		} else {
+			if ($k -eq 1) { $n = (($t -shr 2) -band 7) + 4; $off = (($t -shr 5) -shl 8) -bor [int] $s[$i++] }
+			elseif ($k -eq 2) { $n = ($t -shr 2) + 1; $off = [int] $s[$i] -bor ([int] $s[$i + 1] -shl 8); $i += 2 }
+			else { $n = ($t -shr 2) + 1; $off = [int] $s[$i] -bor ([int] $s[$i + 1] -shl 8) -bor ([int] $s[$i + 2] -shl 16) -bor ([int] $s[$i + 3] -shl 24); $i += 4 }
+			if ($off -le 0 -or $off -gt $p) { throw 'Corrupt attestation.' }
+			for ($j = 0; $j -lt $n; $j++) { $o[$p] = $o[$p - $off]; $p++ }
+		}
+	}
+	, $o
+}
+
+$bundles = foreach ($a in $attestations) {
+	Invoke-WebRequest $a.bundle_url -OutFile bundle.sn
+	[Text.Encoding]::UTF8.GetString((Expand-Snappy ([IO.File]::ReadAllBytes("$PWD\bundle.sn")))).Trim()
+}
+[IO.File]::WriteAllLines("$PWD\bundle.jsonl", [string[]] $bundles)
+
+gh attestation verify $package --repo doormalena/NLBE-Bot --bundle bundle.jsonl --signer-workflow github.com/doormalena/NLBE-Bot/.github/workflows/release.yml --source-ref refs/heads/main
+```
+
+The command prints nothing and exits with 0 when the package verifies; a non-zero exit code means it does not. An offline verification compares the repository only by the name recorded in the attestation, so use the online command when you can.
+
+The `release` job of the workflow runs the online verification before it publishes a package, so a release never contains a package without a valid attestation.
+
 
 ## Security
 
