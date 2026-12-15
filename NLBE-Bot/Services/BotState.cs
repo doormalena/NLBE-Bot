@@ -115,6 +115,25 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 		}
 	}
 
+	public string? LastReportedDeploymentId
+	{
+		get
+		{
+			lock (_lock)
+			{
+				return _data.LastReportedDeploymentId;
+			}
+		}
+		set
+		{
+			lock (_lock)
+			{
+				_data.LastReportedDeploymentId = value;
+				SaveIfEnabled();
+			}
+		}
+	}
+
 	public DateTimeOffset? LastMissedUploadsCheck
 	{
 		get
