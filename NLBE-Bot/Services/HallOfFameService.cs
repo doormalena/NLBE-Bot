@@ -32,6 +32,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	private const int MaxFieldsPerEmbed = 15;
 	private const int HofMessageHistoryLimit = 100;
 	private const string TierTitlePrefix = "Tier ";
+	internal const string RetryableResult = "The Hall of Fame could not be changed; the replay is checked again later.";
 	private const string HallOfFameChannelName = "Hall Of Fame channel";
 
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
@@ -76,6 +77,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		if (replayInfo == null)
 		{
 			_logger.LogWarning("Replay {FileName} of {Username} could not be read; Hall of Fame check skipped.", ReplayFile.CleanFileName(attachment.FileName), member.Username);
+			await _messageService.SendMessage(channel, member, guild.Name, Constants.REPLAY_NOT_READ_MESSAGE);
 			return new Tuple<string, IDiscordMessage?>("Replayobject was null.", null);
 		}
 
@@ -180,11 +182,11 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 			case HofEntryStatus.EditFailed:
 				// The reason was logged; the result must not report a position that is not in the Hall of Fame.
-				return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**De Hall Of Fame kon niet aangepast worden!**"));
+				return ToRetryableResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, $"**De Hall Of Fame kon niet aangepast worden!{GetRetryNote(lastCreatedDiscordMessage)}**"));
 
 			default:
 				_logger.LogWarning("No Hall of Fame message found or created for tier {Tier} ({VehicleName}); replay {BattleId} not added.", vehicle.Tier, vehicle.Name, battle.Id);
-				return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Het bericht van de tier van de replay kon niet gevonden worden!**"));
+				return ToRetryableResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, $"**Het bericht van de tier van de replay kon niet gevonden worden!{GetRetryNote(lastCreatedDiscordMessage)}**"));
 		}
 	}
 
@@ -405,6 +407,18 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(emoji));
 	}
 
+	private int GetTierOrZero(IDiscordMessage message)
+	{
+		string? title = message.Embeds is { Count: > 0 } ? message.Embeds[0].Title : null;
+
+		if (title == null || !title.StartsWith(TierTitlePrefix, StringComparison.Ordinal))
+		{
+			return 0;
+		}
+
+		return Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(title[TierTitlePrefix.Length..]));
+	}
+
 	public List<IDiscordMessage> GetTierMessages(int tier, IReadOnlyList<IDiscordMessage> messages)
 	{
 		string tierEmoji = _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier))!.ToString();
@@ -474,7 +488,8 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 				Description = string.Empty
 			};
 
-			int tier = 0;
+			// The tier of the message itself, so a tier without entries keeps its title; the entries only decide when the title is unreadable.
+			int tier = GetTierOrZero(message);
 			foreach (Tuple<string, List<TankHof>> item in tierHOF.Where(item => item.Item2.Count > 0))
 			{
 				List<TankHof> sortedTankHofList = SortByDamageDescending(item.Item2);
@@ -936,6 +951,23 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		await uploadMessage.DeleteReactionsEmojiAsync(_discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!);
 		IDiscordMessage? resultMessage = returnedTuple.Item2;
 
+		if (returnedTuple.Item1 == RetryableResult)
+		{
+			IDiscordEmoji retryEmoji = _discordMessageUtils.GetDiscordEmoji(Constants.RETRY_REACTION)!;
+
+			if (!HasRetryReaction(uploadMessage))
+			{
+				// The first failure: the next catch-up or restore checks the upload once more.
+				_logger.LogWarning("The Hall of Fame could not be changed for upload {MessageId}; marked it to be checked again.", uploadMessage.Id);
+				await uploadMessage.CreateReactionAsync(retryEmoji);
+				return;
+			}
+
+			// Failed again after the retry: this is final, so there is no retry loop.
+			_logger.LogWarning("The Hall of Fame could not be changed for upload {MessageId} on the second attempt either; it is not checked again.", uploadMessage.Id);
+			await uploadMessage.DeleteReactionsEmojiAsync(retryEmoji);
+		}
+
 		if (!returnedTuple.Item1.Equals(string.Empty) || resultMessage == null)
 		{
 			await uploadMessage.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.ERROR_REACTION)!);
@@ -958,6 +990,32 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	{
 		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
 		return maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map) ? map.ImageUrl : null;
+	}
+
+	/// <summary>
+	/// What the member is told after a failed Hall of Fame change: the first time the bot tries again later, after that
+	/// (the upload has the retry reaction) the member has to act.
+	/// </summary>
+	private string GetRetryNote(IDiscordMessage upload)
+	{
+		return HasRetryReaction(upload)
+			? " Vraag een moderator om hulp of plaats de replay later opnieuw."
+			: " De bot probeert het later nog een keer.";
+	}
+
+	private bool HasRetryReaction(IDiscordMessage upload)
+	{
+		string? retryEmojiName = _discordMessageUtils.GetDiscordEmoji(Constants.RETRY_REACTION)?.Name;
+		return (upload.Reactions ?? []).Any(reaction => reaction.Emoji.Name == retryEmojiName);
+	}
+
+	/// <summary>
+	/// The result of a replay that could not be added because the Hall of Fame could not be changed (now): <see cref="HofAfterUpload"/>
+	/// marks the upload to be checked again by the next catch-up or <c>nlbe migratehof</c>.
+	/// </summary>
+	private static Tuple<string, IDiscordMessage?> ToRetryableResult(IDiscordMessage? message)
+	{
+		return new Tuple<string, IDiscordMessage?>(RetryableResult, message);
 	}
 
 	private static Tuple<string, IDiscordMessage?> ToResult(IDiscordMessage? message)
