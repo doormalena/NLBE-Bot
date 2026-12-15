@@ -129,7 +129,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	[Command("Tournaments")]
 	[RequireBotRoles(BotRole.TournamentDirectors)]
 	[Aliases("toernooien")]
-	[Description("Geeft zowel de recente toernooien als de komende toernooien.")]
+	[Description("Geeft zowel de komende toernooien als de toernooien die maximaal 30 dagen geleden eindigden.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task Tournaments(CommandContext ctx, params string[] optioneel_nummer)
 	{
@@ -165,7 +165,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	private async Task<bool> ShowTournaments(IDiscordCommandContext ctx, IDiscordMember caller, string[] optioneel_nummer)
 	{
 		int? requestedIndex = optioneel_nummer.Length > 0 && int.TryParse(optioneel_nummer[0], out int number) && number > 0 ? number - 1 : null;
-		List<WotbTournamentInfo> tournamentsList = await _tournamentService.InitialiseTournaments(true);
+		List<WotbTournamentInfo> tournamentsList = await _tournamentService.InitialiseTournaments(false);
 		_logger.LogInformation("Loaded {TournamentCount} Wargaming tournament(s).", tournamentsList.Count);
 
 		if (requestedIndex is not int index)
