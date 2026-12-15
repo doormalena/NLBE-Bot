@@ -32,6 +32,7 @@ public class BotCommandsRegistrationTests
 			.AddSingleton(Substitute.For<IBotState>())
 			.AddSingleton(Substitute.For<IAccountsRepository>())
 			.AddSingleton(Substitute.For<IClansRepository>())
+			.AddSingleton(Substitute.For<IVehiclesRepository>())
 			.AddSingleton(Substitute.For<IUserService>())
 			.AddSingleton(Substitute.For<IMessageService>())
 			.AddSingleton(Substitute.For<IMapService>())
