@@ -10,6 +10,7 @@ public static class Constants
 	public const string ERROR_REACTION = ":x:";
 	public const string RETRY_REACTION = ":repeat:";
 	public const string IN_PROGRESS_REACTION = ":hourglass_flowing_sand:";
+	public const string COMMANDS_IGNORED_REACTION = ":pause_button:";
 	public const string ACTION_COMPLETED_REACTION = ":white_check_mark:";
 	public const string MAINTENANCE_REACTION = ":tool_logo:";
 	public const int HOF_AMOUNT_PER_TANK = 3;

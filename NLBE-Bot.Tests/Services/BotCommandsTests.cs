@@ -43,6 +43,7 @@ public class BotCommandsTests
 	private ITournamentService? _tournamentServiceMock;
 	private IHallOfFameService? _hallOfFameServiceMock;
 	private IWeeklyEventService? _weeklyEventServiceMock;
+	private ICatchUpService? _catchUpServiceMock;
 	private BotCommands? _commands;
 	private IDiscordCommandContext? _ctxMock;
 	private IDiscordMessage? _messageMock;
@@ -82,13 +83,14 @@ public class BotCommandsTests
 		_tournamentServiceMock = Substitute.For<ITournamentService>();
 		_hallOfFameServiceMock = Substitute.For<IHallOfFameService>();
 		_weeklyEventServiceMock = Substitute.For<IWeeklyEventService>();
+		_catchUpServiceMock = Substitute.For<ICatchUpService>();
 
 		_commands = new BotCommands(
 			_discordClientMock,
 			_loggerMock,
 			_options,
 			_discordMessageUtilsMock,
-			_botStateMock,
+			new BotRuntime(_botStateMock, _catchUpServiceMock),
 			new BotServices(_messageServiceMock, _userServiceMock, _clanServiceMock, _mapServiceMock, _tournamentServiceMock, _hallOfFameServiceMock, _weeklyEventServiceMock),
 			new WotbLookups(_accountsRepositoryMock, _clansRepositoryMock, _blitzstarsServiceMock, _vehiclesRepositoryMock)
 		);
@@ -167,6 +169,8 @@ public class BotCommandsTests
 		// Assert.
 		await _clanServiceMock.Received(1).ShowClanInfo(_channelMock!, clanInfo);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayNoResults(default!, default!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -184,6 +188,8 @@ public class BotCommandsTests
 		await _clanServiceMock.DidNotReceiveWithAnyArgs().ShowClanInfo(default!, default!);
 		await _messageServiceMock!.Received(1).SayNoResults(_channelMock!, "Geen clan gevonden met deze naam");
 		VerifyLogged(LogLevel.Information, "Clan not shown: the details of clan  (42) could not be loaded.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -199,6 +205,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SayNoResults(_channelMock!, "Geen clan gevonden met deze naam");
 		VerifyLogged(LogLevel.Information, "Clan not shown: no clan found for XYZ.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -215,6 +223,8 @@ public class BotCommandsTests
 		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**GebruikersID (`123`) kon niet gevonden worden!**");
 		VerifyLogged(LogLevel.Information, "Player info not shown: no player with ID 123.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -286,6 +296,8 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received().CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(e =>
 			e!.Title == "Canyon" &&
 			e.ImageUrl == "https://example.com/canyon.png"));
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -309,6 +321,8 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received().CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(e =>
 			e!.Title!.Contains("kon niet gevonden worden")));
 		VerifyLogged(LogLevel.Information, "Map UnknownMap not found.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -416,7 +430,7 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("Tournaments", TournamentDirectorsRoleId);
-		_tournamentServiceMock!.InitialiseTournaments(true).Returns(Task.FromResult<List<WotbTournamentInfo>>([]));
+		_tournamentServiceMock!.InitialiseTournaments(false).Returns(Task.FromResult<List<WotbTournamentInfo>>([]));
 
 		// Act.
 		await _commands!.HandleTournaments(_ctxMock!, "3");
@@ -424,6 +438,72 @@ public class BotCommandsTests
 		// Assert.
 		await _tournamentServiceMock.DidNotReceive().ShowTournamentInfo(Arg.Any<IDiscordChannel>(), Arg.Any<WotbTournamentInfo>(), Arg.Any<string>());
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("Er zijn maar 0 toernooien beschikbaar.")));
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
+	}
+
+	[TestMethod]
+	public async Task HandleTournament_FailsWithoutStarting_WhenTheSignUpChannelIsMissing()
+	{
+		// Arrange.
+		SetCommand("Tournament", TournamentDirectorsRoleId);
+		_guildMock!.GetChannel(_options!.Value.ChannelIds.TournamentSignUp).Returns((IDiscordChannel?) null);
+
+		// Act.
+		await _commands!.HandleTournament(_ctxMock!, "", "Morgen 20u", "6");
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuting(Arg.Any<IDiscordMessage>());
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
+	}
+
+	[TestMethod]
+	public async Task HandleRemovePlayerFromHOF_FailsWithoutStarting_WhenTheHallOfFameChannelIsMissing()
+	{
+		// Arrange.
+		SetCommand("RemovePlayerHOF", DiscordAdminRoleId);
+		_guildMock!.GetChannel(_options!.Value.ChannelIds.HallOfFame).Returns((IDiscordChannel?) null);
+
+		// Act.
+		await _commands!.HandleRemovePlayerFromHOF(_ctxMock!, "Tiger");
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuting(Arg.Any<IDiscordMessage>());
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
+	}
+
+	[TestMethod]
+	public async Task HandleRenamePlayerHOF_FailsWithoutStarting_WhenTheHallOfFameChannelIsMissing()
+	{
+		// Arrange.
+		SetCommand("RenamePlayerHOF", DiscordAdminRoleId);
+		_guildMock!.GetChannel(_options!.Value.ChannelIds.HallOfFame).Returns((IDiscordChannel?) null);
+
+		// Act.
+		await _commands!.HandleRenamePlayerHOF(_ctxMock!, "Tiger", "Panther");
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuting(Arg.Any<IDiscordMessage>());
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
+	}
+
+	[TestMethod]
+	public async Task HandleWeekly_FailsWithoutStarting_WhenTheWeeklyEventChannelIsMissing()
+	{
+		// Arrange.
+		SetCommand("Weekly", AdministratorRoleId);
+		_guildMock!.GetChannel(_options!.Value.ChannelIds.WeeklyEvent).Returns((IDiscordChannel?) null);
+
+		// Act.
+		await _commands!.HandleWeekly(_ctxMock!, "Tiger");
+
+		// Assert.
+		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuting(Arg.Any<IDiscordMessage>());
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -446,6 +526,8 @@ public class BotCommandsTests
 			o.Fields[1].Value == "Morgen 20u" &&
 			o.Fields[2].Value == "Organizer"));
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -466,6 +548,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.DidNotReceive().CreateEmbed(signUpChannel, Arg.Any<EmbedOptions>());
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", expectedMessage);
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -542,6 +626,8 @@ public class BotCommandsTests
 			o.Fields[0].Name == "Tier 8" && o.Fields[0].Value.Contains("1. Display name") &&
 			o.Fields[1].Value.Contains("1. Other") &&
 			o.Fields[2].Name == "Alle deelnemers (2):"));
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -557,6 +643,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!);
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**De teams konden niet geladen worden.**");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -691,7 +779,7 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
-	public async Task HandleRespond_LogsChannelNotFound_WhenNoChannelHasTheName()
+	public async Task HandleRespond_SaysChannelNotFoundAndFails_WhenNoChannelHasTheName()
 	{
 		// Arrange.
 		SetCommand("React", DeputyRoleId);
@@ -701,12 +789,35 @@ public class BotCommandsTests
 		await _commands!.HandleRespond(_ctxMock!, "unknown", 1, ":tada:");
 
 		// Assert.
-		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Kanaal(unknown) kon niet gevonden worden.**");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 		VerifyLogged(LogLevel.Information, "Reaction not added: channel unknown not found.");
 	}
 
 	[TestMethod]
-	public async Task HandleRespond_LogsTooFewMessages_WhenTheChannelHasFewerMessages()
+	[DataRow(0)]
+	[DataRow(-2)]
+	public async Task HandleRespond_SaysNumberTooSmallAndFails_WhenTheMessageNumberIsNotPositive(int messageNumber)
+	{
+		// Arrange.
+		SetCommand("React", DeputyRoleId);
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		SetupNamedChannel("polls", 900, message);
+
+		// Act.
+		await _commands!.HandleRespond(_ctxMock!, "polls", messageNumber, ":tada:");
+
+		// Assert.
+		await message.DidNotReceiveWithAnyArgs().CreateReactionAsync(default!);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Dat getal is te klein, het moet groter dan 0 zijn!**");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
+		VerifyLogged(LogLevel.Information, $"Reaction not added: {messageNumber} is not a valid message number.");
+	}
+
+	[TestMethod]
+	public async Task HandleRespond_SaysMessageDoesNotExistAndFails_WhenTheChannelHasFewerMessages()
 	{
 		// Arrange.
 		SetCommand("React", DeputyRoleId);
@@ -718,7 +829,45 @@ public class BotCommandsTests
 
 		// Assert.
 		await message.DidNotReceiveWithAnyArgs().CreateReactionAsync(default!);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Bericht(3) bestaat niet in kanaal(polls).**");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 		VerifyLogged(LogLevel.Information, "Reaction not added: polls has only 1 message(s), message 3 requested.");
+	}
+
+	[TestMethod]
+	public async Task HandleRespond_ConfirmsExecuted_WhenTheReactionIsAdded()
+	{
+		// Arrange.
+		SetCommand("React", DeputyRoleId);
+		SetupNamedChannel("polls", 900, Substitute.For<IDiscordMessage>());
+
+		// Act.
+		await _commands!.HandleRespond(_ctxMock!, "polls", 1, ":tada:");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
+	}
+
+	[TestMethod]
+	public async Task HandleRemoveResponse_SaysLogChannelIsMissing_WhenTheLogChannelIsNotFound()
+	{
+		// Arrange.
+		SetCommand("RemoveReaction", DeputyRoleId);
+		_options!.Value.ChannelIds.Log = 502;
+		_guildMock!.GetChannel(502).Returns((IDiscordChannel?) null);
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		SetupNamedChannel("polls", 900, message);
+
+		// Act.
+		await _commands!.HandleRemoveResponse(_ctxMock!, "polls", "1", ":tada:");
+
+		// Assert.
+		await message.DidNotReceiveWithAnyArgs().DeleteReactionsEmojiAsync(default!);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Het logkanaal kon niet gevonden worden, dus de reactie is niet verwijderd.**");
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuting(default!);
+		VerifyLogged(LogLevel.Warning, "Reaction not removed: the log channel (502) was not found.");
 	}
 
 	[TestMethod]
@@ -733,6 +882,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Je mag maar 1 extra waarde meegeven.**");
 		VerifyLogged(LogLevel.Information, "Tournaments not shown: 2 values given, at most 1 allowed.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -750,6 +901,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Kan info voor unknown niet vinden omdat deze commando niet bestaat!**");
 		VerifyLogged(LogLevel.Information, "Help not shown: command unknown does not exist.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -764,6 +917,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Te veel parameters! Max 1 parameter!**");
 		VerifyLogged(LogLevel.Information, "Help not shown: 2 values given, at most 1 allowed.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	private void SetupVehicles(Dictionary<string, WotbVehicle>? vehicles)
@@ -793,8 +948,9 @@ public class BotCommandsTests
 		await _weeklyEventServiceMock!.Received(1).CreateNewWeeklyEvent("Tiger II", weeklyEventChannel);
 		_botStateMock!.Received(1).WeeklyEventWinner = null;
 		await _memberMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default!);
-		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		VerifyLogged(LogLevel.Information, "Cleared the pending weekly event winner 7: the event was started by");
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -830,6 +986,8 @@ public class BotCommandsTests
 		await _weeklyEventServiceMock!.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
 		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuted(_messageMock!);
 		VerifyLogged(LogLevel.Information, "Weekly event not started: no tank named Nonexistent.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -847,6 +1005,8 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s.Contains("lijst met tanks")));
 		await _weeklyEventServiceMock!.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
 		VerifyLogged(LogLevel.Warning, "Weekly event not started: the WoTB vehicle list could not be loaded.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -867,6 +1027,8 @@ public class BotCommandsTests
 		_botStateMock!.DidNotReceive().WeeklyEventWinner = Arg.Any<WeeklyEventWinner?>();
 		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuted(_messageMock!);
 		VerifyLogged(LogLevel.Error, "Weekly event with tank Tiger II could not be posted in the weekly event channel.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -885,6 +1047,8 @@ public class BotCommandsTests
 		await _memberMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("Welke tank")));
 		_botStateMock!.Received(1).WeeklyEventWinner = Arg.Is<WeeklyEventWinner>(w => w.UserId == 42 && w.LastEventDate >= before && w.LastEventDate.Kind == DateTimeKind.Utc);
 		await _weeklyEventServiceMock!.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -926,6 +1090,8 @@ public class BotCommandsTests
 		await _memberMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default!);
 		_botStateMock!.DidNotReceive().WeeklyEventWinner = Arg.Any<WeeklyEventWinner?>();
 		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -943,6 +1109,8 @@ public class BotCommandsTests
 
 		// Assert.
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s.Contains("**Een ander lid** is nog bezig")));
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -971,6 +1139,8 @@ public class BotCommandsTests
 		// Assert.
 		await _userServiceMock!.Received(1).ListInPlayerEmbed(3, Arg.Is<List<WotbClanMember>>(l => l[0].AccountName == "a"), string.Empty, _guildMock!);
 		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(o => o.Title == "Clanmembers van [NLBE] (Gevonden: 2) (Gesorteerd: alfabetisch)"));
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -986,6 +1156,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SayNoResults(_channelMock!, "Geen clan gevonden met deze naam");
 		VerifyLogged(LogLevel.Information, "Clan members not shown: no clan found for XYZ.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1018,6 +1190,8 @@ public class BotCommandsTests
 
 		// Assert.
 		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, account);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -1032,6 +1206,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geef een ID!**");
 		VerifyLogged(LogLevel.Information, "Player info not shown: abc is not an ID.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	private IDiscordChannel SetupChannel(ulong id, Action<ChannelIdsOptions, ulong> configure)
@@ -1144,6 +1320,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", expectedMessage);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -1160,7 +1338,8 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", "**Hall Of Fame kanaal kon niet gevonden worden!**");
 		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().MigrateHOFMessages(default!);
 		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().RestoreMissingEntries(default!, default);
-		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1220,6 +1399,8 @@ public class BotCommandsTests
 		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().MigrateHOFMessages(default!);
 		await _hallOfFameServiceMock!.DidNotReceive().RestoreMissingEntries(_guildMock!, false);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -1236,6 +1417,8 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("niets te migreren of te herstellen")));
 		await _channelMock!.DidNotReceiveWithAnyArgs().GetNextMessageAsync(default!, default);
 		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().MigrateHOFMessages(default!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -1256,6 +1439,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("niet hersteld worden")));
 		await _hallOfFameServiceMock!.Received(inThePreview ? 0 : 1).MigrateHOFMessages(_guildMock!);
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1273,6 +1458,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", "**Hall Of Fame kanaal kon niet gevonden worden!**");
 		await _hallOfFameServiceMock!.DidNotReceive().RestoreMissingEntries(_guildMock!, false);
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1337,6 +1524,8 @@ public class BotCommandsTests
 			tiers!.Count == 1 && tiers[0].Item1 == 8 && tiers[0].Item2 == tier8Message));
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**De Hall Of Fame is gereset!**");
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -1392,6 +1581,8 @@ public class BotCommandsTests
 
 		// Assert.
 		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", "**De Hall Of Fame kon de berichten niet resetten!**");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1411,6 +1602,8 @@ public class BotCommandsTests
 		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().CreateOrCleanHOFMessages(default!, default!);
 		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", "**De Hall Of Fame kon niet gereset worden door een interne reden!**");
 		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1428,6 +1621,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", "**Hall Of Fame kanaal kon niet gevonden worden!**");
 		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuting(Arg.Any<IDiscordMessage>());
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1455,6 +1650,8 @@ public class BotCommandsTests
 			tanks!.Count == 1 && tanks[0].Item1 == "Tiger" && tanks[0].Item2.Count == 1 && tanks[0].Item2[0].Speler == "good"));
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.StartsWith("**" + storedName + " werd verwijderd uit tier ")));
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -1475,6 +1672,8 @@ public class BotCommandsTests
 		// Assert.
 		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().EditHOFMessage(default!, default!);
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Persoon met `Good` als naam komt niet voor in de HOF.**");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1502,6 +1701,8 @@ public class BotCommandsTests
 		await _hallOfFameServiceMock!.Received(1).EditHOFMessage(tier10Message, Arg.Is<List<Tuple<string, List<TankHof>>>>(tanks =>
 			tanks![0].Item2[0].Speler == "someone" && tanks[0].Item2[1].Speler == newName));
 		await _messageServiceMock!.Received(2).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.StartsWith("**old werd veranderd naar " + newName + " in tier ")));
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -1519,6 +1720,8 @@ public class BotCommandsTests
 		// Assert.
 		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().EditHOFMessage(default!, default!);
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Persoon met `missing` als naam komt niet voor in de HOF.**");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	/// <summary>
@@ -1577,6 +1780,49 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "TestGuild", Arg.Is<string>(s => s.Contains("negeert nu de events niet meer!")));
 	}
 
+
+	[TestMethod]
+	public async Task HandleIgnore_CatchesUpOnMissedEvents_WhenEventsAreTurnedBackOn()
+	{
+		// Arrange.
+		SetCommand("ignore", DeputyRoleId);
+		_botStateMock!.IgnoreEvents = true;
+
+		// Act.
+		await _commands!.HandleIgnore(_ctxMock!, "events");
+
+		// Assert.
+		Assert.IsFalse(_botStateMock.IgnoreEvents);
+		await _catchUpServiceMock!.Received(1).CatchUpAsync(_discordClientMock!, _guildMock!, Arg.Any<DateTimeOffset>());
+	}
+
+	[TestMethod]
+	public async Task HandleIgnore_DoesNotCatchUp_WhenEventsAreTurnedOff()
+	{
+		// Arrange.
+		SetCommand("ignore", DeputyRoleId);
+
+		// Act.
+		await _commands!.HandleIgnore(_ctxMock!, "events");
+
+		// Assert.
+		Assert.IsTrue(_botStateMock!.IgnoreEvents);
+		await _catchUpServiceMock!.DidNotReceiveWithAnyArgs().CatchUpAsync(default!, default!, default);
+	}
+
+	[TestMethod]
+	public async Task HandleIgnore_DoesNotCatchUp_WhenCommandsAreTurnedBackOn()
+	{
+		// Arrange.
+		SetCommand("ignore", DeputyRoleId);
+		_botStateMock!.IgnoreCommands = true;
+
+		// Act.
+		await _commands!.HandleIgnore(_ctxMock!);
+
+		// Assert.
+		await _catchUpServiceMock!.DidNotReceiveWithAnyArgs().CatchUpAsync(default!, default!, default);
+	}
 	[TestMethod]
 	public async Task HandleIgnore_StopsIgnoringCommands_WhenCommandsAreIgnored()
 	{
@@ -1611,6 +1857,8 @@ public class BotCommandsTests
 		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, user);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayNoResults(default!, default!);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -1626,6 +1874,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SayNoResults(_channelMock!, "**Gebruiker met ID `999` kon niet gevonden worden!**");
 		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1645,6 +1895,8 @@ public class BotCommandsTests
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SaySomethingWentWrong(default!, default!, default!);
 		_loggerMock!.Received(1).Log(LogLevel.Debug, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()! == "Discord reported no user with ID 404."), Arg.Any<NotFoundException>(), Arg.Any<Func<object, Exception?, string>>());
 		VerifyLogged(LogLevel.Information, "User not shown: no Discord user with ID 404.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1662,6 +1914,8 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild");
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayNoResults(default!, default!);
 		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), ex, Arg.Any<Func<object, Exception?, string>>());
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1677,6 +1931,8 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).SayMustBeNumber(_channelMock!);
 		await _discordClientMock!.DidNotReceiveWithAnyArgs().GetUserAsync(default);
 		VerifyLogged(LogLevel.Information, "User not shown: ID abc is not a number.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1692,6 +1948,8 @@ public class BotCommandsTests
 
 		// Assert.
 		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, bob);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -1723,6 +1981,8 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "TestGuild", "**Gebruiker(**`carl`**) kon niet gevonden worden! (In een lijst van 2 gebruikers)**");
 		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
 		VerifyLogged(LogLevel.Information, "User not shown: no match for carl among 2 members.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1760,6 +2020,8 @@ public class BotCommandsTests
 		Assert.AreEqual(1, _messageServiceMock!.ReceivedCalls().Count(call => call.GetMethodInfo().Name == expectedMessage));
 		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
 		VerifyLogged(LogLevel.Information, expectedLog);
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1794,6 +2056,8 @@ public class BotCommandsTests
 		await _channelMock!.Received(1).SendMessageAsync("**Je mocht maar 1 reactie geven!**");
 		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
 		VerifyLogged(LogLevel.Information, "User not shown: 2 emojis clicked instead of 1.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1810,6 +2074,8 @@ public class BotCommandsTests
 		// Assert.
 		await _channelMock!.Received(1).SendMessageAsync("**Dat was geen van de optionele emoji's!**");
 		VerifyLogged(LogLevel.Information, "User not shown: the clicked emoji is not one of the 2 options.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1827,6 +2093,8 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).SayNoResponse(_channelMock!);
 		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
 		VerifyLogged(LogLevel.Information, "User not shown: no choice made from 2 matches for bob.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1844,6 +2112,8 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SayNoResponse(_channelMock!);
 		VerifyLogged(LogLevel.Information, "User not shown: no choice made from 2 matches for bob.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -1860,6 +2130,8 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).SayBeMoreSpecific(_channelMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayMultipleResults(default!, default!);
 		VerifyLogged(LogLevel.Information, "User not shown: too many matches (60) for player.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	#endregion
@@ -1939,8 +2211,9 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "TestGuild", "**Oei! De parameter waarop gezocht moet worden (`" + option + "`) bestaat niet!**");
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!);
-		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		VerifyLogged(LogLevel.Information, "User list not shown: option " + option + " does not exist.");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -2243,7 +2516,7 @@ public class BotCommandsTests
 		SetCommand("Tournaments", TournamentDirectorsRoleId);
 		WotbTournamentInfo first = new() { Title = "First" };
 		WotbTournamentInfo second = new() { Title = "Second" };
-		_tournamentServiceMock!.InitialiseTournaments(true).Returns(Task.FromResult<List<WotbTournamentInfo>>([first, second]));
+		_tournamentServiceMock!.InitialiseTournaments(false).Returns(Task.FromResult<List<WotbTournamentInfo>>([first, second]));
 
 		// Act.
 		await _commands!.HandleTournaments(_ctxMock!, number);
@@ -2264,7 +2537,7 @@ public class BotCommandsTests
 		WotbTournamentInfo range = new() { Title = "Range" };
 		range.Stages.Add(new WotbTournamentStage { MinTier = 6, MaxTier = 7 });
 		range.Stages.Add(new WotbTournamentStage { MinTier = 9, MaxTier = 10 });
-		_tournamentServiceMock!.InitialiseTournaments(true).Returns(Task.FromResult<List<WotbTournamentInfo>>([single, range, new WotbTournamentInfo { Title = "Plain" }]));
+		_tournamentServiceMock!.InitialiseTournaments(false).Returns(Task.FromResult<List<WotbTournamentInfo>>([single, range, new WotbTournamentInfo { Title = "Plain" }]));
 
 		// Act.
 		await _commands!.HandleTournaments(_ctxMock!, argument);
@@ -2274,6 +2547,8 @@ public class BotCommandsTests
 			s.Contains("1: Single -> Tier: 8 -> Registraties: ") &&
 			s.Contains("2: Range -> Tiers: 6 - 10 -> Registraties: ? - ?") &&
 			s.Contains("3: Plain -> Registraties: ? - ?")));
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -2281,13 +2556,15 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("Tournaments", TournamentDirectorsRoleId);
-		_tournamentServiceMock!.InitialiseTournaments(true).Returns(Task.FromResult<List<WotbTournamentInfo>>([]));
+		_tournamentServiceMock!.InitialiseTournaments(false).Returns(Task.FromResult<List<WotbTournamentInfo>>([]));
 
 		// Act.
 		await _commands!.HandleTournaments(_ctxMock!);
 
 		// Assert.
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geen enkel toernooi kon ingeladen worden.**");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
 	[TestMethod]
@@ -2376,6 +2653,8 @@ public class BotCommandsTests
 			o.Fields.Count == 1 &&
 			o.Fields[0].Name == "Commando's" &&
 			o.Fields[0].Value == "Map" + Environment.NewLine));
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
 
 	[TestMethod]
@@ -2546,6 +2825,38 @@ public class BotCommandsTests
 
 		// Assert.
 		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Description.StartsWith("**Ghost** heeft zijn laatste battle")));
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_PostsPollWithUnknownDates_WhenWargamingHasNoDates()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
+		_clansRepositoryMock!.GetAccountClanInfoAsync(1).Returns(new WotbAccountClanInfo { AccountId = 1, Clan = new WotbClanInfo { Tag = "NLBE" } });
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "inactief", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o =>
+			o.Description.Contains("gespeeld op een onbekende datum en") &&
+			o.Description.Contains("sloot zich op een onbekende datum aan") &&
+			!o.Description.Contains("<dd-mm")));
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_AsksJaNeeOrStop_WhenAskingIfThePlayerIsRight()
+	{
+		// Arrange.
+		ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "stop"));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "overstap", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Is dit de gebruiker dat je zocht? ( ja / nee / stop )**");
 	}
 
 	[TestMethod]

@@ -7,6 +7,7 @@ using NLBE_Bot.Configuration;
 using NLBE_Bot.EventHandlers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Jobs;
+using NLBE_Bot.Services;
 using NSubstitute;
 using System;
 
@@ -19,7 +20,9 @@ public class BotEventHandlerTests
 	private IMessageEventHandler? _messageHandlerMock;
 	private IVerifyServerNicknamesJob? _verifyServerNicknamesJobMock;
 	private IAnnounceWeeklyWinnerJob? _announceWeeklyWinnerJobMock;
+	private BotJobs? _jobs;
 	private IPermissionCheckService? _permissionCheckServiceMock;
+	private ICatchUpService? _catchUpServiceMock;
 	private IDiscordConnectionState? _connectionStateMock;
 	private ILogger<BotEventHandler>? _loggerMock;
 	private IBotState? _botStateMock;
@@ -46,7 +49,9 @@ public class BotEventHandlerTests
 		_messageHandlerMock = Substitute.For<IMessageEventHandler>();
 		_verifyServerNicknamesJobMock = Substitute.For<IVerifyServerNicknamesJob>();
 		_announceWeeklyWinnerJobMock = Substitute.For<IAnnounceWeeklyWinnerJob>();
+		_jobs = new BotJobs(_verifyServerNicknamesJobMock, _announceWeeklyWinnerJobMock);
 		_permissionCheckServiceMock = Substitute.For<IPermissionCheckService>();
+		_catchUpServiceMock = Substitute.For<ICatchUpService>();
 		_connectionStateMock = Substitute.For<IDiscordConnectionState>();
 		_loggerMock = Substitute.For<ILogger<BotEventHandler>>();
 		_botStateMock = Substitute.For<IBotState>();
@@ -57,7 +62,7 @@ public class BotEventHandlerTests
 		_discordClientMock.GetGuildAsync(_optionsMock.Value.ServerId).Returns(_guildMock);
 		_discordClientMock.GetCommandsNext().Returns(_commandsNextMock);
 
-		_handler = new(_commandHandlerMock, _guildMemberHandlerMock, _messageHandlerMock, _verifyServerNicknamesJobMock, _announceWeeklyWinnerJobMock, _permissionCheckServiceMock, _connectionStateMock, _loggerMock, _optionsMock);
+		_handler = new(_commandHandlerMock, _guildMemberHandlerMock, _messageHandlerMock, _jobs, _permissionCheckServiceMock, _catchUpServiceMock, _connectionStateMock, _loggerMock, _optionsMock);
 	}
 
 	[TestMethod]
@@ -347,92 +352,57 @@ public class BotEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleGuildAvailable_CatchesUpOnMissedEvents_OfTheConfiguredServer()
+	public async Task HandleGuildAvailable_DelegatesToTheCatchUpService()
 	{
 		// Arrange.
 		DateTimeOffset now = new(2026, 12, 13, 20, 0, 0, TimeSpan.Zero);
-		_guildMock!.Id.Returns(1000000UL); // The configured server.
 
 		// Act.
-		await _handler!.HandleGuildAvailable(_discordClientMock!, _guildMock, now);
+		await _handler!.HandleGuildAvailable(_discordClientMock!, _guildMock!, now);
 
 		// Assert.
-		Received.InOrder(() =>
-		{
-			_guildMemberHandlerMock!.CatchUpRegistrations(_discordClientMock!, _guildMock);
-			_messageHandlerMock!.CatchUpRulesAcceptances(_guildMock);
-			_messageHandlerMock!.CatchUpUploads(_guildMock, now);
-			_messageHandlerMock!.CatchUpTournamentSignUps(_guildMock);
-		});
-		_loggerMock!.Received(1).Log(
-			LogLevel.Information,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Catch-up of missed events finished")),
-			null,
-			Arg.Any<Func<object, Exception?, string>>());
+		await _catchUpServiceMock!.Received(1).CatchUpAsync(_discordClientMock!, _guildMock!, now);
 	}
 
 	[TestMethod]
-	public async Task HandleGuildAvailable_LogsErrorAndReleasesTheCatchUp_WhenAPartThrows()
+	public async Task HandleHeartbeated_SkipsJobs_WhenEventsAreIgnored()
 	{
 		// Arrange.
-		_guildMock!.Id.Returns(1000000UL); // The configured server.
-		InvalidOperationException exception = new("catch-up failed");
-		_messageHandlerMock!.CatchUpRulesAcceptances(_guildMock).Returns(Task.FromException(exception), Task.CompletedTask);
+		DateTime now = DateTime.Now;
+		_botStateMock!.IgnoreEvents.Returns(true);
+		_handler!.Register(_discordClientMock!, _botStateMock);
 
 		// Act.
-		await _handler!.HandleGuildAvailable(_discordClientMock!, _guildMock, DateTimeOffset.UtcNow);
-		await _handler.HandleGuildAvailable(_discordClientMock!, _guildMock, DateTimeOffset.UtcNow);
+		await _handler.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now); // First call (should skip).
+		await _handler.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now);
 
 		// Assert.
-		_loggerMock!.Received(1).Log(
-			LogLevel.Error,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Catch-up of missed events failed")),
-			exception,
-			Arg.Any<Func<object, Exception?, string>>());
-		await _guildMemberHandlerMock!.Received(2).CatchUpRegistrations(_discordClientMock!, _guildMock);
-		await _messageHandlerMock.Received(1).CatchUpUploads(_guildMock, Arg.Any<DateTimeOffset>());
-	}
-
-	[TestMethod]
-	public async Task HandleGuildAvailable_DoesNothing_ForAnotherGuild()
-	{
-		// Arrange.
-		_guildMock!.Id.Returns(1UL);
-
-		// Act.
-		await _handler!.HandleGuildAvailable(_discordClientMock!, _guildMock, DateTimeOffset.UtcNow);
-
-		// Assert.
-		await _guildMemberHandlerMock!.DidNotReceiveWithAnyArgs().CatchUpRegistrations(default!, default!);
-		await _messageHandlerMock!.DidNotReceiveWithAnyArgs().CatchUpUploads(default!, default);
+		await _verifyServerNicknamesJobMock!.DidNotReceiveWithAnyArgs().Execute(default!, default);
+		await _announceWeeklyWinnerJobMock!.DidNotReceiveWithAnyArgs().Execute(default!, default);
+		await _discordClientMock!.DidNotReceiveWithAnyArgs().GetGuildAsync(default);
 		_loggerMock!.Received(1).Log(
 			LogLevel.Debug,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Catch-up of missed events skipped for guild 1")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Jobs skipped for this heartbeat: events are ignored")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
-	public async Task HandleGuildAvailable_SkipsTheCatchUp_WhileTheLastOneIsRunning()
+	public async Task HandleHeartbeated_ExecutesJobs_WhenEventsAreNotIgnored()
 	{
 		// Arrange.
-		_guildMock!.Id.Returns(1000000UL); // The configured server.
-		TaskCompletionSource registrations = new();
-		_guildMemberHandlerMock!.CatchUpRegistrations(_discordClientMock!, _guildMock).Returns(registrations.Task);
-		Task running = _handler!.HandleGuildAvailable(_discordClientMock!, _guildMock, DateTimeOffset.UtcNow);
+		DateTime now = DateTime.Now;
+		_botStateMock!.IgnoreEvents.Returns(false);
+		_handler!.Register(_discordClientMock!, _botStateMock);
 
 		// Act.
-		await _handler.HandleGuildAvailable(_discordClientMock!, _guildMock, DateTimeOffset.UtcNow);
-		registrations.SetResult();
-		await running;
-		await _handler.HandleGuildAvailable(_discordClientMock!, _guildMock, DateTimeOffset.UtcNow);
+		await _handler.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now); // First call (should skip).
+		await _handler.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now);
 
 		// Assert.
-		await _guildMemberHandlerMock.Received(2).CatchUpRegistrations(_discordClientMock!, _guildMock);
-		await _messageHandlerMock!.Received(2).CatchUpUploads(_guildMock, Arg.Any<DateTimeOffset>());
+		await _verifyServerNicknamesJobMock!.Received(1).Execute(_guildMock!, now);
+		await _announceWeeklyWinnerJobMock!.Received(1).Execute(_guildMock!, now);
 	}
 
 	[TestMethod]
@@ -549,20 +519,20 @@ public class BotEventHandlerTests
 	{
 		// Act & Assert.
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			  new BotEventHandler(null!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
+			  new BotEventHandler(null!, _guildMemberHandlerMock!, _messageHandlerMock!, _jobs!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, null!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, null!, _messageHandlerMock!, _jobs!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, null!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, null!, _jobs!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, null!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, null!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, null!, _permissionCheckServiceMock!, _connectionStateMock!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _jobs!, _permissionCheckServiceMock!, null!, _connectionStateMock!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, null!, _loggerMock!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _jobs!, _permissionCheckServiceMock!, _catchUpServiceMock!, null!, _loggerMock!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _connectionStateMock!, null!, _optionsMock!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _jobs!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, null!, _optionsMock!));
 		Assert.ThrowsExactly<ArgumentNullException>(() =>
-			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _verifyServerNicknamesJobMock!, _announceWeeklyWinnerJobMock!, _permissionCheckServiceMock!, _connectionStateMock!, _loggerMock!, null!));
+			new BotEventHandler(_commandHandlerMock!, _guildMemberHandlerMock!, _messageHandlerMock!, _jobs!, _permissionCheckServiceMock!, _catchUpServiceMock!, _connectionStateMock!, _loggerMock!, null!));
 	}
 }

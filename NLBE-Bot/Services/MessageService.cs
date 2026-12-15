@@ -337,6 +337,14 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		await message.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.ACTION_COMPLETED_REACTION)!);
 	}
 
+	public async Task ConfirmCommandFailed(IDiscordMessage message)
+	{
+		await Task.Delay(875);
+		await message.DeleteReactionsEmojiAsync(_discordMessageUtils.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION)!);
+		await Task.Delay(875);
+		await message.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.ERROR_REACTION)!);
+	}
+
 	public IDiscordEmbed CreateStandardEmbed(string title, string description, DiscordColor color)
 	{
 		return new DiscordEmbedWrapper(new DiscordEmbedBuilder

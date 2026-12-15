@@ -10,19 +10,19 @@ using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Jobs;
 using NLBE_Bot.Models;
+using NLBE_Bot.Services;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 
 internal class BotEventHandler(ICommandEventHandler commandHandler,
 								IGuildMemberEventHandler guildMemberHandler,
 								IMessageEventHandler messageHandler,
-								IVerifyServerNicknamesJob verifyServerNicknamesJob,
-								IAnnounceWeeklyWinnerJob announceWeeklyWinnerJob,
+								BotJobs jobs,
 								IPermissionCheckService permissionCheckService,
+								ICatchUpService catchUpService,
 								IDiscordConnectionState connectionState,
 								ILogger<BotEventHandler> logger,
 								IOptions<BotOptions> options) : EventHandlerBase(options, logger), IBotEventHandlers
@@ -30,14 +30,14 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	private readonly ICommandEventHandler _commandHandler = commandHandler ?? throw new ArgumentNullException(nameof(commandHandler));
 	private readonly IGuildMemberEventHandler _guildMemberHandler = guildMemberHandler ?? throw new ArgumentNullException(nameof(guildMemberHandler));
 	private readonly IMessageEventHandler _messageHandler = messageHandler ?? throw new ArgumentNullException(nameof(messageHandler));
-	private readonly IVerifyServerNicknamesJob _verifyServerNicknamesJob = verifyServerNicknamesJob ?? throw new ArgumentNullException(nameof(verifyServerNicknamesJob));
-	private readonly IAnnounceWeeklyWinnerJob _announceWeeklyWinnerJob = announceWeeklyWinnerJob ?? throw new ArgumentNullException(nameof(announceWeeklyWinnerJob));
+	private readonly IVerifyServerNicknamesJob _verifyServerNicknamesJob = jobs?.VerifyServerNicknames ?? throw new ArgumentNullException(nameof(jobs));
+	private readonly IAnnounceWeeklyWinnerJob _announceWeeklyWinnerJob = jobs.AnnounceWeeklyWinner;
 	private readonly IPermissionCheckService _permissionCheckService = permissionCheckService ?? throw new ArgumentNullException(nameof(permissionCheckService));
+	private readonly ICatchUpService _catchUpService = catchUpService ?? throw new ArgumentNullException(nameof(catchUpService));
 	private readonly IDiscordConnectionState _connectionState = connectionState ?? throw new ArgumentNullException(nameof(connectionState));
 	private readonly ILogger<BotEventHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
 	private int _heartBeatCounter;
-	private int _catchUpRunning;
 
 	public override void Register(IDiscordClient client, IBotState botState)
 	{
@@ -112,38 +112,9 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	/// Catches up on what the bot missed while it was offline or hung, each time the server becomes available: on startup and
 	/// after a reconnect that starts a new session (after a resume, Discord sends the missed events itself).
 	/// </summary>
-	internal async Task HandleGuildAvailable(IDiscordClient discordClient, IDiscordGuild guild, DateTimeOffset now)
+	internal Task HandleGuildAvailable(IDiscordClient discordClient, IDiscordGuild guild, DateTimeOffset now)
 	{
-		if (guild.Id != _options.ServerId)
-		{
-			_logger.LogDebug("Catch-up of missed events skipped for guild {GuildId}: it is not the configured server.", guild.Id);
-			return;
-		}
-
-		if (Interlocked.Exchange(ref _catchUpRunning, 1) == 1)
-		{
-			_logger.LogDebug("Catch-up of missed events skipped: the previous one is still running.");
-			return;
-		}
-
-		try
-		{
-			// Each part logs, and catches, its own errors. Resumed registrations are not awaited: they wait days for an answer.
-			await _guildMemberHandler.CatchUpRegistrations(discordClient, guild);
-			await _messageHandler.CatchUpRulesAcceptances(guild);
-			await _messageHandler.CatchUpUploads(guild, now);
-			await _messageHandler.CatchUpTournamentSignUps(guild);
-			_logger.LogInformation("Catch-up of missed events finished: registrations, rules acceptances, replay uploads and tournament sign-ups checked.");
-		}
-		catch (Exception ex)
-		{
-			// The catch-up runs in the background, so an error would otherwise go unnoticed.
-			_logger.LogError(ex, "Catch-up of missed events failed; it runs again on the next start or reconnect.");
-		}
-		finally
-		{
-			Interlocked.Exchange(ref _catchUpRunning, 0);
-		}
+		return _catchUpService.CatchUpAsync(discordClient, guild, now);
 	}
 
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -226,6 +197,12 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 		if (_heartBeatCounter == 1) // Skip the first heartbeat, as it is triggered on startup.
 		{
 			_logger.LogDebug("First heartbeat skipped; jobs start from the next heartbeat.");
+			return;
+		}
+
+		if (_botState?.IgnoreEvents == true)
+		{
+			_logger.LogDebug("Jobs skipped for this heartbeat: events are ignored (nlbe ignore events).");
 			return;
 		}
 

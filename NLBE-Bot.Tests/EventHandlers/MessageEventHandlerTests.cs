@@ -1001,7 +1001,7 @@ public class MessageEventHandlerTests
 		// Assert
 		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
 		_loggerMock.Received(1).Log(
-			LogLevel.Warning,
+			LogLevel.Error,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o.ToString()!.Contains("Not allowed to change the nickname")),
 			ex,

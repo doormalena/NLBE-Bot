@@ -14,7 +14,7 @@ This guide is for the people who look after the bot on the Discord server: stopp
 | Command | Effect |
 |---|---|
 | `nlbe ignore` | The bot ignores all commands except `nlbe ignore` itself. |
-| `nlbe ignore events` (also `event`) | The bot ignores Discord events (new members, reactions, messages, uploaded replays, ...). |
+| `nlbe ignore events` (also `event`) | The bot ignores Discord events (new members, reactions, messages, uploaded replays, ...) and pauses the jobs (daily nickname check, weekly winner announcement). When you turn it off again, the bot catches up on what it missed. |
 
 Who may use it: members with the DiscordAdmin, Deputy, Administrator or TournamentDirectors role (`[RequireBotRoles]` on the `Ignore` command). Anyone else gets the answer "Geen toegang".
 
@@ -33,7 +33,7 @@ flowchart TD
     ign -->|no| roles["Normal role check, then the command runs"]
     ign -->|yes| isIgn{"Is it the ignore command?"}
     isIgn -->|yes| roles
-    isIgn -->|no| quiet(["Dropped quietly: no reaction, no answer<br/>(Information log: 'ignored: commands are disabled')"])
+    isIgn -->|no| quiet(["One pause reaction, no answer<br/>(Information log: 'ignored: commands are disabled')"])
 
     ev(["A Discord event"]) --> ie{"nlbe ignore events<br/>is on?"}
     ie -->|yes| dropped(["Dropped<br/>(Debug log: 'ignored: events are disabled')"])
@@ -44,16 +44,16 @@ flowchart TD
 
 | | `nlbe ignore` (commands) | `nlbe ignore events` |
 |---|---|---|
-| Commands | Stopped, except `nlbe ignore`. The bot does not react or answer, so members may think it is dead. | Keep working. |
+| Commands | Stopped, except `nlbe ignore`. The bot reacts to the command message with one pause reaction (⏸️), without an answer, so members see that it is alive but not listening. If the bot may not add reactions there, it only logs a warning.  | Keep working. |
 | Member flows: welcome and registration, rules acceptance, member update, leave | Keep working. | Stopped. |
 | Replay uploads (results, Hall of Fame, weekly event scores), tournament sign-ups, other message and reaction handling | Keep working. | Stopped. |
-| Catching up after downtime (missed registrations, rules acceptances and uploads) | Keeps working. | Skipped, because it runs through the same event handling. |
-| Daily nickname check and the weekly winner announcement | Keep working. | **Keep working.** Jobs are triggered by Discord heartbeats and do not check the switch. |
+| Catching up after downtime (missed registrations, rules acceptances and uploads) | Keeps working. | Skipped while events are ignored. It runs on startup, after a reconnect with a new session, and when events are turned back on. |
+| Daily nickname check and the weekly winner announcement | Keep working. | Paused: each heartbeat skips the jobs (Debug log: 'Jobs skipped for this heartbeat: events are ignored'). They run again from the next heartbeat after events are turned back on; a job decides itself whether it is due. |
 | Alerts in Bot Test | Keep working. | Keep working. |
 
 Notes:
 
-- Events that happen while events are ignored are lost. Discord does not keep them for the bot. When the bot catches up (on startup, or after a reconnect with a new session), it picks up missed registrations, rules acceptances and uploads, but turning events back on does not trigger that by itself.
+- Events that happen while events are ignored are lost. Discord does not keep them for the bot. The bot catches up on missed registrations, rules acceptances and uploads on startup, after a reconnect with a new session, and when events are turned back on with `nlbe ignore events` (in the background, after the confirmation).
 - Events from another server than `NLBEBot:ServerId` are always dropped.
 - Both switches are saved in `botstate.json` next to the bot (`IgnoreCommands`, `IgnoreEvents`). They **survive a restart of the service**, so a bot that was stopped by hand stays stopped until a moderator turns it on again. The startup log shows the state: "Bot state loaded from ...: IgnoreEvents=..., IgnoreCommands=...".
 - The ignore command is the only command that works while commands are ignored; otherwise there would be no way back.
@@ -82,7 +82,7 @@ flowchart LR
 
 What counts as an alert:
 
-- Only log entries at or above `NLBEBot:Alerts:MinimumLevel`. The default is `Error`, so by default **warnings are not posted**: they are only in the log file and the Windows Event Log. Set the level to `Warning` to also see warnings in Discord. The settings reload while the bot runs.
+- Only log entries at or above `NLBEBot:Alerts:MinimumLevel`. The default is `Error`, so by default **warnings are not posted**: they are only in the log file and the Windows Event Log. A problem that needs a moderator is therefore logged as an error, not a warning; one that can repeat on every event (a missing channel or role) is an error only the first time and a warning after that. Set the level to `Warning` to also see warnings in Discord. The settings reload while the bot runs.
 - Nothing is alerted from the bot's own alerting code, or while an alert is being posted, so a failing alert can never cause an alert loop.
 - Errors that DSharpPlus recovers from itself (rate limits, a closed connection it reconnects) are not alerted. A close it does *not* recover from (for example code 4004 or 4014) is an error, and is alerted.
 - With `Alerts:Enabled` set to `false` nothing is posted at all.
@@ -121,7 +121,7 @@ If the Bot Test channel itself is missing or the bot has no access, no alert can
 
 ## Common alerts and warnings
 
-Alerts (errors) show up in Bot Test. Warnings are in the log file and the Windows Event Log, and in Bot Test only when `Alerts:MinimumLevel` is `Warning`. The log texts are in English.
+Alerts (errors) show up in Bot Test. Everything a moderator has to act on (a configuration or permission problem, a member who needs help) is logged as an error, so it reaches Bot Test. Warnings are problems the bot recovered from itself: they are in the log file and the Windows Event Log, and in Bot Test only when `Alerts:MinimumLevel` is `Warning`. The log texts are in English.
 
 | Level | Message (abbreviated) | Meaning | What to do |
 |---|---|---|---|
@@ -129,23 +129,26 @@ Alerts (errors) show up in Bot Test. Warnings are in the log file and the Window
 | Warning | `Public IP address unknown; ensure the server's public IP address is allowed ...` | The bot could not look up its own IP address at startup. | Find the server's public IP address yourself and compare it with the Wargaming application. |
 | Warning | `WotB API ... is still rate limited after N attempts.` / `returned 5xx` | Wargaming is busy or down. | Usually passes by itself. Repeats: check the Wargaming status. |
 | Warning | `WotInspector rejected replay ...` / `returned ... for replay` | WotInspector could not read the replay. | Often a broken or too new replay. If it happens for every replay, WotInspector is probably down. |
-| Warning | `Permission check found N problem(s); see the warnings above ...`, preceded by lines such as `The bot is missing the server permission(s) ...`, `... is missing the permission(s) ... in channel ...`, `Channel ... of setting ... does not exist in the server`, `Role ... of setting ... does not exist in the server`, `Role ... is not below the bot's highest role` | The check at startup (after the server has been downloaded) found a missing permission, channel or role, or a role the bot cannot manage. Only channels of enabled features are checked. | Follow the warnings: give the bot's role the named permissions in that channel, fix the ID in `appsettings.Production.json`, or move the bot's role above the roles it manages. See [Required Discord permissions](discord-application-setup-guide.md#6-required-discord-permissions). Restart the service to run the check again. |
+| Error | `Permission check found N problem(s); see the errors above in the log file ...`, preceded by lines such as `The bot is missing the server permission(s) ...`, `... is missing the permission(s) ... in channel ...`, `Channel ... of setting ... does not exist in the server`, `Role ... of setting ... does not exist in the server`, `Role ... is not below the bot's highest role` | The check at startup (after the server has been downloaded) found a missing permission, channel or role, or a role the bot cannot manage. Only channels of enabled features are checked. | Follow the errors in the log file (the alert shows the first of each kind): give the bot's role the named permissions in that channel, fix the ID in `appsettings.Production.json`, or move the bot's role above the roles it manages. See [Required Discord permissions](discord-application-setup-guide.md#6-required-discord-permissions). Restart the service to run the check again. |
 | Error | `The permission check failed.` | The check itself crashed. | Look at the exception in the log. |
 | Error | `The configured server ... is not one of the N guild(s) the bot is in; no guild is left. Check NLBEBot:ServerId.` | `ServerId` matches no server of the bot (it then leaves none). | Fix `ServerId` (the server, not a channel). |
 | Error | `NLBEBot:BotUserId is ..., but the bot is logged in as user ...` | The configured bot user ID is not the bot of the token, so it does not recognise its own messages. | Fix `BotUserId`. |
-| Warning | `<Name> is missing; the action is skipped. Check its configured ID.` (for example "Bot Test channel", "Deputies channel") | A channel or role ID in the configuration does not exist, so that action is skipped. | Fix the ID, see the permission check warnings. |
-| Warning | `Daily nickname check skipped until tomorrow: the Deputies channel ... or the Members role ... is missing.` | The nickname check cannot report to the deputies. | Fix the Deputies channel or Members role ID. |
+| Error | `<Name> is missing; the action is skipped. Check its configured ID.` (for example "Bot Test channel", "Deputies channel") | A channel or role ID in the configuration does not exist, so that action is skipped. It is checked on every event, so only the first time per name since the bot started is an error (an alert); after that it is a warning in the log file. A command that needs the channel ends with :x: on the command message (an event has no message to mark). | Fix the ID, see the permission check errors. |
+| Error | `Daily nickname check skipped until tomorrow: the Deputies channel ... or the Members role ... is missing.` | The nickname check cannot report to the deputies. | Fix the Deputies channel or Members role ID. |
 | Error | `Socket closed unexpectedly ... DSharpPlus does not reconnect for this code: check the token, the gateway intents and the bot's settings in the Discord Developer Portal.` (for example code 4004 or 4014) | Discord refuses the connection: wrong token, or an intent that is not switched on. | Check the token and the intents, see the [setup guide](discord-application-setup-guide.md), then restart the service. The warning "Socket closed unexpectedly ... DSharpPlus reconnects" needs no action. |
 | Error | `Registration of <name> not started: a required channel, role or the Discord user is missing. A moderator must register them by hand.` | A member joined, but the welcome or rules channel or the Noob or MustReadRules role is missing from the configuration. | Fix the configuration and register the member by hand. |
-| Warning | `Registration of <name> stopped after 5 attempts ...` | The member could not be matched to a player. They keep the Noob role; the bot told them "Het is niet gelukt om je WoTB-account te vinden. Een moderator helpt je zo snel mogelijk verder." | See [Members waiting for a moderator](#members-waiting-for-a-moderator). |
-| Warning | `Could not kick <name>: check the Kick Members permission and the bot's role position. A moderator is asked to remove them.` | The bot could not remove a member who did not answer in time. | See [Members waiting for a moderator](#members-waiting-for-a-moderator). |
-| Warning | `Not allowed to change the nickname of <name>: their role is above the bot's role or they own the server.` (also in the daily check, which then asks the member by private message) | Discord does not let a bot edit members above its own role, or the owner. | Change the nickname by hand, or move the bot's role higher. |
-| Warning | `Could not post the departure of <name> in the OldMembers channel ...: the bot has no access.` | The old-members embed could not be posted. | Give the bot's role View Channel, Send Messages and Embed Links in that channel. |
+| Error | `Registration of <name> stopped after 5 attempts ...` | The member could not be matched to a player. They keep the Noob role; the bot told them "Het is niet gelukt om je WoTB-account te vinden. Een moderator helpt je zo snel mogelijk verder." | See [Members waiting for a moderator](#members-waiting-for-a-moderator). |
+| Error | `Could not kick <name>: check the Kick Members permission and the bot's role position. A moderator is asked to remove them.` | The bot could not remove a member who did not answer in time. | See [Members waiting for a moderator](#members-waiting-for-a-moderator). |
+| Error | `Not allowed to change the nickname of <name>: their role is above the bot's role or they own the server.` (also in the daily check, which then asks the member by private message) | Discord does not let a bot edit members above its own role, or the owner. | Change the nickname by hand, or move the bot's role higher. |
+| Error | `Could not post the departure of <name> in the OldMembers channel ...: the bot has no access.` | The old-members embed could not be posted. | Give the bot's role View Channel, Send Messages and Embed Links in that channel. |
 | Error | `Could not accept the rules for <name>: they must react again, or a moderator must give them the Members role.` | Giving the Members role failed. | Check the Manage Roles permission and the role position; give the role by hand. |
 | Error | `The Hall of Fame channel contains tier messages posted by another bot, which this bot can't edit. Run nlbe migratehof to repost them.` and `Hall of Fame message ... can't be edited because another bot posted it; run nlbe migratehof.` | The Hall of Fame messages were posted by an earlier bot application; a bot can only edit its own messages, so replays are not added. | Run `nlbe migratehof` (DiscordAdmin or Administrator), answer `ja` within 5 minutes. See [Replacing the bot application](discord-application-setup-guide.md#replacing-the-bot-application). |
-| Warning | `Missed replay uploads not checked: N Hall of Fame tier message(s) were posted by another bot. Run nlbe migratehof first.` | The catch-up of missed uploads is skipped for the same reason. | Same: run `nlbe migratehof`. |
+| Error | `Missed replay uploads not checked: N Hall of Fame tier message(s) were posted by another bot. Run nlbe migratehof first.` | The catch-up of missed uploads is skipped for the same reason. | Same: run `nlbe migratehof`. |
 | Error | `Could not announce the weekly event winner in the General channel.` / `Could not post the new weekly event with tank ...; the event was not started. Start it with the weekly command.` | A weekly event step failed. | Check the permissions in the General and weekly event channels, then start the event with `nlbe weekly <tank>`. |
-| Warning | `Weekly winner not announced: the Bot Test channel ... is missing. It is not retried this week.` | The announcement needs the Bot Test channel. | Fix `ChannelIds:BotTest`; the winner is announced the next week at the earliest, so announce by hand. |
+| Error | `Weekly winner not announced: the Bot Test channel ... is missing. It is not retried this week.` | The announcement needs the Bot Test channel. | Fix `ChannelIds:BotTest`; the winner is announced the next week at the earliest, so announce by hand. |
+| Error | `Command <name> failed: the bot is not authorized to perform an action.` | The bot lacks a permission the command needs (for example posting in a channel). | Give the bot's role the missing permission; the member was told the bot is not allowed. |
+| Error | `No new weekly event started with a random tank (<reason>); start one with the weekly command.` | The automatic weekly event could not be started. | Start it with `nlbe weekly <tank>`. |
+| Error | `The Hall of Fame could not be changed for upload ... on the second attempt either; it is not checked again.` | A replay could not be added to the Hall of Fame twice. | Add the replay by hand; check the Hall of Fame permissions. |
 | Error | `Unhandled error while handling <event>.`, `Error with command <name>.`, `<job> failed.` | A bug or an unexpected response. | Use the correlation ID to find the stack trace in the log. If it repeats, it is picked up by the [daily log review](#daily-log-review). |
 | Warning | `Alert could not be posted in channel ...` / `Alert not posted: channel ... not found.` | The alerting itself has a problem. | Fix `Alerts:ChannelId` or the BotTest channel, and give the bot access. |
 

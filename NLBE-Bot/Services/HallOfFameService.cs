@@ -717,7 +717,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		if (migration.ForeignMessages > 0)
 		{
 			// The bot can only edit its own messages, so the replays could not be added to the Hall of Fame.
-			_logger.LogWarning("Missed replay uploads not checked: {ForeignCount} Hall of Fame tier message(s) were posted by another bot. Run nlbe migratehof first.", migration.ForeignMessages);
+			_logger.LogError("Missed replay uploads not checked: {ForeignCount} Hall of Fame tier message(s) were posted by another bot. Run nlbe migratehof first.", migration.ForeignMessages);
 			return null;
 		}
 
@@ -963,7 +963,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			}
 
 			// Failed again after the retry: this is final, so there is no retry loop.
-			_logger.LogWarning("The Hall of Fame could not be changed for upload {MessageId} on the second attempt either; it is not checked again.", uploadMessage.Id);
+			_logger.LogError("The Hall of Fame could not be changed for upload {MessageId} on the second attempt either; it is not checked again.", uploadMessage.Id);
 			await uploadMessage.DeleteReactionsEmojiAsync(retryEmoji);
 		}
 

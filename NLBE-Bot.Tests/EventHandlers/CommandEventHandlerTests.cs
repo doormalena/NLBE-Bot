@@ -111,6 +111,7 @@ public class CommandEventHandlerTests
 
 		// Assert.
 		await contextMock.Received(1).SendUnauthorizedMessageAsync();
+		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(v => v.ToString()!.Contains("the bot is not authorized to perform an action")), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -193,11 +194,13 @@ public class CommandEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleCommandError_IgnoresTheCommandQuietly_WhenCommandsAreIgnored()
+	public async Task HandleCommandError_ReactsWithOnePauseReaction_WhenCommandsAreIgnored()
 	{
 		// Arrange.
 		IDiscordCommandContext contextMock = CreateContextWithMessage("nlbe teams");
 		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
+		IDiscordEmoji pauseEmoji = Substitute.For<IDiscordEmoji>();
+		_discordMessageUtilsMock!.GetDiscordEmoji(Constants.COMMANDS_IGNORED_REACTION).Returns(pauseEmoji);
 		commandMock.Name.Returns("Teams");
 		ChecksFailedException ex = new(null!, null!, [new RequireCommandsEnabledAttribute(), new RequireBotRolesAttribute(BotRole.Deputy)]);
 
@@ -208,9 +211,53 @@ public class CommandEventHandlerTests
 		VerifyLogged(LogLevel.Information, "Command Teams ignored: commands are disabled (nlbe ignore commands).");
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayTheUserIsNotAllowed(default!);
 		await contextMock.DidNotReceiveWithAnyArgs().AddErrorReactionAsync(default!);
+		await contextMock.Message.Received(1).CreateReactionAsync(pauseEmoji);
 		AssertNoErrorLogged();
 	}
 
+
+	[TestMethod]
+	public async Task HandleCommandError_LogsWarningAndDoesNotThrow_WhenTheIgnoredReactionFails()
+	{
+		// Arrange.
+		IDiscordCommandContext contextMock = CreateContextWithMessage("nlbe teams");
+		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
+		commandMock.Name.Returns("Teams");
+		IDiscordEmoji pauseEmoji = Substitute.For<IDiscordEmoji>();
+		_discordMessageUtilsMock!.GetDiscordEmoji(Constants.COMMANDS_IGNORED_REACTION).Returns(pauseEmoji);
+		InvalidOperationException exception = new("no permission");
+		contextMock.Message.CreateReactionAsync(pauseEmoji).Returns(Task.FromException(exception));
+		ChecksFailedException ex = new(null!, null!, [new RequireCommandsEnabledAttribute()]);
+
+		// Act.
+		await _handler!.HandleCommandError(contextMock, commandMock, ex);
+
+		// Assert.
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString()!.Contains("Could not react to the ignored command Teams")),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task HandleCommandError_AddsNoReaction_WhenTheIgnoredEmojiIsUnknown()
+	{
+		// Arrange.
+		IDiscordCommandContext contextMock = CreateContextWithMessage("nlbe teams");
+		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
+		commandMock.Name.Returns("Teams");
+		_discordMessageUtilsMock!.GetDiscordEmoji(Constants.COMMANDS_IGNORED_REACTION).Returns((IDiscordEmoji?) null);
+		ChecksFailedException ex = new(null!, null!, [new RequireCommandsEnabledAttribute()]);
+
+		// Act.
+		await _handler!.HandleCommandError(contextMock, commandMock, ex);
+
+		// Assert.
+		await contextMock.Message.DidNotReceiveWithAnyArgs().CreateReactionAsync(default!);
+		AssertNoErrorLogged();
+	}
 	[TestMethod]
 	public async Task HandleCommandError_SaysTheUserIsNotAllowed_WhenTheMemberLacksARequiredRole()
 	{

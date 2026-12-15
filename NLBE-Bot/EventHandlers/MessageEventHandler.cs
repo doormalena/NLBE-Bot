@@ -556,7 +556,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}
 		catch (UnauthorizedAccessException ex)
 		{
-			_logger.LogWarning(ex, "Not allowed to change the nickname of {Username} to {Nickname}.", member.Username, expectedNickname);
+			_logger.LogError(ex, "Not allowed to change the nickname of {Username} to {Nickname}.", member.Username, expectedNickname);
 		}
 	}
 

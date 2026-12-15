@@ -25,6 +25,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 								 ITournamentsRepository tournamentsRepository) : ITournamentService
 {
 	private const int MaxFieldLength = 1024;
+	private const int RecentTournamentDays = 30;
 	private const int LogMessageLimit = 100;
 	private const int CatchUpSignUpMessageLimit = 5;
 
@@ -165,7 +166,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 
 		foreach (WotbTournament tournament in tournaments)
 		{
-			if (tournament.StartAt.HasValue && (all || tournament.StartAt.Value > DateTime.UtcNow))
+			if (tournament.StartAt.HasValue && (all || IsRecentOrUpcoming(tournament)))
 			{
 				WotbTournamentInfo? info = await _tournamentsRepository.GetByIdAsync(tournament.TournamentId);
 
@@ -184,6 +185,15 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		return tournamentsList;
 	}
 
+	/// <summary>
+	/// A tournament is recent when it ended at most <see cref="RecentTournamentDays"/> days ago (without an end date: started that recently), and upcoming when it has not ended yet.
+	/// </summary>
+	private static bool IsRecentOrUpcoming(WotbTournament tournament)
+	{
+		DateTime? reference = tournament.EndAt ?? tournament.StartAt;
+		return reference.HasValue && reference.Value >= DateTime.UtcNow.AddDays(-RecentTournamentDays);
+	}
+
 	public async Task ShowTournamentInfo(IDiscordChannel channel, WotbTournamentInfo tournament, string titel)
 	{
 		List<EmbedField> embedFields =
@@ -191,7 +201,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			new EmbedField { Name = "Titel", Value = tournament.Title, Inline = true },
 			new EmbedField { Name = "Status", Value = tournament.Status.Replace('_', ' '), Inline = true }
 		];
-		AddField(embedFields, "Prijsbeschrijving", tournament.OtherRules);
+		AddField(embedFields, "Overige regels", tournament.OtherRules);
 		AddField(embedFields, "Start op", FormatDate(tournament.StartAt));
 		AddField(embedFields, "Registreren", FormatRegistrationPeriod(tournament.RegistrationStartAt, tournament.RegistrationEndAt));
 		AddField(embedFields, "Matchen beginnen op", FormatDate(tournament.MatchesStartAt));
@@ -597,6 +607,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			}
 		}
 
+		newTeam.MarkEditedWithRedundance();
 		newTeam.Datum = team.Datum;
 		newTeam.Organisator = team.Organisator;
 		newTeam.TierNummer = team.TierNummer;

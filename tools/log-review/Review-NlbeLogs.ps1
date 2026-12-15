@@ -156,7 +156,7 @@ Goal: spot bugs and misbehaviour (errors, exceptions, warnings that point to a b
 
 1. List the open issues: gh issue list --repo $Repo --state open --limit 100
 2. For each new problem that is not covered by an open issue, create one: gh issue create --repo $Repo --label from-logs --title "<conventional, English>" --body "<what was logged (count, first/last time), the likely cause with file references, and a suggested fix>". Group related lines into one issue. At most 5 issues per run. Don't create issues for expected messages or for one-off network hiccups.
-3. Never copy tokens, application IDs, masked values or anything that looks like a secret into an issue.
+3. Never copy tokens, application IDs, masked values or anything that looks like a secret into an issue. The repository is public: replace Discord usernames, server nicknames and WoTB player names with placeholders (member1, [NLBE] Player1, ...), also in quoted log lines and bot messages. IDs of channels, roles and the server may stay.
 4. End with a short summary in English: what you looked at, the issues you created (with numbers), and anything to watch that did not warrant an issue.
 "@
 
