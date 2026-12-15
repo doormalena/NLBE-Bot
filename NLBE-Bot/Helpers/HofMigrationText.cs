@@ -30,6 +30,11 @@ internal static class HofMigrationText
 		return migration.ForeignMessages > 0 || restore.Restored > 0 || restore.UploadsProcessed > 0;
 	}
 
+	public static string ConfirmationLine(int timeoutInMinutes)
+	{
+		return $"\nTyp **{ConfirmationWord}** binnen {timeoutInMinutes} minuten om dit uit te voeren.";
+	}
+
 	public static string Preview(HofMigrationPreview migration, HofRestoreResult restore, int timeoutInMinutes)
 	{
 		StringBuilder sb = new();
@@ -50,7 +55,7 @@ internal static class HofMigrationText
 			sb.AppendLine("Gemiste replays worden opnieuw ingelezen; pas daarna blijkt of ze in de HOF komen. Elke replay krijgt een resultaat als antwoord.");
 		}
 
-		string confirmation = $"\nTyp **{ConfirmationWord}** binnen {timeoutInMinutes} minuten om dit uit te voeren.";
+		string confirmation = ConfirmationLine(timeoutInMinutes);
 		return Truncate(sb.ToString().TrimEnd(), MaxMessageLength - confirmation.Length) + confirmation;
 	}
 

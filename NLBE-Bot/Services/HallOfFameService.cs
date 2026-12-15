@@ -77,6 +77,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		if (replayInfo == null)
 		{
 			_logger.LogWarning("Replay {FileName} of {Username} could not be read; Hall of Fame check skipped.", ReplayFile.CleanFileName(attachment.FileName), member.Username);
+			await _messageService.SendMessage(channel, member, guild.Name, Constants.REPLAY_NOT_READ_MESSAGE);
 			return new Tuple<string, IDiscordMessage?>("Replayobject was null.", null);
 		}
 

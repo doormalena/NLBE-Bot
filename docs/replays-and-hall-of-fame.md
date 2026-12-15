@@ -35,7 +35,7 @@ flowchart TD
     clan -->|no| react1["Reaction: hourglass"]
     react1 --> read["Read the replay<br/>(size, rate and queue limits,<br/>zip check, WotInspector upload)"]
     read -->|refused| refused["Answer with the reason<br/>(see Why a replay is refused)<br/>Reaction: X"]
-    read -->|"no result<br/>(timeout, WotInspector has no battle)"| nothing["Warning in the log<br/>Reaction: X, no message"]
+    read -->|"no result<br/>(timeout, WotInspector has no battle)"| nothing["Warning in the log<br/>Reaction: X, plain message"]
     read -->|battle| result["Reply with the embed 'Resultaat':<br/>map image, WotInspector link, details<br/>(weekly event line when it counts)"]
     result --> done["Reaction: check mark"]
 ```
@@ -89,7 +89,7 @@ A replay is untrusted input: it is downloaded by the bot and uploaded to WotInsp
 
 The numbers in the answers follow the configured values (the size in megabytes with a decimal comma). The check on the zip archive looks at the first bytes of the file, so a renamed picture or document is refused.
 
-Some failures give no answer, only ❌ and a warning in the log: the download or the upload to WotInspector took longer than `DownloadTimeoutInSeconds` or `UploadTimeoutInSeconds`, or WotInspector returned no battle. Send the replay again later.
+When the download or the upload to WotInspector takes longer than `DownloadTimeoutInSeconds` or `UploadTimeoutInSeconds`, or WotInspector returns no battle, the bot puts ❌ on the upload, logs a warning (WotInspector is usually back after a while) and answers in the channel: `Ik kon de replay niet lezen: WotInspector reageerde niet of gaf geen resultaat. Dit is meestal tijdelijk. Probeer het later opnieuw door de replay nog een keer te posten.` The member posts the replay again later.
 
 ## The Hall of Fame
 
@@ -160,7 +160,7 @@ All commands start with `nlbe ` and show ⏳ while running and ✅ when done (�
 | `nlbe hofplayer <name>` | `hofp`, `hp`, `hofplaye`, `hofplay`, `hofpla`, `hofpl`, `hfplayer` | `Nlbe`, `Nlbe2` | Shows the positions of one player. |
 | `nlbe removeplayerhof <name>` | `verwijderspelerhof` | `DiscordAdmin`, `Deputy` | Removes a player from the Hall of Fame. |
 | `nlbe renameplayerhof <old name> <new name>` | `hernoemspelerhof` | `DiscordAdmin`, `Deputy` | Changes the name of a player in the Hall of Fame. |
-| `nlbe resethof` | `res`, `rese`, `rest`, `rst`, `rset`, `reset` | `Administrator`, `DiscordAdmin` | Empties the Hall of Fame. |
+| `nlbe resethof` | | `Administrator`, `DiscordAdmin` | Empties the Hall of Fame. |
 | `nlbe migratehof` | `migreerhof` | `Administrator`, `DiscordAdmin` | Reposts the Hall of Fame as this bot and restores missed entries. |
 
 ### hof and hofplayer
@@ -177,8 +177,8 @@ Both change the tier messages directly, without confirmation. The name must matc
 
 | Command | Answer per tier | When the name is not found |
 |---|---|---|
-| `removeplayerhof` | `**<name> werd verwijdert uit tier <emoji>**` | `**Persoon met `<name>` als naam komt niet voor in de HOF.**` |
-| `renameplayerhof` | `**<old name> werd verandert naar <new name> in tier <emoji>**` | `**Persoon met `<old name>` als naam komt niet voor in de HOF.**` |
+| `removeplayerhof` | `**<name> werd verwijderd uit tier <emoji>**` | `**Persoon met `<name>` als naam komt niet voor in de HOF.**` |
+| `renameplayerhof` | `**<old name> werd veranderd naar <new name> in tier <emoji>**` | `**Persoon met `<old name>` als naam komt niet voor in de HOF.**` |
 
 After removing a player, the places in that tank move up (the remaining entries are numbered again). A tier message that loses its last entry keeps its title with the tier emoji. Use `renameplayerhof` when a player changed their in-game name, so their positions stay together. The commands answer `**Hall Of Fame kanaal kon niet gevonden worden!**` when the `HallOfFame` channel is missing. Like every edit of a tier message, they only work on messages that this bot posted (see [Replacing the bot application](#replacing-the-bot-application)).
 
@@ -186,7 +186,7 @@ After removing a player, the places in that tank move up (the remaining entries 
 
 `nlbe resethof` removes all replays from the Hall of Fame: every tier message is reset to `Nog geen replays aan deze tier toegevoegd.`, missing tier messages are created and extra ones are deleted, so there is one message for each tier 1 to 10 afterwards. Pinned messages in the channel are left alone. When it is done, the bot answers `**De Hall Of Fame is gereset!**`.
 
-**There is no confirmation for this command.** It runs as soon as someone with the `Administrator` or `DiscordAdmin` role sends it. The entries are not kept anywhere else, except in the old results in the replay channels, which `nlbe migratehof` can use to restore them (see below).
+**The command asks for confirmation.** It first shows how many tier messages will be reset and waits for `ja` from the same user within 5 minutes; any other answer, or no answer, cancels it with `**Geannuleerd: er is niets aangepast.**`. It only runs for someone with the `Administrator` or `DiscordAdmin` role. The entries are not kept anywhere else, except in the old results in the replay channels, which `nlbe migratehof` can use to restore them (see below).
 
 ### migratehof
 
