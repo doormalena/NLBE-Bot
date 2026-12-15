@@ -7,6 +7,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 /// <summary>
 /// Reads the file the updater writes after a deployment. The reader is tolerant: a missing file means there is nothing to
@@ -18,7 +19,7 @@ internal sealed partial class DeploymentStatusReader(ILogger<DeploymentStatusRea
 {
 	private readonly ILogger<DeploymentStatusReader> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly string _statusFile = statusFile ?? throw new ArgumentNullException(nameof(statusFile));
-	private readonly object _lock = new();
+	private readonly Lock _lock = new();
 	private (DateTime LastWriteUtc, long Length)? _cachedStamp;
 	private DeploymentStatus? _cachedStatus;
 

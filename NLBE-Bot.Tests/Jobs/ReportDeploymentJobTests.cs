@@ -278,7 +278,7 @@ public class ReportDeploymentJobTests
 		Assert.AreEqual(expected, ReportDeploymentJob.ToMajorMinorPatch(version));
 	}
 
-	private IOptions<BotOptions> Options()
+	private static IOptions<BotOptions> Options()
 	{
 		IOptions<BotOptions> options = Substitute.For<IOptions<BotOptions>>();
 		options.Value.Returns(new BotOptions() { ChannelIds = new() { BotTest = BotTestChannelId } });
