@@ -362,6 +362,7 @@ public class BotEventHandlerTests
 			_guildMemberHandlerMock!.CatchUpRegistrations(_discordClientMock!, _guildMock);
 			_messageHandlerMock!.CatchUpRulesAcceptances(_guildMock);
 			_messageHandlerMock!.CatchUpUploads(_guildMock, now);
+			_messageHandlerMock!.CatchUpTournamentSignUps(_guildMock);
 		});
 		_loggerMock!.Received(1).Log(
 			LogLevel.Information,

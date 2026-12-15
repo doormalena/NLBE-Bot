@@ -25,6 +25,8 @@ internal class TournamentService(ILogger<TournamentService> logger,
 								 ITournamentsRepository tournamentsRepository) : ITournamentService
 {
 	private const int MaxFieldLength = 1024;
+	private const int LogMessageLimit = 100;
+	private const int CatchUpSignUpMessageLimit = 5;
 
 	private readonly ITournamentsRepository _tournamentsRepository = tournamentsRepository ?? throw new ArgumentNullException(nameof(tournamentsRepository));
 	private readonly ILogger<TournamentService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -78,6 +80,80 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		{
 			_logger.LogError(ex, "Error while logging the tournament sign-up of user {UserId} for tier {Emoji}.", userID, emojiAsEmoji);
 		}
+	}
+
+	/// <summary>
+	/// Logs the sign-ups of the latest announcements of the bot that are missing from the log: reactions made while the bot was
+	/// offline or events were ignored. Bounded to the latest <see cref="CatchUpSignUpMessageLimit"/> messages of the sign-up channel
+	/// and to the log messages that can be read (<see cref="LogMessageLimit"/>), so no entry is written twice.
+	/// </summary>
+	/// <returns>How many sign-ups were logged.</returns>
+	public async Task<int> CatchUpSignUps(IDiscordGuild guild)
+	{
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel signUpChannel) ||
+			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
+		{
+			return 0;
+		}
+
+		IReadOnlyList<IDiscordMessage> signUpMessages = await signUpChannel.GetMessagesAsync(CatchUpSignUpMessageLimit) ?? [];
+		IReadOnlyList<IDiscordMessage> logMessages = await logChannel.GetMessagesAsync(LogMessageLimit) ?? [];
+		Dictionary<DateTime, List<IDiscordMessage>> sortedLog = _discordMessageUtils.SortMessages(logMessages);
+		// When the log is full, older entries cannot be read: a sign-up from before that cannot be checked for duplicates.
+		DateTimeOffset? oldestReadable = logMessages.Count >= LogMessageLimit ? logMessages.Min(logMessage => logMessage.Timestamp) : null;
+		int logged = 0;
+
+		foreach (IDiscordMessage signUpMessage in signUpMessages.Where(signUpMessage => signUpMessage.Author?.Id == _options.BotUserId))
+		{
+			if (oldestReadable.HasValue && signUpMessage.Timestamp < oldestReadable.Value)
+			{
+				_logger.LogDebug("Tournament sign-ups of message {SignUpMessageId} not caught up: the log no longer reaches back that far.", signUpMessage.Id);
+				continue;
+			}
+
+			logged += await CatchUpSignUpsOfMessage(signUpMessage, signUpChannel, sortedLog);
+		}
+
+		_logger.LogInformation("Checked {MessageCount} message(s) in {ChannelName} for missed tournament sign-ups: {LoggedCount} logged.", signUpMessages.Count, signUpChannel.Name, logged);
+		return logged;
+	}
+
+	private async Task<int> CatchUpSignUpsOfMessage(IDiscordMessage signUpMessage, IDiscordChannel signUpChannel, Dictionary<DateTime, List<IDiscordMessage>> sortedLog)
+	{
+		string signUpDate = signUpMessage.Timestamp.LocalDateTime.ConvertToDate();
+		HashSet<(ulong UserId, string Tier)> logged = [];
+
+		foreach (IDiscordMessage entry in sortedLog.Where(sorted => sorted.Key.ConvertToDate().Equals(signUpDate)).SelectMany(sorted => sorted.Value))
+		{
+			string[] splitted = entry.Content.Split(Constants.LOG_SPLIT_CHAR);
+
+			if (splitted.Length > 5 && splitted[1].Equals("teams", StringComparison.OrdinalIgnoreCase) && ulong.TryParse(splitted[5], out ulong userId))
+			{
+				_ = logged.Add((userId, _discordMessageUtils.GetEmojiAsString(splitted[3])));
+			}
+		}
+
+		int added = 0;
+
+		foreach (IDiscordReaction reaction in signUpMessage.Reactions ?? [])
+		{
+			string emojiAsEmoji = _discordMessageUtils.GetDiscordEmoji(reaction.Emoji.Name)?.ToString() ?? string.Empty;
+			string tier = _discordMessageUtils.GetEmojiAsString(emojiAsEmoji);
+
+			if (Emoj.GetIndex(tier) <= 0)
+			{
+				continue;
+			}
+
+			foreach (IDiscordUser user in (await signUpMessage.GetReactionsAsync(reaction.Emoji)).Where(user => !user.IsBot && !logged.Contains((user.Id, tier))))
+			{
+				_logger.LogInformation("Catching up the tournament sign-up of {Username} for tier {Emoji}.", user.Username, emojiAsEmoji);
+				await GenerateLogMessage(signUpMessage, signUpChannel, user.Id, emojiAsEmoji);
+				added++;
+			}
+		}
+
+		return added;
 	}
 
 	public async Task<List<WotbTournamentInfo>> InitialiseTournaments(bool all)
@@ -325,8 +401,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			return await ReadTeamsFromLog(theMessage, logChannel);
 		}
 
-		await ShowTeamsFromReactions(channel, tournamentSignUpChannel, theMessage);
-		return [];
+		return await ReadTeamsFromReactions(tournamentSignUpChannel, theMessage);
 	}
 
 	/// <summary>
@@ -384,7 +459,8 @@ internal class TournamentService(ILogger<TournamentService> logger,
 	{
 		IReadOnlyList<IDiscordMessage> logMessages = await logChannel.GetMessagesAsync(100);
 		Dictionary<DateTime, List<IDiscordMessage>> sortedMessages = _discordMessageUtils.SortMessages(logMessages);
-		string signUpDate = signUpMessage.Timestamp.ConvertToDate();
+		// The log dates are written in local time (see GenerateLogMessage), so compare in local time too.
+		string signUpDate = signUpMessage.Timestamp.LocalDateTime.ConvertToDate();
 		List<IDiscordMessage>? messagesOfTheDay = sortedMessages.FirstOrDefault(sMessage => sMessage.Key.ConvertToDate().Equals(signUpDate)).Value;
 		List<Tier> tiers = [];
 
@@ -439,9 +515,9 @@ internal class TournamentService(ILogger<TournamentService> logger,
 	}
 
 	/// <summary>
-	/// Shows the teams of a sign-up message that was not posted by the bot, based on its reactions.
+	/// Reads the teams of a sign-up message that was not posted by the bot, from its reactions.
 	/// </summary>
-	private async Task ShowTeamsFromReactions(IDiscordChannel channel, IDiscordChannel tournamentSignUpChannel, IDiscordMessage signUpMessage)
+	private async Task<List<Tier>> ReadTeamsFromReactions(IDiscordChannel tournamentSignUpChannel, IDiscordMessage signUpMessage)
 	{
 		Dictionary<IDiscordEmoji, List<IDiscordUser>> reactions = await _discordMessageUtils.SortReactions(signUpMessage);
 		List<Tier> teams = [];
@@ -468,14 +544,8 @@ internal class TournamentService(ILogger<TournamentService> logger,
 
 		teams = EditWhenRedundance(teams);
 		teams.Sort((x, y) => x.Index.CompareTo(y.Index));
-
-		EmbedOptions embedOptions = new()
-		{
-			Title = "Teams",
-			Description = teams.Count > 0 ? string.Empty : "Geen teams",
-			Fields = await CreateTeamFields(teams, channel.Guild),
-		};
-		await _messageService.CreateEmbed(channel, embedOptions);
+		_logger.LogDebug("Read {TierCount} tier(s) from the reactions on sign-up message {SignUpMessageId}, which the bot did not post.", teams.Count, signUpMessage.Id);
+		return teams;
 	}
 
 	private async Task<string> GetSignUpAuthorName(IDiscordMessage signUpMessage)
@@ -490,24 +560,6 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		}
 
 		return "Niet gevonden";
-	}
-
-	private static async Task<List<EmbedField>> CreateTeamFields(List<Tier> teams, IDiscordGuild guild)
-	{
-		List<EmbedField> embedFields = [];
-		foreach (Tier aTeam in teams)
-		{
-			StringBuilder sb = new();
-			int counter = 1;
-			foreach (Tuple<ulong, string> user in aTeam.Deelnemers)
-			{
-				IDiscordMember? tempUser = await guild.GetMemberAsync(user.Item1);
-				sb.AppendLine(counter + ". " + (tempUser != null ? tempUser.DisplayName : user.Item2));
-				counter++;
-			}
-			embedFields.Add(new EmbedField { Inline = true, Name = "Tier " + aTeam.TierNummer, Value = sb.ToString() });
-		}
-		return embedFields;
 	}
 
 	private static List<Tier> EditWhenRedundance(List<Tier> teams)

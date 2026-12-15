@@ -132,7 +132,8 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 			await _guildMemberHandler.CatchUpRegistrations(discordClient, guild);
 			await _messageHandler.CatchUpRulesAcceptances(guild);
 			await _messageHandler.CatchUpUploads(guild, now);
-			_logger.LogInformation("Catch-up of missed events finished: registrations, rules acceptances and replay uploads checked.");
+			await _messageHandler.CatchUpTournamentSignUps(guild);
+			_logger.LogInformation("Catch-up of missed events finished: registrations, rules acceptances, replay uploads and tournament sign-ups checked.");
 		}
 		catch (Exception ex)
 		{

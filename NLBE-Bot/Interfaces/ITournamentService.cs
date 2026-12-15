@@ -10,6 +10,12 @@ internal interface ITournamentService
 {
 	public Task GenerateLogMessage(IDiscordMessage message, IDiscordChannel toernooiAanmeldenChannel, ulong userID, string emojiAsEmoji);
 
+	/// <summary>
+	/// Logs the sign-ups on the latest announcements of the bot that are missing from the log (made while the bot was offline or events were ignored).
+	/// </summary>
+	/// <returns>How many sign-ups were logged.</returns>
+	public Task<int> CatchUpSignUps(IDiscordGuild guild);
+
 	public Task<List<WotbTournamentInfo>> InitialiseTournaments(bool all);
 
 	public Task ShowTournamentInfo(IDiscordChannel channel, WotbTournamentInfo tournament, string titel);
