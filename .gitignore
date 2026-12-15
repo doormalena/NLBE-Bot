@@ -488,3 +488,4 @@ botstate.json
 
 # Claude Code agent worktrees
 .claude/worktrees/
+powershell-reports/

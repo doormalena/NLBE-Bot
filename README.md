@@ -190,6 +190,28 @@ Use a test Discord server and put its IDs in `appsettings.Development.json`.
 
 Pull requests must pass the build, the tests and the [SonarCloud quality gate](https://sonarcloud.io/summary/new_code?id=NLBE-Bot). Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, …): they determine the version. [CLAUDE.md](CLAUDE.md) describes the architecture and conventions in more detail. The [architecture](docs/architecture.md) and [user management](docs/user-management.md) documents show the design in diagrams.
 
+### PowerShell
+
+The scripts in `tools/` are checked like the C# code: [PSScriptAnalyzer](https://github.com/PowerShell/PSScriptAnalyzer) analyses every `*.ps1` and `*.psm1` file (settings in `PSScriptAnalyzerSettings.psd1`) and [Pester](https://pester.dev) 5 runs every `*.Tests.ps1` file in the repository, so a new test file is picked up without changing CI. Install the modules once (PowerShell 7):
+
+```pwsh
+Install-Module Pester -RequiredVersion 5.9.2 -Scope CurrentUser -Force -SkipPublisherCheck
+Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
+```
+
+Then, from the repository root:
+
+```pwsh
+Invoke-Pester -Path tools -Output Detailed                                   # the tests only
+Invoke-ScriptAnalyzer -Path . -Recurse -Settings PSScriptAnalyzerSettings.psd1  # the analysis only
+
+# Everything CI does: analysis, tests, coverage and the reports in powershell-reports/.
+Import-Module ./tools/ci/PowerShellChecks.psm1 -Force
+Invoke-PowerShellCheck -Verbosity Detailed
+```
+
+Code coverage of the scripts (without the `*.Tests.ps1` files) is written to `powershell-reports/powershell-coverage-jacoco.xml`. A PSScriptAnalyzer error or a failed test fails the build; warnings are reported (GitHub code scanning, SonarCloud) without failing it.
+
 ## Releasing
 
 Every push to `main` runs the **Release** workflow (`.github/workflows/release.yml`). It calculates the version with GitVersion, runs the tests, builds the Windows package and tags the commit `v<version>`, so every merge gets its own version. The run then waits for approval in the `release` environment: open the run in the Actions tab and choose **Review deployments** → **Approve**. After approval, a GitHub release is created for that tag with the package and generated release notes. Reject the run, or leave it, to keep the version without a release; you can approve any waiting run later to publish exactly that version.

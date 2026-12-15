@@ -1,0 +1,60 @@
+# Checks all PowerShell files in the repository: PSScriptAnalyzer (results in GitHub code scanning) and the
+# Pester tests (every *.Tests.ps1). The same checks run for SonarCloud in dotnet.yml.
+name: PowerShell
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+env:
+  PESTER_VERSION: '5.9.2'
+  PSSCRIPTANALYZER_VERSION: '1.25.0'
+
+jobs:
+  checks:
+    # The scripts are Windows scripts, so the tests also run on Windows; the code scanning upload comes from Linux only.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      security-events: write # Upload the SARIF results to code scanning.
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: "Install Pester and PSScriptAnalyzer"
+      shell: pwsh
+      run: |
+        Set-PSRepository PSGallery -InstallationPolicy Trusted
+        Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Scope CurrentUser -Force -SkipPublisherCheck
+        Install-Module PSScriptAnalyzer -RequiredVersion $env:PSSCRIPTANALYZER_VERSION -Scope CurrentUser -Force
+
+    - name: "Analyse and test"
+      shell: pwsh
+      # Fails on a PSScriptAnalyzer error or a failed test; without any *.Tests.ps1 no tests run.
+      run: |
+        Import-Module ./tools/ci/PowerShellChecks.psm1 -Force
+        Invoke-PowerShellCheck -Verbosity Detailed
+
+    - name: "Upload reports"
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: powershell-reports-${{ matrix.os }}
+        path: powershell-reports/
+        if-no-files-found: ignore
+
+    - name: "Upload PSScriptAnalyzer results to code scanning"
+      # A pull request from a fork has no permission to write code scanning results.
+      if: always() && matrix.os == 'ubuntu-latest' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+      with:
+        sarif_file: powershell-reports/powershell-analysis.sarif
+        category: psscriptanalyzer

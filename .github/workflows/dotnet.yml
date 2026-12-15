@@ -43,7 +43,7 @@ jobs:
     - name: "Configure SonarCloud"
       env:
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-      run: dotnet sonarscanner begin /o:"doormalena" /k:"NLBE-Bot" /v:"${{ env.GitVersion_SemVer }}" /d:sonar.token=$SONAR_TOKEN /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml /d:sonar.coverage.exclusions=*.Tests/**/*,tools/**/*
+      run: dotnet sonarscanner begin /o:"doormalena" /k:"NLBE-Bot" /v:"${{ env.GitVersion_SemVer }}" /d:sonar.token=$SONAR_TOKEN /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml /d:sonar.coverage.exclusions=*.Tests/**/*,**/*.Tests.ps1 /d:sonar.externalIssuesReportPaths=powershell-reports/powershell-sonar-issues.json /d:sonar.coverageReportPaths=powershell-reports/powershell-sonar-coverage.xml
 
     - name: "Restore dependencies"
       run: dotnet restore
@@ -60,6 +60,17 @@ jobs:
     - name: "Test"
       # A test that runs longer than 5 minutes is treated as hung: the run fails and a dump is written.
       run: dotnet-coverage collect "dotnet test --no-build --blame-hang-timeout 5m" -f xml -o "coverage.xml"
+
+    - name: "Test PowerShell"
+      # PSScriptAnalyzer issues and Pester coverage for SonarCloud, which has no PowerShell analyzer of its own: the
+      # reports are imported through the begin step above. Fails on an analyzer error or a failed Pester test.
+      shell: pwsh
+      run: |
+        Set-PSRepository PSGallery -InstallationPolicy Trusted
+        Install-Module Pester -RequiredVersion 5.9.2 -Scope CurrentUser -Force -SkipPublisherCheck
+        Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
+        Import-Module ./tools/ci/PowerShellChecks.psm1 -Force
+        Invoke-PowerShellCheck
 
     - name: "Upload hang dumps"
       if: failure()
