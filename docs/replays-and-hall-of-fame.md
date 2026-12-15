@@ -15,20 +15,19 @@ Like all events, a posted replay is dropped when `nlbe ignore events` is active 
 
 ## Posting a replay
 
-A replay is a `.wotbreplay` file (the extension is checked in any letter case) attached to a message. The bot only looks at messages of members (never of bots) in three channels:
+A replay is a `.wotbreplay` file (the extension is checked in any letter case) attached to a message. The bot only looks at messages of members (never of bots) in two channels:
 
 | Channel (`NLBEBot:ChannelIds`) | What the bot does |
 |---|---|
 | `MasteryReplays`, posted by a member with the `Nlbe` or `Nlbe2` role | Reads the replay and checks it for the [Hall of Fame](#the-hall-of-fame). |
 | `MasteryReplays`, posted by anyone else | Only posts the result. The replay never gets a Hall of Fame position. |
 | `ReplayResults` | Only posts the result. |
-| `BotTest` | Only posts the result, also for clan members. |
 
-Messages in other channels, or from someone who is no longer a member of the server, are ignored. Only the first replay of a message is read; other attachments are ignored.
+Messages in other channels, including Bot Test (test replays in a dev/test environment instead), or from someone who is no longer a member of the server, are ignored. Only the first replay of a message is read; other attachments are ignored.
 
 ```mermaid
 flowchart TD
-    start(["Message with a .wotbreplay"]) --> chan{"Channel: MasteryReplays,<br/>ReplayResults or BotTest,<br/>author a member, not a bot?"}
+    start(["Message with a .wotbreplay"]) --> chan{"Channel: MasteryReplays<br/>or ReplayResults,<br/>author a member, not a bot?"}
     chan -->|no| ignore(["Ignored"])
     chan -->|yes| clan{"MasteryReplays and<br/>role Nlbe or Nlbe2?"}
     clan -->|yes| hof["Hall of Fame check<br/>(see the Hall of Fame flow)"]
@@ -275,5 +274,5 @@ The steps to take when a new bot application replaces the old one are in the [Di
 | `NLBEBot:Replays:MaxConcurrentReads` | 2 | Replays read at the same time. |
 | `NLBEBot:Replays:MaxPerMemberPerMinute` | 5 | Replays one member can have read per minute. |
 | `NLBEBot:Replays:DownloadTimeoutInSeconds`, `UploadTimeoutInSeconds` | 30, 60 | Timeouts of the download from Discord and the upload to WotInspector. |
-| `NLBEBot:ChannelIds:MasteryReplays`, `ReplayResults`, `HallOfFame`, `BotTest` | | The channels described above. |
+| `NLBEBot:ChannelIds:MasteryReplays`, `ReplayResults`, `HallOfFame` | | The channels described above. |
 | `NLBEBot:RoleIds:Nlbe`, `Nlbe2`, `Administrator`, `DiscordAdmin`, `Deputy` | | The roles that decide who is checked for the Hall of Fame and who may use the commands. |

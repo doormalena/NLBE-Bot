@@ -201,6 +201,35 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
+	public async Task HandleMessageCreated_IgnoresTheReplay_WhenPostedInTheBotTestChannel()
+	{
+		// Arrange.
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		IDiscordChannel masteryChannel = Substitute.For<IDiscordChannel>();
+		masteryChannel.Id.Returns(_options.Value.ChannelIds.MasteryReplays);
+		IDiscordChannel replayChannel = Substitute.For<IDiscordChannel>();
+		replayChannel.Id.Returns(_options.Value.ChannelIds.ReplayResults);
+		IDiscordChannel botTestChannel = Substitute.For<IDiscordChannel>();
+		botTestChannel.Id.Returns(_options.Value.ChannelIds.BotTest);
+		_guildMock.GetChannel(_options.Value.ChannelIds.MasteryReplays).Returns(masteryChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.ReplayResults).Returns(replayChannel);
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.Id.Returns(123UL);
+		IDiscordAttachment replayAttachment = Substitute.For<IDiscordAttachment>();
+		replayAttachment.FileName.Returns("battle.wotbreplay");
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.Attachments.Returns([replayAttachment]);
+
+		// Act.
+		await _handler.HandleMessageCreated(_guildMock, botTestChannel, message, author);
+
+		// Assert.
+		await _guildMock.DidNotReceive().GetMemberAsync(author.Id);
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!, default!);
+		await _hallOfFameServiceMock.DidNotReceiveWithAnyArgs().ProcessUpload(default!, default!, default!, default!);
+	}
+
+	[TestMethod]
 	public async Task HandleMessageCreated_ProcessesReplayResults_CallsReplayAndEmbed()
 	{
 		// Arrange
