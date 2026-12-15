@@ -61,6 +61,11 @@ internal interface IMessageService
 
 	public Task ConfirmCommandExecuted(IDiscordMessage message);
 
+	/// <summary>
+	/// Marks the command message as failed (the command did not do what was asked) and removes the in-progress reaction.
+	/// </summary>
+	public Task ConfirmCommandFailed(IDiscordMessage message);
+
 	public Task ConfirmCommandExecuting(IDiscordMessage message);
 
 	public IDiscordEmbed CreateStandardEmbed(string title, string description, DiscordColor color);
