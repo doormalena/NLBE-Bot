@@ -6,6 +6,7 @@ using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
+using NLBE_Bot.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -166,8 +167,42 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			_logger.LogInformation("Clan of {Username} in the game ({InGameNickname}) does not match their clan role; the nickname follows the clan role ({ExpectedNickname}).",
 				mismatch.Member.Username, mismatch.InGameNickname, mismatch.ExpectedNickname);
 			await _messageService.SendMessage(deputiesChannel, null, guild.Name,
-				$"De clan van **{mismatch.Member.Username}** in het spel (**{mismatch.InGameNickname}**) komt niet overeen met de clanrol op Discord; de bijnaam volgt de clanrol (**{mismatch.ExpectedNickname}**). Geef of verwijder de clanrol als dat nodig is.");
+				DescribeClanRoleMismatch(mismatch.Member.Username, mismatch.InGameNickname, mismatch.ExpectedNickname));
 		}
+	}
+
+	/// <summary>
+	/// Tells a deputy what is wrong and what to do. The clan role decides the tag in <paramref name="expectedNickname"/>, so a
+	/// tag there means the member has a clan role; an empty tag in <paramref name="inGameNickname"/> means no clan in the game.
+	/// </summary>
+	internal static string DescribeClanRoleMismatch(string username, string inGameNickname, string expectedNickname)
+	{
+		string? roleTag = UserService.SplitClanTag(expectedNickname).ClanTag;
+		string? gameTag = UserService.SplitClanTag(inGameNickname).ClanTag;
+
+		if (string.IsNullOrEmpty(roleTag))
+		{
+			return $"**{username}** zit in het spel in clan **{gameTag}** (**{inGameNickname}**), maar heeft op Discord geen clanrol. " +
+				   $"Geef de clanrol **{gameTag}**. Tot die tijd heeft de bijnaam geen clantag (**{expectedNickname}**).";
+		}
+
+		string situation;
+		string action;
+
+		if (string.IsNullOrEmpty(gameTag))
+		{
+			situation = $"**{username}** heeft op Discord de clanrol **{roleTag}**, maar zit in het spel niet (meer) in een clan (**{inGameNickname}**).";
+			action = $"Neem de clanrol **{roleTag}** af, of voeg de speler in het spel toe aan clan **{roleTag}**.";
+		}
+		else
+		{
+			situation = $"**{username}** heeft op Discord de clanrol **{roleTag}**, maar zit in het spel in clan **{gameTag}** (**{inGameNickname}**).";
+			action = UserService.NlbeClanTags.Contains(gameTag)
+				? $"Vervang de clanrol **{roleTag}** door **{gameTag}**, of voeg de speler in het spel toe aan clan **{roleTag}**."
+				: $"Neem de clanrol **{roleTag}** af, of voeg de speler in het spel toe aan clan **{roleTag}**.";
+		}
+
+		return $"{situation} {action} Tot die tijd houdt de bijnaam de clantag van de rol (**{expectedNickname}**).";
 	}
 
 	private async Task NotifyNicknameIssues(IDiscordChannel deputiesChannel, IDiscordGuild guild, NicknameCheckResults results)

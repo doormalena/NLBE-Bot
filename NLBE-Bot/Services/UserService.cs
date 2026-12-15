@@ -30,7 +30,7 @@ internal class UserService(ILogger<UserService> logger,
 	/// <summary>
 	/// The tags of the NLBE clans. Only members with the matching clan role may show them.
 	/// </summary>
-	private static readonly HashSet<string> NlbeClanTags = new(["NLBE", "NLBE2"], StringComparer.Ordinal);
+	internal static readonly HashSet<string> NlbeClanTags = new(["NLBE", "NLBE2"], StringComparer.Ordinal);
 
 	/// <summary>
 	/// The most characters Discord accepts in the value of an embed field.

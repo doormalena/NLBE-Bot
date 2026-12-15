@@ -261,7 +261,7 @@ public class VerifyServerNicknamesJobTests
 
 		// Assert.
 		await _messageServcieMock!.Received(1).SendMessage(channelMock, null, "NLBE",
-			Arg.Is<string>(s => s.Contains("**player**") && s.Contains("**[NLBE] Player**") && s.Contains("de bijnaam volgt de clanrol (**[] Player**)")));
+			Arg.Is<string>(s => s.Contains("**player**") && s.Contains("**[NLBE] Player**") && s.Contains("Geef de clanrol **NLBE**")));
 		await _userServiceMock.DidNotReceive().ChangeMemberNickname(member, "[NLBE] Player");
 		await _userServiceMock.Received(nicknameChanges ? 1 : 0).ChangeMemberNickname(member, "[] Player");
 		_loggerMock!.Received(1).Log(
@@ -276,6 +276,28 @@ public class VerifyServerNicknamesJobTests
 			Arg.Is<object>(o => o!.ToString()!.Contains("1 clan role mismatches")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	[DataRow("[] Player", "[NLBE] Player",
+		"**player** heeft op Discord de clanrol **NLBE**, maar zit in het spel niet (meer) in een clan (**[] Player**). Neem de clanrol **NLBE** af, of voeg de speler in het spel toe aan clan **NLBE**. Tot die tijd houdt de bijnaam de clantag van de rol (**[NLBE] Player**).",
+		DisplayName = "Clan role, no clan in the game")]
+	[DataRow("[TAG] Player", "[NLBE] Player",
+		"**player** heeft op Discord de clanrol **NLBE**, maar zit in het spel in clan **TAG** (**[TAG] Player**). Neem de clanrol **NLBE** af, of voeg de speler in het spel toe aan clan **NLBE**. Tot die tijd houdt de bijnaam de clantag van de rol (**[NLBE] Player**).",
+		DisplayName = "Clan role, other clan in the game")]
+	[DataRow("[NLBE2] Player", "[NLBE] Player",
+		"**player** heeft op Discord de clanrol **NLBE**, maar zit in het spel in clan **NLBE2** (**[NLBE2] Player**). Vervang de clanrol **NLBE** door **NLBE2**, of voeg de speler in het spel toe aan clan **NLBE**. Tot die tijd houdt de bijnaam de clantag van de rol (**[NLBE] Player**).",
+		DisplayName = "Clan role, other NLBE clan in the game")]
+	[DataRow("[NLBE] Player", "[] Player",
+		"**player** zit in het spel in clan **NLBE** (**[NLBE] Player**), maar heeft op Discord geen clanrol. Geef de clanrol **NLBE**. Tot die tijd heeft de bijnaam geen clantag (**[] Player**).",
+		DisplayName = "No clan role, NLBE clan in the game")]
+	public void DescribeClanRoleMismatch_SaysWhatIsWrongAndWhatToDo(string inGameNickname, string expectedNickname, string expected)
+	{
+		// Act.
+		string message = VerifyServerNicknamesJob.DescribeClanRoleMismatch("player", inGameNickname, expectedNickname);
+
+		// Assert.
+		Assert.AreEqual(expected, message);
 	}
 
 	[TestMethod]
