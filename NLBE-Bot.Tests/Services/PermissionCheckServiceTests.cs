@@ -89,7 +89,7 @@ public class PermissionCheckServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, problems);
-		VerifyLogged(LogLevel.Warning, "EmbedLinks in channel channel-20 (20) of setting Alerts:ChannelId");
+		VerifyLogged(LogLevel.Error, "EmbedLinks in channel channel-20 (20) of setting Alerts:ChannelId");
 	}
 
 	[TestMethod]
@@ -104,7 +104,7 @@ public class PermissionCheckServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, problems);
-		VerifyLogged(LogLevel.Warning, "Channel 20 of setting Alerts:ChannelId does not exist");
+		VerifyLogged(LogLevel.Error, "Channel 20 of setting Alerts:ChannelId does not exist");
 	}
 
 	[TestMethod]
@@ -133,7 +133,7 @@ public class PermissionCheckServiceTests
 		// Assert.
 		Assert.AreEqual(0, problems);
 		VerifyLogged(LogLevel.Information, "Permission check passed");
-		VerifyNotLogged(LogLevel.Warning);
+		VerifyNotLogged(LogLevel.Error);
 	}
 
 	[TestMethod]
@@ -162,8 +162,8 @@ public class PermissionCheckServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, problems);
-		VerifyLogged(LogLevel.Warning, "ChannelIds:DeputiesPolls does not exist");
-		VerifyLogged(LogLevel.Warning, "found 1 problem(s)");
+		VerifyLogged(LogLevel.Error, "ChannelIds:DeputiesPolls does not exist");
+		VerifyLogged(LogLevel.Error, "found 1 problem(s)");
 	}
 
 	[TestMethod]
@@ -177,7 +177,7 @@ public class PermissionCheckServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, problems);
-		VerifyLogged(LogLevel.Warning, "ChannelIds:Deputies does not exist");
+		VerifyLogged(LogLevel.Error, "ChannelIds:Deputies does not exist");
 	}
 
 	[TestMethod]
@@ -192,7 +192,7 @@ public class PermissionCheckServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, problems);
-		VerifyLogged(LogLevel.Warning, "The bot cannot see channel 8 of setting ChannelIds:HallOfFame, so Discord hides its name. Give the bot's role AccessChannels, SendMessages");
+		VerifyLogged(LogLevel.Error, "The bot cannot see channel 8 of setting ChannelIds:HallOfFame, so Discord hides its name. Give the bot's role AccessChannels, SendMessages");
 	}
 
 	[TestMethod]
@@ -206,7 +206,7 @@ public class PermissionCheckServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, problems);
-		VerifyLogged(LogLevel.Warning, "ManageMessages, EmbedLinks, ReadMessageHistory in channel channel-8 (8) of setting ChannelIds:HallOfFame");
+		VerifyLogged(LogLevel.Error, "ManageMessages, EmbedLinks, ReadMessageHistory in channel channel-8 (8) of setting ChannelIds:HallOfFame");
 	}
 
 	[TestMethod]
@@ -233,7 +233,7 @@ public class PermissionCheckServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, problems);
-		VerifyLogged(LogLevel.Warning, "server permission(s) KickMembers, ManageNicknames");
+		VerifyLogged(LogLevel.Error, "server permission(s) KickMembers, ManageNicknames");
 	}
 
 	[TestMethod]
@@ -247,7 +247,7 @@ public class PermissionCheckServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, problems);
-		VerifyLogged(LogLevel.Warning, "Role 102 of setting RoleIds:Deputy does not exist");
+		VerifyLogged(LogLevel.Error, "Role 102 of setting RoleIds:Deputy does not exist");
 	}
 
 	[TestMethod]
@@ -262,7 +262,7 @@ public class PermissionCheckServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, problems);
-		VerifyLogged(LogLevel.Warning, "Role role-108 (RoleIds:Noob) is not below the bot's highest role");
+		VerifyLogged(LogLevel.Error, "Role role-108 (RoleIds:Noob) is not below the bot's highest role");
 	}
 
 	[TestMethod]
@@ -276,7 +276,7 @@ public class PermissionCheckServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, problems);
-		VerifyLogged(LogLevel.Warning, "Permission check skipped");
+		VerifyLogged(LogLevel.Error, "Permission check skipped");
 	}
 
 	[TestMethod]

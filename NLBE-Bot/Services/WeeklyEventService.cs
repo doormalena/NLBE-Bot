@@ -195,7 +195,7 @@ internal class WeeklyEventService(IUserService userService,
 
 		if (tank == null || !await CreateNewWeeklyEvent(tank, weeklyEventChannel))
 		{
-			_logger.LogWarning("No new weekly event started with a random tank ({Reason}); start one with the weekly command.", reason);
+			_logger.LogError("No new weekly event started with a random tank ({Reason}); start one with the weekly command.", reason);
 
 			if (botTestChannel != null)
 			{

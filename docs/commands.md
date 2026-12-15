@@ -27,9 +27,9 @@ A test (`CommandsDocumentationTests`) fails when a command in `BotCommands` has 
 | Reaction | Meaning |
 |---|---|
 | :hourglass_flowing_sand: | The command is being executed. Commands that call the Wargaming API or Discord a lot (user list, clan members, Hall of Fame) can take a while. |
-| :white_check_mark: | The command is done (the hourglass is removed). This means the bot handled the command, not that it found what you asked for: a reply such as "Gebruiker kon niet gevonden worden" also ends with :white_check_mark:. |
-| :x: | The command failed: wrong or missing arguments (for example `nlbe react` without a channel), or an unexpected error. The error is logged, and shown in the Bot Test channel as an alert. |
-| none | The command was not run: it does not exist, commands are ignored (see below), the member has no permission (see the next paragraph), or a channel the command needs is not configured or not found (a warning is logged). |
+| :white_check_mark: | The command did what was asked (the hourglass is removed). Also when there was nothing to do, when a list is empty, or when you cancelled a question (such as the confirmation of `nlbe resethof`). |
+| :x: | The command did not do what was asked (the hourglass is removed): something was not found (a user, clan, map, tournament, player in the Hall of Fame), the input is invalid (a tier that is not a number, an unknown option), a channel the command needs is not configured or not found (a warning is logged), or a post failed. The bot also answers in the channel with the reason. An unexpected error and wrong or missing arguments (for example `nlbe react` without a channel) end with :x: too, and the error is logged and shown in the Bot Test channel as an alert. |
+| none | The command was not run: it does not exist, commands are ignored (see below), or the member has no permission (see the next paragraph). `nlbe tagteams` deletes your message, so there is nothing to react on. |
 
 ```mermaid
 flowchart TD
@@ -39,7 +39,7 @@ flowchart TD
     ignored -->|"yes, and not nlbe ignore"| quiet2["Ignored without an answer"]
     ignored -->|no| role{"Member has one of<br/>the required roles?"}
     role -->|no| denied["Answer: 'Geen toegang'"]
-    role -->|yes| run["Run the command:<br/>hourglass, then check mark<br/>(or :x: on an error)"]
+    role -->|yes| run["Run the command:<br/>hourglass, then check mark<br/>(or :x: when it failed)"]
 ```
 
 **Not allowed.** When a member without one of the required roles uses a command, the bot answers with an embed titled `Geen toegang` and the text ":raised_back_of_hand: Je hebt onvoldoende rechten om dit commando uit te voeren!". Nothing else happens. A role that is not configured never matches, so it gives nobody access. `nlbe help` only lists the commands the member may use.
@@ -95,7 +95,7 @@ The permissions in the code (`[RequireBotRoles]`, `[AllowEveryone]`) use role ke
 
 Lists the commands the caller may use (with the bot version), or explains one command: its arguments, aliases, description and example. The explanation is in Dutch.
 
-- **Aliases:** `h`, `he`, `hel`
+- **Aliases:** none
 - **Arguments:** `[command]` (optional): the name or an alias of the command to explain. At most one; more answers "Te veel parameters! Max 1 parameter!". An unknown command answers "Kan info voor ... niet vinden omdat deze commando niet bestaat!".
 - **Who:** everyone
 - **Example:** `nlbe help teams`
@@ -104,7 +104,7 @@ Lists the commands the caller may use (with the bot version), or explains one co
 
 Shows information about a Discord member of this server, or about any Discord user by ID.
 
-- **Aliases:** `gebruiker`, `speler`, `spele`, `spel`, `spe`, `sp`, `s`, `g`, `ge`, `geb`, `gebr`, `gebru`, `gebrui`, `gebruik`, `gebruike`, `gbruiker`, `gbruikr`, `gbrkr`
+- **Aliases:** `gebruiker`, `speler`
 - **Arguments:**
   - `<search term>`: searched in `username#discriminator` of the members of the server, case insensitive and as part of the name. One match is shown at once. With several matches the bot lists them; reply with the number (or click the number emoji) to choose. More matches than fit in one list asks you to be more specific.
   - `-i <id>`: look the Discord user up by ID, also when they are not in this server.
@@ -140,7 +140,7 @@ Shows the World of Tanks Blitz account of a player: statistics, clan and more. U
 
 Shows a clan: tag, name, members and more.
 
-- **Aliases:** `c`, `cl`, `cla`
+- **Aliases:** none
 - **Arguments:** `<clan name>`: the tag or name, searched at Wargaming. With several matches the bot asks which one you mean. Nothing found answers "Geen clan gevonden met deze naam".
 - **Who:** everyone
 - **Example:** `nlbe clan NLBE`
@@ -149,7 +149,7 @@ Shows a clan: tag, name, members and more.
 
 Lists the members of a clan in three columns.
 
-- **Aliases:** `cm`, `clanm`, `clanme`, `clanmem`, `clanmembe`, `clanmember`
+- **Aliases:** `cm`
 - **Arguments:** `[option] <clan name>`. Options: `-s` marks the players who are Discord members of this server, `-d` sorts by last active (the default is alphabetical). Combine them as `-sd`.
 - **Who:** everyone
 - **Example:** `nlbe clanmembers -s NLBE`
@@ -160,7 +160,7 @@ Lists the members of a clan in three columns.
 
 Shows the picture of a map, or lists all maps.
 
-- **Aliases:** `m`, `ma`, `maps`
+- **Aliases:** `maps`
 - **Arguments:** `[map name]` (optional): the exact name of the map, case insensitive. Without a name, or with `list`, the bot lists the map names. An unknown name answers "De map `...` kon niet gevonden worden.".
 - **Who:** everyone
 - **Example:** `nlbe map mines`, `nlbe map list`
@@ -169,7 +169,7 @@ Shows the picture of a map, or lists all maps.
 
 Gives the link to redeem a Wargaming bonus code. Only PC players need it; others redeem codes in the game.
 
-- **Aliases:** `bc`, `boncode`, `bonscode`, `bonc`, `bonuscod`, `bonusco`, `bonusc`, `bonus`, `bonu`, `bon`, `bo`, `b`
+- **Aliases:** `bc`
 - **Arguments:** none
 - **Who:** everyone
 - **Example:** `nlbe bonuscode`
@@ -182,7 +182,7 @@ The Hall of Fame has the best replays per tank, per tier, in its own channel. Th
 
 Shows how many Hall of Fame positions each player has, most positions first.
 
-- **Aliases:** `hf`
+- **Aliases:** none
 - **Arguments:** none
 - **Who:** `Nlbe`, `Nlbe2`
 - **Example:** `nlbe hof`
@@ -191,7 +191,7 @@ Shows how many Hall of Fame positions each player has, most positions first.
 
 Shows the Hall of Fame positions of one player, per tier and tank, with the position and the damage. A player without positions answers "Deze speler heeft nog geen plekken in de Hall Of Fame gehaald.".
 
-- **Aliases:** `hofp`, `hp`, `hofplaye`, `hofplay`, `hofpla`, `hofpl`, `hfplayer`
+- **Aliases:** `hofp`
 - **Arguments:** `<player name>`: not case sensitive.
 - **Who:** `Nlbe`, `Nlbe2`
 - **Example:** `nlbe hofplayer sjt`
@@ -256,7 +256,7 @@ All tournament commands need the feature `Tournaments`. Members sign up for a to
 Posts a tournament sign-up in the tournament sign-up channel: an embed titled `Toernooi` with the type, when it is and the organiser (you), mentioning `@everyone`, with a reaction per tier to sign up with.
 
 - **Needs feature:** `Tournaments`
-- **Aliases:** `toernooi`, `to`, `toer`, `t`
+- **Aliases:** `toernooi`
 - **Arguments:** `<type> <when> <tier> [<tier> ...]`
   - `type`: the name of the tournament; `""` means `Quick Tournament` (the default).
   - `when`: free text, for example `"Morgen 20u"`.
@@ -266,10 +266,10 @@ Posts a tournament sign-up in the tournament sign-up channel: an embed titled `T
 
 ### `nlbe tournaments`
 
-Shows the Wargaming tournaments (recent and upcoming), not the sign-ups in Discord.
+Shows the Wargaming tournaments (upcoming, and those that ended at most 30 days ago), not the sign-ups in Discord.
 
 - **Needs feature:** `Tournaments`
-- **Aliases:** `toernooien`, `trn`
+- **Aliases:** `toernooien`
 - **Arguments:** `[number]` (optional): without it, a numbered list with the tiers and the registration period of every tournament. With a number, the details of that tournament (1 is the first). A number higher than the count answers "Er zijn maar ... toernooien beschikbaar."; more than one value answers "Je mag maar 1 extra waarde meegeven.".
 - **Who:** `TournamentDirectors`
 - **Example:** `nlbe tournaments`, `nlbe tournaments 2`
@@ -279,7 +279,7 @@ Shows the Wargaming tournaments (recent and upcoming), not the sign-ups in Disco
 Shows the teams of a tournament sign-up: one column per tier with the players who signed up, and all participants when there is more than one tier. The sign-ups are read from the tournament log (one line per sign-up).
 
 - **Needs feature:** `Tournaments`
-- **Aliases:** `te`, `tea`, `team`
+- **Aliases:** none
 - **Arguments:** `[number]` (optional): which sign-up message, counted from the most recent one, starting at 1. Default 1.
 - **Who:** `Nlbe`, `Nlbe2`, `DiscordAdmin`, `Deputy`, `Administrator`, `TournamentDirectors`
 - **Example:** `nlbe teams`, `nlbe teams 2`
@@ -289,7 +289,7 @@ Shows the teams of a tournament sign-up: one column per tier with the players wh
 Mentions everyone who signed up for the most recent tournament. Use it in the channel where the message must appear: the bot deletes your command and posts the mentions itself, followed by your text.
 
 - **Needs feature:** `Tournaments`
-- **Aliases:** `tt`, `tagt`, `tagte`, `tagtea`, `tgt`, `tgte`, `tgtea`, `tgteam`, `tte`, `ttea`, `tteam`
+- **Aliases:** none
 - **Arguments:** `[text]` (optional): added under the mentions.
 - **Who:** `DiscordAdmin`, `Administrator`, `TournamentDirectors`
 - **Example:** `nlbe tagteams De ronde begint over 10 minuten!`
@@ -298,16 +298,16 @@ Mentions everyone who signed up for the most recent tournament. Use it in the ch
 
 ### `nlbe deputypoll`
 
-Starts a poll for the deputies about a clan member, in the deputies polls channel. It must be used in the deputies channel (or the Bot Test channel); elsewhere the bot answers where to use it. The bot searches the player at Wargaming and asks "Is dit de gebruiker dat je zocht? ( ja / nee )":
+Starts a poll for the deputies about a clan member, in the deputies polls channel. It must be used in the deputies channel (or the Bot Test channel); elsewhere the bot answers where to use it. The bot searches the player at Wargaming and asks "Is dit de gebruiker dat je zocht? ( ja / nee / stop )":
 
 - `ja` posts the poll;
 - `stop` stops;
-- anything else asks "Geef opnieuw een naam:", and searches again.
+- `nee` (or anything else) asks "Geef opnieuw een naam:", and searches again.
 
 When you don't answer in time, the bot stops asking and does not post the poll. The poll is an embed titled `Poll`, tagging the chosen deputies, with the reactions :thumbsup: (agree), :thinking: (neutral) and :thumbsdown: (disagree).
 
 - **Needs feature:** `Polls`
-- **Aliases:** `dp`, `dpo`, `dpol`, `dpoll`, `depoll`, `deppoll`, `depupoll`, `deputpoll`
+- **Aliases:** `dp`
 - **Arguments:** `<tag> <subject> <player name> [clan name]`
   - `tag`: who is tagged: `nlbe` (deputies of NLBE), `nlbe2` (deputies of NLBE2) or `all` (all deputies). Anything else answers "Je hebt een verkeerde `Tag` meegegeven.".
   - `subject`: `nieuw` (a new candidate for a clan, with a link to the Blitzstars statistics), `inactief` (a clan member who is inactive: shows the last battle, the battles of the last 90 days and the join date of the clan) or `overstap` (a member of NLBE2 who wants to move to NLBE). Anything else answers "Je hebt een verkeerde `Wat` meegegeven.".
@@ -321,11 +321,12 @@ When you don't answer in time, the bot stops asking and does not post the poll. 
 Makes the bot add a reaction to a message in a channel, for example to correct a sign-up poll.
 
 - **Needs feature:** `ReactionTools`
-- **Aliases:** `reageer`, `r`, `re`, `rea`, `reag`, `reage`, `reagee`
+- **Aliases:** `reageer`
 - **Arguments:** `<channel name> <message number> <emoji>`
   - `channel name`: the name of the channel without `#`.
   - `message number`: counted from the most recent message of that channel, starting at 1.
   - `emoji`: a standard emoji or `:name:`. An unknown emoji answers "De emoji(...) geen bestaande emoji!".
+  - A message number below 1, an unknown channel or a channel with fewer messages answers "Dat getal is te klein, het moet groter dan 0 zijn!", "Kanaal(...) kon niet gevonden worden." or "Bericht(...) bestaat niet in kanaal(...).", and marks your message with :x:.
 - **Who:** `DiscordAdmin`, `Deputy`, `Administrator`, `TournamentDirectors`
 - **Example:** `nlbe react toernooi-aanmelden 1 :two:`, `nlbe react polls 4 :tada:`
 
@@ -334,7 +335,7 @@ Makes the bot add a reaction to a message in a channel, for example to correct a
 Makes the bot remove all reactions with an emoji from a message. In the tournament sign-up channel it also removes the matching sign-ups from the tournament log, so `nlbe teams` stays correct; the bot says so ("In de log werden er ook aanpassingen gedaan om het teams commando up-to-date te houden.").
 
 - **Needs feature:** `ReactionTools`
-- **Aliases:** `verwijderreactie`, `vr`, `v`, `ve`, `ver`, `verw`, `verwi`, `verwij`, `verwijd`, `verwijde`, `verwijder`, `verwijderr`, `verwijderre`, `verwijderrea`, `verwijderreac`, `verwijderreact`, `verwijderreacti`, `verwijdereactie`
+- **Aliases:** `verwijderreactie`
 - **Arguments:** `<channel name> <message number> <emoji>`, as for `nlbe react`. The message number must be a number above 0 ("Dat getal is geen bruikbaar getal!", "Dat getal is te klein, het moet groter dan 0 zijn!"). An unknown channel answers "Kanaal kon niet gevonden worden.".
 - **Who:** `DiscordAdmin`, `Deputy`, `Administrator`, `TournamentDirectors`
 - **Example:** `nlbe removereaction toernooi-aanmelden 1 :two:`
@@ -357,7 +358,6 @@ Makes the bot ignore commands, or events, until you switch it on again with the 
 
 Things that look inconsistent in the current code, written down so they can be judged. They are not changed here.
 
-- **Short and ambiguous aliases.** Many commands have every prefix of their name as an alias (`v`, `ve`, `ver`, ... for `removereaction`, `r` for `react`, `s` for `user`, `t` for `tournament`).
-- **`nlbe user` example.** The help text of `nlbe user` gives `nlbe gebruiker 1` as an example for an ID, but a number without `-i` is a search term for the name. Use `nlbe user -i 1`.
-- **`nlbe deputypoll` question.** The question says "( ja / nee )", but the answer that stops the command is `stop`; any other answer, including `nee`, asks for another name.
+- **Aliases.** The English name, the former Dutch name and at most one deliberate short alias (`bc`, `cm`, `dp`, `gl`, `hofp`, `si`) per command are kept. Single-letter aliases and truncated spellings (`v`, `r`, `s`, `t`, `verwijderre`, `gebrui`, ...) were removed because they were easy to trigger by accident. Commands that remove or change something (`removereaction`, `removeplayerhof`, `renameplayerhof`, `resethof`, `migratehof`, `ignore`) have no short alias.
+- **`nlbe user` and a number.** A single argument is always a name search, also when it is a number (`nlbe user 1` looks for the name `1`). Only `nlbe user -i 1` searches by ID.
 - **Wargaming tournaments.** `nlbe tournaments` shows the Wargaming tournaments, not the sign-ups in Discord; those are shown by `nlbe teams`.

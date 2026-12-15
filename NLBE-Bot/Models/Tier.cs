@@ -11,7 +11,7 @@ public class Tier
 	public string Datum { get; set; } = string.Empty;
 	public int Index { get; set; } = 0;
 	public List<string> Uniekelingen { get; set; } = [];
-	private readonly bool editedWithRedundance = false;
+	private bool _editedWithRedundance;
 	public List<Tuple<ulong, string>> Deelnemers => _deelnemers;
 
 	public void AddDeelnemer(string naam, ulong id)
@@ -32,8 +32,13 @@ public class Tier
 		return false;
 	}
 
+	public void MarkEditedWithRedundance()
+	{
+		_editedWithRedundance = true;
+	}
+
 	public bool IsEditedWithRedundance()
 	{
-		return editedWithRedundance;
+		return _editedWithRedundance;
 	}
 }

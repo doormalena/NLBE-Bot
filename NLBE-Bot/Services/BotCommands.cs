@@ -59,7 +59,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("Tournament")]
 	[RequireBotRoles(BotRole.TournamentDirectors)]
-	[Aliases("toernooi", "to", "toer", "t")]
+	[Aliases("toernooi")]
 	[Description("Creëert het aanmelden van een nieuw toernooi." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "toernooi \"Quick Tournament\" \"Morgen 20u\" 6 8 10`\n" +
 		"`" + Constants.Prefix + "toernooi \"\" \"Morgen 20u\" 6 8 10` --> \"\" = Quick Tournament (is default waarde)")]
@@ -75,10 +75,13 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel))
 			{
+				await _messageService.ConfirmCommandFailed(ctx.Message);
 				return;
 			}
 
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
+
+			bool succeeded = false;
 
 			if (tiers_gesplitst_met_spatie.Length == 0)
 			{
@@ -98,9 +101,10 @@ internal class BotCommands(IDiscordClient discordClient,
 			else
 			{
 				await PostTournamentSignUp(tournamentSignUpChannel, caller, string.IsNullOrEmpty(type) ? "Quick Tournament" : type, wanneer, tiers_gesplitst_met_spatie);
+				succeeded = true;
 			}
 
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			await ConfirmOutcome(ctx, succeeded);
 		});
 	}
 
@@ -125,8 +129,8 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("Tournaments")]
 	[RequireBotRoles(BotRole.TournamentDirectors)]
-	[Aliases("toernooien", "trn")]
-	[Description("Geeft zowel de recente toernooien als de komende toernooien.")]
+	[Aliases("toernooien")]
+	[Description("Geeft zowel de komende toernooien als de toernooien die maximaal 30 dagen geleden eindigden.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task Tournaments(CommandContext ctx, params string[] optioneel_nummer)
 	{
@@ -139,6 +143,8 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
+			bool succeeded = false;
+
 			if (optioneel_nummer.Length > 1)
 			{
 				_logger.LogInformation("Tournaments not shown: {ArgumentCount} values given, at most 1 allowed.", optioneel_nummer.Length);
@@ -146,43 +152,44 @@ internal class BotCommands(IDiscordClient discordClient,
 			}
 			else
 			{
-				await ShowTournaments(ctx, caller, optioneel_nummer);
+				succeeded = await ShowTournaments(ctx, caller, optioneel_nummer);
 			}
 
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			await ConfirmOutcome(ctx, succeeded);
 		});
 	}
 
 	/// <summary>
 	/// Shows the tournament with the given number (1 is the first), or the list of all tournaments when no valid number is given.
 	/// </summary>
-	private async Task ShowTournaments(IDiscordCommandContext ctx, IDiscordMember caller, string[] optioneel_nummer)
+	/// <returns><c>false</c> when there is no such tournament or no tournament could be loaded.</returns>
+	private async Task<bool> ShowTournaments(IDiscordCommandContext ctx, IDiscordMember caller, string[] optioneel_nummer)
 	{
 		int? requestedIndex = optioneel_nummer.Length > 0 && int.TryParse(optioneel_nummer[0], out int number) && number > 0 ? number - 1 : null;
-		List<WotbTournamentInfo> tournamentsList = await _tournamentService.InitialiseTournaments(true);
+		List<WotbTournamentInfo> tournamentsList = await _tournamentService.InitialiseTournaments(false);
 		_logger.LogInformation("Loaded {TournamentCount} Wargaming tournament(s).", tournamentsList.Count);
 
 		if (requestedIndex is not int index)
 		{
-			await ListTournaments(ctx, caller, tournamentsList);
+			return await ListTournaments(ctx, caller, tournamentsList);
 		}
 		else if (index >= tournamentsList.Count)
 		{
 			_logger.LogInformation("Tournament {Number} requested, but only {TournamentCount} tournament(s) are available.", index + 1, tournamentsList.Count);
 			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Er zijn maar " + tournamentsList.Count + " toernooien beschikbaar.**");
+			return false;
 		}
-		else
-		{
-			await _tournamentService.ShowTournamentInfo(ctx.Channel, tournamentsList[index], (index + 1) + (index == 0 ? "ste" : "de") + " toernooi");
-		}
+
+		await _tournamentService.ShowTournamentInfo(ctx.Channel, tournamentsList[index], (index + 1) + (index == 0 ? "ste" : "de") + " toernooi");
+		return true;
 	}
 
-	private async Task ListTournaments(IDiscordCommandContext ctx, IDiscordMember caller, List<WotbTournamentInfo> tournamentsList)
+	private async Task<bool> ListTournaments(IDiscordCommandContext ctx, IDiscordMember caller, List<WotbTournamentInfo> tournamentsList)
 	{
 		if (tournamentsList.Count == 0)
 		{
 			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Geen enkel toernooi kon ingeladen worden.**");
-			return;
+			return false;
 		}
 
 		StringBuilder sb = new();
@@ -196,6 +203,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		}
 
 		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, sb.ToString());
+		return true;
 	}
 
 	private static string DescribeTiers(WotbTournamentInfo tournament)
@@ -212,7 +220,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("Bonuscode")]
 	[AllowEveryone]
-	[Aliases("bc", "boncode", "bonscode", "bonc", "bonuscod", "bonusco", "bonusc", "bonus", "bonu", "bon", "bo", "b")]
+	[Aliases("bc")]
 	[Description("Geeft de link om een bonuscode in te vullen (enkel nodig voor pc spelers, anderen kunnen dit via het spel doen).")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task BonusCode(CommandContext ctx)
@@ -233,7 +241,6 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("Tagteams")]
 	[RequireBotRoles(BotRole.DiscordAdmin, BotRole.Administrator, BotRole.TournamentDirectors)]
-	[Aliases("tt", "tagt", "tagte", "tagtea", "tgt", "tgte", "tgtea", "tgteam", "tte", "ttea", "tteam")]
 	[Description("Tagt alle gebruikers die zich voor het bepaalde toernooi aangemeld hebben.\n" +
 		"Voer deze commando uit in het kanaal waar het bericht geplaatst moet worden. " +
 		"De bot zal dan je commando verwijderen en zelf een bericht plaatsen met dezelfde inhoud en tagt de mensen die zich aangemeld hebben voor het toernooi.")]
@@ -285,7 +292,6 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("Teams")]
 	[RequireBotRoles(BotRole.Nlbe, BotRole.Nlbe2, BotRole.DiscordAdmin, BotRole.Deputy, BotRole.Administrator, BotRole.TournamentDirectors)]
-	[Aliases("te", "tea", "team")]
 	[Description("Geeft de teams voor het gegeven toernooi." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "teams` --> geeft de teams van het meest recente bericht in Toernooi-aanmelden\n`" + Constants.Prefix + "teams 1` --> geeft de teams van het meest recente bericht in Toernooi-aanmelden\n`" + Constants.Prefix + "teams 2` --> geeft de teams van het 2de meest recente bericht in Toernooi-aanmelden")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -301,6 +307,8 @@ internal class BotCommands(IDiscordClient discordClient,
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 			List<Tier>? tiers = await _tournamentService.ReadTeams(ctx.Channel, caller, ctx.Guild.Name, optioneel_hoeveelste_toernooi_startende_vanaf_1_wat_de_recentste_voorstelt);
 
+			bool succeeded = tiers != null;
+
 			if (tiers == null)
 			{
 				_logger.LogWarning("Teams: the tournament teams could not be loaded.");
@@ -315,7 +323,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				await ShowTeams(ctx, tiers);
 			}
 
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			await ConfirmOutcome(ctx, succeeded);
 		});
 	}
 
@@ -412,7 +420,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("Deputypoll")]
 	[RequireBotRoles(BotRole.Deputy, BotRole.DeputyNlbe, BotRole.DeputyNlbe2, BotRole.DiscordAdmin)]
-	[Aliases("dp", "dpo", "dpol", "dpoll", "depoll", "deppoll", "depupoll", "deputpoll")]
+	[Aliases("dp")]
 	[Description("Creëert een nieuwe poll ivm de kandidaat/inactieve clanleden.\n\n" +
 		"De mogelijke Tags zijn:\n`nlbe`\n`nlbe2`\n`all` (= algemene deputies rol)\n\n" +
 		"De mogelijke ondewerwerpen zijn:\n`nieuw` (= indien er een nieuw kandidaat-clanclid is)\n`inactief` (= indien een clanclid inactief is)\n`overstap` (= indien clanlid van NLBE2 naar NLBE wilt overstappen)\n\n" +
@@ -586,7 +594,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	/// <returns>The answer in lower case, or <c>null</c> when there was no answer in time.</returns>
 	private async Task<string?> AskIfThePlayerIsRight(IDiscordCommandContext ctx, IDiscordMember caller, WotbAccountInfo account)
 	{
-		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Is dit de gebruiker dat je zocht? ( ja / nee )**");
+		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Is dit de gebruiker dat je zocht? ( ja / nee / stop )**");
 		IDiscordInteractivityResult<IDiscordMessage> message = await ctx.Client.GetInteractivity().WaitForMessageAsync(x => x.Channel.Id == ctx.Channel.Id && x.Author.Id == ctx.User.Id);
 
 		if (message.TimedOut || message.Result?.Content == null)
@@ -650,18 +658,13 @@ internal class BotCommands(IDiscordClient discordClient,
 		string subject = template.Replace("<|>", "**" + account.Nickname.AdaptToChat() + "**");
 		subject = subject.Replace("<link>", "[" + link + "](https://" + link + ")");
 
-		if (account.LastBattleTime.HasValue)
-		{
-			subject = subject.Replace("<dd-mm-jjjj>", FormatDayMonthYear(account.LastBattleTime.Value));
-		}
-
-		if (accountClanInfo != null && accountClanInfo.JoinedAt.HasValue)
-		{
-			subject = subject.Replace("<dd-mm-yyyy>", FormatDayMonthYear(accountClanInfo.JoinedAt.Value));
-		}
+		subject = subject.Replace("<dd-mm-jjjj>", account.LastBattleTime.HasValue ? FormatDayMonthYear(account.LastBattleTime.Value) : UnknownDate);
+		subject = subject.Replace("<dd-mm-yyyy>", accountClanInfo != null && accountClanInfo.JoinedAt.HasValue ? FormatDayMonthYear(accountClanInfo.JoinedAt.Value) : UnknownDate);
 
 		return subject.Replace("<90>", amountOfBattles90.ToString());
 	}
+
+	private const string UnknownDate = "een onbekende datum";
 
 	private static string FormatDayMonthYear(DateTime date)
 	{
@@ -670,7 +673,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("Map")]
 	[AllowEveryone]
-	[Aliases("m", "ma", "maps")]
+	[Aliases("maps")]
 	[Description("Laadt de map in de chat." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "map` --> geeft de lijst van mappen\n`" + Constants.Prefix + "map list` --> geeft de lijst van mappen\n`" + Constants.Prefix + "map mines` --> geeft de map \"Mines\"")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -687,12 +690,13 @@ internal class BotCommands(IDiscordClient discordClient,
 			Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
 			string mapName = string.Join(' ', map);
 
+			bool found = mapName.Length == 0 || mapName.Equals("list", StringComparison.OrdinalIgnoreCase) || FindMap(maps, mapName) != null;
 			EmbedOptions embedOptions = mapName.Length == 0 || mapName.ToLower().Equals("list")
 				? CreateMapListEmbed(maps)
 				: CreateMapEmbed(maps, mapName);
 			await _messageService.CreateEmbed(ctx.Channel, embedOptions);
 
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			await ConfirmOutcome(ctx, found);
 		});
 	}
 
@@ -705,9 +709,14 @@ internal class BotCommands(IDiscordClient discordClient,
 		};
 	}
 
+	private static MapInfo? FindMap(Dictionary<string, MapInfo> maps, string mapName)
+	{
+		return maps.Values.FirstOrDefault(x => x.Name.Equals(mapName, StringComparison.OrdinalIgnoreCase));
+	}
+
 	private EmbedOptions CreateMapEmbed(Dictionary<string, MapInfo> maps, string mapName)
 	{
-		MapInfo? mapInfo = maps.Values.FirstOrDefault(x => x.Name.Equals(mapName, StringComparison.OrdinalIgnoreCase));
+		MapInfo? mapInfo = FindMap(maps, mapName);
 
 		if (mapInfo == null)
 		{
@@ -727,7 +736,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("React")]
 	[RequireBotRoles(BotRole.DiscordAdmin, BotRole.Deputy, BotRole.Administrator, BotRole.TournamentDirectors)]
-	[Aliases("reageer", "r", "re", "rea", "reag", "reage", "reagee")]
+	[Aliases("reageer")]
 	[Description("Geeft een reactie op het gegeven bericht in het gegeven kanaal met de gegeven emoji." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "reageer toernooi-aanmelden 1 :two:`--> zorgt ervoor dat de bot in toernooi-aanmelden bij het meest recente bericht de emoji :two: zet\n`" + Constants.Prefix + "reageer polls 4 :tada:` --> zorgt ervoor dat de bot in polls bij het 4de meest recente bericht de emoji :tada: zet")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -743,7 +752,25 @@ internal class BotCommands(IDiscordClient discordClient,
 			// Confirm command start
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
+			if (hoeveelste_bericht < 1)
+			{
+				_logger.LogInformation("Reaction not added: {MessageNumber} is not a valid message number.", hoeveelste_bericht);
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Dat getal is te klein, het moet groter dan 0 zijn!**");
+				await _messageService.ConfirmCommandFailed(ctx.Message);
+				return;
+			}
+
 			List<IDiscordChannel> channels = [.. ctx.Guild.Channels.Values.Where(channel => channel.Name.Equals(naam_van_kanaal))];
+
+			if (channels.Count == 0)
+			{
+				_logger.LogInformation("Reaction not added: channel {ChannelName} not found.", naam_van_kanaal);
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Kanaal(" + naam_van_kanaal + ") kon niet gevonden worden.**");
+				await _messageService.ConfirmCommandFailed(ctx.Message);
+				return;
+			}
+
+			bool messageFound = false;
 
 			foreach (IDiscordChannel channel in channels)
 			{
@@ -752,17 +779,18 @@ internal class BotCommands(IDiscordClient discordClient,
 				if (xMessages.Count < hoeveelste_bericht)
 				{
 					_logger.LogInformation("Reaction not added: {ChannelName} has only {MessageCount} message(s), message {MessageNumber} requested.", naam_van_kanaal, xMessages.Count, hoeveelste_bericht);
+					continue;
 				}
 
-				if (hoeveelste_bericht >= 1 && hoeveelste_bericht <= xMessages.Count)
-				{
-					await AddReactionToMessage(ctx, caller, xMessages[hoeveelste_bericht - 1], emoji, hoeveelste_bericht, naam_van_kanaal);
-				}
+				messageFound = true;
+				await AddReactionToMessage(ctx, caller, xMessages[hoeveelste_bericht - 1], emoji, hoeveelste_bericht, naam_van_kanaal);
 			}
 
-			if (channels.Count == 0)
+			if (!messageFound)
 			{
-				_logger.LogInformation("Reaction not added: channel {ChannelName} not found.", naam_van_kanaal);
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Bericht(" + hoeveelste_bericht + ") bestaat niet in kanaal(" + naam_van_kanaal + ").**");
+				await _messageService.ConfirmCommandFailed(ctx.Message);
+				return;
 			}
 
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
@@ -800,7 +828,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("RemoveReaction")]
 	[RequireBotRoles(BotRole.DiscordAdmin, BotRole.Deputy, BotRole.Administrator, BotRole.TournamentDirectors)]
-	[Aliases("verwijderreactie", "vr", "v", "ve", "ver", "verw", "verwi", "verwij", "verwijd", "verwijde", "verwijder", "verwijderr", "verwijderre", "verwijderrea", "verwijderreac", "verwijderreact", "verwijderreacti", "verwijdereactie")]
+	[Aliases("verwijderreactie")]
 	[Description("Verwijdert een reactie van het gegeven bericht in het gegeven kanaal met de gegeven emoji." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "verwijderreactie toernooi-aanmelden 1 :two:`--> zorgt ervoor dat de bot in toernooi-aanmelden bij het meest recente bericht de emoji :two: verwijdert\n`" + Constants.Prefix + "verwijderreactie polls 4 :tada:` --> zorgt ervoor dat de bot in polls bij het 4de meest recente bericht de emoji :tada: verwijdert")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -813,8 +841,12 @@ internal class BotCommands(IDiscordClient discordClient,
 	{
 		await RunCommandAsync(ctx, async caller =>
 		{
-			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
+			IDiscordChannel? logChannel = ctx.Guild.GetChannel(_options.ChannelIds.Log);
+
+			if (logChannel == null)
 			{
+				_logger.LogWarning("Reaction not removed: the log channel ({ChannelId}) was not found.", _options.ChannelIds.Log);
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Het logkanaal kon niet gevonden worden, dus de reactie is niet verwijderd.**");
 				return;
 			}
 
@@ -973,7 +1005,6 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("Help")]
 	[AllowEveryone]
-	[Aliases("h", "he", "hel")]
 	[Description("Geeft alle commando's of geeft uitleg voor het gegeven commando." +
 		"Bijvoorbeeld:`" + Constants.Prefix + "help`\n`" + Constants.Prefix + "help teams`")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -988,21 +1019,24 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
+			bool succeeded = true;
+
 			if (optioneel_commando.Length == 0)
 			{
 				await ShowCommandList(ctx, caller);
 			}
 			else if (optioneel_commando.Length == 1)
 			{
-				await ShowCommandHelp(ctx, caller, optioneel_commando[0]);
+				succeeded = await ShowCommandHelp(ctx, caller, optioneel_commando[0]);
 			}
 			else
 			{
 				_logger.LogInformation("Help not shown: {ArgumentCount} values given, at most 1 allowed.", optioneel_commando.Length);
 				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Te veel parameters! Max 1 parameter!**");
+				succeeded = false;
 			}
 
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			await ConfirmOutcome(ctx, succeeded);
 		});
 	}
 
@@ -1036,7 +1070,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		await _messageService.CreateEmbed(ctx.Channel, embedOptions);
 	}
 
-	private async Task ShowCommandHelp(IDiscordCommandContext ctx, IDiscordMember caller, string commandName)
+	private async Task<bool> ShowCommandHelp(IDiscordCommandContext ctx, IDiscordMember caller, string commandName)
 	{
 		KeyValuePair<string, IDiscordCommand>? command = ctx.CommandsNext.RegisteredCommands
 			.Where(registered => registered.Key.Equals(commandName, StringComparison.OrdinalIgnoreCase))
@@ -1047,7 +1081,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			_logger.LogInformation("Help not shown: command {CommandName} does not exist.", commandName);
 			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Kan info voor " + commandName + " niet vinden omdat deze commando niet bestaat!**");
-			return;
+			return false;
 		}
 
 		EmbedOptions embedOptions = new()
@@ -1056,6 +1090,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			Fields = CreateCommandHelpFields(command.Value.Value),
 		};
 		await _messageService.CreateEmbed(ctx.Channel, embedOptions);
+		return true;
 	}
 
 	private static List<EmbedField> CreateCommandHelpFields(IDiscordCommand command)
@@ -1200,9 +1235,9 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("User")]
 	[AllowEveryone]
-	[Aliases("gebruiker", "speler", "spele", "spel", "spe", "sp", "s", "g", "ge", "geb", "gebr", "gebru", "gebrui", "gebruik", "gebruike", "gbruiker", "gbruikr", "gbrkr")]
+	[Aliases("gebruiker", "speler")]
 	[Description("Geeft info over een speler.\n-i --> op ID zoeken (zoekt ook buiten de discord server)\nAnders zoekt de bot op basis van de originele gebruikersnamen van de personen in deze server." +
-		"Bijvoorbeeld:`" + Constants.Prefix + "gebruiker 1`\n`" + Constants.Prefix + "gebruiker sjt`")]
+		"\nBijvoorbeeld:`" + Constants.Prefix + "gebruiker naam` --> zoekt op naam, ook als de naam een getal is\n`" + Constants.Prefix + "gebruiker -i 123456789012345678` --> zoekt op Discord ID")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task Player(CommandContext ctx, params string[] optioneel_zoeken_op_id__zoekterm)
 	{
@@ -1218,26 +1253,21 @@ internal class BotCommands(IDiscordClient discordClient,
 			string searchTerm = temp[0];
 			string conditie = temp[1];
 
-			if (searchTerm.ToLower().Contains('i'))
-			{
-				await ShowDiscordUserById(ctx, caller, conditie);
-			}
-			else
-			{
-				await ShowMemberByName(ctx, caller, conditie);
-			}
+			bool succeeded = searchTerm.ToLower().Contains('i')
+				? await ShowDiscordUserById(ctx, caller, conditie)
+				: await ShowMemberByName(ctx, caller, conditie);
 
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			await ConfirmOutcome(ctx, succeeded);
 		});
 	}
 
-	private async Task ShowDiscordUserById(IDiscordCommandContext ctx, IDiscordMember caller, string conditie)
+	private async Task<bool> ShowDiscordUserById(IDiscordCommandContext ctx, IDiscordMember caller, string conditie)
 	{
 		if (!ulong.TryParse(conditie, out ulong id))
 		{
 			_logger.LogInformation("User not shown: ID {Id} is not a number.", conditie);
 			await _messageService.SayMustBeNumber(ctx.Channel);
-			return;
+			return false;
 		}
 
 		bool found = false;
@@ -1269,32 +1299,36 @@ internal class BotCommands(IDiscordClient discordClient,
 			_logger.LogInformation("User not shown: no Discord user with ID {Id}.", id);
 			await _messageService.SayNoResults(ctx.Channel, "**Gebruiker met ID `" + conditie + "` kon niet gevonden worden!**");
 		}
+
+		return found;
 	}
 
-	private async Task ShowMemberByName(IDiscordCommandContext ctx, IDiscordMember caller, string conditie)
+	private async Task<bool> ShowMemberByName(IDiscordCommandContext ctx, IDiscordMember caller, string conditie)
 	{
 		IReadOnlyCollection<IDiscordMember> members = await ctx.Guild.GetAllMembersAsync();
 		List<IDiscordMember> foundMemberList = [.. members.Where(member => (member.Username.ToLower() + "#" + member.Discriminator).Contains(conditie, StringComparison.OrdinalIgnoreCase))];
 
 		if (foundMemberList.Count > 1)
 		{
-			await ChooseMember(ctx, foundMemberList, conditie);
+			return await ChooseMember(ctx, foundMemberList, conditie);
 		}
 		else if (foundMemberList.Count == 1)
 		{
 			await _userService.ShowMemberInfo(ctx.Channel, foundMemberList[0]);
+			return true;
 		}
 		else
 		{
 			_logger.LogInformation("User not shown: no match for {SearchTerm} among {MemberCount} members.", conditie, members.Count);
 			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Gebruiker(**`" + conditie.Replace("\\", string.Empty) + "`**) kon niet gevonden worden! (In een lijst van " + members.Count + " gebruikers)**");
+			return false;
 		}
 	}
 
 	/// <summary>
 	/// Lets the caller choose one of several matching members, by typing a number or by clicking a number emoji.
 	/// </summary>
-	private async Task ChooseMember(IDiscordCommandContext ctx, List<IDiscordMember> foundMemberList, string conditie)
+	private async Task<bool> ChooseMember(IDiscordCommandContext ctx, List<IDiscordMember> foundMemberList, string conditie)
 	{
 		StringBuilder sbFound = new();
 
@@ -1307,7 +1341,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			_logger.LogInformation("User not shown: too many matches ({MatchCount}) for {SearchTerm}.", foundMemberList.Count, conditie);
 			await _messageService.SayBeMoreSpecific(ctx.Channel);
-			return;
+			return false;
 		}
 
 		IDiscordMessage? discMessage = await _messageService.SayMultipleResults(ctx.Channel, sbFound.ToString());
@@ -1316,44 +1350,45 @@ internal class BotCommands(IDiscordClient discordClient,
 
 		if (!message.TimedOut)
 		{
-			await ShowMemberByNumber(ctx, foundMemberList, message.Result.Content);
+			return await ShowMemberByNumber(ctx, foundMemberList, message.Result.Content);
 		}
-		else
-		{
-			await ShowMemberByReaction(ctx, foundMemberList, discMessage, conditie);
-		}
+
+		return await ShowMemberByReaction(ctx, foundMemberList, discMessage, conditie);
 	}
 
-	private async Task ShowMemberByNumber(IDiscordCommandContext ctx, List<IDiscordMember> foundMemberList, string choice)
+	private async Task<bool> ShowMemberByNumber(IDiscordCommandContext ctx, List<IDiscordMember> foundMemberList, string choice)
 	{
 		if (!int.TryParse(choice, out int number))
 		{
 			_logger.LogInformation("User not shown: choice {Choice} is not a number.", choice);
 			await _messageService.SayMustBeNumber(ctx.Channel);
+			return false;
 		}
-		else if (number > 0 && number <= foundMemberList.Count)
+
+		if (number > 0 && number <= foundMemberList.Count)
 		{
 			await _userService.ShowMemberInfo(ctx.Channel, foundMemberList[number - 1]);
+			return true;
+		}
+
+		_logger.LogInformation("User not shown: choice {Choice} is not in the list of {MatchCount} users.", number, foundMemberList.Count);
+
+		if (number > foundMemberList.Count)
+		{
+			await _messageService.SayNumberTooBig(ctx.Channel);
 		}
 		else
 		{
-			_logger.LogInformation("User not shown: choice {Choice} is not in the list of {MatchCount} users.", number, foundMemberList.Count);
-
-			if (number > foundMemberList.Count)
-			{
-				await _messageService.SayNumberTooBig(ctx.Channel);
-			}
-			else
-			{
-				await _messageService.SayNumberTooSmall(ctx.Channel);
-			}
+			await _messageService.SayNumberTooSmall(ctx.Channel);
 		}
+
+		return false;
 	}
 
 	/// <summary>
 	/// When the caller did not type a number in time, the number emoji the caller clicked on the list is the choice.
 	/// </summary>
-	private async Task ShowMemberByReaction(IDiscordCommandContext ctx, List<IDiscordMember> foundMemberList, IDiscordMessage? discMessage, string conditie)
+	private async Task<bool> ShowMemberByReaction(IDiscordCommandContext ctx, List<IDiscordMember> foundMemberList, IDiscordMessage? discMessage, string conditie)
 	{
 		List<IDiscordEmoji> reacted = discMessage == null ? [] : await GetReactedNumberEmojis(ctx, discMessage);
 
@@ -1364,12 +1399,11 @@ internal class BotCommands(IDiscordClient discordClient,
 			if (index > 0 && index <= foundMemberList.Count)
 			{
 				await _userService.ShowMemberInfo(ctx.Channel, foundMemberList[index - 1]);
+				return true;
 			}
-			else
-			{
-				_logger.LogInformation("User not shown: the clicked emoji is not one of the {MatchCount} options.", foundMemberList.Count);
-				await ctx.Channel.SendMessageAsync("**Dat was geen van de optionele emoji's!**");
-			}
+
+			_logger.LogInformation("User not shown: the clicked emoji is not one of the {MatchCount} options.", foundMemberList.Count);
+			await ctx.Channel.SendMessageAsync("**Dat was geen van de optionele emoji's!**");
 		}
 		else if (reacted.Count > 1)
 		{
@@ -1381,6 +1415,8 @@ internal class BotCommands(IDiscordClient discordClient,
 			_logger.LogInformation("User not shown: no choice made from {MatchCount} matches for {SearchTerm}.", foundMemberList.Count, conditie);
 			await _messageService.SayNoResponse(ctx.Channel);
 		}
+
+		return false;
 	}
 
 	private async Task<List<IDiscordEmoji>> GetReactedNumberEmojis(IDiscordCommandContext ctx, IDiscordMessage discMessage)
@@ -1435,7 +1471,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			{
 				_logger.LogInformation("User list not shown: option {Option} does not exist.", searchTerm);
 				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Oei! De parameter waarop gezocht moet worden (`" + searchTerm + "`) bestaat niet!**");
-				await _messageService.ConfirmCommandExecuted(ctx.Message);
+				await _messageService.ConfirmCommandFailed(ctx.Message);
 				return;
 			}
 
@@ -1581,7 +1617,6 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("Clan")]
 	[AllowEveryone]
-	[Aliases("c", "cl", "cla")]
 	[Description("Geeft info over de clan.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task Clan(CommandContext ctx, string clan_naam)
@@ -1598,6 +1633,8 @@ internal class BotCommands(IDiscordClient discordClient,
 			WotbClanListItem? clan = await _clanService.SearchForClan(ctx.Channel, caller, ctx.Guild.Name, name, false, ctx.User);
 			WotbClanInfo? clanInfo = clan != null ? await _clanRepository.GetByIdAsync(clan.ClanId) : null;
 
+			bool succeeded = clanInfo != null;
+
 			if (clanInfo != null)
 			{
 				await _clanService.ShowClanInfo(ctx.Channel, clanInfo);
@@ -1608,13 +1645,13 @@ internal class BotCommands(IDiscordClient discordClient,
 				await _messageService.SayNoResults(ctx.Channel, "Geen clan gevonden met deze naam");
 			}
 
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			await ConfirmOutcome(ctx, succeeded);
 		});
 	}
 
 	[Command("Clanmembers")]
 	[AllowEveryone]
-	[Aliases("cm", "clanm", "clanme", "clanmem", "clanmembe", "clanmember")]
+	[Aliases("cm")]
 	[Description("Geeft spelers van de clan.\n-s --> duid discordmembers aan\n-d --> sorteren op laatst actief")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task ClanMembers(CommandContext ctx, params string[] optioneel_discordmembers_aanduiden_en_of_sorteren_op_laatst_actief__clan_naam)
@@ -1639,6 +1676,8 @@ internal class BotCommands(IDiscordClient discordClient,
 			WotbClanListItem? clan = await _clanService.SearchForClan(ctx.Channel, caller, ctx.Guild.Name, conditie, true, ctx.User);
 			WotbClanInfo? clanInfo = clan != null ? await _clanRepository.GetByIdAsync(clan.ClanId, true) : null;
 
+			bool succeeded = clan != null && clanInfo != null;
+
 			if (clan != null && clanInfo != null)
 			{
 				List<WotbClanMember> playersList = !searchTerm.Contains('d') ? [.. clanInfo.Members.OrderBy(p => p.AccountName.ToLower())] : clanInfo.Members;
@@ -1661,7 +1700,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				LogClanNotShown("Clan members", conditie, clan);
 				await _messageService.SayNoResults(ctx.Channel, "Geen clan gevonden met deze naam");
 			}
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			await ConfirmOutcome(ctx, succeeded);
 		});
 	}
 
@@ -1697,25 +1736,20 @@ internal class BotCommands(IDiscordClient discordClient,
 			string searchTerm = temp[0];
 			string conditie = temp[1];
 
-			if (searchTerm.Contains('i'))
-			{
-				await ShowPlayerById(ctx, caller, conditie);
-			}
-			else
-			{
-				await _userService.SearchPlayer(ctx.Channel, caller, ctx.User, ctx.Guild.Name, conditie);
-			}
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			bool succeeded = searchTerm.Contains('i')
+				? await ShowPlayerById(ctx, caller, conditie)
+				: await _userService.SearchPlayer(ctx.Channel, caller, ctx.User, ctx.Guild.Name, conditie) != null;
+			await ConfirmOutcome(ctx, succeeded);
 		});
 	}
 
-	private async Task ShowPlayerById(IDiscordCommandContext ctx, IDiscordMember caller, string conditie)
+	private async Task<bool> ShowPlayerById(IDiscordCommandContext ctx, IDiscordMember caller, string conditie)
 	{
 		if (!long.TryParse(conditie, out long id))
 		{
 			_logger.LogInformation("Player info not shown: {Id} is not an ID.", conditie);
 			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Geef een ID!**");
-			return;
+			return false;
 		}
 
 		try
@@ -1725,16 +1759,17 @@ internal class BotCommands(IDiscordClient discordClient,
 			{
 				_logger.LogInformation("Player info not shown: no player with ID {Id}.", id);
 				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**GebruikersID (`" + id + "`) kon niet gevonden worden!**");
+				return false;
 			}
-			else
-			{
-				await _userService.ShowMemberInfo(ctx.Channel, account);
-			}
+
+			await _userService.ShowMemberInfo(ctx.Channel, account);
+			return true;
 		}
 		catch (Exception ex)
 		{
 			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**GebruikersID (`" + id + "`) kon niet gevonden worden!**");
 			_logger.LogError(ex, "User with ID {Id} could not be found or loaded.", id);
+			return false;
 		}
 	}
 
@@ -1754,12 +1789,14 @@ internal class BotCommands(IDiscordClient discordClient,
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
 			{
 				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofChannelNotFound);
+				await _messageService.ConfirmCommandFailed(ctx.Message);
 				return;
 			}
 
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
 			List<Tuple<int, IDiscordMessage>>? tiersFound = await FindHofTierMessages(hallOfFameChannel);
+			bool succeeded = tiersFound != null;
 
 			if (tiersFound != null)
 			{
@@ -1783,6 +1820,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				}
 				else
 				{
+					succeeded = false;
 					await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, "**De Hall Of Fame kon de berichten niet resetten!**");
 				}
 			}
@@ -1791,7 +1829,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, "**De Hall Of Fame kon niet gereset worden door een interne reden!**");
 			}
 
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			await ConfirmOutcome(ctx, succeeded);
 		});
 	}
 
@@ -1859,27 +1897,30 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
-			if (await ConfirmHofMigration(ctx, caller))
+			bool? confirmed = await ConfirmHofMigration(ctx, caller);
+			bool succeeded = confirmed switch
 			{
-				await MigrateAndRestoreHof(ctx, caller);
-			}
+				null => false,
+				true => await MigrateAndRestoreHof(ctx, caller),
+				_ => true // Nothing to migrate, or not confirmed: nothing went wrong.
+			};
 
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			await ConfirmOutcome(ctx, succeeded);
 		});
 	}
 
 	/// <summary>
 	/// Shows what <c>nlbe migratehof</c> would change, without changing anything, and waits for the caller to confirm it.
 	/// </summary>
-	/// <returns><c>true</c> when the caller confirmed; <c>false</c> when there is nothing to do, or it was not confirmed in time.</returns>
-	private async Task<bool> ConfirmHofMigration(IDiscordCommandContext ctx, IDiscordMember caller)
+	/// <returns><c>true</c> when the caller confirmed; <c>false</c> when there is nothing to do, or it was not confirmed in time; <c>null</c> when the preview could not be made.</returns>
+	private async Task<bool?> ConfirmHofMigration(IDiscordCommandContext ctx, IDiscordMember caller)
 	{
 		HofMigrationPreview? migration = await _hallOfFameService.PreviewMigration(ctx.Guild);
 
 		if (migration == null)
 		{
 			await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofChannelNotFound);
-			return false;
+			return null;
 		}
 
 		HofRestoreResult? restore = await _hallOfFameService.RestoreMissingEntries(ctx.Guild, preview: true);
@@ -1887,7 +1928,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		if (restore == null)
 		{
 			await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofRestoreNotPossible);
-			return false;
+			return null;
 		}
 
 		if (!HofMigrationText.HasChanges(migration, restore))
@@ -1920,7 +1961,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		return true;
 	}
 
-	private async Task MigrateAndRestoreHof(IDiscordCommandContext ctx, IDiscordMember caller)
+	private async Task<bool> MigrateAndRestoreHof(IDiscordCommandContext ctx, IDiscordMember caller)
 	{
 		// The Hall of Fame can only be restored once this bot can edit all tier messages. When reposting them fails, the
 		// exception ends the command before the restore.
@@ -1929,7 +1970,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		if (reposted == null)
 		{
 			await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofChannelNotFound);
-			return;
+			return false;
 		}
 
 		string migrated = reposted == 0
@@ -1942,11 +1983,11 @@ internal class BotCommands(IDiscordClient discordClient,
 		if (restored == null)
 		{
 			await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofRestoreNotPossible);
+			return false;
 		}
-		else
-		{
-			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, HofMigrationText.Summary(restored));
-		}
+
+		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, HofMigrationText.Summary(restored));
+		return true;
 	}
 
 	[Command("RemovePlayerHOF")]
@@ -1966,6 +2007,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
 			{
 				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofChannelNotFound);
+				await _messageService.ConfirmCommandFailed(ctx.Message);
 				return;
 			}
 
@@ -1998,7 +2040,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				_logger.LogInformation("{PlayerName} does not appear in the Hall of Fame; nothing removed.", naam);
 				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Persoon met `" + naam + "` als naam komt niet voor in de HOF.**");
 			}
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			await ConfirmOutcome(ctx, foundAtLeastOnce);
 		});
 	}
 
@@ -2062,6 +2104,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
 			{
 				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofChannelNotFound);
+				await _messageService.ConfirmCommandFailed(ctx.Message);
 				return;
 			}
 
@@ -2091,13 +2134,12 @@ internal class BotCommands(IDiscordClient discordClient,
 				_logger.LogInformation("{OldName} does not appear in the Hall of Fame; nothing renamed.", oldName);
 				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Persoon met `" + oldName + "` als naam komt niet voor in de HOF.**");
 			}
-			await _messageService.ConfirmCommandExecuted(ctx.Message);
+			await ConfirmOutcome(ctx, foundAtLeastOnce);
 		});
 	}
 
 	[Command("hof")]
 	[RequireBotRoles(BotRole.Nlbe, BotRole.Nlbe2)]
-	[Aliases("hf")]
 	[Description("Geeft een lijst van de spelers die in de Hall of Fame voorkomen.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task Hof(CommandContext ctx)
@@ -2144,7 +2186,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("hofplayer")]
 	[RequireBotRoles(BotRole.Nlbe, BotRole.Nlbe2)]
-	[Aliases("hofp", "hp", "hofplaye", "hofplay", "hofpla", "hofpl", "hfplayer")]
+	[Aliases("hofp")]
 	[Description("Geeft een lijst van plekken dat de speler in de Hall Of Fame gehaald heeft.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task HofPlayer(CommandContext ctx, string name)
@@ -2269,6 +2311,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.WeeklyEvent), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel))
 			{
+				await _messageService.ConfirmCommandFailed(ctx.Message);
 				return;
 			}
 
@@ -2278,10 +2321,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				? await StartWeeklyEventWithTank(ctx, caller, weeklyEventChannel, string.Join(' ', options))
 				: await AskForWeeklyEventTank(ctx, caller);
 
-			if (done)
-			{
-				await _messageService.ConfirmCommandExecuted(ctx.Message);
-			}
+			await ConfirmOutcome(ctx, done);
 		});
 	}
 
@@ -2398,6 +2438,15 @@ internal class BotCommands(IDiscordClient discordClient,
 		await action(member);
 
 		_logger.LogInformation("Command {CommandName} finished in {ElapsedMs:F0} ms.", commandName, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+	}
+
+	/// <summary>
+	/// Ends the command message with the completed reaction, or with the failed reaction when the command did not do what was asked
+	/// (not found, invalid input, missing channel, failed post).
+	/// </summary>
+	private Task ConfirmOutcome(IDiscordCommandContext ctx, bool succeeded)
+	{
+		return succeeded ? _messageService.ConfirmCommandExecuted(ctx.Message) : _messageService.ConfirmCommandFailed(ctx.Message);
 	}
 
 	/// <summary>

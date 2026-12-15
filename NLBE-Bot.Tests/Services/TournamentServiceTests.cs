@@ -66,19 +66,26 @@ public class TournamentServiceTests
 	}
 
 	[TestMethod]
-	public async Task InitialiseTournaments_LoadsOnlyUpcomingTournaments_WhenAllIsFalse()
+	public async Task InitialiseTournaments_LoadsRecentAndUpcomingTournaments_WhenAllIsFalse()
 	{
 		// Arrange.
-		SetupTournaments(Tournament(1, DateTime.UtcNow.AddDays(-1)), Tournament(2, DateTime.UtcNow.AddDays(1)), Tournament(3, null));
+		DateTime now = DateTime.UtcNow;
+		SetupTournaments(
+			Tournament(1, now.AddDays(-60), now.AddDays(-45)),
+			Tournament(2, now.AddDays(-10), now.AddDays(-5)),
+			Tournament(3, now.AddDays(1), now.AddDays(2)),
+			Tournament(4, now.AddDays(-1), null),
+			Tournament(5, now.AddDays(-60), null),
+			Tournament(6, null));
 
 		// Act.
 		List<WotbTournamentInfo> result = await _service!.InitialiseTournaments(false);
 
 		// Assert.
-		Assert.HasCount(1, result);
-		Assert.AreEqual(2, result[0].TournamentId);
+		CollectionAssert.AreEqual(new List<long> { 4, 3, 2 }, result.Select(t => t.TournamentId).ToList());
 		await _tournamentsRepositoryMock!.DidNotReceive().GetByIdAsync(1);
-		await _tournamentsRepositoryMock!.DidNotReceive().GetByIdAsync(3);
+		await _tournamentsRepositoryMock!.DidNotReceive().GetByIdAsync(5);
+		await _tournamentsRepositoryMock!.DidNotReceive().GetByIdAsync(6);
 	}
 
 	[TestMethod]
@@ -202,7 +209,7 @@ public class TournamentServiceTests
 			HasField(options, "Matchen eindigen op", start.AddHours(5).ToLocalTime().ConvertToDate()) &&
 			HasField(options, "Minimum spelers vereist", "4") &&
 			HasField(options, "Prijsbeschrijving", "Goud") &&
-			HasField(options, "Prijsbeschrijving", "Andere regels") &&
+			HasField(options, "Overige regels", "Andere regels") &&
 			HasField(options, "Inschrijvingsgeld", "10 (gold)") &&
 			HasField(options, "Winnaarsgeld", "100") &&
 			HasField(options, "Regels", "Geen artillerie") &&
@@ -452,6 +459,43 @@ public class TournamentServiceTests
 			options.Fields.Count == 1 &&
 			options.Fields[0].Name == "Tier " + Emoj.GetName(8) &&
 			options.Fields[0].Value == "1. Alice" + Environment.NewLine + "2. bob" + Environment.NewLine), Arg.Any<IDiscordMessage?>());
+	}
+
+	[TestMethod]
+	public async Task ReadTeams_KeepsTheMarkedNames_WhenMembersSignedUpInSeveralTiers()
+	{
+		// Arrange.
+		IDiscordChannel channel = SetupTeamChannels();
+		IDiscordMessage signUpMessage = CreateMessage(5, DateTimeOffset.UtcNow, string.Empty);
+		_signUpChannelMock!.GetMessagesAsync(1).Returns([signUpMessage]);
+		IDiscordEmoji tier8 = CreateEmoji(Emoj.GetName(8));
+		IDiscordEmoji tier9 = CreateEmoji(Emoj.GetName(9));
+		IDiscordUser alice = CreateUser(11, "alice");
+		IDiscordUser bob = CreateUser(12, "bob");
+		_discordMessageUtilsMock!.SortReactions(signUpMessage).Returns(new Dictionary<IDiscordEmoji, List<IDiscordUser>>
+		{
+			[tier8] = [alice, bob],
+			[tier9] = [alice],
+		});
+		IDiscordMember aliceMember = Substitute.For<IDiscordMember>();
+		aliceMember.DisplayName.Returns("Alice");
+		IDiscordMember bobMember = Substitute.For<IDiscordMember>();
+		bobMember.DisplayName.Returns("Bob");
+		_guildMock!.GetMemberAsync(11).Returns(aliceMember);
+		_guildMock.GetMemberAsync(12).Returns(bobMember);
+		_discordClientMock!.Guilds.Returns(new Dictionary<ulong, IDiscordGuild> { [ServerId] = _guildMock });
+		IDiscordMember organiser = Substitute.For<IDiscordMember>();
+		organiser.DisplayName.Returns("Organisator");
+		_userServiceMock!.GetDiscordMember(_guildMock, 5).Returns(organiser);
+
+		// Act.
+		await _service!.ReadTeams(channel, _memberMock!, "NLBE", []);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(channel, Arg.Is<EmbedOptions>(options =>
+			options.Fields.Count == 2 &&
+			options.Fields.Any(field => field.Name == "Tier " + Emoj.GetName(8) && field.Value == "1. `Alice`" + Environment.NewLine + "2. **Bob**" + Environment.NewLine) &&
+			options.Fields.Any(field => field.Name == "Tier " + Emoj.GetName(9) && field.Value == "1. `Alice`" + Environment.NewLine)), Arg.Any<IDiscordMessage?>());
 	}
 
 	[TestMethod]
@@ -737,8 +781,8 @@ public class TournamentServiceTests
 		}
 	}
 
-	private static WotbTournament Tournament(long id, DateTime? startAt)
+	private static WotbTournament Tournament(long id, DateTime? startAt, DateTime? endAt = null)
 	{
-		return new WotbTournament { TournamentId = id, StartAt = startAt };
+		return new WotbTournament { TournamentId = id, StartAt = startAt, EndAt = endAt };
 	}
 }

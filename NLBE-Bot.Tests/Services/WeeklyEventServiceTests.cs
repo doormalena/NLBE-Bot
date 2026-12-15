@@ -378,7 +378,7 @@ public class WeeklyEventServiceTests
 		_botStateMock.Received(1).WeeklyEventWinner = null; // Not retried on every heartbeat.
 		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("nlbe weekly <tank>")));
 		await _generalChannelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
-		VerifyLogged(LogLevel.Warning, "No new weekly event started with a random tank (NoParticipants)");
+		VerifyLogged(LogLevel.Error, "No new weekly event started with a random tank (NoParticipants)");
 	}
 
 	[TestMethod]

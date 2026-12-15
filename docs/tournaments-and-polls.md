@@ -118,7 +118,7 @@ Examples: `nlbe teams` and `nlbe teams 1` show the latest tournament, `nlbe team
 The number counts all messages in the sign-up channel, not just announcements. The bot then does one of two things:
 
 - When the message was posted by the bot, it takes the log lines with the date of that message. It posts an embed titled `Teams` with the description `Organisator: <name>` and a field `Tier :six:` (and so on) for each tier, with a numbered list of the participants. With more than one tier, an extra field `Alle deelnemers (<n>):` lists every participant once, including the organiser. When nobody signed up, the bot posts no embed.
-- When the message was posted by someone else, it reads the reactions on that message and posts an embed titled `Teams` with a field per tier emoji, and `Geen teams` when there are none.
+- When the message was posted by someone else, it reads the reactions on that message and posts an embed titled `Teams` with a field per tier emoji, and `Geen teams` when there are none. A member who signed up in more than one tier is marked in each of those tiers: a name in `code` format when the member is in exactly two tiers, **bold** when only in that tier, plain when in three or more. Then the stored display name is shown, not the current one.
 
 Answers for wrong input:
 
@@ -147,10 +147,10 @@ Answers: `**De teams konden niet geladen worden.**`, `**De mentions konden niet 
 nlbe tournaments [<number>]
 ```
 
-This command has nothing to do with the sign-up channel or the log: it reads the tournaments from the Wargaming API (the tournaments that have a start date), in reverse order of the Wargaming list.
+This command has nothing to do with the sign-up channel or the log: it reads the tournaments from the Wargaming API: the tournaments that have a start date and that are upcoming or recent (ended at most 30 days ago; without an end date, started at most 30 days ago), in reverse order of the Wargaming list.
 
 - Without a number (or with a value that is not a positive number) it lists them: `<n>: <title> -> Tiers: <lowest> - <highest> -> Registraties: <start> - <end>` per tournament. With none, it answers `**Geen enkel toernooi kon ingeladen worden.**`.
-- With a number, it shows that tournament as an embed titled `1ste toernooi`, `2de toernooi`, and so on. The fields (shown when Wargaming has the value) are `Titel`, `Status`, `Prijsbeschrijving`, `Start op`, `Registreren`, `Matchen beginnen op`, `Matchen eindigen op`, `Minimum spelers vereist`, `Inschrijvingsgeld`, `Winnaarsgeld`, `Extra media link`, `Tiers`, `Type`, `Staat`, `Best of`, `Regels` and `Toernooi beschrijving`. Long texts are split into extra fields.
+- With a number, it shows that tournament as an embed titled `1ste toernooi`, `2de toernooi`, and so on. The fields (shown when Wargaming has the value) are `Titel`, `Status`, `Overige regels`, `Start op`, `Registreren`, `Matchen beginnen op`, `Matchen eindigen op`, `Minimum spelers vereist`, `Prijsbeschrijving`, `Inschrijvingsgeld`, `Winnaarsgeld`, `Extra media link`, `Tiers`, `Type`, `Staat`, `Best of`, `Regels` and `Toernooi beschrijving`. Long texts are split into extra fields.
 - More than one argument gives `**Je mag maar 1 extra waarde meegeven.**`, and a number above the number of tournaments gives `**Er zijn maar <n> toernooien beschikbaar.**`.
 
 ### What a tournament director does
@@ -221,7 +221,7 @@ flowchart TD
     found -->|"several"| pick["Numbered list: type the number or name<br/>(time-limit)"]
     pick --> info
     found -->|one| info["Show the player's info"]
-    info --> ask["Ask: 'Is dit de gebruiker dat je zocht? ( ja / nee )'"]
+    info --> ask["Ask: 'Is dit de gebruiker dat je zocht? ( ja / nee / stop )'"]
     ask -->|no answer in time| timeout(["'Time-out: Geen antwoord.' Stop"])
     ask -->|stop| stopped(["Stop, no poll"])
     ask -->|ja| load["Load the clan info and the battles of the last 90 days"]
@@ -237,8 +237,8 @@ Step by step:
 
 1. The bot checks the channel, the tag and the subject. Each failure gives an answer in the channel and no poll.
 2. It searches the player name. When more than one player matches, it shows a numbered list; answer with the number or the name. With no match it answers `**Gebruiker (`<name>`) kon niet gevonden worden!**`.
-3. It shows the info of the found player and asks `**Is dit de gebruiker dat je zocht? ( ja / nee )**`.
-4. `ja` accepts the player. `stop` ends the command without a poll. Any other answer (including `nee`) makes the bot ask `**Geef opnieuw een naam:**`, after which it searches for the new name and asks again, as often as needed.
+3. It shows the info of the found player and asks `**Is dit de gebruiker dat je zocht? ( ja / nee / stop )**`.
+4. `ja` accepts the player. `stop` ends the command without a poll. `nee`, or any other answer, makes the bot ask `**Geef opnieuw een naam:**`, after which it searches for the new name and asks again, as often as needed.
 5. The bot waits for each answer for `NLBEBot:DiscordTimeOutInSeconds` seconds (default 30). After that it posts `` `Time-out: Geen antwoord.` `` and stops, without a poll. Only the person who ran the command can answer.
 6. It loads the clan info and the number of battles in the last 90 days (Blitzstars) and posts the poll.
 
@@ -252,7 +252,7 @@ The poll is an embed titled `Poll` in the polls channel, with the tag (a mention
 | `inactief` | `<name><clan> heeft zijn laatste battle gespeeld op <date> en heeft de laatste 90 dagen **<battles>** battles gespeeld.` `Deze speler sloot zich op <date> aan in de clan.` `Zullen we afscheid van hem nemen?` `Graag hieronder stemmen.` |
 | `overstap` | `<name> zou graag willen overstappen van NLBE2 naar NLBE.` `Gaan jullie hiermee akkoord?` `Graag hieronder stemmen.` |
 
-The dates are written as `d-m-yyyy`. The bot only posts the poll: it does not count votes or act on the result. A deputy gives roles or removes the member by hand.
+The dates are written as `d-m-yyyy`. When Wargaming has no date for the last battle or for the join date, the text says `een onbekende datum`. The bot only posts the poll: it does not count votes or act on the result. A deputy gives roles or removes the member by hand.
 
 ## Reaction tools
 
@@ -280,7 +280,7 @@ Example: `nlbe react toernooi-aanmelden 1 :two:` adds :two: to the most recent m
 | `**De emoji(<emoji>) geen bestaande emoji!**` | The emoji is not a standard emoji. |
 | `**Kon geen reactie(<emoji>) toevoegen bij bericht(<n>) in kanaal(<channel>)!**` | Discord refused it, for example the bot may not react in that channel. |
 
-When no channel has that name, or the channel has fewer messages than the number, the bot only logs it: the command ends with :white_check_mark: and no answer. Check the spelling when nothing happens.
+When the message number is below 1, no channel has that name, or the channel has fewer messages than the number, the bot answers `**Dat getal is te klein, het moet groter dan 0 zijn!**`, `**Kanaal(<channel>) kon niet gevonden worden.**` or `**Bericht(<n>) bestaat niet in kanaal(<channel>).**`, and marks your message with :x: instead of :white_check_mark:.
 
 ### Remove reaction
 
@@ -290,7 +290,7 @@ nlbe removereaction <channel name> <message number> <emoji>
 
 Aliases: `verwijderreactie`, `vr`, `v`, `ve`, `ver`, `verw`, `verwi`, `verwij`, `verwijd`, `verwijde`, `verwijder`, `verwijderr`, `verwijderre`, `verwijderrea`, `verwijderreac`, `verwijderreact`, `verwijderreacti`, `verwijdereactie`.
 
-The arguments are the same as for `react`. The bot removes all reactions with that emoji from the message, from every user, including its own. Example: `nlbe removereaction polls 4 :tada:`. The command needs the log channel to be configured. Answers:
+The arguments are the same as for `react`. The bot removes all reactions with that emoji from the message, from every user, including its own. Example: `nlbe removereaction polls 4 :tada:`. The command needs the log channel to be configured; when the bot cannot find it, it answers `**Het logkanaal kon niet gevonden worden, dus de reactie is niet verwijderd.**` and logs a warning. Answers:
 
 | Answer | Cause |
 |---|---|

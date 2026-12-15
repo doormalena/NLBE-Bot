@@ -932,6 +932,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.RETRY_REACTION));
+		_loggerMock.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(v => v.ToString()!.Contains("marked it to be checked again")), null, Arg.Any<Func<object, Exception?, string>>());
 		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Any<IDiscordEmoji>());
 	}
 
@@ -946,6 +947,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await retried.Received(1).DeleteReactionsEmojiAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.RETRY_REACTION));
+		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(v => v.ToString()!.Contains("on the second attempt either")), null, Arg.Any<Func<object, Exception?, string>>());
 		await retried.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.ERROR_REACTION));
 		await retried.Received(1).CreateReactionAsync(Arg.Any<IDiscordEmoji>());
 	}
@@ -1522,7 +1524,7 @@ public class HallOfFameServiceTests
 		Assert.IsNull(result);
 		await _masteryReplaysChannelMock.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
 		_loggerMock.Received(1).Log(
-			LogLevel.Warning,
+			LogLevel.Error,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o.ToString()!.Contains("Run nlbe migratehof first")),
 			null,

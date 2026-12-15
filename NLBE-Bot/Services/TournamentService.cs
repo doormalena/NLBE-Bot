@@ -25,6 +25,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 								 ITournamentsRepository tournamentsRepository) : ITournamentService
 {
 	private const int MaxFieldLength = 1024;
+	private const int RecentTournamentDays = 30;
 
 	private readonly ITournamentsRepository _tournamentsRepository = tournamentsRepository ?? throw new ArgumentNullException(nameof(tournamentsRepository));
 	private readonly ILogger<TournamentService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -92,7 +93,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 
 		foreach (WotbTournament tournament in tournaments)
 		{
-			if (tournament.StartAt.HasValue && (all || tournament.StartAt.Value > DateTime.UtcNow))
+			if (tournament.StartAt.HasValue && (all || IsRecentOrUpcoming(tournament)))
 			{
 				WotbTournamentInfo? info = await _tournamentsRepository.GetByIdAsync(tournament.TournamentId);
 
@@ -111,6 +112,15 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		return tournamentsList;
 	}
 
+	/// <summary>
+	/// A tournament is recent when it ended at most <see cref="RecentTournamentDays"/> days ago (without an end date: started that recently), and upcoming when it has not ended yet.
+	/// </summary>
+	private static bool IsRecentOrUpcoming(WotbTournament tournament)
+	{
+		DateTime? reference = tournament.EndAt ?? tournament.StartAt;
+		return reference.HasValue && reference.Value >= DateTime.UtcNow.AddDays(-RecentTournamentDays);
+	}
+
 	public async Task ShowTournamentInfo(IDiscordChannel channel, WotbTournamentInfo tournament, string titel)
 	{
 		List<EmbedField> embedFields =
@@ -118,7 +128,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			new EmbedField { Name = "Titel", Value = tournament.Title, Inline = true },
 			new EmbedField { Name = "Status", Value = tournament.Status.Replace('_', ' '), Inline = true }
 		];
-		AddField(embedFields, "Prijsbeschrijving", tournament.OtherRules);
+		AddField(embedFields, "Overige regels", tournament.OtherRules);
 		AddField(embedFields, "Start op", FormatDate(tournament.StartAt));
 		AddField(embedFields, "Registreren", FormatRegistrationPeriod(tournament.RegistrationStartAt, tournament.RegistrationEndAt));
 		AddField(embedFields, "Matchen beginnen op", FormatDate(tournament.MatchesStartAt));
@@ -501,7 +511,8 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			int counter = 1;
 			foreach (Tuple<ulong, string> user in aTeam.Deelnemers)
 			{
-				IDiscordMember? tempUser = await guild.GetMemberAsync(user.Item1);
+				// A marked name (bold or code) must be kept as it is.
+				IDiscordMember? tempUser = aTeam.IsEditedWithRedundance() ? null : await guild.GetMemberAsync(user.Item1);
 				sb.AppendLine(counter + ". " + (tempUser != null ? tempUser.DisplayName : user.Item2));
 				counter++;
 			}
@@ -548,6 +559,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			}
 		}
 
+		newTeam.MarkEditedWithRedundance();
 		newTeam.Datum = team.Datum;
 		newTeam.Organisator = team.Organisator;
 		newTeam.TierNummer = team.TierNummer;

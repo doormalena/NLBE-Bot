@@ -76,7 +76,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Deputies), _logger, "Deputies channel", out IDiscordChannel deputiesChannel) ||
 				Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.Members), _logger, "Members role", out IDiscordRole memberRole))
 			{
-				_logger.LogWarning("Daily nickname check skipped until tomorrow: the Deputies channel {ChannelId} or the Members role {RoleId} is missing.", _options.ChannelIds.Deputies, _options.RoleIds.Members);
+				_logger.LogError("Daily nickname check skipped until tomorrow: the Deputies channel {ChannelId} or the Members role {RoleId} is missing.", _options.ChannelIds.Deputies, _options.RoleIds.Members);
 				return false;
 			}
 
