@@ -8,6 +8,7 @@ public static class Constants
 	public const char LOG_SPLIT_CHAR = '|';
 	public const string Prefix = "nlbe ";
 	public const string ERROR_REACTION = ":x:";
+	public const string RETRY_REACTION = ":repeat:";
 	public const string IN_PROGRESS_REACTION = ":hourglass_flowing_sand:";
 	public const string ACTION_COMPLETED_REACTION = ":white_check_mark:";
 	public const string MAINTENANCE_REACTION = ":tool_logo:";
