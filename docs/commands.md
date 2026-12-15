@@ -216,9 +216,8 @@ Changes a player name in the Hall of Fame, in every tier.
 
 ### `nlbe resethof`
 
-Removes all stored replays from the Hall of Fame and posts empty tier messages. The command does not ask for confirmation, see [Notes and open points](#notes-and-open-points).
+Removes all stored replays from the Hall of Fame and posts empty tier messages. The bot first shows how many tier messages will be reset and waits for `ja` from the same user within 5 minutes; any other answer, or no answer, cancels it without changing anything.
 
-- **Aliases:** `res`, `rese`, `rest`, `rst`, `rset`, `reset`
 - **Arguments:** none
 - **Who:** `Administrator`, `DiscordAdmin`
 - **Example:** `nlbe resethof`
@@ -358,7 +357,6 @@ Makes the bot ignore commands, or events, until you switch it on again with the 
 
 Things that look inconsistent in the current code, written down so they can be judged. They are not changed here.
 
-- **`nlbe resethof` has no confirmation.** `nlbe migratehof` asks for `ja` first, but `nlbe resethof` empties the Hall of Fame at once. It also has short aliases such as `res` and `reset`, which are easy to type by accident.
 - **Short and ambiguous aliases.** Many commands have every prefix of their name as an alias (`v`, `ve`, `ver`, ... for `removereaction`, `r` for `react`, `s` for `user`, `t` for `tournament`).
 - **`nlbe user` example.** The help text of `nlbe user` gives `nlbe gebruiker 1` as an example for an ID, but a number without `-i` is a search term for the name. Use `nlbe user -i 1`.
 - **`nlbe deputypoll` question.** The question says "( ja / nee )", but the answer that stops the command is `stop`; any other answer, including `nee`, asks for another name.

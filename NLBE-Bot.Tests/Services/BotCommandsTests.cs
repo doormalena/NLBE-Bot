@@ -1304,6 +1304,8 @@ public class BotCommandsTests
 		hofChannel.GetMessagesAsync(100).Returns([tier8Message, pinnedMessage, otherMessage]);
 		_hallOfFameServiceMock!.CreateOrCleanHOFMessages(hofChannel, Arg.Any<List<Tuple<int, IDiscordMessage>>>()).Returns(true);
 
+		ArrangeConfirmation("ja");
+
 		// Act.
 		await _commands!.HandleResetHof(_ctxMock!);
 
@@ -1315,6 +1317,43 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
+	public async Task HandleResetHof_ShowsPreviewAndDoesNotReset_WhenNotConfirmed()
+	{
+		// Arrange.
+		SetCommand("ResetHOF", AdministratorRoleId);
+		IDiscordChannel hofChannel = SetupHallOfFameChannel();
+		IDiscordMessage tier8Message = CreateEmbedMessage("Tier " + EmojiOf(8));
+		hofChannel.GetMessagesAsync(100).Returns([tier8Message]);
+		ArrangeConfirmation("nee");
+
+		// Act.
+		await _commands!.HandleResetHof(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("nlbe resethof") && s.Contains("1 bestaand(e)") && s.Contains("Typ **ja** binnen 5 minuten")));
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geannuleerd: er is niets aangepast.**");
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().CreateOrCleanHOFMessages(default!, default!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+	}
+
+	[TestMethod]
+	public async Task HandleResetHof_DoesNotReset_WhenConfirmationTimesOut()
+	{
+		// Arrange.
+		SetCommand("ResetHOF", AdministratorRoleId);
+		IDiscordChannel hofChannel = SetupHallOfFameChannel();
+		hofChannel.GetMessagesAsync(100).Returns([]);
+		ArrangeConfirmation(null, timedOut: true);
+
+		// Act.
+		await _commands!.HandleResetHof(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geannuleerd: er is niets aangepast.**");
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().CreateOrCleanHOFMessages(default!, default!);
+	}
+
+	[TestMethod]
 	public async Task HandleResetHof_ShouldSaySomethingWentWrong_WhenCleaningFails()
 	{
 		// Arrange.
@@ -1322,6 +1361,8 @@ public class BotCommandsTests
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
 		hofChannel.GetMessagesAsync(100).Returns([]);
 		_hallOfFameServiceMock!.CreateOrCleanHOFMessages(hofChannel, Arg.Any<List<Tuple<int, IDiscordMessage>>>()).Returns(false);
+
+		ArrangeConfirmation("ja");
 
 		// Act.
 		await _commands!.HandleResetHof(_ctxMock!);
@@ -1338,6 +1379,8 @@ public class BotCommandsTests
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
 		hofChannel.GetMessagesAsync(100).Returns<IReadOnlyList<IDiscordMessage>>(_ => throw new InvalidOperationException("boom"));
 
+		ArrangeConfirmation("ja");
+
 		// Act.
 		await _commands!.HandleResetHof(_ctxMock!);
 
@@ -1353,6 +1396,8 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("ResetHOF", AdministratorRoleId);
 		_guildMock!.GetChannel(_options!.Value.ChannelIds.HallOfFame).Returns((IDiscordChannel?) null);
+
+		ArrangeConfirmation("ja");
 
 		// Act.
 		await _commands!.HandleResetHof(_ctxMock!);
@@ -1385,7 +1430,7 @@ public class BotCommandsTests
 		// Assert.
 		await _hallOfFameServiceMock!.Received(1).EditHOFMessage(tier7Message, Arg.Is<List<Tuple<string, List<TankHof>>>>(tanks =>
 			tanks!.Count == 1 && tanks[0].Item1 == "Tiger" && tanks[0].Item2.Count == 1 && tanks[0].Item2[0].Speler == "good"));
-		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.StartsWith("**" + storedName + " werd verwijdert uit tier ")));
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.StartsWith("**" + storedName + " werd verwijderd uit tier ")));
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 	}
 
@@ -1433,7 +1478,7 @@ public class BotCommandsTests
 			tanks![0].Item2[0].Speler == newName));
 		await _hallOfFameServiceMock!.Received(1).EditHOFMessage(tier10Message, Arg.Is<List<Tuple<string, List<TankHof>>>>(tanks =>
 			tanks![0].Item2[0].Speler == "someone" && tanks[0].Item2[1].Speler == newName));
-		await _messageServiceMock!.Received(2).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.StartsWith("**old werd verandert naar " + newName + " in tier ")));
+		await _messageServiceMock!.Received(2).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.StartsWith("**old werd veranderd naar " + newName + " in tier ")));
 	}
 
 	[TestMethod]

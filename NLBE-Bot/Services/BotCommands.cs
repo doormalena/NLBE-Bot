@@ -1733,8 +1733,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	[Command("ResetHOF")]
 	[RequireBotRoles(BotRole.Administrator, BotRole.DiscordAdmin)]
-	[Aliases("res", "rese", "rest", "rst", "rset", "reset")]
-	[Description("Verwijdert alle opgeslagen replays in de Hall Of Fame.")]
+	[Description("Verwijdert alle opgeslagen replays in de Hall Of Fame. Toont eerst wat er gereset wordt; pas na het antwoord 'ja' wordt er iets aangepast.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task ResetHof(CommandContext ctx)
 	{
@@ -1757,6 +1756,17 @@ internal class BotCommands(IDiscordClient discordClient,
 
 			if (tiersFound != null)
 			{
+				string preview = "**Voorbeeld van `nlbe resethof`: er is nog niets aangepast.**\n" +
+					$"Alle opgeslagen replays worden uit de Hall Of Fame verwijderd: {tiersFound.Count} bestaand(e) tier-bericht(en) worden leeggemaakt, ontbrekende tier-berichten worden aangemaakt en overtollige worden verwijderd. " +
+					"Daarna zijn ze alleen te herstellen met `nlbe migratehof`, uit de oude resultaten in de replaykanalen." +
+					HofMigrationText.ConfirmationLine(HofConfirmationTimeoutInMinutes);
+
+				if (!await AskHofConfirmation(ctx, caller, preview, "reset"))
+				{
+					await _messageService.ConfirmCommandExecuted(ctx.Message);
+					return;
+				}
+
 				_logger.LogInformation("Resetting the Hall of Fame: found {TierMessageCount} existing tier message(s).", tiersFound.Count);
 
 				if (await _hallOfFameService.CreateOrCleanHOFMessages(hallOfFameChannel, tiersFound))
@@ -1880,17 +1890,26 @@ internal class BotCommands(IDiscordClient discordClient,
 			return false;
 		}
 
-		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, HofMigrationText.Preview(migration, restore, HofConfirmationTimeoutInMinutes));
+		return await AskHofConfirmation(ctx, caller, HofMigrationText.Preview(migration, restore, HofConfirmationTimeoutInMinutes), "migration");
+	}
+
+	/// <summary>
+	/// Posts a preview and waits for the caller to answer <c>ja</c> within <see cref="HofConfirmationTimeoutInMinutes"/> minutes.
+	/// Anything else, or no answer, cancels. Shared by <c>nlbe migratehof</c> and <c>nlbe resethof</c>.
+	/// </summary>
+	private async Task<bool> AskHofConfirmation(IDiscordCommandContext ctx, IDiscordMember caller, string preview, string action)
+	{
+		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, preview);
 		IDiscordInteractivityResult<IDiscordMessage> reply = await ctx.Channel.GetNextMessageAsync(ctx.User, TimeSpan.FromMinutes(HofConfirmationTimeoutInMinutes));
 
 		if (reply.TimedOut || !string.Equals(reply.Result?.Content?.Trim(), HofMigrationText.ConfirmationWord, StringComparison.OrdinalIgnoreCase))
 		{
-			_logger.LogInformation("Hall of Fame migration cancelled: {Username} did not confirm the preview.", caller.Username);
+			_logger.LogInformation("Hall of Fame {Action} cancelled: {Username} did not confirm the preview.", action, caller.Username);
 			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Geannuleerd: er is niets aangepast.**");
 			return false;
 		}
 
-		_logger.LogInformation("Hall of Fame migration confirmed by {Username}.", caller.Username);
+		_logger.LogInformation("Hall of Fame {Action} confirmed by {Username}.", action, caller.Username);
 		return true;
 	}
 
@@ -1963,7 +1982,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 				await _hallOfFameService.EditHOFMessage(message, remaining);
 				_logger.LogInformation("Removed {PlayerName} from the tier {Tier} Hall of Fame.", naam, tier);
-				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + naam + " werd verwijdert uit tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)) + "**");
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + naam + " werd verwijderd uit tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)) + "**");
 				return true;
 			});
 
@@ -2056,7 +2075,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				places.ForEach(place => place.Speler = niewe_naam);
 				await _hallOfFameService.EditHOFMessage(message, tupleList);
 				_logger.LogInformation("Renamed {OldName} to {NewName} in the tier {Tier} Hall of Fame.", oldName, niewe_naam, tier);
-				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + oldName + " werd verandert naar " + niewe_naam + " in tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)) + "**");
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + oldName + " werd veranderd naar " + niewe_naam + " in tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)) + "**");
 				return true;
 			});
 
