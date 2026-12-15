@@ -135,17 +135,14 @@ internal class TournamentService(ILogger<TournamentService> logger,
 
 		int added = 0;
 
-		foreach (IDiscordReaction reaction in signUpMessage.Reactions ?? [])
+		IEnumerable<(IDiscordEmoji Emoji, string EmojiAsEmoji, string Tier)> tierReactions = (signUpMessage.Reactions ?? [])
+			.Select(reaction => (reaction.Emoji, EmojiAsEmoji: _discordMessageUtils.GetDiscordEmoji(reaction.Emoji.Name)?.ToString() ?? string.Empty))
+			.Select(reaction => (reaction.Emoji, reaction.EmojiAsEmoji, Tier: _discordMessageUtils.GetEmojiAsString(reaction.EmojiAsEmoji)))
+			.Where(reaction => Emoj.GetIndex(reaction.Tier) > 0);
+
+		foreach ((IDiscordEmoji emoji, string emojiAsEmoji, string tier) in tierReactions)
 		{
-			string emojiAsEmoji = _discordMessageUtils.GetDiscordEmoji(reaction.Emoji.Name)?.ToString() ?? string.Empty;
-			string tier = _discordMessageUtils.GetEmojiAsString(emojiAsEmoji);
-
-			if (Emoj.GetIndex(tier) <= 0)
-			{
-				continue;
-			}
-
-			foreach (IDiscordUser user in (await signUpMessage.GetReactionsAsync(reaction.Emoji)).Where(user => !user.IsBot && !logged.Contains((user.Id, tier))))
+			foreach (IDiscordUser user in (await signUpMessage.GetReactionsAsync(emoji)).Where(user => !user.IsBot && !logged.Contains((user.Id, tier))))
 			{
 				_logger.LogInformation("Catching up the tournament sign-up of {Username} for tier {Emoji}.", user.Username, emojiAsEmoji);
 				await GenerateLogMessage(signUpMessage, signUpChannel, user.Id, emojiAsEmoji);
