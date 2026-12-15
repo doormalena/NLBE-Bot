@@ -452,7 +452,7 @@ public class GuildMemberEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleMemberAdded_LogsAWarningAndCleansTheChannel_WhenKickingTheUnresponsiveMemberFails()
+	public async Task HandleMemberAdded_LogsAnErrorAndCleansTheChannel_WhenKickingTheUnresponsiveMemberFails()
 	{
 		// Arrange.
 		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, _, _) = ArrangeUnansweredRegistration();
@@ -463,7 +463,7 @@ public class GuildMemberEventHandlerTests
 
 		// Assert.
 		_loggerMock!.Received(1).Log(
-			LogLevel.Warning,
+			LogLevel.Error,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("Could not kick Tester: check the Kick Members permission")),
 			Arg.Is<Exception>(e => e!.Message == "kick failed"),
@@ -499,7 +499,7 @@ public class GuildMemberEventHandlerTests
 		await welcomeChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("Een moderator helpt je")));
 		await member.DidNotReceive().GrantRoleAsync(mustReadRulesRole);
 		_loggerMock!.Received(1).Log(
-			LogLevel.Warning,
+			LogLevel.Error,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("Registration of Tester stopped after 5 attempts: no matching WoTB player name.")),
 			null,
@@ -772,7 +772,7 @@ public class GuildMemberEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleMemberUpdated_LogsWarning_WhenTheNicknameChangeIsNotAllowed()
+	public async Task HandleMemberUpdated_LogsAnError_WhenTheNicknameChangeIsNotAllowed()
 	{
 		// Arrange.
 		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
@@ -793,16 +793,10 @@ public class GuildMemberEventHandlerTests
 
 		// Assert.
 		_loggerMock!.Received(1).Log(
-			LogLevel.Warning,
+			LogLevel.Error,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("Not allowed to change the nickname of Owner to [] Player")),
 			exception,
-			Arg.Any<Func<object, Exception?, string>>());
-		_loggerMock!.DidNotReceive().Log(
-			LogLevel.Error,
-			Arg.Any<EventId>(),
-			Arg.Any<object>(),
-			Arg.Any<Exception?>(),
 			Arg.Any<Func<object, Exception?, string>>());
 	}
 
@@ -904,7 +898,7 @@ public class GuildMemberEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleMemberRemoved_ShouldLogWarning_IfOldMembersChannelIsNull()
+	public async Task HandleMemberRemoved_ShouldLogError_IfOldMembersChannelIsNull()
 	{
 		// Arrange.
 		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
@@ -923,7 +917,7 @@ public class GuildMemberEventHandlerTests
 
 		// Assert.
 		_loggerMock!.Received().Log(
-			LogLevel.Warning,
+			LogLevel.Error,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("Old Members channel is missing; the action is skipped. Check its configured ID.")),
 			null,
@@ -1026,7 +1020,7 @@ public class GuildMemberEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleMemberRemoved_LogsAWarning_WhenTheBotHasNoAccessToTheOldMembersChannel()
+	public async Task HandleMemberRemoved_LogsAnError_WhenTheBotHasNoAccessToTheOldMembersChannel()
 	{
 		// Arrange.
 		(IDiscordGuild guild, IDiscordMember member) = ArrangeDeparture(out IDiscordChannel oldMembersChannel);
@@ -1037,12 +1031,11 @@ public class GuildMemberEventHandlerTests
 
 		// Assert.
 		_loggerMock!.Received(1).Log(
-			LogLevel.Warning,
+			LogLevel.Error,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("Could not post the departure of alex in the OldMembers channel")),
 			Arg.Is<Exception>(e => e!.Message == "403"),
 			Arg.Any<Func<object, Exception?, string>>());
-		_loggerMock!.DidNotReceive().Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	/// <summary>

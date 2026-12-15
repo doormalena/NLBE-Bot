@@ -402,7 +402,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 				catch (UnauthorizedAccessException ex)
 				{
 					// Members ranked above the bot, and the server owner, can't be renamed by the bot.
-					_logger.LogWarning(ex, "Not allowed to change the nickname of {Username} to {Nickname}: their role is above the bot's role or they own the server.", member.Username, editedName);
+					_logger.LogError(ex, "Not allowed to change the nickname of {Username} to {Nickname}: their role is above the bot's role or they own the server.", member.Username, editedName);
 				}
 			}
 			else
@@ -485,7 +485,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			}
 			catch (Exception ex) when (ex is UnauthorizedException or UnauthorizedAccessException)
 			{
-				_logger.LogWarning(ex, "Could not post the departure of {Username} in the OldMembers channel ({ChannelId}): the bot has no access. Give the bot's role View Channel, Send Messages and Embed Links there.", member.Username, oudLedenChannel.Id);
+				_logger.LogError(ex, "Could not post the departure of {Username} in the OldMembers channel ({ChannelId}): the bot has no access. Give the bot's role View Channel, Send Messages and Embed Links there.", member.Username, oudLedenChannel.Id);
 			}
 		}, userId: member.Id, username: member.Username);
 	}
@@ -603,14 +603,14 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		}
 		catch (Exception ex)
 		{
-			_logger.LogWarning(ex, "Could not kick {Username}: check the Kick Members permission and the bot's role position. A moderator is asked to remove them.", member.Username);
+			_logger.LogError(ex, "Could not kick {Username}: check the Kick Members permission and the bot's role position. A moderator is asked to remove them.", member.Username);
 			return false;
 		}
 	}
 
 	private async Task StopRegistrationAsync(IDiscordChannel channel, IDiscordUser user, string reason)
 	{
-		_logger.LogWarning("Registration of {Username} stopped after {MaxAttempts} attempts: {Reason}. They keep the Noob role until a moderator helps them.", user.Username, MaxRegistrationAttempts, reason);
+		_logger.LogError("Registration of {Username} stopped after {MaxAttempts} attempts: {Reason}. They keep the Noob role until a moderator helps them.", user.Username, MaxRegistrationAttempts, reason);
 		_botState!.SetWaitingForModerator(user.Id, true);
 		_botState.SetRegistrationStarted(user.Id, null);
 		await channel.SendMessageAsync($"{user.Mention} Het is niet gelukt om je WoTB-account te vinden. Een moderator helpt je zo snel mogelijk verder.");

@@ -111,6 +111,7 @@ public class CommandEventHandlerTests
 
 		// Assert.
 		await contextMock.Received(1).SendUnauthorizedMessageAsync();
+		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(v => v.ToString()!.Contains("the bot is not authorized to perform an action")), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]

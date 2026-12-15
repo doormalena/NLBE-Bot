@@ -194,14 +194,14 @@ public class VerifyServerNicknamesJobTests
 
 		// Assert.
 		_loggerMock!.Received().Log(
-			LogLevel.Warning,
+			LogLevel.Error,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("Deputies channel is missing; the action is skipped. Check its configured ID.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
 		_loggerMock!.Received(1).Log(
-			LogLevel.Warning,
+			LogLevel.Error,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("Daily nickname check skipped until tomorrow: the Deputies channel 1234 or the Members role 1234567890 is missing.")),
 			null,
@@ -223,7 +223,7 @@ public class VerifyServerNicknamesJobTests
 
 		// Assert.
 		_loggerMock!.Received().Log(
-			LogLevel.Warning,
+			LogLevel.Error,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("Members role is missing; the action is skipped. Check its configured ID.")),
 			null,
