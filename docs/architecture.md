@@ -153,7 +153,7 @@ sequenceDiagram
     Bot->>D: ConnectAsync(activity, Online)
     D-->>EH: GuildDownloadCompleted (check channels, roles, permissions)
     loop every heartbeat
-        D-->>EH: Heartbeated (the first one is skipped)
+        D-->>EH: Heartbeated (the first one, and all while events are ignored, is skipped)
         EH->>EH: RunJobAsync(VerifyServerNicknames, AnnounceWeeklyWinner)
     end
 ```

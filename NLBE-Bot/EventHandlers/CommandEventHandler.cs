@@ -108,6 +108,7 @@ internal class CommandEventHandler(ILogger<CommandEventHandler> logger,
 		if (failedChecks.Any(check => check is RequireCommandsEnabledAttribute))
 		{
 			_logger.LogInformation("Command {CommandName} ignored: commands are disabled (nlbe ignore commands).", command?.Name);
+			await ReactCommandsIgnoredAsync(context, command);
 		}
 		else if (failedChecks.Any(check => check is RequireBotRolesAttribute))
 		{
@@ -117,6 +118,29 @@ internal class CommandEventHandler(ILogger<CommandEventHandler> logger,
 		else
 		{
 			_logger.LogInformation("Command {CommandName} not executed: check(s) {Checks} failed.", command?.Name, string.Join(", ", failedChecks.Select(check => check.GetType().Name)));
+		}
+	}
+
+	/// <summary>
+	/// Shows with one reaction, instead of an answer that would spam the channel, that the bot is alive but ignores commands.
+	/// </summary>
+	private async Task ReactCommandsIgnoredAsync(IDiscordCommandContext context, IDiscordCommand? command)
+	{
+		try
+		{
+			IDiscordEmoji? emoji = _discordMessageUtils.GetDiscordEmoji(Constants.COMMANDS_IGNORED_REACTION);
+
+			if (context.Message == null || emoji == null)
+			{
+				_logger.LogDebug("No reaction added to the ignored command {CommandName}: no message or emoji.", command?.Name);
+				return;
+			}
+
+			await context.Message.CreateReactionAsync(emoji);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not react to the ignored command {CommandName} on message {MessageId}.", command?.Name, context.Message?.Id);
 		}
 	}
 

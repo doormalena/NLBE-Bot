@@ -30,6 +30,7 @@ internal class BotCommands(IDiscordClient discordClient,
 						   IOptions<BotOptions> options,
 						   IDiscordMessageUtils discordMessageUtils,
 						   IBotState botState,
+						   ICatchUpService catchUpService,
 						   BotServices services,
 						   WotbLookups lookups) : BaseCommandModule
 {
@@ -55,6 +56,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	private readonly IWeeklyEventService _weeklyEventHandler = services.WeeklyEvents;
 	private readonly IUserService _userService = services.Users;
 	private readonly IClanService _clanService = services.Clans;
+	private readonly ICatchUpService _catchUpService = catchUpService ?? throw new ArgumentNullException(nameof(catchUpService));
 
 	[Command("Tournament")]
 	[RequireBotRoles(BotRole.TournamentDirectors)]
@@ -1174,6 +1176,12 @@ internal class BotCommands(IDiscordClient discordClient,
 			{
 				_botState.IgnoreEvents = !_botState.IgnoreEvents;
 				await ReportIgnoreState(ctx, caller, "Events", "de events", _botState.IgnoreEvents);
+
+				if (!_botState.IgnoreEvents)
+				{
+					// Discord did not keep the events of the meantime: catch up in the background, like after a restart.
+					_ = _catchUpService.CatchUpAsync(_discordClient, ctx.Guild, DateTimeOffset.UtcNow);
+				}
 			}
 			else
 			{

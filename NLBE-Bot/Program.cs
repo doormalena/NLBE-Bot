@@ -140,6 +140,7 @@ public static class Program
 				services.AddSingleton<WotbLookups>();
 				services.AddSingleton<BotCommands>();
 				services.AddSingleton<IBotEventHandlers, BotEventHandler>();
+				services.AddSingleton<ICatchUpService, CatchUpService>();
 				services.AddSingleton<IWeeklyEventService, WeeklyEventService>();
 				services.AddSingleton<ICommandEventHandler, CommandEventHandler>();
 				services.AddSingleton<IGuildMemberEventHandler, GuildMemberEventHandler>();

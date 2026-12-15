@@ -43,6 +43,7 @@ public class BotCommandsTests
 	private ITournamentService? _tournamentServiceMock;
 	private IHallOfFameService? _hallOfFameServiceMock;
 	private IWeeklyEventService? _weeklyEventServiceMock;
+	private ICatchUpService? _catchUpServiceMock;
 	private BotCommands? _commands;
 	private IDiscordCommandContext? _ctxMock;
 	private IDiscordMessage? _messageMock;
@@ -82,6 +83,7 @@ public class BotCommandsTests
 		_tournamentServiceMock = Substitute.For<ITournamentService>();
 		_hallOfFameServiceMock = Substitute.For<IHallOfFameService>();
 		_weeklyEventServiceMock = Substitute.For<IWeeklyEventService>();
+		_catchUpServiceMock = Substitute.For<ICatchUpService>();
 
 		_commands = new BotCommands(
 			_discordClientMock,
@@ -89,6 +91,7 @@ public class BotCommandsTests
 			_options,
 			_discordMessageUtilsMock,
 			_botStateMock,
+			_catchUpServiceMock,
 			new BotServices(_messageServiceMock, _userServiceMock, _clanServiceMock, _mapServiceMock, _tournamentServiceMock, _hallOfFameServiceMock, _weeklyEventServiceMock),
 			new WotbLookups(_accountsRepositoryMock, _clansRepositoryMock, _blitzstarsServiceMock, _vehiclesRepositoryMock)
 		);
@@ -1577,6 +1580,49 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "TestGuild", Arg.Is<string>(s => s.Contains("negeert nu de events niet meer!")));
 	}
 
+
+	[TestMethod]
+	public async Task HandleIgnore_CatchesUpOnMissedEvents_WhenEventsAreTurnedBackOn()
+	{
+		// Arrange.
+		SetCommand("ignore", DeputyRoleId);
+		_botStateMock!.IgnoreEvents = true;
+
+		// Act.
+		await _commands!.HandleIgnore(_ctxMock!, "events");
+
+		// Assert.
+		Assert.IsFalse(_botStateMock.IgnoreEvents);
+		await _catchUpServiceMock!.Received(1).CatchUpAsync(_discordClientMock!, _guildMock!, Arg.Any<DateTimeOffset>());
+	}
+
+	[TestMethod]
+	public async Task HandleIgnore_DoesNotCatchUp_WhenEventsAreTurnedOff()
+	{
+		// Arrange.
+		SetCommand("ignore", DeputyRoleId);
+
+		// Act.
+		await _commands!.HandleIgnore(_ctxMock!, "events");
+
+		// Assert.
+		Assert.IsTrue(_botStateMock!.IgnoreEvents);
+		await _catchUpServiceMock!.DidNotReceiveWithAnyArgs().CatchUpAsync(default!, default!, default);
+	}
+
+	[TestMethod]
+	public async Task HandleIgnore_DoesNotCatchUp_WhenCommandsAreTurnedBackOn()
+	{
+		// Arrange.
+		SetCommand("ignore", DeputyRoleId);
+		_botStateMock!.IgnoreCommands = true;
+
+		// Act.
+		await _commands!.HandleIgnore(_ctxMock!);
+
+		// Assert.
+		await _catchUpServiceMock!.DidNotReceiveWithAnyArgs().CatchUpAsync(default!, default!, default);
+	}
 	[TestMethod]
 	public async Task HandleIgnore_StopsIgnoringCommands_WhenCommandsAreIgnored()
 	{
