@@ -1,6 +1,7 @@
 namespace NLBE_Bot.Services;
 
 using NLBE_Bot.Interfaces;
+using NLBE_Bot.Jobs;
 using System;
 using WorldOfTanksBlitzApi.Interfaces;
 
@@ -36,4 +37,23 @@ internal sealed class WotbLookups(IAccountsRepository accountsRepository,
 	public IAccountsRepository Accounts { get; } = accountsRepository ?? throw new ArgumentNullException(nameof(accountsRepository));
 	public IClansRepository Clans { get; } = clansRepository ?? throw new ArgumentNullException(nameof(clansRepository));
 	public IBlitzstarsService Blitzstars { get; } = blitzstarsService ?? throw new ArgumentNullException(nameof(blitzstarsService));
+}
+
+/// <summary>
+/// The runtime state of the bot and the catch-up that runs when events are turned back on. Kept apart from
+/// <see cref="BotServices"/>: the catch-up depends on the message event handler, which uses <see cref="BotServices"/>.
+/// </summary>
+internal sealed class BotRuntime(IBotState botState, ICatchUpService catchUpService)
+{
+	public IBotState State { get; } = botState ?? throw new ArgumentNullException(nameof(botState));
+	public ICatchUpService CatchUp { get; } = catchUpService ?? throw new ArgumentNullException(nameof(catchUpService));
+}
+
+/// <summary>
+/// The periodic jobs <see cref="EventHandlers.BotEventHandler"/> runs on a heartbeat.
+/// </summary>
+internal sealed class BotJobs(IVerifyServerNicknamesJob verifyServerNicknamesJob, IAnnounceWeeklyWinnerJob announceWeeklyWinnerJob)
+{
+	public IVerifyServerNicknamesJob VerifyServerNicknames { get; } = verifyServerNicknamesJob ?? throw new ArgumentNullException(nameof(verifyServerNicknamesJob));
+	public IAnnounceWeeklyWinnerJob AnnounceWeeklyWinner { get; } = announceWeeklyWinnerJob ?? throw new ArgumentNullException(nameof(announceWeeklyWinnerJob));
 }

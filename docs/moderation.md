@@ -14,7 +14,7 @@ This guide is for the people who look after the bot on the Discord server: stopp
 | Command | Effect |
 |---|---|
 | `nlbe ignore` | The bot ignores all commands except `nlbe ignore` itself. |
-| `nlbe ignore events` (also `event`) | The bot ignores Discord events (new members, reactions, messages, uploaded replays, ...). |
+| `nlbe ignore events` (also `event`) | The bot ignores Discord events (new members, reactions, messages, uploaded replays, ...) and pauses the jobs (daily nickname check, weekly winner announcement). When you turn it off again, the bot catches up on what it missed. |
 
 Who may use it: members with the DiscordAdmin, Deputy, Administrator or TournamentDirectors role (`[RequireBotRoles]` on the `Ignore` command). Anyone else gets the answer "Geen toegang".
 
@@ -33,7 +33,7 @@ flowchart TD
     ign -->|no| roles["Normal role check, then the command runs"]
     ign -->|yes| isIgn{"Is it the ignore command?"}
     isIgn -->|yes| roles
-    isIgn -->|no| quiet(["Dropped quietly: no reaction, no answer<br/>(Information log: 'ignored: commands are disabled')"])
+    isIgn -->|no| quiet(["One pause reaction, no answer<br/>(Information log: 'ignored: commands are disabled')"])
 
     ev(["A Discord event"]) --> ie{"nlbe ignore events<br/>is on?"}
     ie -->|yes| dropped(["Dropped<br/>(Debug log: 'ignored: events are disabled')"])
@@ -44,16 +44,16 @@ flowchart TD
 
 | | `nlbe ignore` (commands) | `nlbe ignore events` |
 |---|---|---|
-| Commands | Stopped, except `nlbe ignore`. The bot does not react or answer, so members may think it is dead. | Keep working. |
+| Commands | Stopped, except `nlbe ignore`. The bot reacts to the command message with one pause reaction (⏸️), without an answer, so members see that it is alive but not listening. If the bot may not add reactions there, it only logs a warning.  | Keep working. |
 | Member flows: welcome and registration, rules acceptance, member update, leave | Keep working. | Stopped. |
 | Replay uploads (results, Hall of Fame, weekly event scores), tournament sign-ups, other message and reaction handling | Keep working. | Stopped. |
-| Catching up after downtime (missed registrations, rules acceptances and uploads) | Keeps working. | Skipped, because it runs through the same event handling. |
-| Daily nickname check and the weekly winner announcement | Keep working. | **Keep working.** Jobs are triggered by Discord heartbeats and do not check the switch. |
+| Catching up after downtime (missed registrations, rules acceptances and uploads) | Keeps working. | Skipped while events are ignored. It runs on startup, after a reconnect with a new session, and when events are turned back on. |
+| Daily nickname check and the weekly winner announcement | Keep working. | Paused: each heartbeat skips the jobs (Debug log: 'Jobs skipped for this heartbeat: events are ignored'). They run again from the next heartbeat after events are turned back on; a job decides itself whether it is due. |
 | Alerts in Bot Test | Keep working. | Keep working. |
 
 Notes:
 
-- Events that happen while events are ignored are lost. Discord does not keep them for the bot. When the bot catches up (on startup, or after a reconnect with a new session), it picks up missed registrations, rules acceptances and uploads, but turning events back on does not trigger that by itself.
+- Events that happen while events are ignored are lost. Discord does not keep them for the bot. The bot catches up on missed registrations, rules acceptances and uploads on startup, after a reconnect with a new session, and when events are turned back on with `nlbe ignore events` (in the background, after the confirmation).
 - Events from another server than `NLBEBot:ServerId` are always dropped.
 - Both switches are saved in `botstate.json` next to the bot (`IgnoreCommands`, `IgnoreEvents`). They **survive a restart of the service**, so a bot that was stopped by hand stays stopped until a moderator turns it on again. The startup log shows the state: "Bot state loaded from ...: IgnoreEvents=..., IgnoreCommands=...".
 - The ignore command is the only command that works while commands are ignored; otherwise there would be no way back.
