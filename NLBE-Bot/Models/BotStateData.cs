@@ -30,6 +30,11 @@ internal class BotStateData
 		get; set;
 	}
 
+	public string? LastReportedDeploymentId
+	{
+		get; set;
+	}
+
 	public DateTimeOffset? LastMissedUploadsCheck
 	{
 		get; set;

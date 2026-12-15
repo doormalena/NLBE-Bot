@@ -217,6 +217,19 @@ public class BotStateTests
 	}
 
 	[TestMethod]
+	public void LastReportedDeploymentId_GetSet_Works()
+	{
+		// Arrange.
+		BotState state = new(_loggerMock, Path.GetTempFileName(), autoSave: false);
+
+		// Act.
+		state.LastReportedDeploymentId = "id-1";
+
+		// Assert.
+		Assert.AreEqual("id-1", state.LastReportedDeploymentId);
+	}
+
+	[TestMethod]
 	public void SetWaitingForModerator_AddsAndRemovesTheMemberOnce()
 	{
 		// Arrange.
@@ -295,10 +308,11 @@ public class BotStateTests
 			// Act.
 			state.SetWaitingForModerator(42, true);
 			state.LastMissedUploadsCheck = new DateTimeOffset(2026, 12, 13, 20, 0, 0, TimeSpan.Zero);
+			state.LastReportedDeploymentId = "id-1";
 			BotState loaded = new(_loggerMock, tempFile, autoSave: false);
 
 			// The saves run in the background; wait until the last one is written.
-			for (int attempt = 0; attempt < 100 && (loaded.LastMissedUploadsCheck == null || loaded.GetMembersWaitingForModerator().Count == 0); attempt++)
+			for (int attempt = 0; attempt < 100 && (loaded.LastMissedUploadsCheck == null || loaded.LastReportedDeploymentId == null || loaded.GetMembersWaitingForModerator().Count == 0); attempt++)
 			{
 				await Task.Delay(20, TestContext.CancellationToken);
 				loaded = await TryLoadAsync(tempFile);
@@ -307,6 +321,7 @@ public class BotStateTests
 			// Assert.
 			CollectionAssert.AreEqual(new ulong[] { 42 }, loaded.GetMembersWaitingForModerator().ToArray());
 			Assert.AreEqual(new DateTimeOffset(2026, 12, 13, 20, 0, 0, TimeSpan.Zero), loaded.LastMissedUploadsCheck);
+			Assert.AreEqual("id-1", loaded.LastReportedDeploymentId);
 		}
 		finally
 		{

@@ -32,6 +32,14 @@ internal interface IBotState
 	}
 
 	/// <summary>
+	/// The ID of the last deployment (<c>deploy-status.json</c>) reported in Bot Test, so a deployment is reported once, also after a restart.
+	/// </summary>
+	public string? LastReportedDeploymentId
+	{
+		get; set;
+	}
+
+	/// <summary>
 	/// When the mastery replays channel was last checked for uploads the bot missed; <c>null</c> before the first check.
 	/// </summary>
 	public DateTimeOffset? LastMissedUploadsCheck

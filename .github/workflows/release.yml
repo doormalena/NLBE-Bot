@@ -77,6 +77,10 @@ jobs:
         -p:InformationalVersion=$GitVersion_MajorMinorPatch+Sha.$GitVersion_ShortSha
         -p:IncludeSourceRevisionInInformationalVersion=false
 
+    - name: "Check the package has no deployment status"
+      # deploy-status.json is written by the updater on the server only; a copy in the package would be reported as a deployment.
+      run: test -z "$(find publish -iname 'deploy-status*.json')"
+
     - name: "Create package"
       run: cd publish && zip -r "../NLBE-Bot-$GitVersion_MajorMinorPatch-win-x64.zip" .
 
