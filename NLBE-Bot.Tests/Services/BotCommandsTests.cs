@@ -691,7 +691,7 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
-	public async Task HandleRespond_LogsChannelNotFound_WhenNoChannelHasTheName()
+	public async Task HandleRespond_SaysChannelNotFoundAndFails_WhenNoChannelHasTheName()
 	{
 		// Arrange.
 		SetCommand("React", DeputyRoleId);
@@ -701,12 +701,35 @@ public class BotCommandsTests
 		await _commands!.HandleRespond(_ctxMock!, "unknown", 1, ":tada:");
 
 		// Assert.
-		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Kanaal(unknown) kon niet gevonden worden.**");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 		VerifyLogged(LogLevel.Information, "Reaction not added: channel unknown not found.");
 	}
 
 	[TestMethod]
-	public async Task HandleRespond_LogsTooFewMessages_WhenTheChannelHasFewerMessages()
+	[DataRow(0)]
+	[DataRow(-2)]
+	public async Task HandleRespond_SaysNumberTooSmallAndFails_WhenTheMessageNumberIsNotPositive(int messageNumber)
+	{
+		// Arrange.
+		SetCommand("React", DeputyRoleId);
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		SetupNamedChannel("polls", 900, message);
+
+		// Act.
+		await _commands!.HandleRespond(_ctxMock!, "polls", messageNumber, ":tada:");
+
+		// Assert.
+		await message.DidNotReceiveWithAnyArgs().CreateReactionAsync(default!);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Dat getal is te klein, het moet groter dan 0 zijn!**");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
+		VerifyLogged(LogLevel.Information, $"Reaction not added: {messageNumber} is not a valid message number.");
+	}
+
+	[TestMethod]
+	public async Task HandleRespond_SaysMessageDoesNotExistAndFails_WhenTheChannelHasFewerMessages()
 	{
 		// Arrange.
 		SetCommand("React", DeputyRoleId);
@@ -718,7 +741,45 @@ public class BotCommandsTests
 
 		// Assert.
 		await message.DidNotReceiveWithAnyArgs().CreateReactionAsync(default!);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Bericht(3) bestaat niet in kanaal(polls).**");
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 		VerifyLogged(LogLevel.Information, "Reaction not added: polls has only 1 message(s), message 3 requested.");
+	}
+
+	[TestMethod]
+	public async Task HandleRespond_ConfirmsExecuted_WhenTheReactionIsAdded()
+	{
+		// Arrange.
+		SetCommand("React", DeputyRoleId);
+		SetupNamedChannel("polls", 900, Substitute.For<IDiscordMessage>());
+
+		// Act.
+		await _commands!.HandleRespond(_ctxMock!, "polls", 1, ":tada:");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
+	}
+
+	[TestMethod]
+	public async Task HandleRemoveResponse_SaysLogChannelIsMissing_WhenTheLogChannelIsNotFound()
+	{
+		// Arrange.
+		SetCommand("RemoveReaction", DeputyRoleId);
+		_options!.Value.ChannelIds.Log = 502;
+		_guildMock!.GetChannel(502).Returns((IDiscordChannel?) null);
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		SetupNamedChannel("polls", 900, message);
+
+		// Act.
+		await _commands!.HandleRemoveResponse(_ctxMock!, "polls", "1", ":tada:");
+
+		// Assert.
+		await message.DidNotReceiveWithAnyArgs().DeleteReactionsEmojiAsync(default!);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Het logkanaal kon niet gevonden worden, dus de reactie is niet verwijderd.**");
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuting(default!);
+		VerifyLogged(LogLevel.Warning, "Reaction not removed: the log channel (502) was not found.");
 	}
 
 	[TestMethod]
@@ -2546,6 +2607,38 @@ public class BotCommandsTests
 
 		// Assert.
 		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Description.StartsWith("**Ghost** heeft zijn laatste battle")));
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_PostsPollWithUnknownDates_WhenWargamingHasNoDates()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
+		_clansRepositoryMock!.GetAccountClanInfoAsync(1).Returns(new WotbAccountClanInfo { AccountId = 1, Clan = new WotbClanInfo { Tag = "NLBE" } });
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "inactief", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o =>
+			o.Description.Contains("gespeeld op een onbekende datum en") &&
+			o.Description.Contains("sloot zich op een onbekende datum aan") &&
+			!o.Description.Contains("<dd-mm")));
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_AsksJaNeeOrStop_WhenAskingIfThePlayerIsRight()
+	{
+		// Arrange.
+		ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "stop"));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "overstap", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Is dit de gebruiker dat je zocht? ( ja / nee / stop )**");
 	}
 
 	[TestMethod]

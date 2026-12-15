@@ -298,11 +298,11 @@ Mentions everyone who signed up for the most recent tournament. Use it in the ch
 
 ### `nlbe deputypoll`
 
-Starts a poll for the deputies about a clan member, in the deputies polls channel. It must be used in the deputies channel (or the Bot Test channel); elsewhere the bot answers where to use it. The bot searches the player at Wargaming and asks "Is dit de gebruiker dat je zocht? ( ja / nee )":
+Starts a poll for the deputies about a clan member, in the deputies polls channel. It must be used in the deputies channel (or the Bot Test channel); elsewhere the bot answers where to use it. The bot searches the player at Wargaming and asks "Is dit de gebruiker dat je zocht? ( ja / nee / stop )":
 
 - `ja` posts the poll;
 - `stop` stops;
-- anything else asks "Geef opnieuw een naam:", and searches again.
+- `nee` (or anything else) asks "Geef opnieuw een naam:", and searches again.
 
 When you don't answer in time, the bot stops asking and does not post the poll. The poll is an embed titled `Poll`, tagging the chosen deputies, with the reactions :thumbsup: (agree), :thinking: (neutral) and :thumbsdown: (disagree).
 
@@ -326,6 +326,7 @@ Makes the bot add a reaction to a message in a channel, for example to correct a
   - `channel name`: the name of the channel without `#`.
   - `message number`: counted from the most recent message of that channel, starting at 1.
   - `emoji`: a standard emoji or `:name:`. An unknown emoji answers "De emoji(...) geen bestaande emoji!".
+  - A message number below 1, an unknown channel or a channel with fewer messages answers "Dat getal is te klein, het moet groter dan 0 zijn!", "Kanaal(...) kon niet gevonden worden." or "Bericht(...) bestaat niet in kanaal(...).", and marks your message with :x:.
 - **Who:** `DiscordAdmin`, `Deputy`, `Administrator`, `TournamentDirectors`
 - **Example:** `nlbe react toernooi-aanmelden 1 :two:`, `nlbe react polls 4 :tada:`
 
@@ -359,5 +360,4 @@ Things that look inconsistent in the current code, written down so they can be j
 
 - **Short and ambiguous aliases.** Many commands have every prefix of their name as an alias (`v`, `ve`, `ver`, ... for `removereaction`, `r` for `react`, `s` for `user`, `t` for `tournament`).
 - **`nlbe user` example.** The help text of `nlbe user` gives `nlbe gebruiker 1` as an example for an ID, but a number without `-i` is a search term for the name. Use `nlbe user -i 1`.
-- **`nlbe deputypoll` question.** The question says "( ja / nee )", but the answer that stops the command is `stop`; any other answer, including `nee`, asks for another name.
 - **Wargaming tournaments.** `nlbe tournaments` shows the Wargaming tournaments, not the sign-ups in Discord; those are shown by `nlbe teams`.
