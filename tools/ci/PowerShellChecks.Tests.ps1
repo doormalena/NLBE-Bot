@@ -228,6 +228,54 @@ Describe 'Invoke-PowerShellTest' {
 	}
 }
 
+Describe 'Invoke-PowerShellTest with test files' {
+	BeforeAll {
+		$script:suite = Join-Path $script:root 'suite'
+		New-Item -ItemType Directory -Force $script:suite | Out-Null
+		Set-Content -LiteralPath (Join-Path $script:suite 'Get-Value.ps1') -Value 'function Get-Value { 42 }'
+		$test = @'
+BeforeAll { . (Join-Path $PSScriptRoot 'Get-Value.ps1') }
+Describe 'Get-Value' {
+	It 'returns 42' { Get-Value | Should -Be 42 }
+	It 'is not 1' { Get-Value | Should -Not -Be 1 }
+}
+'@
+		Set-Content -LiteralPath (Join-Path $script:suite 'Get-Value.Tests.ps1') -Value $test
+	}
+
+	It 'runs the tests and writes the results and the Sonar coverage of the scripts' {
+		# Arrange.
+		$output = Join-Path $script:suite 'out'
+
+		# Act.
+		$result = Invoke-PowerShellTest -Root $script:suite -OutputFolder $output -Verbosity None
+
+		# Assert.
+		$result.Total | Should -Be 2
+		$result.Failed | Should -Be 0
+		Test-Path (Join-Path $output 'powershell-test-results.xml') | Should -BeTrue
+		Test-Path (Join-Path $output 'powershell-coverage-jacoco.xml') | Should -BeTrue
+		$xml = [xml](Get-Content -LiteralPath (Join-Path $output 'powershell-sonar-coverage.xml') -Raw)
+		$xml.coverage.file.path | Should -Be 'Get-Value.ps1'
+		$xml.coverage.file.lineToCover.covered | Should -Be 'true'
+	}
+
+	It 'passes the check for a clean folder' {
+		# Act and assert.
+		{ Invoke-PowerShellCheck -Root $script:suite -OutputFolder (Join-Path $script:suite 'out2') -Verbosity None -InformationAction SilentlyContinue } | Should -Not -Throw
+	}
+
+	It 'fails the check for a script that does not parse' {
+		# Arrange.
+		$broken = Join-Path $script:root 'broken'
+		New-Item -ItemType Directory -Force $broken | Out-Null
+		Set-Content -LiteralPath (Join-Path $broken 'broken.ps1') -Value 'function {'
+
+		# Act and assert.
+		{ Invoke-PowerShellCheck -Root $broken -Verbosity None -InformationAction SilentlyContinue } | Should -Throw 'The PowerShell checks failed.'
+	}
+}
+
 Describe 'Test-CheckFailed' {
 	It 'is <Failed> for <Name>' -ForEach @(
 		@{ Name = 'a clean run'; Errors = 0; Warnings = 0; TestsFailed = 0; FailOnWarning = $false; Failed = $false }

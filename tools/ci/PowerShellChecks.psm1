@@ -97,7 +97,7 @@ function ConvertTo-SarifReport {
 
 	$rules = @{}
 	$results = foreach ($item in $Diagnostic) {
-		$level = if ($item.Severity -eq 'Error') { 'error' } else { 'warning' }
+		$level = if ($item.Severity -eq 'Warning') { 'warning' } else { 'error' }
 		$rules[$item.RuleName] = $level
 
 		$range = Get-DiagnosticRange $item
@@ -163,7 +163,7 @@ function ConvertTo-SonarIssueReport {
 		[ordered]@{
 			engineId        = 'PSScriptAnalyzer'
 			ruleId          = $item.RuleName
-			severity        = if ($item.Severity -eq 'Error') { 'MAJOR' } else { 'MINOR' }
+			severity        = if ($item.Severity -eq 'Warning') { 'MINOR' } else { 'MAJOR' }
 			type            = 'CODE_SMELL'
 			primaryLocation = [ordered]@{
 				message   = $item.Message
@@ -254,7 +254,7 @@ function Invoke-PowerShellAnalysis {
 
 	$diagnostics = @()
 	foreach ($file in Get-PowerShellFile -Root $rootPath) {
-		$arguments = @{ Path = $file.FullName; Severity = @('Error', 'Warning') }
+		$arguments = @{ Path = $file.FullName; Severity = @('ParseError', 'Error', 'Warning') }
 		if (Test-Path -LiteralPath $SettingsPath) { $arguments.Settings = $SettingsPath }
 		$diagnostics += @(Invoke-ScriptAnalyzer @arguments)
 	}
@@ -270,7 +270,7 @@ function Invoke-PowerShellAnalysis {
 	}
 
 	[pscustomobject]@{
-		Errors   = @($diagnostics | Where-Object Severity -EQ 'Error').Count
+		Errors   = @($diagnostics | Where-Object Severity -NE 'Warning').Count
 		Warnings = @($diagnostics | Where-Object Severity -EQ 'Warning').Count
 	}
 }
