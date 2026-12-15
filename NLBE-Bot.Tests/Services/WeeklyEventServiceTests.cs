@@ -48,6 +48,10 @@ public class WeeklyEventServiceTests
 				BotTest = BotTestChannelId,
 				General = GeneralChannelId,
 				WeeklyEvent = WeeklyEventChannelId
+			},
+			Features = new()
+			{
+				WeeklyEvent = true
 			}
 		});
 
@@ -263,6 +267,34 @@ public class WeeklyEventServiceTests
 	}
 
 	[TestMethod]
+	public async Task IsRecentWeeklyEventTankAsync_ReturnsTrue_WhenTheTankIsOneOfTheRecentEventsWithoutRegardToCase()
+	{
+		// Arrange.
+		IDiscordMessage recentEvent = WeeklyEventMessage("Tiger I");
+		_weeklyEventChannelMock!.GetMessagesAsync(4).Returns([recentEvent]);
+
+		// Act.
+		bool recent = await _service!.IsRecentWeeklyEventTankAsync("tiger i", _weeklyEventChannelMock);
+
+		// Assert.
+		Assert.IsTrue(recent);
+	}
+
+	[TestMethod]
+	public async Task IsRecentWeeklyEventTankAsync_ReturnsFalse_WhenTheTankWasNotUsedRecently()
+	{
+		// Arrange.
+		IDiscordMessage recentEvent = WeeklyEventMessage("Tiger I");
+		_weeklyEventChannelMock!.GetMessagesAsync(4).Returns([recentEvent]);
+
+		// Act.
+		bool recent = await _service!.IsRecentWeeklyEventTankAsync("Panther", _weeklyEventChannelMock);
+
+		// Assert.
+		Assert.IsFalse(recent);
+	}
+
+	[TestMethod]
 	public async Task StartRandomWeeklyEvent_TellsTheWinner_WhenTheWinnerDidNotChoose()
 	{
 		// Arrange.
@@ -376,6 +408,47 @@ public class WeeklyEventServiceTests
 		// Assert.
 		Assert.AreSame(message, _service.DiscordMessage);
 		Assert.AreEqual("Tiger I", _service.WeeklyEvent!.Tank);
+	}
+
+	[TestMethod]
+	public async Task ReadWeeklyEvent_LoadsTheLatestEventOfTheBot_WhenTheLastMessageIsNotTheEvent()
+	{
+		// Arrange.
+		IDiscordMessage remark = Substitute.For<IDiscordMessage>();
+		remark.Author.Id.Returns(99UL);
+		remark.Embeds.Returns([]);
+		IDiscordMessage embedOfSomeoneElse = WeeklyEventMessage("Maus");
+		embedOfSomeoneElse.Author.Id.Returns(99UL);
+		IDiscordMessage newest = WeeklyEventMessage("Tiger I");
+		IDiscordMessage older = WeeklyEventMessage("Leopard 1");
+		_weeklyEventChannelMock!.GetMessagesAsync(1).Returns([remark]);
+		_weeklyEventChannelMock.GetMessagesAsync(Arg.Is<int>(i => i > 1)).Returns([remark, embedOfSomeoneElse, newest, older]);
+
+		// Act.
+		await _service!.ReadWeeklyEvent(_guildMock!);
+
+		// Assert.
+		Assert.AreSame(newest, _service.DiscordMessage);
+		Assert.AreEqual("Tiger I", _service.WeeklyEvent!.Tank);
+		VerifyLogged(LogLevel.Warning, "is not the weekly event; looking for it");
+	}
+
+	[TestMethod]
+	public async Task ReadWeeklyEvent_LogsError_WhenNoRecentMessageIsTheEvent()
+	{
+		// Arrange.
+		IDiscordMessage remark = Substitute.For<IDiscordMessage>();
+		remark.Author.Id.Returns(99UL);
+		remark.Embeds.Returns([]);
+		_weeklyEventChannelMock!.GetMessagesAsync(Arg.Any<int>()).Returns([remark]);
+
+		// Act.
+		await _service!.ReadWeeklyEvent(_guildMock!);
+
+		// Assert.
+		Assert.IsNull(_service.WeeklyEvent);
+		Assert.IsNull(_service.DiscordMessage);
+		VerifyLogged(LogLevel.Error, "No weekly event message found in the last");
 	}
 
 	[TestMethod]
@@ -565,6 +638,22 @@ public class WeeklyEventServiceTests
 		// Assert.
 		Assert.IsEmpty(result);
 		VerifyLogged(LogLevel.Warning, "Vehicle 7 of replay");
+	}
+
+	[TestMethod]
+	public async Task GetStringForWeeklyEvent_ReturnsNothingAndReadsNothing_WhenTheFeatureIsOff()
+	{
+		// Arrange.
+		IOptions<BotOptions> options = Options.Create(new BotOptions() { ChannelIds = new() { WeeklyEvent = WeeklyEventChannelId } });
+		WeeklyEventService service = new(_userServiceMock!, _botStateMock!, _loggerMock!, options, _vehiclesRepositoryMock!);
+
+		// Act.
+		string result = await service.GetStringForWeeklyEvent(_guildMock!, new WotInspectorBattle());
+
+		// Assert.
+		Assert.AreEqual(string.Empty, result);
+		await _weeklyEventChannelMock!.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
+		await _vehiclesRepositoryMock!.DidNotReceiveWithAnyArgs().GetByIdAsync(default);
 	}
 
 	[TestMethod]

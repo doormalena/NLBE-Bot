@@ -19,5 +19,7 @@ internal interface IWeeklyEventService
 
 	public Task<bool> CreateNewWeeklyEvent(string tank, IDiscordChannel weeklyEventChannel);
 
+	public Task<bool> IsRecentWeeklyEventTankAsync(string tank, IDiscordChannel weeklyEventChannel);
+
 	public Task<bool> StartRandomWeeklyEvent(IDiscordGuild guild, RandomTankReason reason);
 }

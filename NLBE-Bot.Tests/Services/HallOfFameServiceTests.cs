@@ -179,6 +179,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		Assert.AreEqual("Replayobject was null.", result.Item1);
+		await _messageServiceMock.Received(1).SendMessage(Arg.Any<IDiscordChannel>(), Arg.Any<IDiscordMember>(), Arg.Any<string>(), Constants.REPLAY_NOT_READ_MESSAGE);
 		Assert.IsNull(result.Item2);
 		_loggerMock.Received(1).Log(
 			LogLevel.Warning,
@@ -589,7 +590,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await tierMessage.DidNotReceiveWithAnyArgs().ModifyAsync(default(IDiscordEmbed)!);
-		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", "**Het bericht van de tier van de replay kon niet gevonden worden!**");
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", "**Het bericht van de tier van de replay kon niet gevonden worden! De bot probeert het later nog een keer.**");
 		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(v => v.ToString()!.Contains("nlbe migratehof")), null, Arg.Any<Func<object, Exception?, string>>());
 	}
 
@@ -719,6 +720,23 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		Assert.IsNull(hof);
+	}
+
+	[TestMethod]
+	public async Task EditHOFMessage_KeepsTheTierOfTheMessage_WhenNoEntriesRemain()
+	{
+		// Arrange.
+		IDiscordMessage message = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 4000)]));
+		List<Tuple<string, List<TankHof>>> hof = [new("Tiger II", [])];
+
+		// Act.
+		await _service.EditHOFMessage(message, hof);
+
+		// Assert.
+		IDiscordEmbed embed = GetModifiedEmbed(message);
+		Assert.AreEqual(TierTitle(8), embed.Title);
+		Assert.IsEmpty(embed.Fields);
+		Assert.HasCount(1, _service.GetTierMessages(8, [AsReceivedFromDiscord(embed)]));
 	}
 
 	[TestMethod]
@@ -904,6 +922,35 @@ public class HallOfFameServiceTests
 	}
 
 	[TestMethod]
+	public async Task HofAfterUpload_MarksTheUploadToBeCheckedAgain_WhenTheHallOfFameCouldNotBeChangedTheFirstTime()
+	{
+		// Arrange.
+		_uploadMessageMock.Reactions.Returns([]);
+
+		// Act.
+		await _service.HofAfterUpload(new(HallOfFameService.RetryableResult, _replyMessageMock), _uploadMessageMock);
+
+		// Assert.
+		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.RETRY_REACTION));
+		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Any<IDiscordEmoji>());
+	}
+
+	[TestMethod]
+	public async Task HofAfterUpload_ReplacesTheRetryReactionWithAnError_WhenTheHallOfFameCouldNotBeChangedAgain()
+	{
+		// Arrange.
+		IDiscordMessage retried = CreateUpload(BotJoinedAt.AddDays(5), Constants.RETRY_REACTION);
+
+		// Act.
+		await _service.HofAfterUpload(new(HallOfFameService.RetryableResult, _replyMessageMock), retried);
+
+		// Assert.
+		await retried.Received(1).DeleteReactionsEmojiAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.RETRY_REACTION));
+		await retried.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.ERROR_REACTION));
+		await retried.Received(1).CreateReactionAsync(Arg.Any<IDiscordEmoji>());
+	}
+
+	[TestMethod]
 	public async Task HofAfterUpload_ReactsThumbsUpAndKeepsTheResult_WhenReplayIsInHallOfFame()
 	{
 		// Arrange.
@@ -965,6 +1012,59 @@ public class HallOfFameServiceTests
 		// Assert.
 		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", Arg.Is<string>(s => s!.Contains("kon niet aangepast worden")));
 		await _messageServiceMock.DidNotReceiveWithAnyArgs().SayReplayIsWorthy(default!, default!, default!, default, default!, default!);
+	}
+
+	[TestMethod]
+	public async Task ProcessUpload_MarksTheUploadToBeCheckedAgain_WhenTheHallOfFameCannotBeEdited()
+	{
+		// Arrange.
+		_attachmentMock.FileName.Returns("battle.wotbreplay");
+		_uploadMessageMock.Attachments.Returns([_attachmentMock]);
+		_uploadMessageMock.Reactions.Returns([]);
+		ArrangeReplay(CreateBattle("new", 5000));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 4000)]));
+		tierMessage.ModifyAsync(Arg.Any<IDiscordEmbed>()).ThrowsAsync(new InvalidOperationException("boom"));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await _service.ProcessUpload(_guildMock, _masteryReplaysChannelMock, _uploadMessageMock, _memberMock);
+
+		// Assert.
+		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.RETRY_REACTION));
+		await _uploadMessageMock.DidNotReceive().CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == Constants.ERROR_REACTION));
+	}
+
+	[TestMethod]
+	public async Task Handle_TellsTheMemberToActAndNotThatTheBotRetries_WhenTheHallOfFameCannotBeEditedAgain()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", 5000));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 4000)]));
+		tierMessage.ModifyAsync(Arg.Any<IDiscordEmbed>()).ThrowsAsync(new InvalidOperationException("boom"));
+		ArrangeHallOfFame(tierMessage);
+		IDiscordMessage retried = CreateUpload(BotJoinedAt.AddDays(5), Constants.RETRY_REACTION);
+
+		// Act.
+		await _service.Handle(string.Empty, _attachmentMock, _masteryReplaysChannelMock, _guildMock, _memberMock, retried);
+
+		// Assert.
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", "**De Hall Of Fame kon niet aangepast worden! Vraag een moderator om hulp of plaats de replay later opnieuw.**");
+	}
+
+	[TestMethod]
+	public async Task Handle_TellsTheMemberTheBotRetries_WhenTheHallOfFameCannotBeEditedTheFirstTime()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", 5000));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 4000)]));
+		tierMessage.ModifyAsync(Arg.Any<IDiscordEmbed>()).ThrowsAsync(new InvalidOperationException("boom"));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", "**De Hall Of Fame kon niet aangepast worden! De bot probeert het later nog een keer.**");
 	}
 
 	[TestMethod]
@@ -1384,6 +1484,26 @@ public class HallOfFameServiceTests
 		Assert.AreEqual(1, result!.UploadsProcessed);
 		await _messageServiceMock.Received(1).ConfirmCommandExecuting(missed);
 		await _messageServiceMock.Received(1).ConfirmCommandExecuting(Arg.Any<IDiscordMessage>());
+	}
+
+	[TestMethod]
+	public async Task ProcessMissedUploads_ChecksUploadsMarkedToBeCheckedAgain()
+	{
+		// Arrange.
+		ArrangeUploader(NlbeRoleId);
+		IDiscordMessage retry = CreateUpload(BotJoinedAt.AddDays(5), Constants.RETRY_REACTION);
+		IDiscordMessage failed = CreateUpload(BotJoinedAt.AddDays(6), Constants.ERROR_REACTION);
+		ArrangeMasteryReplays(retry, failed);
+		ArrangeReplay(CreateBattle("u1", 5000));
+		ArrangeHallOfFame(CreateTierMessage(8, 1));
+
+		// Act.
+		HofRestoreResult? result = await _service.ProcessMissedUploads(_guildMock, BotJoinedAt.AddDays(2), BotJoinedAt.AddDays(10));
+
+		// Assert.
+		Assert.AreEqual(1, result!.UploadsProcessed);
+		await _messageServiceMock.Received(1).ConfirmCommandExecuting(retry);
+		await _messageServiceMock.DidNotReceive().ConfirmCommandExecuting(failed);
 	}
 
 	[TestMethod]
