@@ -17,4 +17,9 @@ internal interface IMessageEventHandler
 	/// </summary>
 	/// <param name="now">When the check started; uploads from then on are handled as they come in.</param>
 	public Task CatchUpUploads(IDiscordGuild guild, DateTimeOffset now);
+
+	/// <summary>
+	/// Logs the tournament sign-ups that were made while the bot was offline or events were ignored (only when the Tournaments feature is on).
+	/// </summary>
+	public Task CatchUpTournamentSignUps(IDiscordGuild guild);
 }

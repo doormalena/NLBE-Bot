@@ -422,6 +422,24 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	}
 
 	/// <summary>
+	/// Logs the tournament sign-ups that were made while the bot was offline or while events were ignored. Only when the
+	/// Tournaments feature is on.
+	/// </summary>
+	public async Task CatchUpTournamentSignUps(IDiscordGuild guild)
+	{
+		await ExecuteIfAllowedAsync("Startup:MissedTournamentSignUps", guild, async () =>
+		{
+			if (!_options.Features.Tournaments)
+			{
+				LogFeatureDisabled(nameof(FeaturesOptions.Tournaments), "Catch-up of tournament sign-ups");
+				return;
+			}
+
+			_ = await _tournamentService.CatchUpSignUps(guild);
+		}, channelId: _options.ChannelIds.TournamentSignUp);
+	}
+
+	/// <summary>
 	/// Accepts the rules for everyone who reacted with <see cref="RulesReadEmoji"/> on the rules message, and removes their reactions.
 	/// </summary>
 	/// <returns>How many members (not bots) reacted.</returns>

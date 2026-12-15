@@ -1070,7 +1070,7 @@ public class MessageEventHandlerTests
 			Arg.Any<Func<object, Exception?, string>>());
 	}
 
-	#region CatchUpRulesAcceptances / CatchUpUploads
+	#region CatchUpRulesAcceptances / CatchUpUploads / CatchUpTournamentSignUps
 
 	private static readonly DateTimeOffset CatchUpStarted = new(2026, 12, 13, 20, 0, 0, TimeSpan.Zero);
 
@@ -1257,6 +1257,54 @@ public class MessageEventHandlerTests
 			Arg.Is<object>(o => o.ToString()!.Contains("Could not accept the rules for FailingUser: they must react again, or a moderator must give them the Members role.")),
 			exception,
 			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task CatchUpTournamentSignUps_CatchesUpTheSignUps_WhenTournamentsAreEnabled()
+	{
+		// Arrange.
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+
+		// Act.
+		await _handler.CatchUpTournamentSignUps(_guildMock);
+
+		// Assert.
+		await _tournamentServiceMock.Received(1).CatchUpSignUps(_guildMock);
+	}
+
+	[TestMethod]
+	public async Task CatchUpTournamentSignUps_DoesNothing_WhenTournamentsAreDisabled()
+	{
+		// Arrange.
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		_options.Value.Features.Tournaments = false;
+
+		// Act.
+		await _handler.CatchUpTournamentSignUps(_guildMock);
+
+		// Assert.
+		await _tournamentServiceMock.DidNotReceiveWithAnyArgs().CatchUpSignUps(default!);
+		_loggerMock.Received(1).Log(
+			LogLevel.Debug,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.Contains("the Tournaments feature is disabled")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task CatchUpTournamentSignUps_DoesNothing_WhenEventsAreIgnored()
+	{
+		// Arrange.
+		IBotState botState = Substitute.For<IBotState>();
+		botState.IgnoreEvents.Returns(true);
+		_handler.Register(_discordClientMock, botState);
+
+		// Act.
+		await _handler.CatchUpTournamentSignUps(_guildMock);
+
+		// Assert.
+		await _tournamentServiceMock.DidNotReceiveWithAnyArgs().CatchUpSignUps(default!);
 	}
 
 	#endregion

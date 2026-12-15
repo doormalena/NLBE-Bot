@@ -3082,7 +3082,7 @@ public class BotCommandsTests
 		IDiscordMessage signUp = Substitute.For<IDiscordMessage>();
 		signUp.GetReactionsAsync(Arg.Any<IDiscordEmoji>()).Returns([reactingUser]);
 		signUp.Author.Returns(author);
-		signUp.Timestamp.Returns(new DateTimeOffset(2026, 5, 6, 10, 0, 0, TimeSpan.Zero));
+		signUp.Timestamp.Returns(new DateTimeOffset(new DateTime(2026, 5, 6, 10, 0, 0, DateTimeKind.Local)).ToUniversalTime());
 		IDiscordChannel signUpChannel = Substitute.For<IDiscordChannel>();
 		signUpChannel.Name.Returns("toernooi-aanmelden");
 		signUpChannel.Id.Returns(900UL);

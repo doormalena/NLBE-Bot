@@ -80,7 +80,7 @@ Only the sign-up messages posted by the bot are logged. A sign-up message that a
 
 When a member removes their reaction, the bot removes their line from the log (matched on name and emoji, within the log entries of that sign-up message). If that was the last reaction with that emoji, the bot puts its own reaction back, so the tier stays available. When the sign-up message itself is deleted, the bot removes all log lines of that message.
 
-The bot does not catch up on sign-ups: reactions made while the bot is offline, or while events are ignored (`nlbe ignore events`), are not logged. The log is also only read for the latest 100 messages: older entries are not found, deleted or shown.
+Reactions made while the bot was offline, or while events were ignored (`nlbe ignore events`), are caught up when the server becomes available again (startup, or a reconnect with a new session; see [Catching up after downtime](user-management.md#catching-up-after-downtime)), only when the `Tournaments` feature is on. The bot looks at the latest 5 messages in the sign-up channel that it posted itself, and writes a log line for every reaction with a tier emoji (not from a bot) that has no line yet (matched on user ID and tier within the log lines of that announcement). The catch-up is bounded on purpose: a sign-up on an announcement older than the latest 5 messages, or older than the oldest of the 100 log messages that can be read, is not caught up. It also does not remove log lines: a member who withdrew their reaction while the bot was offline stays in the log until the reaction is removed again or a moderator uses `removereaction`. The log is only read for the latest 100 messages: older entries are not found, deleted or shown.
 
 ### The log channel
 
@@ -94,7 +94,7 @@ Example: `5-03-2026 20:05:09|Teams|Piet|6️⃣|Jan|123456789012345678`.
 
 | Part | Meaning |
 |---|---|
-| `date` | The date and time (local time of the server, format `d-MM-yyyy H:mm:ss`) of the sign-up message in the sign-up channel, not of the click. All sign-ups for one announcement share the same date, and that is how they are matched with it. |
+| `date` | The date and time (local time of the server, format `d-MM-yyyy H:mm:ss`) of the sign-up message in the sign-up channel, not of the click. All sign-ups for one announcement share the same date, and that is how they are matched with it. Discord timestamps are UTC, so every read and write of the log converts the message time to local time first; the server does not have to run on UTC. |
 | `Teams` | The kind of line. Other lines in the log channel are ignored by the tournament code. |
 | display name | The display name of the member at the moment of the sign-up (markdown is escaped). |
 | tier emoji | The emoji they clicked, as the emoji itself (for example a keycap digit). |
@@ -118,7 +118,7 @@ Examples: `nlbe teams` and `nlbe teams 1` show the latest tournament, `nlbe team
 The number counts all messages in the sign-up channel, not just announcements. The bot then does one of two things:
 
 - When the message was posted by the bot, it takes the log lines with the date of that message. It posts an embed titled `Teams` with the description `Organisator: <name>` and a field `Tier :six:` (and so on) for each tier, with a numbered list of the participants. With more than one tier, an extra field `Alle deelnemers (<n>):` lists every participant once, including the organiser. When nobody signed up, the bot posts no embed.
-- When the message was posted by someone else, it reads the reactions on that message and posts an embed titled `Teams` with a field per tier emoji, and `Geen teams` when there are none. A member who signed up in more than one tier is marked in each of those tiers: a name in `code` format when the member is in exactly two tiers, **bold** when only in that tier, plain when in three or more. Then the stored display name is shown, not the current one.
+- When the message was posted by someone else, it reads the reactions on that message instead of the log, and shows them in the same embed, with the author of the message as organiser. When there are no tier reactions, the bot posts no embed. A member who signed up in more than one tier is marked in each of those tiers: a name in `code` format when the member is in exactly two tiers, **bold** when only in that tier, plain when in three or more. Then the stored display name is shown, not the current one.
 
 Answers for wrong input:
 
@@ -139,7 +139,7 @@ nlbe tagteams [<message>]
 
 Run it in the channel where the message must be posted. The bot deletes your command, reads the teams of the latest sign-up message (like `teams 1`), and posts one message in that channel that mentions the organiser and every participant once, in bold, followed by your text (the optional `message`, all remaining words). Example: `nlbe tagteams We starten over 5 minuten!`.
 
-Answers: `**De teams konden niet geladen worden.**`, `**De mentions konden niet geladen worden.**` and `**Er konden geen mentions geladen worden.**` (nobody to tag, for example no sign-ups yet). A member who left the server is mentioned by name with an `@` in front of it, without a real mention. `tagteams` only works for a sign-up message of the bot: for a hand-made message the bot shows the teams from the reactions and then answers with `**Er konden geen mentions geladen worden.**`.
+Answers: `**De teams konden niet geladen worden.**`, `**De mentions konden niet geladen worden.**` and `**Er konden geen mentions geladen worden.**` (nobody to tag, for example no sign-ups yet). A member who left the server is mentioned by name with an `@` in front of it, without a real mention. For a sign-up message that someone posted by hand, `tagteams` tags the members who reacted with a tier emoji, like `teams` reads them.
 
 ### Showing Wargaming tournaments
 

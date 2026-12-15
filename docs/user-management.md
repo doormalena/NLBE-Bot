@@ -334,7 +334,8 @@ flowchart TD
     again --> rules
     report --> rules["Rules channel: :ok: reactions that are still there<br/>→ normal rules acceptance"]
     rules --> uploads["Mastery replays: uploads without 👍, 👎 or ❌<br/>since the last check → normal Hall of Fame check"]
-    uploads --> done(["Information log per part"])
+    uploads --> signups["Tournament sign-up channel (Tournaments feature only):<br/>reactions on the latest announcements of the bot<br/>that are not in the log yet → written to the log"]
+    signups --> done(["Information log per part"])
 ```
 
 Notes:
@@ -347,6 +348,7 @@ Notes:
 - The bot removes the `:ok:` reaction once it has handled it, so an `:ok:` that is still on a rules message was missed.
 - Missed uploads are read from `IBotState.LastMissedUploadsCheck` (the first time: since the bot joined the server), up to the moment the check started; later uploads are handled as they come in. The moment is only saved when the check succeeded. While the Hall of Fame still has tier messages of another bot, the check is skipped with a warning to run `nlbe migratehof` first, so the uploads are checked after the migration.
 - Uploads that are being checked right now, and registrations that are running, are not started a second time.
+- Missed tournament sign-ups are only caught up when the `Tournaments` feature is on; see [Signing up](tournaments-and-polls.md#signing-up).
 
 ## Configuration
 

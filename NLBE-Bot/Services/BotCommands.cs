@@ -951,7 +951,8 @@ internal class BotCommands(IDiscordClient discordClient,
 	{
 		IReadOnlyList<IDiscordMessage> logMessages = await logChannel.GetMessagesAsync(100);
 		Dictionary<DateTime, List<IDiscordMessage>> sortedMessages = _discordMessageUtils.SortMessages(logMessages);
-		string messageDate = theMessage.Timestamp.ConvertToDate();
+		// The log dates are written in local time, so compare in local time too.
+		string messageDate = theMessage.Timestamp.LocalDateTime.ConvertToDate();
 		List<IDiscordMessage>? logOfTheDay = sortedMessages.Where(sorted => sorted.Key.ConvertToDate().Equals(messageDate)).Select(sorted => sorted.Value).FirstOrDefault();
 
 		if (logOfTheDay == null)

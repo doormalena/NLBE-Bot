@@ -368,7 +368,7 @@ public class TournamentServiceTests
 	{
 		// Arrange.
 		IDiscordChannel channel = SetupTeamChannels();
-		DateTimeOffset postedAt = new(2026, 5, 1, 20, 0, 0, TimeSpan.Zero);
+		DateTimeOffset postedAt = new DateTimeOffset(new DateTime(2026, 5, 1, 20, 0, 0, DateTimeKind.Local)).ToUniversalTime();
 		IDiscordMessage signUpMessage = CreateMessage(BotUserId, postedAt, string.Empty);
 		_signUpChannelMock!.GetMessagesAsync(1).Returns([signUpMessage]);
 		string tier6 = Emoj.GetName(6);
@@ -384,8 +384,8 @@ public class TournamentServiceTests
 		_logChannelMock!.GetMessagesAsync(100).Returns(logMessages);
 		_discordMessageUtilsMock!.SortMessages(logMessages).Returns(new Dictionary<DateTime, List<IDiscordMessage>>
 		{
-			[postedAt.DateTime.AddDays(-1)] = [],
-			[postedAt.DateTime] = logEntries,
+			[postedAt.LocalDateTime.AddDays(-1)] = [],
+			[postedAt.LocalDateTime] = logEntries,
 		});
 
 		// Act.
@@ -406,7 +406,7 @@ public class TournamentServiceTests
 	{
 		// Arrange.
 		IDiscordChannel channel = SetupTeamChannels();
-		DateTimeOffset postedAt = new(2026, 5, 1, 20, 0, 0, TimeSpan.Zero);
+		DateTimeOffset postedAt = new DateTimeOffset(new DateTime(2026, 5, 1, 20, 0, 0, DateTimeKind.Local)).ToUniversalTime();
 		IDiscordMessage signUpMessage = CreateMessage(BotUserId, postedAt, string.Empty);
 		_signUpChannelMock!.GetMessagesAsync(1).Returns([signUpMessage]);
 		IReadOnlyList<IDiscordMessage> logMessages = [];
@@ -423,7 +423,7 @@ public class TournamentServiceTests
 	}
 
 	[TestMethod]
-	public async Task ReadTeams_ShowsTeamsFromTheReactions_WhenSomeoneElsePostedTheSignUpMessage()
+	public async Task ReadTeams_ReturnsTheTeamsFromTheReactionsWithoutPostingThem_WhenSomeoneElsePostedTheSignUpMessage()
 	{
 		// Arrange.
 		IDiscordChannel channel = SetupTeamChannels();
@@ -452,13 +452,11 @@ public class TournamentServiceTests
 
 		// Assert.
 		Assert.IsNotNull(result);
-		Assert.IsEmpty(result);
-		await _messageServiceMock!.Received(1).CreateEmbed(channel, Arg.Is<EmbedOptions>(options =>
-			options.Title == "Teams" &&
-			options.Description.Length == 0 &&
-			options.Fields.Count == 1 &&
-			options.Fields[0].Name == "Tier " + Emoj.GetName(8) &&
-			options.Fields[0].Value == "1. Alice" + Environment.NewLine + "2. bob" + Environment.NewLine), Arg.Any<IDiscordMessage?>());
+		Assert.HasCount(1, result);
+		Assert.AreEqual(8, result[0].Index);
+		Assert.AreEqual("Organisator", result[0].Organisator);
+		CollectionAssert.AreEqual(new List<Tuple<ulong, string>> { new(11, "Alice"), new(12, "bob") }, result[0].Deelnemers);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!, default);
 	}
 
 	[TestMethod]
@@ -489,17 +487,19 @@ public class TournamentServiceTests
 		_userServiceMock!.GetDiscordMember(_guildMock, 5).Returns(organiser);
 
 		// Act.
-		await _service!.ReadTeams(channel, _memberMock!, "NLBE", []);
+		List<Tier>? teams = await _service!.ReadTeams(channel, _memberMock!, "NLBE", []);
 
 		// Assert.
-		await _messageServiceMock!.Received(1).CreateEmbed(channel, Arg.Is<EmbedOptions>(options =>
-			options.Fields.Count == 2 &&
-			options.Fields.Any(field => field.Name == "Tier " + Emoj.GetName(8) && field.Value == "1. `Alice`" + Environment.NewLine + "2. **Bob**" + Environment.NewLine) &&
-			options.Fields.Any(field => field.Name == "Tier " + Emoj.GetName(9) && field.Value == "1. `Alice`" + Environment.NewLine)), Arg.Any<IDiscordMessage?>());
+		Assert.IsNotNull(teams);
+		Assert.HasCount(2, teams);
+		Assert.IsTrue(teams.All(team => team.IsEditedWithRedundance()));
+		Tier tier8Team = teams.Single(team => team.TierNummer == Emoj.GetName(8));
+		Assert.IsTrue(tier8Team.Deelnemers.Any(user => user.Item1 == 11 && user.Item2.StartsWith('`')));
+		Assert.IsTrue(tier8Team.Deelnemers.Any(user => user.Item1 == 12 && user.Item2.StartsWith("**")));
 	}
 
 	[TestMethod]
-	public async Task ReadTeams_SaysThereAreNoTeams_WhenTheSignUpMessageHasNoTierReactions()
+	public async Task ReadTeams_ReturnsNoTeams_WhenTheSignUpMessageHasNoTierReactions()
 	{
 		// Arrange.
 		IDiscordChannel channel = SetupTeamChannels();
@@ -508,11 +508,38 @@ public class TournamentServiceTests
 		_discordMessageUtilsMock!.SortReactions(signUpMessage).Returns([]);
 
 		// Act.
-		await _service!.ReadTeams(channel, _memberMock!, "NLBE", []);
+		List<Tier>? result = await _service!.ReadTeams(channel, _memberMock!, "NLBE", []);
 
 		// Assert.
-		await _messageServiceMock!.Received(1).CreateEmbed(channel, Arg.Is<EmbedOptions>(options =>
-			options.Description == "Geen teams" && options.Fields.Count == 0), Arg.Any<IDiscordMessage?>());
+		Assert.IsNotNull(result);
+		Assert.IsEmpty(result);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!, default);
+	}
+
+	[TestMethod]
+	public async Task ReadTeams_FindsTheLogEntries_WhenTheServerIsNotOnUtc()
+	{
+		// Arrange. Discord timestamps are UTC, the log is written in local time: the same moment must match.
+		IDiscordChannel channel = SetupTeamChannels();
+		DateTimeOffset localPostedAt = new(new DateTime(2026, 7, 1, 0, 30, 0, DateTimeKind.Local));
+		IDiscordMessage signUpMessage = CreateMessage(BotUserId, localPostedAt.ToUniversalTime(), string.Empty);
+		_signUpChannelMock!.GetMessagesAsync(1).Returns([signUpMessage]);
+		string tier8 = Emoj.GetName(8);
+		IDiscordMessage entry = CreateMessage(BotUserId, localPostedAt, "1-07-2026 0:30:00|Teams|Alice|" + tier8 + "|Org|111");
+		IReadOnlyList<IDiscordMessage> logMessages = [entry];
+		_logChannelMock!.GetMessagesAsync(100).Returns(logMessages);
+		_discordMessageUtilsMock!.SortMessages(logMessages).Returns(new Dictionary<DateTime, List<IDiscordMessage>>
+		{
+			[new DateTime(2026, 7, 1, 0, 30, 0, DateTimeKind.Local)] = [entry],
+		});
+
+		// Act.
+		List<Tier>? result = await _service!.ReadTeams(channel, _memberMock!, "NLBE", []);
+
+		// Assert.
+		Assert.IsNotNull(result);
+		Assert.HasCount(1, result);
+		Assert.AreEqual(tier8, result[0].TierNummer);
 	}
 
 	[TestMethod]
@@ -538,6 +565,104 @@ public class TournamentServiceTests
 		// Assert.
 		Assert.IsNotNull(result);
 		CollectionAssert.AreEqual(new List<string> { "<@10>", "<@20>", "@Carol", "@Nobody" }, result);
+	}
+
+	[TestMethod]
+	public async Task CatchUpSignUps_LogsOnlyTheMissingSignUps_OfTheBotsAnnouncements()
+	{
+		// Arrange.
+		SetupTeamChannels();
+		string tier8 = Emoj.GetName(8);
+		string tier9 = Emoj.GetName(9);
+		string notATier = ":smile:";
+		DateTimeOffset postedAt = new DateTimeOffset(new DateTime(2026, 5, 1, 20, 0, 0, DateTimeKind.Local)).ToUniversalTime();
+		IDiscordEmoji emoji8 = CreateEmoji(tier8);
+		IDiscordEmoji emoji9 = CreateEmoji(tier9);
+		IDiscordEmoji smile = CreateEmoji(notATier);
+		IDiscordMessage announcement = CreateMessage(BotUserId, postedAt, string.Empty);
+		IReadOnlyList<IDiscordReaction> reactions = [CreateReaction(emoji8), CreateReaction(emoji9), CreateReaction(smile)];
+		announcement.Reactions.Returns(reactions);
+		IDiscordUser logged = CreateUser(11, "logged");
+		IDiscordUser missing = CreateUser(12, "missing");
+		IDiscordUser bot = CreateUser(BotUserId, "bot");
+		bot.IsBot.Returns(true);
+		announcement.GetReactionsAsync(emoji8).Returns([bot, logged, missing]);
+		announcement.GetReactionsAsync(emoji9).Returns([bot, logged]);
+		IDiscordMessage byHand = CreateMessage(5, postedAt, string.Empty);
+		IDiscordMessage older = CreateMessage(BotUserId, postedAt.AddDays(-1), string.Empty);
+		IReadOnlyList<IDiscordReaction> olderReactions = [CreateReaction(emoji8)];
+		older.Reactions.Returns(olderReactions);
+		_signUpChannelMock!.GetMessagesAsync(5).Returns([byHand, announcement, older]);
+		IDiscordMessage entry = CreateMessage(BotUserId, postedAt, "1-05-2026 20:00:00|Teams|Logged|" + tier8 + "|Org|11");
+		IDiscordMessage otherEntry = CreateMessage(BotUserId, postedAt, "1-05-2026 20:00:00|Other|x|" + tier8 + "|Org|12");
+		IReadOnlyList<IDiscordMessage> logMessages = [entry, otherEntry];
+		_logChannelMock!.GetMessagesAsync(100).Returns(logMessages);
+		_discordMessageUtilsMock!.SortMessages(logMessages).Returns(new Dictionary<DateTime, List<IDiscordMessage>>
+		{
+			[postedAt.LocalDateTime] = [entry, otherEntry],
+		});
+		_discordMessageUtilsMock.GetDiscordEmoji(Arg.Any<string>()).Returns(call => call.Arg<string>() == tier8 ? emoji8 : call.Arg<string>() == tier9 ? emoji9 : smile);
+		announcement.GetReactionsAsync(emoji8).Returns([bot, logged, missing]);
+		IDiscordMessage reloaded = CreateMessage(BotUserId, postedAt, string.Empty);
+		reloaded.Embeds.Returns([]);
+		reloaded.Channel.Guild.Returns(_guildMock);
+		_signUpChannelMock.GetMessageAsync(announcement.Id).Returns(reloaded);
+		IDiscordMember organiser = Substitute.For<IDiscordMember>();
+		organiser.DisplayName.Returns("Org");
+		_userServiceMock!.GetDiscordMember(_guildMock!, BotUserId).Returns(organiser);
+		IDiscordMember loggedMember = Substitute.For<IDiscordMember>();
+		loggedMember.DisplayName.Returns("Logged");
+		_guildMock!.GetMemberAsync(11).Returns(loggedMember);
+		IDiscordMember missingMember = Substitute.For<IDiscordMember>();
+		missingMember.DisplayName.Returns("Missing");
+		_guildMock.GetMemberAsync(12).Returns(missingMember);
+
+		// Act.
+		int result = await _service!.CatchUpSignUps(_guildMock!);
+
+		// Assert.
+		Assert.AreEqual(2, result);
+		await _logChannelMock.Received(1).SendMessageAsync(Arg.Is<string>(content => content.EndsWith("|Teams|Missing|" + tier8 + "|Org|12")));
+		await _logChannelMock.Received(1).SendMessageAsync(Arg.Is<string>(content => content.EndsWith("|Teams|Logged|" + tier9 + "|Org|11")));
+		await older.Received(1).GetReactionsAsync(emoji8);
+		await byHand.DidNotReceiveWithAnyArgs().GetReactionsAsync(default!);
+		_loggerMock!.Received(1).Log(LogLevel.Information, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString()!.Contains("for missed tournament sign-ups: 2 logged")), null, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task CatchUpSignUps_SkipsAnnouncementsOlderThanTheReadableLog_WhenTheLogIsFull()
+	{
+		// Arrange.
+		SetupTeamChannels();
+		DateTimeOffset postedAt = new DateTimeOffset(new DateTime(2026, 5, 1, 20, 0, 0, DateTimeKind.Local)).ToUniversalTime();
+		IDiscordMessage old = CreateMessage(BotUserId, postedAt.AddDays(-10), string.Empty);
+		_signUpChannelMock!.GetMessagesAsync(5).Returns([old]);
+		IReadOnlyList<IDiscordMessage> logMessages = [.. Enumerable.Range(0, 100).Select(_ => CreateMessage(BotUserId, postedAt, "x"))];
+		_logChannelMock!.GetMessagesAsync(100).Returns(logMessages);
+		_discordMessageUtilsMock!.SortMessages(logMessages).Returns([]);
+
+		// Act.
+		int result = await _service!.CatchUpSignUps(_guildMock!);
+
+		// Assert.
+		Assert.AreEqual(0, result);
+		await old.DidNotReceiveWithAnyArgs().GetReactionsAsync(default!);
+		_loggerMock!.Received(1).Log(LogLevel.Debug, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString()!.Contains("the log no longer reaches back that far")), null, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task CatchUpSignUps_ReturnsZero_WhenTheLogChannelIsMissing()
+	{
+		// Arrange.
+		SetupTeamChannels();
+		_guildMock!.GetChannel(LogChannelId).Returns((IDiscordChannel?) null);
+
+		// Act.
+		int result = await _service!.CatchUpSignUps(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(0, result);
+		await _signUpChannelMock!.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
 	}
 
 	[TestMethod]
@@ -628,13 +753,15 @@ public class TournamentServiceTests
 		_discordClientMock!.Guilds.Returns(new Dictionary<ulong, IDiscordGuild> { [ServerId] = _guildMock! });
 
 		// Act.
-		await _service!.ReadTeams(channel, _memberMock!, "NLBE", []);
+		List<Tier>? result = await _service!.ReadTeams(channel, _memberMock!, "NLBE", []);
 
 		// Assert.
-		await _messageServiceMock!.Received(1).CreateEmbed(channel, Arg.Is<EmbedOptions>(options =>
-			options.Fields.Count == 3 &&
-			options.Fields.Any(field => field.Name == "Tier " + Emoj.GetName(8) && field.Value.Contains("alice") && field.Value.Contains("`bob`") && field.Value.Contains("**carol**")) &&
-			options.Fields.Any(field => field.Name == "Tier " + Emoj.GetName(7) && field.Value.Contains("**alice**") == false)), Arg.Any<IDiscordMessage?>());
+		Assert.IsNotNull(result);
+		Assert.HasCount(3, result);
+		Tier eight = result.Single(tier => tier.Index == 8);
+		Assert.IsTrue(eight.Deelnemers.Any(participant => participant.Item2.Contains("alice")));
+		Assert.IsTrue(eight.Deelnemers.Any(participant => participant.Item2.Contains("`bob`")));
+		Assert.IsTrue(eight.Deelnemers.Any(participant => participant.Item2.Contains("**carol**")));
 	}
 
 	[TestMethod]
@@ -759,10 +886,18 @@ public class TournamentServiceTests
 		return user;
 	}
 
+	private static IDiscordReaction CreateReaction(IDiscordEmoji emoji)
+	{
+		IDiscordReaction reaction = Substitute.For<IDiscordReaction>();
+		reaction.Emoji.Returns(emoji);
+		return reaction;
+	}
+
 	private static IDiscordEmoji CreateEmoji(string name)
 	{
 		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
 		emoji.ToString().Returns(name);
+		emoji.Name.Returns(name);
 		return emoji;
 	}
 
