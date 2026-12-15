@@ -12,6 +12,7 @@ public static class Constants
 	public const string ACTION_COMPLETED_REACTION = ":white_check_mark:";
 	public const string MAINTENANCE_REACTION = ":tool_logo:";
 	public const int HOF_AMOUNT_PER_TANK = 3;
+	public const string REPLAY_NOT_READ_MESSAGE = "Ik kon de replay niet lezen: WotInspector reageerde niet of gaf geen resultaat. Dit is meestal tijdelijk. Probeer het later opnieuw door de replay nog een keer te posten.";
 
 	public const char UNDERSCORE_REPLACEMENT_CHAR = 'ˍ';
 	public const char REPLACEABLE_UNDERSCORE_CHAR = '＿';

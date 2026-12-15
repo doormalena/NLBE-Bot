@@ -182,6 +182,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		Assert.AreEqual("Replayobject was null.", result.Item1);
+		await _messageServiceMock.Received(1).SendMessage(Arg.Any<IDiscordChannel>(), Arg.Any<IDiscordMember>(), Arg.Any<string>(), Constants.REPLAY_NOT_READ_MESSAGE);
 		Assert.IsNull(result.Item2);
 		_loggerMock.Received(1).Log(
 			LogLevel.Warning,
