@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
@@ -17,6 +18,29 @@ using WorldOfTanksBlitzApi.Interfaces;
 [TestClass]
 public class ProgramTests
 {
+	[TestMethod]
+	public void CreateDiscordConfiguration_ReconnectsIndefinitely()
+	{
+		// Arrange.
+		BotOptions options = new() { DiscordToken = "dummy-token" };
+		ILoggerFactory loggerFactory = Substitute.For<ILoggerFactory>();
+
+		// Act.
+		DSharpPlus.DiscordConfiguration config = Program.CreateDiscordConfiguration(options, loggerFactory);
+
+		// Assert.
+		Assert.IsTrue((bool?) GetConfigurationValue(config, nameof(config.AutoReconnect)));
+		Assert.IsTrue((bool?) GetConfigurationValue(config, nameof(config.ReconnectIndefinitely)));
+		Assert.AreEqual("dummy-token", GetConfigurationValue(config, nameof(config.Token)));
+		Assert.AreSame(loggerFactory, GetConfigurationValue(config, nameof(config.LoggerFactory)));
+	}
+
+	// DSharpPlus only exposes the setters of its configuration.
+	private static object? GetConfigurationValue(DSharpPlus.DiscordConfiguration config, string name)
+	{
+		return typeof(DSharpPlus.DiscordConfiguration).GetProperty(name)!.GetValue(config);
+	}
+
 	[TestMethod]
 	public void Host_Builds_Services()
 	{

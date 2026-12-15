@@ -114,6 +114,19 @@ public class DiscordAlertLoggerProviderTests
 	}
 
 	[TestMethod]
+	public void Log_DoesNotQueue_WhenDSharpPlusRetriesAFailedConnectionAttempt()
+	{
+		// Arrange.
+		ILogger logger = _provider!.CreateLogger("DSharpPlus.BaseDiscordClient");
+
+		// Act.
+		logger.LogError(DSharpPlus.LoggerEvents.ConnectionFailure, new InvalidOperationException("No such host is known."), "Connection attempt failed, retrying in {Seconds}s", 7);
+
+		// Assert.
+		Assert.IsFalse(_queue!.Reader.TryRead(out _));
+	}
+
+	[TestMethod]
 	public void Log_QueuesOtherDSharpPlusErrors()
 	{
 		// Arrange.

@@ -231,22 +231,27 @@ public static class Program
 		IOptions<BotOptions>? optionsWrapper = provider.GetService<IOptions<BotOptions>>() ?? throw new InvalidOperationException("IOptions<BotOptions> is not registered in the service provider.");
 		BotOptions options = optionsWrapper.Value;
 
-		DiscordConfiguration config = new()
-		{
-			Token = options.DiscordToken,
-			TokenType = TokenType.Bot,
-			AutoReconnect = true,
-			Intents = DiscordIntents.AllUnprivileged | DiscordIntents.MessageContents | DiscordIntents.GuildMembers,
-			LoggerFactory = provider.GetRequiredService<ILoggerFactory>(),
-		};
-
-		DiscordClient client = new(config);
+		DiscordClient client = new(CreateDiscordConfiguration(options, provider.GetRequiredService<ILoggerFactory>()));
 		client.UseInteractivity(new InteractivityConfiguration
 		{
 			Timeout = TimeSpan.FromSeconds(options.DiscordTimeOutInSeconds)
 		});
 
 		return new DiscordClientWrapper(client);
+	}
+
+	internal static DiscordConfiguration CreateDiscordConfiguration(BotOptions options, ILoggerFactory loggerFactory)
+	{
+		return new DiscordConfiguration
+		{
+			Token = options.DiscordToken,
+			TokenType = TokenType.Bot,
+			AutoReconnect = true,
+			// Without this DSharpPlus stops after 5 failed attempts, leaving the service running but offline after a longer outage.
+			ReconnectIndefinitely = true,
+			Intents = DiscordIntents.AllUnprivileged | DiscordIntents.MessageContents | DiscordIntents.GuildMembers,
+			LoggerFactory = loggerFactory,
+		};
 	}
 }
 
