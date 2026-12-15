@@ -266,7 +266,7 @@ Posts a tournament sign-up in the tournament sign-up channel: an embed titled `T
 
 ### `nlbe tournaments`
 
-Shows the Wargaming tournaments (recent and upcoming), not the sign-ups in Discord.
+Shows the Wargaming tournaments (upcoming, and those that ended at most 30 days ago), not the sign-ups in Discord.
 
 - **Needs feature:** `Tournaments`
 - **Aliases:** `toernooien`, `trn`

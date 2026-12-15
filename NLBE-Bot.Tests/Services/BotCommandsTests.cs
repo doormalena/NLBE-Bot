@@ -416,7 +416,7 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("Tournaments", TournamentDirectorsRoleId);
-		_tournamentServiceMock!.InitialiseTournaments(true).Returns(Task.FromResult<List<WotbTournamentInfo>>([]));
+		_tournamentServiceMock!.InitialiseTournaments(false).Returns(Task.FromResult<List<WotbTournamentInfo>>([]));
 
 		// Act.
 		await _commands!.HandleTournaments(_ctxMock!, "3");
@@ -2243,7 +2243,7 @@ public class BotCommandsTests
 		SetCommand("Tournaments", TournamentDirectorsRoleId);
 		WotbTournamentInfo first = new() { Title = "First" };
 		WotbTournamentInfo second = new() { Title = "Second" };
-		_tournamentServiceMock!.InitialiseTournaments(true).Returns(Task.FromResult<List<WotbTournamentInfo>>([first, second]));
+		_tournamentServiceMock!.InitialiseTournaments(false).Returns(Task.FromResult<List<WotbTournamentInfo>>([first, second]));
 
 		// Act.
 		await _commands!.HandleTournaments(_ctxMock!, number);
@@ -2264,7 +2264,7 @@ public class BotCommandsTests
 		WotbTournamentInfo range = new() { Title = "Range" };
 		range.Stages.Add(new WotbTournamentStage { MinTier = 6, MaxTier = 7 });
 		range.Stages.Add(new WotbTournamentStage { MinTier = 9, MaxTier = 10 });
-		_tournamentServiceMock!.InitialiseTournaments(true).Returns(Task.FromResult<List<WotbTournamentInfo>>([single, range, new WotbTournamentInfo { Title = "Plain" }]));
+		_tournamentServiceMock!.InitialiseTournaments(false).Returns(Task.FromResult<List<WotbTournamentInfo>>([single, range, new WotbTournamentInfo { Title = "Plain" }]));
 
 		// Act.
 		await _commands!.HandleTournaments(_ctxMock!, argument);
@@ -2281,7 +2281,7 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("Tournaments", TournamentDirectorsRoleId);
-		_tournamentServiceMock!.InitialiseTournaments(true).Returns(Task.FromResult<List<WotbTournamentInfo>>([]));
+		_tournamentServiceMock!.InitialiseTournaments(false).Returns(Task.FromResult<List<WotbTournamentInfo>>([]));
 
 		// Act.
 		await _commands!.HandleTournaments(_ctxMock!);
