@@ -70,14 +70,14 @@ try {
 	if ($since -lt $now.AddDays(-$MaxDays)) {
 		$since = $now.AddDays(-$MaxDays)
 	}
-	Write-Host "Reviewing the logs from $since to $now."
+	Write-Information "Reviewing the logs from $since to $now." -InformationAction Continue
 
 	$linePattern = '^(?<time>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} [+-]\d{2}:\d{2}) \[(?<level>\w{3})\] (?<source>[\w.]+): (?<message>.*?)(?: \{".*\})?$'
 	$files = Get-ChildItem $LogFolder -Filter 'nlbe-bot-*.log' |
 		Where-Object { $_.LastWriteTime -ge $since.LocalDateTime } |
 		Sort-Object Name
 
-	function Hide-Secrets([string] $text) {
+	function Hide-Secret([string] $text) {
 		$text = $text -replace '[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{20,}', '***token***'
 		$text = $text -replace '(Bot |Bearer |(?i:token)["'':=]+\s*)[A-Za-z0-9._-]{20,}', '$1***'
 		$text = $text -replace '(?i)(application_id=)[^&\s"]+', '$1***'
@@ -101,7 +101,7 @@ try {
 			$match = [regex]::Match($line, $linePattern)
 			if (-not $match.Success) {
 				if ($current -and $current.Detail.Count -lt 6 -and $line.Trim()) {
-					$current.Detail.Add((Hide-Secrets $line.Trim()))
+					$current.Detail.Add((Hide-Secret $line.Trim()))
 				}
 				continue
 			}
@@ -111,7 +111,7 @@ try {
 			$lineCount++
 			$level = $match.Groups['level'].Value
 			$source = $match.Groups['source'].Value
-			$message = Hide-Secrets $match.Groups['message'].Value
+			$message = Hide-Secret $match.Groups['message'].Value
 			$key = Get-Key $source $message
 			if (-not $groups.ContainsKey($key)) {
 				$groups[$key] = [pscustomobject]@{
@@ -146,7 +146,7 @@ try {
 	}
 	$digestFile = Join-Path $runFolder 'digest.md'
 	Set-Content -Path $digestFile -Value $digest.ToString() -Encoding utf8
-	Write-Host "Digest written: $digestFile ($(@($problems).Count) warning/error groups)."
+	Write-Information "Digest written: $digestFile ($(@($problems).Count) warning/error groups)." -InformationAction Continue
 	if ($DigestOnly) { return }
 
 	$prompt = @"
@@ -176,7 +176,7 @@ Goal: spot bugs and misbehaviour (errors, exceptions, warnings that point to a b
 	}
 
 	Set-Content -Path $stateFile -Value $now.ToString('o')
-	Write-Host "Review finished: $summaryFile"
+	Write-Information "Review finished: $summaryFile" -InformationAction Continue
 }
 finally {
 	Stop-Transcript | Out-Null
