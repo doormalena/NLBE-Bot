@@ -310,112 +310,118 @@ function Invoke-AttestationVerification {
 	return 'failed'
 }
 
-function Invoke-Deployment {
-	[CmdletBinding(SupportsShouldProcess)]
-	[OutputType([int])]
-	param()
-	$state = Get-DeployState -Path (Join-Path $StateFolder 'state.json')
-	$statePath = Join-Path $StateFolder 'state.json'
+function Invoke-Refusal {
+	<# The release is not installed and the running version was not changed: remember it and tell the bot. #>
+	[OutputType([bool])]
+	param($Context, [string] $Reason, [string] $Message)
+	Write-DeployLog Error "Release v$($Context.New) refused ($Reason): $Message"
+	Add-FailedVersion $Context.State $Context.New | Out-Null
+	Save-DeployState -State $Context.State -Path $Context.StatePath
+	Write-StatusFile -Outcome 'refused' -PreviousVersion $Context.Installed -NewVersion $Context.New -Reason $Reason
+	$Context.Exit = 3
+	return $false
+}
 
-	$installed = Get-InstalledVersion $InstallFolder
-	if (-not $installed) {
-		Write-DeployLog Error 'NLBE-Bot.dll was not found in the install folder; install the bot by hand first (see the README).'
-		return 1
+function Invoke-TransientFailure {
+	<# A failure the next run may not have: retried, and only refused after a few runs in a row. #>
+	[OutputType([bool])]
+	param($Context, [string] $Message)
+	Write-DeployLog Warning $Message
+	$count = Register-DownloadFailure $Context.State $Context.New
+	Save-DeployState -State $Context.State -Path $Context.StatePath
+	if ($count -ge $script:MaxDownloadFailures) {
+		return Invoke-Refusal -Context $Context -Reason 'download-failed' -Message "It failed $count runs in a row."
 	}
-	$service = Get-Service -Name $ServiceName -ErrorAction Stop
-	Write-DeployLog Debug "Installed version is v$installed; the service is $($service.Status)."
+	$Context.Exit = 2
+	return $false
+}
 
-	# 1. The release.
-	$requested = $null
-	if ($Version) {
-		$requested = ConvertTo-DeployVersion $Version
-		if (-not $requested) { Write-DeployLog Error "'$Version' is not a version like 3.8.31."; return 1 }
-	}
-	try {
-		$release = if ($requested) { Invoke-GitHubApi "repos/$script:Repository/releases/tags/v$requested" } else { Invoke-GitHubApi "repos/$script:Repository/releases/latest" }
-	}
-	catch [InvalidOperationException] {
-		Write-DeployLog Warning "The release could not be checked: $($_.Exception.Message)"
-		return 2
-	}
-	$choice = Select-Release -Release $release -InstalledVersion $installed -State $state -Requested $requested
-	if ($choice.Action -eq 'Skip') {
-		Write-DeployLog Debug "No deployment: $($choice.Reason)"
-		return 0
-	}
-	$new = $choice.Version
-	$releaseUrl = "https://github.com/$script:Repository/releases/tag/v$new"
-	if (-not $requested -and $service.Status -ne 'Running') {
-		Write-DeployLog Warning "Release v$new is available, but the service is $($service.Status); it is not updated while it is stopped. Start it or run with -Version."
-		return 0
-	}
-	Write-DeployLog Information "Release v$new found (installed: v$installed): $releaseUrl"
-	if (-not $PSCmdlet.ShouldProcess("service $ServiceName", "Download, verify, back up and install v$new, replacing v$installed")) {
-		Write-DeployLog Information "Would deploy v$new."
-		return 0
-	}
-
-	$refuse = {
-		param([string] $Reason, [string] $Message)
-		Write-DeployLog Error "Release v$new refused ($Reason): $Message"
-		Add-FailedVersion $state $new | Out-Null
-		Save-DeployState -State $state -Path $statePath
-		Write-StatusFile -Outcome 'refused' -PreviousVersion $installed -NewVersion $new -Reason $Reason
-		return 3
-	}
-	# A transient failure is retried by the next run; after a few runs the release is refused.
-	$transient = {
-		param([string] $Message)
-		Write-DeployLog Warning $Message
-		$count = Register-DownloadFailure $state $new
-		if ($count -ge $script:MaxDownloadFailures) {
-			Save-DeployState -State $state -Path $statePath
-			return & $refuse 'download-failed' "It failed $count runs in a row."
-		}
-		Save-DeployState -State $state -Path $statePath
-		return 2
-	}
-
-	# 2. Download.
-	$asset = Find-PackageAsset -Release $release -Version $new
-	if (-not $asset) { return & $refuse 'package-invalid' "The release has no $(Get-PackageAssetName $new) asset." }
-	$work = Join-Path $StateFolder "work\v$new"
-	if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
-	New-Item -ItemType Directory -Path $work | Out-Null
-	$zip = Join-Path $work $asset.name
-	$downloaded = $false
-	for ($attempt = 1; $attempt -le 3 -and -not $downloaded; $attempt++) {
+function Invoke-Download {
+	[OutputType([bool])]
+	param([string] $Uri, [string] $OutFile)
+	for ($attempt = 1; $attempt -le 3; $attempt++) {
 		try {
-			Write-DeployLog Information "Downloading $($asset.name) ($([math]::Round($asset.size / 1MB, 1)) MB), attempt $attempt."
-			Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -TimeoutSec 600 -UserAgent 'NLBE-Bot-Deploy'
-			$downloaded = $true
+			Write-DeployLog Information "Downloading the package, attempt $attempt."
+			Invoke-WebRequest -Uri $Uri -OutFile $OutFile -TimeoutSec 600 -UserAgent 'NLBE-Bot-Deploy'
+			return $true
 		}
 		catch {
 			Write-DeployLog Warning "Download attempt $attempt failed: $($_.Exception.Message)"
 			if ($attempt -lt 3) { Start-Sleep -Seconds (5 * $attempt) }
 		}
 	}
-	if (-not $downloaded) { return & $transient "The package could not be downloaded." }
-	$digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+	return $false
+}
+
+# The phases of a deployment. Each returns $true to continue, or $false after setting Context.Exit.
+
+function Resolve-Release {
+	[OutputType([bool])]
+	param($Context)
+	$path = if ($Context.Requested) { "repos/$script:Repository/releases/tags/v$($Context.Requested)" } else { "repos/$script:Repository/releases/latest" }
+	try {
+		$Context.Release = Invoke-GitHubApi $path
+	}
+	catch [InvalidOperationException] {
+		Write-DeployLog Warning "The release could not be checked: $($_.Exception.Message)"
+		$Context.Exit = 2
+		return $false
+	}
+	$choice = Select-Release -Release $Context.Release -InstalledVersion $Context.Installed -State $Context.State -Requested $Context.Requested
+	$Context.Exit = 0
+	if ($choice.Action -eq 'Skip') {
+		Write-DeployLog Debug "No deployment: $($choice.Reason)"
+		return $false
+	}
+	$Context.New = $choice.Version
+	$status = (Get-Service -Name $ServiceName).Status
+	if (-not $Context.Requested -and $status -ne 'Running') {
+		Write-DeployLog Warning "Release v$($Context.New) is available, but the service is $status; it is not updated while it is stopped. Start it or run with -Version."
+		return $false
+	}
+	Write-DeployLog Information "Release v$($Context.New) found (installed: v$($Context.Installed)): https://github.com/$script:Repository/releases/tag/v$($Context.New)"
+	return $true
+}
+
+function Receive-Package {
+	[OutputType([bool])]
+	param($Context)
+	$asset = Find-PackageAsset -Release $Context.Release -Version $Context.New
+	if (-not $asset) { return Invoke-Refusal -Context $Context -Reason 'package-invalid' -Message "The release has no $(Get-PackageAssetName $Context.New) asset." }
+	$Context.Work = Join-Path $StateFolder "work\v$($Context.New)"
+	if (Test-Path -LiteralPath $Context.Work) { Remove-Item -LiteralPath $Context.Work -Recurse -Force }
+	New-Item -ItemType Directory -Path $Context.Work | Out-Null
+	$Context.Zip = Join-Path $Context.Work $asset.name
+	if (-not (Invoke-Download -Uri $asset.browser_download_url -OutFile $Context.Zip)) {
+		return Invoke-TransientFailure $Context 'The package could not be downloaded.'
+	}
+	$digest = (Get-FileHash -LiteralPath $Context.Zip -Algorithm SHA256).Hash.ToLowerInvariant()
 	if ($asset.digest -and $asset.digest -ne "sha256:$digest") {
-		return & $transient 'The downloaded package does not match the digest GitHub lists for it.'
+		return Invoke-TransientFailure $Context 'The downloaded package does not match the digest GitHub lists for it.'
 	}
-	Write-DeployLog Information "Downloaded; sha256 $digest."
+	Write-DeployLog Information "Downloaded $($asset.name) ($([math]::Round($asset.size / 1MB, 1)) MB); sha256 $digest."
+	return $true
+}
 
-	# 2b. Attestation.
-	if ($AllowUnattested -and $requested) {
+function Confirm-Attestation {
+	[OutputType([bool])]
+	param($Context)
+	if ($AllowUnattested -and $Context.Requested) {
 		Write-DeployLog Warning 'The attestation is not verified: -AllowUnattested was given.'
+		return $true
 	}
-	else {
-		$verdict = Invoke-AttestationVerification -Package $zip -WorkFolder $work
-		if ($verdict -eq 'unavailable') { return & $transient 'The attestation could not be checked.' }
-		if ($verdict -ne 'verified') { return & $refuse 'attestation-failed' 'The package has no valid attestation from the release workflow.' }
-		Write-DeployLog Information 'Attestation verified: the package was built by the release workflow on main.'
-	}
+	$verdict = Invoke-AttestationVerification -Package $Context.Zip -WorkFolder $Context.Work
+	if ($verdict -eq 'unavailable') { return Invoke-TransientFailure $Context 'The attestation could not be checked.' }
+	if ($verdict -ne 'verified') { return Invoke-Refusal -Context $Context -Reason 'attestation-failed' -Message 'The package has no valid attestation from the release workflow.' }
+	Write-DeployLog Information 'Attestation verified: the package was built by the release workflow on main.'
+	return $true
+}
 
-	# 2c. Archive.
+function Confirm-Package {
+	[OutputType([bool])]
+	param($Context)
 	Add-Type -AssemblyName System.IO.Compression.FileSystem
-	$archive = [IO.Compression.ZipFile]::OpenRead($zip)
+	$archive = [IO.Compression.ZipFile]::OpenRead($Context.Zip)
 	try {
 		$entries = @($archive.Entries | ForEach-Object FullName)
 		$totalSize = ($archive.Entries | Measure-Object Length -Sum).Sum
@@ -425,101 +431,153 @@ function Invoke-Deployment {
 	}
 	$problems = @(Test-PackageEntry $entries)
 	if ($totalSize -gt 1GB) { $problems += 'The package is unreasonably large.' }
-	if ($problems.Count -gt 0) { return & $refuse 'package-invalid' ($problems -join ' ') }
-	$extract = Join-Path $work 'package'
-	[IO.Compression.ZipFile]::ExtractToDirectory($zip, $extract)
-	$packageVersion = ConvertTo-DeployVersion ([Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $extract 'NLBE-Bot.dll')).ProductVersion)
-	if ($packageVersion -ne $new) { return & $refuse 'package-invalid' "The package contains v$packageVersion, not v$new." }
+	if ($problems.Count -gt 0) { return Invoke-Refusal -Context $Context -Reason 'package-invalid' -Message ($problems -join ' ') }
+	$Context.Extract = Join-Path $Context.Work 'package'
+	[IO.Compression.ZipFile]::ExtractToDirectory($Context.Zip, $Context.Extract)
+	$packageVersion = Get-InstalledVersion $Context.Extract
+	if ($packageVersion -ne $Context.New) { return Invoke-Refusal -Context $Context -Reason 'package-invalid' -Message "The package contains v$packageVersion, not v$($Context.New)." }
 	Write-DeployLog Information "The package is complete ($($entries.Count) entries)."
+	return $true
+}
 
-	# 3. Requirements.
+function Confirm-Requirement {
+	[OutputType([bool])]
+	param($Context)
 	try {
 		$runtimes = @(& $Dotnet --list-runtimes)
 		if ($LASTEXITCODE -ne 0) { throw "dotnet --list-runtimes exited with code $LASTEXITCODE." }
 	}
 	catch {
-		return & $refuse 'requirements-not-met' "The installed .NET runtimes could not be listed: $($_.Exception.Message)"
+		return Invoke-Refusal -Context $Context -Reason 'requirements-not-met' -Message "The installed .NET runtimes could not be listed: $($_.Exception.Message)"
 	}
-	$missing = @(Get-RequiredFramework (Get-Content -LiteralPath (Join-Path $extract 'NLBE-Bot.runtimeconfig.json') -Raw) |
-		Where-Object { -not (Test-FrameworkAvailable $_ $runtimes) })
+	$config = Get-Content -LiteralPath (Join-Path $Context.Extract 'NLBE-Bot.runtimeconfig.json') -Raw
+	$missing = @(Get-RequiredFramework $config | Where-Object { -not (Test-FrameworkAvailable $_ $runtimes) })
 	if ($missing.Count -gt 0) {
-		return & $refuse 'requirements-not-met' "Missing: $(($missing | ForEach-Object { "$($_.Name) $($_.Version)" }) -join ', ')."
+		return Invoke-Refusal -Context $Context -Reason 'requirements-not-met' -Message "Missing: $(($missing | ForEach-Object { "$($_.Name) $($_.Version)" }) -join ', ')."
 	}
 	Write-DeployLog Information 'The requirements are met.'
+	return $true
+}
 
-	# 4-6. Stop, back up, replace.
+function Install-NewVersion {
+	<# Stops the service, backs up and replaces the files. An install error is not fatal here: it leads to the rollback. #>
+	[OutputType([bool])]
+	param($Context)
 	if (-not (Invoke-ServiceStop)) {
 		Write-DeployLog Error 'The service did not stop in time; nothing was changed.'
-		return & $refuse 'install-failed' 'The service did not stop in time.'
+		return Invoke-Refusal -Context $Context -Reason 'install-failed' -Message 'The service did not stop in time.'
 	}
-	$backup = Backup-ProgramFolder $installed
-	$installFailed = $false
+	$Context.Backup = Backup-ProgramFolder $Context.Installed
 	try {
-		$plan = Get-ReplacementPlan -PackageFiles (Get-RelativeFilePath $extract) -InstalledFiles (Get-RelativeFilePath $InstallFolder)
-		Copy-ProgramFile -Source $extract -Plan $plan
+		$plan = Get-ReplacementPlan -PackageFiles (Get-RelativeFilePath $Context.Extract) -InstalledFiles (Get-RelativeFilePath $InstallFolder)
+		Copy-ProgramFile -Source $Context.Extract -Plan $plan
 	}
 	catch {
-		$installFailed = $true
-		Write-DeployLog Error "Installing v$new failed: $($_.Exception.Message)"
+		$Context.InstallFailed = $true
+		Write-DeployLog Error "Installing v$($Context.New) failed: $($_.Exception.Message)"
 	}
+	return $true
+}
 
-	# 7-8. Start and check.
-	$ready = $false
-	if (-not $installFailed) {
-		$since = [DateTimeOffset]::Now
+function Invoke-NewVersionStart {
+	<# Starts the new version and waits for its ready line. #>
+	[OutputType([bool])]
+	param($Context)
+	if ($Context.InstallFailed) { return $false }
+	$since = [DateTimeOffset]::Now
+	try {
+		Invoke-ServiceStart
+		Write-DeployLog Information "Waiting up to $ReadyTimeoutSeconds seconds for v$($Context.New) to be ready."
+		return (Wait-BotReady -ReadyVersion $Context.New -Since $since)
+	}
+	catch {
+		Write-DeployLog Error "Starting v$($Context.New) failed: $($_.Exception.Message)"
+		return $false
+	}
+}
+
+function Complete-Update {
+	[OutputType([int])]
+	param($Context)
+	$state = $Context.State
+	Write-DeployLog Information "v$($Context.New) is ready."
+	Clear-FailedVersion $state $Context.New | Out-Null
+	$state.downloadFailures = [pscustomobject]@{ version = $null; count = 0 }
+	$state.holdUpTo = $null
+	if ($Context.Requested) {
+		# A manual deployment of an older version holds the automatic updates until a newer release appears.
 		try {
-			Invoke-ServiceStart
-			Write-DeployLog Information "Waiting up to $ReadyTimeoutSeconds seconds for v$new to be ready."
-			$ready = Wait-BotReady -ReadyVersion $new -Since $since
+			$latest = ConvertTo-DeployVersion (Invoke-GitHubApi "repos/$script:Repository/releases/latest").tag_name
+			if ($latest -and (Compare-DeployVersion $Context.New $latest) -lt 0) {
+				$state.holdUpTo = $latest
+				Write-DeployLog Information "Automatic updates are held until a release newer than v$latest appears."
+			}
 		}
 		catch {
-			Write-DeployLog Error "Starting v$new failed: $($_.Exception.Message)"
+			Write-DeployLog Warning "The latest release could not be checked: $($_.Exception.Message)"
 		}
 	}
-	if ($ready) {
-		Write-DeployLog Information "v$new is ready."
-		Clear-FailedVersion $state $new | Out-Null
-		$state.downloadFailures = [pscustomobject]@{ version = $null; count = 0 }
-		$state.holdUpTo = $null
-		if ($requested) {
-			# A manual deployment of an older version holds the automatic updates until a newer release appears.
-			try {
-				$latest = ConvertTo-DeployVersion (Invoke-GitHubApi "repos/$script:Repository/releases/latest").tag_name
-				if ($latest -and (Compare-DeployVersion $new $latest) -lt 0) {
-					$state.holdUpTo = $latest
-					Write-DeployLog Information "Automatic updates are held until a release newer than v$latest appears."
-				}
-			}
-			catch {
-				Write-DeployLog Warning "The latest release could not be checked: $($_.Exception.Message)"
-			}
-		}
-		Save-DeployState -State $state -Path $statePath
-		Write-StatusFile -Outcome 'updated' -PreviousVersion $installed -NewVersion $new
-		Write-DeployLog Information "Deployment of v$new finished."
-		return 0
-	}
+	Save-DeployState -State $state -Path $Context.StatePath
+	Write-StatusFile -Outcome 'updated' -PreviousVersion $Context.Installed -NewVersion $Context.New
+	Write-DeployLog Information "Deployment of v$($Context.New) finished."
+	return 0
+}
 
-	# Roll back.
-	$reason = if ($installFailed) { 'install-failed' } else { 'not-ready' }
-	Write-DeployLog Error "v$new did not become ready ($reason); rolling back to v$installed."
-	Add-FailedVersion $state $new | Out-Null
-	Save-DeployState -State $state -Path $statePath
+function Restore-PreviousVersion {
+	[OutputType([int])]
+	param($Context)
+	$reason = if ($Context.InstallFailed) { 'install-failed' } else { 'not-ready' }
+	Write-DeployLog Error "v$($Context.New) did not become ready ($reason); rolling back to v$($Context.Installed)."
+	Add-FailedVersion $Context.State $Context.New | Out-Null
+	Save-DeployState -State $Context.State -Path $Context.StatePath
 	try {
 		if (-not (Invoke-ServiceStop)) { throw 'The service did not stop in time.' }
-		$restorePlan = Get-ReplacementPlan -PackageFiles (Get-RelativeFilePath $backup) -InstalledFiles (Get-RelativeFilePath $InstallFolder)
-		Copy-ProgramFile -Source $backup -Plan $restorePlan
+		$plan = Get-ReplacementPlan -PackageFiles (Get-RelativeFilePath $Context.Backup) -InstalledFiles (Get-RelativeFilePath $InstallFolder)
+		Copy-ProgramFile -Source $Context.Backup -Plan $plan
 		$since = [DateTimeOffset]::Now
 		Invoke-ServiceStart
-		if (-not (Wait-BotReady -ReadyVersion $installed -Since $since)) { throw "v$installed did not become ready." }
+		if (-not (Wait-BotReady -ReadyVersion $Context.Installed -Since $since)) { throw "v$($Context.Installed) did not become ready." }
 	}
 	catch {
-		Write-DeployLog Error "The rollback to v$installed failed: $($_.Exception.Message) Manual intervention is needed; the backup is $(Split-Path $backup -Leaf)."
+		Write-DeployLog Error "The rollback to v$($Context.Installed) failed: $($_.Exception.Message) Manual intervention is needed; the backup is $(Split-Path $Context.Backup -Leaf)."
 		return 5
 	}
-	Write-DeployLog Error "Rolled back: v$installed is running again."
-	Write-StatusFile -Outcome 'rolled-back' -PreviousVersion $installed -NewVersion $new -Reason $reason
+	Write-DeployLog Error "Rolled back: v$($Context.Installed) is running again."
+	Write-StatusFile -Outcome 'rolled-back' -PreviousVersion $Context.Installed -NewVersion $Context.New -Reason $reason
 	return 4
+}
+
+function Invoke-Deployment {
+	[CmdletBinding(SupportsShouldProcess)]
+	[OutputType([int])]
+	param()
+	$statePath = Join-Path $StateFolder 'state.json'
+	$context = [pscustomobject]@{
+		State = Get-DeployState -Path $statePath; StatePath = $statePath; Installed = Get-InstalledVersion $InstallFolder
+		Requested = $null; Release = $null; New = $null; Work = $null; Zip = $null; Extract = $null; Backup = $null
+		InstallFailed = $false; Exit = 0
+	}
+	if (-not $context.Installed) {
+		Write-DeployLog Error 'NLBE-Bot.dll was not found in the install folder; install the bot by hand first (see the README).'
+		return 1
+	}
+	$service = Get-Service -Name $ServiceName -ErrorAction Stop
+	Write-DeployLog Debug "Installed version is v$($context.Installed); the service is $($service.Status)."
+	if ($Version) {
+		$context.Requested = ConvertTo-DeployVersion $Version
+		if (-not $context.Requested) { Write-DeployLog Error "'$Version' is not a version like 3.8.31."; return 1 }
+	}
+
+	if (-not (Resolve-Release $context)) { return $context.Exit }
+	if (-not $PSCmdlet.ShouldProcess("service $ServiceName", "Download, verify, back up and install v$($context.New), replacing v$($context.Installed)")) {
+		Write-DeployLog Information "Would deploy v$($context.New)."
+		return 0
+	}
+	foreach ($phase in 'Receive-Package', 'Confirm-Attestation', 'Confirm-Package', 'Confirm-Requirement', 'Install-NewVersion') {
+		if (-not (& $phase $context)) { return $context.Exit }
+	}
+	if (Invoke-NewVersionStart $context) { return (Complete-Update $context) }
+	return (Restore-PreviousVersion $context)
 }
 
 # Main.

@@ -325,57 +325,73 @@ function Test-FrameworkAvailable {
 
 # Attestation.
 
-function ConvertFrom-SnappyBlock {
-	<# Decompresses a Snappy block (GitHub stores attestation bundles that way, as the 'bundle_url' blob). #>
-	param([Parameter(Mandatory)] [byte[]] $Data)
-	$pos = 0
+function Read-SnappyLength {
+	<# Reads the uncompressed length (a varint) at the start of a Snappy block and moves the cursor behind it. #>
+	[OutputType([int])]
+	param([byte[]] $Data, $Cursor)
 	$length = 0
 	$shift = 0
 	do {
-		$b = [int] $Data[$pos++]
+		$b = [int] $Data[$Cursor.Pos++]
 		$length = $length -bor (($b -band 0x7F) -shl $shift)
 		$shift += 7
 	} while ($b -band 0x80)
+	return $length
+}
+
+function Copy-SnappyLiteral {
+	<# Copies a literal to the output; returns how many bytes it wrote. #>
+	[OutputType([int])]
+	param([byte[]] $Data, $Cursor, [int] $Tag, [byte[]] $Out, [int] $OutPos)
+	$len = $Tag -shr 2
+	if ($len -ge 60) {
+		$count = $len - 59
+		$len = 0
+		for ($i = 0; $i -lt $count; $i++) { $len = $len -bor ([int] $Data[$Cursor.Pos++] -shl (8 * $i)) }
+	}
+	$len++
+	[Array]::Copy($Data, $Cursor.Pos, $Out, $OutPos, $len)
+	$Cursor.Pos += $len
+	return $len
+}
+
+function Copy-SnappyBackReference {
+	<# Copies earlier output (a 1, 2 or 4 byte offset copy); returns how many bytes it wrote. #>
+	[OutputType([int])]
+	param([byte[]] $Data, $Cursor, [int] $Tag, [byte[]] $Out, [int] $OutPos)
+	$offsetBytes = switch ($Tag -band 3) { 1 { 1 } 2 { 2 } default { 4 } }
+	$offset = 0
+	for ($i = 0; $i -lt $offsetBytes; $i++) { $offset = $offset -bor ([int] $Data[$Cursor.Pos++] -shl (8 * $i)) }
+	if ($offsetBytes -eq 1) {
+		$len = (($Tag -shr 2) -band 7) + 4
+		$offset = $offset -bor (($Tag -shr 5) -shl 8)
+	}
+	else {
+		$len = ($Tag -shr 2) + 1
+	}
+	if ($offset -le 0 -or $offset -gt $OutPos) { throw 'Invalid Snappy data.' }
+	for ($i = 0; $i -lt $len; $i++) { $Out[$OutPos + $i] = $Out[$OutPos + $i - $offset] }
+	return $len
+}
+
+function ConvertFrom-SnappyBlock {
+	<# Decompresses a Snappy block (GitHub stores attestation bundles that way, as the 'bundle_url' blob). #>
+	param([Parameter(Mandatory)] [byte[]] $Data)
+	$cursor = [pscustomobject]@{ Pos = 0 }
+	$length = Read-SnappyLength $Data $cursor
 	if ($length -gt 16MB) { throw 'Snappy data is too large.' }
 	$out = [byte[]]::new($length)
-	$o = 0
-	while ($pos -lt $Data.Length) {
-		$tag = [int] $Data[$pos++]
-		$type = $tag -band 3
-		if ($type -eq 0) {
-			$len = $tag -shr 2
-			if ($len -ge 60) {
-				$count = $len - 59
-				$len = 0
-				for ($i = 0; $i -lt $count; $i++) { $len = $len -bor ([int] $Data[$pos++] -shl (8 * $i)) }
-			}
-			$len++
-			[Array]::Copy($Data, $pos, $out, $o, $len)
-			$pos += $len
-			$o += $len
-			continue
-		}
-		if ($type -eq 1) {
-			$len = (($tag -shr 2) -band 7) + 4
-			$offset = (($tag -shr 5) -shl 8) -bor [int] $Data[$pos++]
-		}
-		elseif ($type -eq 2) {
-			$len = ($tag -shr 2) + 1
-			$offset = [int] $Data[$pos] -bor ([int] $Data[$pos + 1] -shl 8)
-			$pos += 2
+	$written = 0
+	while ($cursor.Pos -lt $Data.Length) {
+		$tag = [int] $Data[$cursor.Pos++]
+		if (($tag -band 3) -eq 0) {
+			$written += Copy-SnappyLiteral -Data $Data -Cursor $cursor -Tag $tag -Out $out -OutPos $written
 		}
 		else {
-			$len = ($tag -shr 2) + 1
-			$offset = [int] $Data[$pos] -bor ([int] $Data[$pos + 1] -shl 8) -bor ([int] $Data[$pos + 2] -shl 16) -bor ([int] $Data[$pos + 3] -shl 24)
-			$pos += 4
-		}
-		if ($offset -le 0 -or $offset -gt $o) { throw 'Invalid Snappy data.' }
-		for ($i = 0; $i -lt $len; $i++) {
-			$out[$o] = $out[$o - $offset]
-			$o++
+			$written += Copy-SnappyBackReference -Data $Data -Cursor $cursor -Tag $tag -Out $out -OutPos $written
 		}
 	}
-	if ($o -ne $length) { throw 'Invalid Snappy data.' }
+	if ($written -ne $length) { throw 'Invalid Snappy data.' }
 	return $out
 }
 
