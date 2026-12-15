@@ -488,6 +488,5 @@ botstate.json
 
 # Claude Code agent worktrees
 .claude/worktrees/
-pester-coverage.xml
+pester-coverage-sonar.xml
 analyzer-issues.json
-testResults.xml
