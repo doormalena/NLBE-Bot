@@ -50,13 +50,15 @@ internal sealed class DiscordAlertLoggerProvider(AlertQueue queue, IOptionsMonit
 	}
 
 	/// <summary>
-	/// DSharpPlus logs a rate-limited request as an error, but waits and sends it again by itself; and it logs a closed
-	/// connection as critical, even when it reconnects by itself. Neither is alerted: a close that DSharpPlus does not recover
-	/// from is alerted by <see cref="EventHandlers.BotEventHandler"/> instead.
+	/// DSharpPlus logs a rate-limited request as an error, but waits and sends it again by itself; it logs a closed
+	/// connection as critical, even when it reconnects by itself; and it logs a failed connection attempt as an error only when
+	/// it tries again (for example after a failed DNS lookup right after a connection loss). None of these is alerted: a close
+	/// that DSharpPlus does not recover from is alerted by <see cref="EventHandlers.BotEventHandler"/> instead, and a connection
+	/// loss that lasts longer than <c>Alerts:OutageThresholdInSeconds</c> by <see cref="DiscordAlertService"/>.
 	/// </summary>
 	internal static bool IsHandledByDSharpPlus(string category, EventId eventId)
 	{
-		return (eventId == LoggerEvents.RatelimitHit || eventId == LoggerEvents.ConnectionClose) &&
+		return (eventId == LoggerEvents.RatelimitHit || eventId == LoggerEvents.ConnectionClose || eventId == LoggerEvents.ConnectionFailure) &&
 			   category.StartsWith("DSharpPlus", StringComparison.Ordinal);
 	}
 
