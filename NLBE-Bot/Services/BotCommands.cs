@@ -593,7 +593,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	/// <returns>The answer in lower case, or <c>null</c> when there was no answer in time.</returns>
 	private async Task<string?> AskIfThePlayerIsRight(IDiscordCommandContext ctx, IDiscordMember caller, WotbAccountInfo account)
 	{
-		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Is dit de gebruiker dat je zocht? ( ja / nee )**");
+		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Is dit de gebruiker dat je zocht? ( ja / nee / stop )**");
 		IDiscordInteractivityResult<IDiscordMessage> message = await ctx.Client.GetInteractivity().WaitForMessageAsync(x => x.Channel.Id == ctx.Channel.Id && x.Author.Id == ctx.User.Id);
 
 		if (message.TimedOut || message.Result?.Content == null)
@@ -657,18 +657,13 @@ internal class BotCommands(IDiscordClient discordClient,
 		string subject = template.Replace("<|>", "**" + account.Nickname.AdaptToChat() + "**");
 		subject = subject.Replace("<link>", "[" + link + "](https://" + link + ")");
 
-		if (account.LastBattleTime.HasValue)
-		{
-			subject = subject.Replace("<dd-mm-jjjj>", FormatDayMonthYear(account.LastBattleTime.Value));
-		}
-
-		if (accountClanInfo != null && accountClanInfo.JoinedAt.HasValue)
-		{
-			subject = subject.Replace("<dd-mm-yyyy>", FormatDayMonthYear(accountClanInfo.JoinedAt.Value));
-		}
+		subject = subject.Replace("<dd-mm-jjjj>", account.LastBattleTime.HasValue ? FormatDayMonthYear(account.LastBattleTime.Value) : UnknownDate);
+		subject = subject.Replace("<dd-mm-yyyy>", accountClanInfo != null && accountClanInfo.JoinedAt.HasValue ? FormatDayMonthYear(accountClanInfo.JoinedAt.Value) : UnknownDate);
 
 		return subject.Replace("<90>", amountOfBattles90.ToString());
 	}
+
+	private const string UnknownDate = "een onbekende datum";
 
 	private static string FormatDayMonthYear(DateTime date)
 	{
@@ -756,7 +751,25 @@ internal class BotCommands(IDiscordClient discordClient,
 			// Confirm command start
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
+			if (hoeveelste_bericht < 1)
+			{
+				_logger.LogInformation("Reaction not added: {MessageNumber} is not a valid message number.", hoeveelste_bericht);
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Dat getal is te klein, het moet groter dan 0 zijn!**");
+				await _messageService.ConfirmCommandFailed(ctx.Message);
+				return;
+			}
+
 			List<IDiscordChannel> channels = [.. ctx.Guild.Channels.Values.Where(channel => channel.Name.Equals(naam_van_kanaal))];
+
+			if (channels.Count == 0)
+			{
+				_logger.LogInformation("Reaction not added: channel {ChannelName} not found.", naam_van_kanaal);
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Kanaal(" + naam_van_kanaal + ") kon niet gevonden worden.**");
+				await _messageService.ConfirmCommandFailed(ctx.Message);
+				return;
+			}
+
+			bool messageFound = false;
 
 			foreach (IDiscordChannel channel in channels)
 			{
@@ -765,17 +778,18 @@ internal class BotCommands(IDiscordClient discordClient,
 				if (xMessages.Count < hoeveelste_bericht)
 				{
 					_logger.LogInformation("Reaction not added: {ChannelName} has only {MessageCount} message(s), message {MessageNumber} requested.", naam_van_kanaal, xMessages.Count, hoeveelste_bericht);
+					continue;
 				}
 
-				if (hoeveelste_bericht >= 1 && hoeveelste_bericht <= xMessages.Count)
-				{
-					await AddReactionToMessage(ctx, caller, xMessages[hoeveelste_bericht - 1], emoji, hoeveelste_bericht, naam_van_kanaal);
-				}
+				messageFound = true;
+				await AddReactionToMessage(ctx, caller, xMessages[hoeveelste_bericht - 1], emoji, hoeveelste_bericht, naam_van_kanaal);
 			}
 
-			if (channels.Count == 0)
+			if (!messageFound)
 			{
-				_logger.LogInformation("Reaction not added: channel {ChannelName} not found.", naam_van_kanaal);
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Bericht(" + hoeveelste_bericht + ") bestaat niet in kanaal(" + naam_van_kanaal + ").**");
+				await _messageService.ConfirmCommandFailed(ctx.Message);
+				return;
 			}
 
 			await _messageService.ConfirmCommandExecuted(ctx.Message);
@@ -826,8 +840,12 @@ internal class BotCommands(IDiscordClient discordClient,
 	{
 		await RunCommandAsync(ctx, async caller =>
 		{
-			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
+			IDiscordChannel? logChannel = ctx.Guild.GetChannel(_options.ChannelIds.Log);
+
+			if (logChannel == null)
 			{
+				_logger.LogWarning("Reaction not removed: the log channel ({ChannelId}) was not found.", _options.ChannelIds.Log);
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Het logkanaal kon niet gevonden worden, dus de reactie is niet verwijderd.**");
 				return;
 			}
 

@@ -221,7 +221,7 @@ flowchart TD
     found -->|"several"| pick["Numbered list: type the number or name<br/>(time-limit)"]
     pick --> info
     found -->|one| info["Show the player's info"]
-    info --> ask["Ask: 'Is dit de gebruiker dat je zocht? ( ja / nee )'"]
+    info --> ask["Ask: 'Is dit de gebruiker dat je zocht? ( ja / nee / stop )'"]
     ask -->|no answer in time| timeout(["'Time-out: Geen antwoord.' Stop"])
     ask -->|stop| stopped(["Stop, no poll"])
     ask -->|ja| load["Load the clan info and the battles of the last 90 days"]
@@ -237,8 +237,8 @@ Step by step:
 
 1. The bot checks the channel, the tag and the subject. Each failure gives an answer in the channel and no poll.
 2. It searches the player name. When more than one player matches, it shows a numbered list; answer with the number or the name. With no match it answers `**Gebruiker (`<name>`) kon niet gevonden worden!**`.
-3. It shows the info of the found player and asks `**Is dit de gebruiker dat je zocht? ( ja / nee )**`.
-4. `ja` accepts the player. `stop` ends the command without a poll. Any other answer (including `nee`) makes the bot ask `**Geef opnieuw een naam:**`, after which it searches for the new name and asks again, as often as needed.
+3. It shows the info of the found player and asks `**Is dit de gebruiker dat je zocht? ( ja / nee / stop )**`.
+4. `ja` accepts the player. `stop` ends the command without a poll. `nee`, or any other answer, makes the bot ask `**Geef opnieuw een naam:**`, after which it searches for the new name and asks again, as often as needed.
 5. The bot waits for each answer for `NLBEBot:DiscordTimeOutInSeconds` seconds (default 30). After that it posts `` `Time-out: Geen antwoord.` `` and stops, without a poll. Only the person who ran the command can answer.
 6. It loads the clan info and the number of battles in the last 90 days (Blitzstars) and posts the poll.
 
@@ -252,7 +252,7 @@ The poll is an embed titled `Poll` in the polls channel, with the tag (a mention
 | `inactief` | `<name><clan> heeft zijn laatste battle gespeeld op <date> en heeft de laatste 90 dagen **<battles>** battles gespeeld.` `Deze speler sloot zich op <date> aan in de clan.` `Zullen we afscheid van hem nemen?` `Graag hieronder stemmen.` |
 | `overstap` | `<name> zou graag willen overstappen van NLBE2 naar NLBE.` `Gaan jullie hiermee akkoord?` `Graag hieronder stemmen.` |
 
-The dates are written as `d-m-yyyy`. The bot only posts the poll: it does not count votes or act on the result. A deputy gives roles or removes the member by hand.
+The dates are written as `d-m-yyyy`. When Wargaming has no date for the last battle or for the join date, the text says `een onbekende datum`. The bot only posts the poll: it does not count votes or act on the result. A deputy gives roles or removes the member by hand.
 
 ## Reaction tools
 
@@ -280,7 +280,7 @@ Example: `nlbe react toernooi-aanmelden 1 :two:` adds :two: to the most recent m
 | `**De emoji(<emoji>) geen bestaande emoji!**` | The emoji is not a standard emoji. |
 | `**Kon geen reactie(<emoji>) toevoegen bij bericht(<n>) in kanaal(<channel>)!**` | Discord refused it, for example the bot may not react in that channel. |
 
-When no channel has that name, or the channel has fewer messages than the number, the bot only logs it: the command ends with :white_check_mark: and no answer. Check the spelling when nothing happens.
+When the message number is below 1, no channel has that name, or the channel has fewer messages than the number, the bot answers `**Dat getal is te klein, het moet groter dan 0 zijn!**`, `**Kanaal(<channel>) kon niet gevonden worden.**` or `**Bericht(<n>) bestaat niet in kanaal(<channel>).**`, and marks your message with :x: instead of :white_check_mark:.
 
 ### Remove reaction
 
@@ -290,7 +290,7 @@ nlbe removereaction <channel name> <message number> <emoji>
 
 Aliases: `verwijderreactie`, `vr`, `v`, `ve`, `ver`, `verw`, `verwi`, `verwij`, `verwijd`, `verwijde`, `verwijder`, `verwijderr`, `verwijderre`, `verwijderrea`, `verwijderreac`, `verwijderreact`, `verwijderreacti`, `verwijdereactie`.
 
-The arguments are the same as for `react`. The bot removes all reactions with that emoji from the message, from every user, including its own. Example: `nlbe removereaction polls 4 :tada:`. The command needs the log channel to be configured. Answers:
+The arguments are the same as for `react`. The bot removes all reactions with that emoji from the message, from every user, including its own. Example: `nlbe removereaction polls 4 :tada:`. The command needs the log channel to be configured; when the bot cannot find it, it answers `**Het logkanaal kon niet gevonden worden, dus de reactie is niet verwijderd.**` and logs a warning. Answers:
 
 | Answer | Cause |
 |---|---|

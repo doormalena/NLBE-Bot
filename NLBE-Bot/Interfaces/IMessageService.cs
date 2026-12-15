@@ -62,7 +62,7 @@ internal interface IMessageService
 	public Task ConfirmCommandExecuted(IDiscordMessage message);
 
 	/// <summary>
-	/// Marks the command message as failed (the command did not do what was asked) and removes the in-progress reaction.
+	/// Replaces the in-progress reaction on the command message by the error reaction, for a command that did not do what was asked.
 	/// </summary>
 	public Task ConfirmCommandFailed(IDiscordMessage message);
 

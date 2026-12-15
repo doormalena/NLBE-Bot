@@ -298,11 +298,11 @@ Mentions everyone who signed up for the most recent tournament. Use it in the ch
 
 ### `nlbe deputypoll`
 
-Starts a poll for the deputies about a clan member, in the deputies polls channel. It must be used in the deputies channel (or the Bot Test channel); elsewhere the bot answers where to use it. The bot searches the player at Wargaming and asks "Is dit de gebruiker dat je zocht? ( ja / nee )":
+Starts a poll for the deputies about a clan member, in the deputies polls channel. It must be used in the deputies channel (or the Bot Test channel); elsewhere the bot answers where to use it. The bot searches the player at Wargaming and asks "Is dit de gebruiker dat je zocht? ( ja / nee / stop )":
 
 - `ja` posts the poll;
 - `stop` stops;
-- anything else asks "Geef opnieuw een naam:", and searches again.
+- `nee` (or anything else) asks "Geef opnieuw een naam:", and searches again.
 
 When you don't answer in time, the bot stops asking and does not post the poll. The poll is an embed titled `Poll`, tagging the chosen deputies, with the reactions :thumbsup: (agree), :thinking: (neutral) and :thumbsdown: (disagree).
 
@@ -326,6 +326,7 @@ Makes the bot add a reaction to a message in a channel, for example to correct a
   - `channel name`: the name of the channel without `#`.
   - `message number`: counted from the most recent message of that channel, starting at 1.
   - `emoji`: a standard emoji or `:name:`. An unknown emoji answers "De emoji(...) geen bestaande emoji!".
+  - A message number below 1, an unknown channel or a channel with fewer messages answers "Dat getal is te klein, het moet groter dan 0 zijn!", "Kanaal(...) kon niet gevonden worden." or "Bericht(...) bestaat niet in kanaal(...).", and marks your message with :x:.
 - **Who:** `DiscordAdmin`, `Deputy`, `Administrator`, `TournamentDirectors`
 - **Example:** `nlbe react toernooi-aanmelden 1 :two:`, `nlbe react polls 4 :tada:`
 
@@ -359,5 +360,4 @@ Things that look inconsistent in the current code, written down so they can be j
 
 - **Aliases.** The English name, the former Dutch name and at most one deliberate short alias (`bc`, `cm`, `dp`, `gl`, `hofp`, `si`) per command are kept. Single-letter aliases and truncated spellings (`v`, `r`, `s`, `t`, `verwijderre`, `gebrui`, ...) were removed because they were easy to trigger by accident. Commands that remove or change something (`removereaction`, `removeplayerhof`, `renameplayerhof`, `resethof`, `migratehof`, `ignore`) have no short alias.
 - **`nlbe user` and a number.** A single argument is always a name search, also when it is a number (`nlbe user 1` looks for the name `1`). Only `nlbe user -i 1` searches by ID.
-- **`nlbe deputypoll` question.** The question says "( ja / nee )", but the answer that stops the command is `stop`; any other answer, including `nee`, asks for another name.
 - **Wargaming tournaments.** `nlbe tournaments` shows the Wargaming tournaments, not the sign-ups in Discord; those are shown by `nlbe teams`.
