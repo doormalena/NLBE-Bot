@@ -55,11 +55,36 @@ internal sealed class DiscordAlertLoggerProvider(AlertQueue queue, IOptionsMonit
 	/// it tries again (for example after a failed DNS lookup right after a connection loss). None of these is alerted: a close
 	/// that DSharpPlus does not recover from is alerted by <see cref="EventHandlers.BotEventHandler"/> instead, and a connection
 	/// loss that lasts longer than <c>Alerts:OutageThresholdInSeconds</c> by <see cref="DiscordAlertService"/>.
+	/// An empty gateway message (for example right after a network stall) makes DSharpPlus throw a
+	/// <see cref="NullReferenceException"/> in <c>HandleSocketMessageAsync</c> before it reads any event; it logs and skips it,
+	/// and no event is lost, so that is not alerted either. Other socket receive failures are, because an event may be lost.
 	/// </summary>
-	internal static bool IsHandledByDSharpPlus(string category, EventId eventId)
+	internal static bool IsHandledByDSharpPlus(string category, EventId eventId, Exception? exception = null)
 	{
-		return (eventId == LoggerEvents.RatelimitHit || eventId == LoggerEvents.ConnectionClose || eventId == LoggerEvents.ConnectionFailure) &&
-			   category.StartsWith("DSharpPlus", StringComparison.Ordinal);
+		if (!category.StartsWith("DSharpPlus", StringComparison.Ordinal))
+		{
+			return false;
+		}
+
+		return eventId == LoggerEvents.RatelimitHit ||
+			   eventId == LoggerEvents.ConnectionClose ||
+			   eventId == LoggerEvents.ConnectionFailure ||
+			   (eventId == LoggerEvents.WebSocketReceiveFailure && IsEmptyGatewayMessage(exception));
+	}
+
+	/// <summary>
+	/// Whether the exception is DSharpPlus failing on an empty gateway message: a <see cref="NullReferenceException"/> thrown
+	/// directly in <c>DiscordClient.HandleSocketMessageAsync</c> (the deserialized payload is null), not in an event it dispatches.
+	/// </summary>
+	internal static bool IsEmptyGatewayMessage(Exception? exception)
+	{
+		if (exception is not NullReferenceException || string.IsNullOrEmpty(exception.StackTrace))
+		{
+			return false;
+		}
+
+		string topFrame = exception.StackTrace.Split('\n', 2)[0];
+		return topFrame.Contains("DSharpPlus.DiscordClient.HandleSocketMessageAsync(", StringComparison.Ordinal);
 	}
 
 	internal void Enqueue(string category, LogLevel level, string message, string template, Exception? exception)
@@ -105,7 +130,7 @@ internal sealed class DiscordAlertLoggerProvider(AlertQueue queue, IOptionsMonit
 
 		public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
 		{
-			if (!IsEnabled(logLevel) || IsHandledByDSharpPlus(category, eventId))
+			if (!IsEnabled(logLevel) || IsHandledByDSharpPlus(category, eventId, exception))
 			{
 				return;
 			}
