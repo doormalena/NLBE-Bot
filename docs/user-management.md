@@ -219,16 +219,32 @@ flowchart TD
 
 Once a day, the bot checks that every member's nickname still matches an existing WoTB player and their current clan tag. Players change clans and names, so nicknames go out of date.
 
-The clan role decides the NLBE tags, as in the [member-updated flow](#member-updated): the check applies `UserService.ApplyClanRole` to the nickname the WoTB API expects. A member in an NLBE clan in the game but without the clan role keeps `[] Player`, and a member with a clan role keeps that role's tag whatever their clan in the game. Otherwise the check and the member-updated flow would undo each other's change. When the clan in the game differs from the clan role, the check reports it in the Deputies channel, so a deputy can give or take the role; the bot never changes roles itself. The report names the situation and the action:
+The clan role decides the NLBE tags, as in the [member-updated flow](#member-updated): the check applies `UserService.ApplyClanRole` to the nickname the WoTB API expects. A member in an NLBE clan in the game but without the clan role keeps `[] Player`, and a member with a clan role keeps that role's tag whatever their clan in the game. Otherwise the check and the member-updated flow would undo each other's change.
 
-| Situation | Action in the report |
-|---|---|
-| Clan role, no clan in the game (`[] Player`) | Take the clan role away, or add the player to the clan of the role in the game. |
-| Clan role, another NLBE clan in the game | Replace the clan role with that clan's role, or add the player to the clan of the role in the game. |
-| Clan role, a clan outside NLBE in the game | Take the clan role away, or add the player to the clan of the role in the game. |
-| No clan role, an NLBE clan in the game | Give that clan's role. |
+When the clan in the game differs from the clan role, the check reports it in Bot Test, so a moderator can give or take the role; the bot never changes roles itself. The report says, for each member, what to do with the role:
 
-Each report also says what the nickname shows until then, for example: "**Player** heeft op Discord de clanrol **NLBE**, maar zit in het spel niet (meer) in een clan (**[] Player**). Neem de clanrol **NLBE** af, of voeg de speler in het spel toe aan clan **NLBE**. Tot die tijd houdt de bijnaam de clantag van de rol (**[NLBE] Player**)."
+| Situation | Action in the report | Clan: spel / rol |
+|---|---|---|
+| Clan role, no clan in the game (`[] Player`) | `rol NLBE afnemen` | `geen / NLBE` |
+| Clan role, another NLBE clan in the game | `rol NLBE vervangen door NLBE2` | `NLBE2 / NLBE` |
+| Clan role, a clan outside NLBE in the game | `rol NLBE afnemen` | `TAG / NLBE` |
+| No clan role, an NLBE clan in the game | `rol NLBE geven` | `NLBE / geen` |
+
+The description above the table adds the alternative (add the player to the clan of the role in the game) and that the nickname follows the clan role until then.
+
+### Reports in Bot Test
+
+The check posts one embed per category in Bot Test (`ChannelIds:BotTest`), instead of a message per member. The title gives the category and the number of members, the description explains the situation and the action once, and a table below it has one row per member (members as mentions, which do not notify anyone inside an embed). The footer says which check ran and when, for example "Dagelijkse bijnaamcontrole · 20-12-2026 00:00". A category without findings posts nothing, so a day without findings posts nothing at all; the outcome is always logged.
+
+| Embed | Colour | Columns | When |
+|---|---|---|---|
+| Clanrol wijkt af | Orange | Lid · Clan: spel / rol · Actie | The clan in the game differs from the clan role. |
+| Bijnamen aangepast | Grey (nothing to do) | Lid · Oude bijnaam · Nieuwe bijnaam | The bot changed the nickname. |
+| Bijnamen niet aan te passen | Orange | Lid · Huidige bijnaam · Verwachte bijnaam | The member's role is above the bot's, or they own the server; they got a private message. |
+| Bijnamen zonder WoTB-speler | Orange | Lid · Bijnaam · Privébericht (verstuurd / niet verstuurd) | The nickname matches no WoTB player; the bot asked them by private message. |
+| Registratie niet afgerond | Orange | Lid · Lid sinds · Dagen | [Catching up](#catching-up-after-downtime) found members who waited too long (footer "Inhaalcontrole"). |
+
+Discord shows at most three inline fields side by side and 1024 characters in a field, so a table has three columns, user text in a cell is cut at 40 characters, and a long table continues in a next embed with "(vervolg)" in its title; a row is never split. `Helpers/MemberReport` builds these embeds.
 
 A WoTB API error for one member (for example `INVALID_SEARCH` for a nickname with spaces or brackets in the player name) skips only that member, with a warning that names the nickname. When the check fails as a whole, it waits an hour (`VerifyServerNicknamesJob.RetryDelay`) before it tries again.
 
@@ -266,9 +282,9 @@ sequenceDiagram
                     J->>US: ApplyClanRole(member, expected)
                 end
             end
-            J->>MS: Report clan role mismatches in the Deputies channel
+            J->>MS: Report clan role mismatches in Bot Test (one embed)
             J->>US: ChangeMemberNickname (tag mismatches)
-            J->>MS: Private messages + report in the Deputies channel
+            J->>MS: Private messages + one report embed per category in Bot Test
             Note over J,S: On an exception the timestamp is restored,<br/>and the check waits an hour before it tries again
         end
     end
@@ -279,7 +295,7 @@ flowchart TD
     start(["Execute(guild, now)"]) --> today{"Already ran<br/>today?"}
     today -->|yes| done0(["Return"])
     today -->|no| mark["LasTimeServerNicknamesWereVerified = now"]
-    mark --> guard{"Deputies channel and<br/>Members role found?"}
+    mark --> guard{"Bot Test channel and<br/>Members role found?"}
     guard -->|no| done1(["Return (Warning)"])
     guard -->|yes| loop["For every member"]
     loop --> eligible{"Not a bot and<br/>has the Members role?"}
@@ -299,15 +315,16 @@ flowchart TD
     same -->|no| mismatch["List: expected nickname"]
     notFound & mismatch --> loop
 
-    loop -->|all checked| reportR["Deputies: for each clan role mismatch,<br/>clan in the game vs. clan role"]
+    loop -->|all checked| reportR["Bot Test: embed Clanrol wijkt af<br/>(member, clan in the game / role, action)"]
     reportR --> any{"Any issues?"}
     any -->|no| okMsg(["Log only: no changes needed<br/>(nothing posted)"])
     any -->|yes| fix["For each mismatch:<br/>ChangeMemberNickname"]
-    fix -->|changed| reportC["Deputies: nickname changed<br/>from … to …"]
+    fix -->|changed| reportC["Row: old and new nickname"]
     fix -->|"failed (logged)"| countF["Count as failed"]
-    fix -->|"UnauthorizedAccessException<br/>(role above the bot, owner)"| dm1["Private message:<br/>please change your nickname"]
+    fix -->|"UnauthorizedAccessException<br/>(role above the bot, owner)"| dm1["Private message:<br/>please change your nickname<br/>Row: current and expected nickname"]
     reportC & countF & dm1 --> nf["For each not-found member:<br/>private message"]
-    nf --> reportN["Deputies: no matching WoTB player;<br/>private message sent / could not be sent"]
+    nf --> rowN["Row: nickname, private message<br/>sent / not sent"]
+    rowN --> reportN["Bot Test: one embed per category with rows:<br/>Bijnamen aangepast, Bijnamen niet aan te passen,<br/>Bijnamen zonder WoTB-speler"]
     reportN --> summary(["Information log: changed, failed, not allowed,<br/>not found, skipped, clan role mismatches, messages sent"])
 
     mark -.->|exception| restore(["Restore the previous timestamp<br/>Error log → retry after an hour"])
@@ -328,7 +345,7 @@ flowchart TD
     posted -->|no| wait["Wait silently for the answer<br/>until the original deadline<br/>(passed: remove right away)"]
     posted -->|yes| again["Welcome channel: answer not processed,<br/>ask the player name again"]
     pick -->|"not stored, joined within<br/>NewPlayerWaitTimeInDays"| join["Start the normal registration<br/>(Noob role, welcome, player name)"]
-    pick -->|"not stored, joined earlier"| report["Deputies: one list with when each joined,<br/>and the advice to remove them;<br/>they wait for a moderator from now on.<br/>Their questions are deleted from the welcome channel"]
+    pick -->|"not stored, joined earlier"| report["Bot Test: embed Registratie niet afgerond<br/>(member, member since, days);<br/>they wait for a moderator from now on.<br/>Their questions are deleted from the welcome channel"]
     join --> rules
     wait --> rules
     again --> rules
@@ -342,7 +359,7 @@ Notes:
 
 - Registrations are started side by side and not awaited: each waits up to `NewPlayerWaitTimeInDays` for an answer, and a member who does not answer in time is removed from the server, as for a new member.
 - `IBotState` stores when each registration started (`GetRegistrationStarted`), until it finishes, stops or the member leaves. That is why a restart doesn't post anything in the welcome channel, and why the deadline doesn't start over: a member who never answers is still removed on time, even when the bot restarts every day. Only when the member posted in the welcome channel during the interruption (the bot then never read the answer) is the question asked again, with a new full wait.
-- A member who was never asked by a stored registration (for example from before registrations were stored, or from the old bot) and joined longer ago than the deadline is not asked in the welcome channel. They are listed once in the Deputies channel, with when they joined, so a moderator can remove them, and the bot deletes their messages and its questions to them from the welcome channel.
+- A member who was never asked by a stored registration (for example from before registrations were stored, or from the old bot) and joined longer ago than the deadline is not asked in the welcome channel. They are listed once in Bot Test, with when they joined, so a moderator can remove them, and the bot deletes their messages and its questions to them from the welcome channel.
 - Cleaning the welcome channel only deletes the messages of the members concerned and the bot's messages that mention them (`<@id>` or `<@!id>`), among the latest 100; pinned messages always stay. Questions to other new members are never deleted.
 - When the bot cannot remove a member (no Kick Members permission, or the member's role is above the bot's), it asks a moderator (mentioning the `DiscordAdmin` role) in the BotTest channel and doesn't ask the member again.
 - The bot removes the `:ok:` reaction once it has handled it, so an `:ok:` that is still on a rules message was missed.
@@ -358,8 +375,7 @@ Notes:
 | `NLBEBot:ChannelIds:Rules` | Join (mention), rules acceptance |
 | `NLBEBot:ChannelIds:General` | Rules acceptance (welcome message) |
 | `NLBEBot:ChannelIds:OldMembers` | Leave (embed) |
-| `NLBEBot:ChannelIds:Deputies` | Daily nickname check (report), catching up (members who waited too long) |
-| `NLBEBot:ChannelIds:BotTest` | Join (members the bot cannot remove, with a mention of the `DiscordAdmin` role) |
+| `NLBEBot:ChannelIds:BotTest` | Join (members the bot cannot remove, with a mention of the `DiscordAdmin` role), daily nickname check (report), catching up (members who waited too long) |
 | `NLBEBot:RoleIds:Noob` | Join, member updated (skip), leave (cleanup) |
 | `NLBEBot:RoleIds:MustReadRules` | Join, rules acceptance |
 | `NLBEBot:RoleIds:Members` | Rules acceptance, daily nickname check |

@@ -121,6 +121,7 @@ internal class BotOptions : IValidatableObject
 	{
 		List<(bool Enabled, string Feature, string Name, ulong Value)> featureIds =
 		[
+			(Features.Polls, nameof(FeaturesOptions.Polls), $"{nameof(ChannelIds)}:{nameof(ChannelIdsOptions.Deputies)}", ChannelIds.Deputies),
 			(Features.Polls, nameof(FeaturesOptions.Polls), $"{nameof(ChannelIds)}:{nameof(ChannelIdsOptions.DeputiesPolls)}", ChannelIds.DeputiesPolls),
 			(Features.Polls, nameof(FeaturesOptions.Polls), $"{nameof(RoleIds)}:{nameof(RoleIdsOptions.DeputyNlbe)}", RoleIds.DeputyNlbe),
 			(Features.Polls, nameof(FeaturesOptions.Polls), $"{nameof(RoleIds)}:{nameof(RoleIdsOptions.DeputyNlbe2)}", RoleIds.DeputyNlbe2),

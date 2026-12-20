@@ -2,6 +2,7 @@ namespace NLBE_Bot.Tests.EventHandlers;
 
 using DSharpPlus;
 using DSharpPlus.AsyncEvents;
+using DSharpPlus.Entities;
 using DSharpPlus.EventArgs;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -1085,7 +1086,7 @@ public class GuildMemberEventHandlerTests
 	{
 		// Arrange.
 		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember joinedWhileOffline, IDiscordUser user, _) = ArrangeRegistration();
-		IDiscordChannel deputiesChannel = ArrangeDeputiesChannel(guild);
+		IDiscordChannel botTestChannel = ArrangeBotTestChannel(guild);
 		joinedWhileOffline.Roles.Returns([]);
 		joinedWhileOffline.JoinedAt.Returns(Now.AddHours(-1));
 
@@ -1096,6 +1097,7 @@ public class GuildMemberEventHandlerTests
 
 		IDiscordMember old = CreateMember(1004, "Old", _options.Value.RoleIds.Noob);
 		old.JoinedAt.Returns(new DateTimeOffset(2023, 1, 20, 20, 5, 50, TimeSpan.Zero));
+		old.Mention.Returns("<@1004>");
 
 		IDiscordMember member = CreateMember(1002, "Member", OtherRoleId);
 		IDiscordMember bot = CreateMember(1003, "Bot", true);
@@ -1121,9 +1123,10 @@ public class GuildMemberEventHandlerTests
 		await interrupted.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
 		await welcomeChannel.DidNotReceive().SendMessageAsync(Arg.Is<string>(s => s!.Contains("door een storing")));
 
-		await deputiesChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.StartsWith("**1** lid heeft de registratie niet afgerond") &&
-																			  s.Contains("- **Old**: lid sinds 20-01-2023 (1423 dagen)") &&
-																			  s.Contains("overweeg ze van de server te verwijderen")));
+		await _messageServiceMock.Received(1).CreateEmbed(botTestChannel, Arg.Is<EmbedOptions>(embed => embed.Title == "Registratie niet afgerond (1)" &&
+			embed.Description.Contains("overweeg ze van de server te verwijderen") &&
+			embed.Color.Value == DiscordColor.Orange.Value &&
+			embed.Fields.Select(field => field.Value).SequenceEqual(new[] { "<@1004>", "20-01-2023", "1423" })), null);
 		_botStateMock.Received(1).SetWaitingForModerator(old.Id, true);
 		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, Arg.Is<IReadOnlyCollection<ulong>>(ids => ids.SequenceEqual(OldWelcomeMessageIds)));
 		await _messageServiceMock.DidNotReceive().AskQuestion(Arg.Any<IDiscordChannel>(), Arg.Is<IDiscordUser>(u => u.Id == old.Id), Arg.Any<string>(), Arg.Any<TimeSpan>());
@@ -1222,28 +1225,6 @@ public class GuildMemberEventHandlerTests
 		// Assert.
 		_botStateMock.Received(1).SetRegistrationStarted(1001UL, null);
 		_botStateMock.Received(1).SetRegistrationStarted(1002UL, null);
-	}
-
-	[TestMethod]
-	public void SplitIntoMessages_StartsANewMessage_WhenTheNextLineDoesNotFit()
-	{
-		// Arrange.
-		string longLine = new('x', 1000);
-
-		// Act.
-		List<string> messages = GuildMemberEventHandler.SplitIntoMessages(["header", longLine, longLine]);
-
-		// Assert.
-		Assert.HasCount(2, messages);
-		Assert.AreEqual("header\n" + longLine, messages[0]);
-		Assert.AreEqual(longLine, messages[1]);
-	}
-
-	private IDiscordChannel ArrangeDeputiesChannel(IDiscordGuild guild)
-	{
-		IDiscordChannel deputiesChannel = Substitute.For<IDiscordChannel>();
-		guild.GetChannel(_options!.Value.ChannelIds.Deputies).Returns(deputiesChannel);
-		return deputiesChannel;
 	}
 
 	private IDiscordChannel ArrangeBotTestChannel(IDiscordGuild guild)

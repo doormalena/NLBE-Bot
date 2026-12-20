@@ -36,11 +36,6 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	/// </summary>
 	internal const int MaxRegistrationAttempts = 5;
 
-	/// <summary>
-	/// The most characters the bot puts in one Discord message; Discord accepts 2000.
-	/// </summary>
-	private const int MaxMessageLength = 1900;
-
 	private readonly TimeProvider _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
 
 	private readonly ILogger<GuildMemberEventHandler> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -184,32 +179,38 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	}
 
 	/// <summary>
-	/// Lists the members who waited longer than the deadline without a registration in the deputies channel, once: they are put on
+	/// Lists the members who waited longer than the deadline without a registration in Bot Test, once: they are put on
 	/// the list of members waiting for a moderator, so the next start neither asks nor lists them again.
 	/// </summary>
 	private async Task ReportMembersWaitingTooLongAsync(IDiscordGuild guild, List<IDiscordMember> members, DateTimeOffset now)
 	{
 		if (members.Count == 0 ||
-			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Deputies), _logger, "Deputies channel", out IDiscordChannel deputiesChannel))
+			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel))
 		{
 			return;
 		}
 
-		List<string> lines = [$"**{members.Count}** {(members.Count == 1 ? "lid heeft" : "leden hebben")} de registratie niet afgerond en wacht al langer dan {_options.NewPlayerWaitTimeInDays} dag(en). De bot vraagt ze niet opnieuw; overweeg ze van de server te verwijderen:"];
-		lines.AddRange(members.OrderBy(member => member.JoinedAt).Select(member =>
-			$"- **{member.Username}**: lid sinds {member.JoinedAt:dd-MM-yyyy} ({(int) (now - member.JoinedAt).TotalDays} dagen)"));
-
-		foreach (string message in SplitIntoMessages(lines))
+		MemberReport report = new("Registratie niet afgerond",
+			$"Deze leden hebben de registratie niet afgerond en wachten al langer dan {_options.NewPlayerWaitTimeInDays} dag(en). " +
+			"De bot vraagt ze niet opnieuw; overweeg ze van de server te verwijderen.",
+			["Lid", "Lid sinds", "Dagen"])
 		{
-			await deputiesChannel.SendMessageAsync(message);
+			Footer = $"Inhaalcontrole · {now.ToLocalTime():dd-MM-yyyy HH:mm}"
+		};
+
+		foreach (IDiscordMember member in members.OrderBy(member => member.JoinedAt))
+		{
+			report.AddRow(member.Mention, $"{member.JoinedAt:dd-MM-yyyy}", $"{(int) (now - member.JoinedAt).TotalDays}");
 		}
+
+		await report.PostAsync(_messageService, botTestChannel);
 
 		foreach (IDiscordMember member in members)
 		{
 			_botState!.SetWaitingForModerator(member.Id, true);
 		}
 
-		_logger.LogInformation("Listed {Count} members who waited longer than {WaitDays} day(s) without a registration in the deputies channel for a moderator: {Usernames}.",
+		_logger.LogInformation("Listed {Count} members who waited longer than {WaitDays} day(s) without a registration in the Bot Test channel for a moderator: {Usernames}.",
 			members.Count, _options.NewPlayerWaitTimeInDays, string.Join(", ", members.Select(member => member.Username)));
 
 		// Their registration questions are no longer answered, so they only clutter the welcome channel.
@@ -219,33 +220,6 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		{
 			await _channelService.CleanChannelAsync(welcomeChannel, [.. members.Select(member => member.Id)]);
 		}
-	}
-
-	/// <summary>
-	/// Joins the lines into as few messages as Discord accepts.
-	/// </summary>
-	internal static List<string> SplitIntoMessages(IEnumerable<string> lines)
-	{
-		List<string> messages = [];
-		StringBuilder current = new();
-
-		foreach (string line in lines)
-		{
-			if (current.Length > 0 && current.Length + line.Length + 1 > MaxMessageLength)
-			{
-				messages.Add(current.ToString());
-				current.Clear();
-			}
-
-			current.Append(current.Length > 0 ? "\n" : string.Empty).Append(line);
-		}
-
-		if (current.Length > 0)
-		{
-			messages.Add(current.ToString());
-		}
-
-		return messages;
 	}
 
 	/// <param name="started">When the bot started the member's registration earlier, if it did; <c>null</c> for a new registration.</param>
