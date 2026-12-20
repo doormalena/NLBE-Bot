@@ -490,3 +490,4 @@ deploy-status.json
 
 # Claude Code agent worktrees
 .claude/worktrees/
+pester-coverage-sonar.xml
