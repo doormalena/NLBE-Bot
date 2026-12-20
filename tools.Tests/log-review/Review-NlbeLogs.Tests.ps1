@@ -1,0 +1,333 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }
+# Tests of Review-NlbeLogs.ps1. The script runs for real against log files in TestDrive; Claude is a stand-in script,
+# so nothing here needs the network, gh or Claude.
+
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Read by the tests and the script under test.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Helpers of the tests.')]
+param()
+
+BeforeAll {
+	$script:ReviewScript = Join-Path $PSScriptRoot '../../tools/log-review/Review-NlbeLogs.ps1'
+
+	function Format-LogLine {
+		param([string] $Level, [string] $Source, [string] $Message, [double] $MinutesAgo = 10)
+		$time = [DateTimeOffset]::Now.AddMinutes(-$MinutesAgo).ToString('yyyy-MM-dd HH:mm:ss.fff zzz')
+		return "$time [$Level] ${Source}: $Message"
+	}
+
+	function New-TestFolderSet {
+		$root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+		$folders = [pscustomobject]@{ Log = Join-Path $root 'logs'; Repo = Join-Path $root 'repo'; Work = Join-Path $root 'work' }
+		foreach ($folder in $folders.Log, $folders.Repo, $folders.Work) { New-Item -ItemType Directory -Force $folder | Out-Null }
+		return $folders
+	}
+
+	function Write-LogFile {
+		param([string] $Folder, [string] $Name, [string[]] $Lines)
+		Set-Content -Path (Join-Path $Folder $Name) -Value $Lines -Encoding utf8
+	}
+
+	function Get-Digest {
+		param($Folders)
+		$file = Get-ChildItem (Join-Path $Folders.Work 'runs') -Recurse -Filter 'digest.md' | Select-Object -First 1
+		return Get-Content $file.FullName -Raw
+	}
+
+	function New-FakeClaude {
+		<# A stand-in for claude: stores its arguments and the prompt, writes a summary and exits with the given code. #>
+		param($Folders, [int] $ExitCode = 0)
+		$path = Join-Path $Folders.Work 'fake-claude.ps1'
+		$content = @"
+`$text = @(`$input) -join "`n"
+Set-Content -Path '$($Folders.Work)/claude-prompt.txt' -Value `$text
+Set-Content -Path '$($Folders.Work)/claude-args.txt' -Value (`$args -join '|')
+'Summary of the review.'
+exit $ExitCode
+"@
+		Set-Content -Path $path -Value $content
+		return $path
+	}
+
+	function Invoke-Review {
+		param($Folders, [hashtable] $Parameters = @{})
+		$all = @{ LogFolder = $Folders.Log; RepoFolder = $Folders.Repo; WorkFolder = $Folders.Work; DigestOnly = $true }
+		foreach ($key in $Parameters.Keys) { $all[$key] = $Parameters[$key] }
+		& $script:ReviewScript @all 6>$null
+	}
+}
+
+Describe 'Review-NlbeLogs digest' {
+	It 'Writes a digest that says there are no problems for a quiet log' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(Format-LogLine 'INF' 'NLBE_Bot.Bot' 'Connected')
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Match '## Warnings and errors'
+		$digest | Should -Match 'None\.'
+		$digest | Should -Match 'Lines in the period: 1\.'
+		$digest | Should -Match 'nlbe-bot-20260101\.log'
+	}
+
+	It 'Groups messages that differ only in numbers and quoted text' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(
+			(Format-LogLine 'ERR' 'NLBE_Bot.Services.Test' 'Failed for "member1" after 12 tries' 30)
+			(Format-LogLine 'ERR' 'NLBE_Bot.Services.Test' 'Failed for "member2" after 7 tries' 20)
+			(Format-LogLine 'ERR' 'NLBE_Bot.Services.Test' 'Failed for "member3" after 3.5 tries' 10))
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Match '\[ERR\] x3,'
+		([regex]::Matches($digest, '\[ERR\]')).Count | Should -Be 1
+	}
+
+	It 'Lists warnings and errors above the other messages' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(
+			(Format-LogLine 'WRN' 'NLBE_Bot.A' 'A warning')
+			(Format-LogLine 'ERR' 'NLBE_Bot.B' 'An error')
+			(Format-LogLine 'INF' 'NLBE_Bot.C' 'Something normal')
+			(Format-LogLine 'INF' 'NLBE_Bot.C' 'Something normal'))
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest.IndexOf('[ERR]') | Should -BeLessThan $digest.IndexOf('## Most frequent other messages')
+		$digest.IndexOf('[WRN]') | Should -BeLessThan $digest.IndexOf('## Most frequent other messages')
+		$digest | Should -Match '\[INF\] x2 NLBE_Bot\.C: Something normal'
+	}
+
+	It 'Leaves heartbeat messages out of the frequent messages' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(
+			(Format-LogLine 'DBG' 'NLBE_Bot.Bot' 'Heartbeat received')
+			(Format-LogLine 'INF' 'NLBE_Bot.Bot' 'Ready'))
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Not -Match 'Heartbeat'
+		$digest | Should -Match 'Ready'
+	}
+
+	It 'Reads both the bot and the updater logs and ignores other files' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(Format-LogLine 'INF' 'NLBE_Bot.Bot' 'Bot line')
+		Write-LogFile $folders.Log 'nlbe-deploy-20260101.log' @(Format-LogLine 'ERR' 'Deploy' 'Rolled back')
+		Write-LogFile $folders.Log 'other.log' @(Format-LogLine 'ERR' 'Other' 'Not mine')
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Match 'Deploy: Rolled back'
+		$digest | Should -Match 'Bot line'
+		$digest | Should -Not -Match 'Not mine'
+	}
+
+	It 'Skips lines before the last review and lines in the future' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Set-Content (Join-Path $folders.Work 'last-review.txt') ([DateTimeOffset]::Now.AddMinutes(-60).ToString('o'))
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(
+			(Format-LogLine 'ERR' 'NLBE_Bot.Old' 'Old error' 120)
+			(Format-LogLine 'ERR' 'NLBE_Bot.New' 'New error' 30)
+			(Format-LogLine 'ERR' 'NLBE_Bot.Future' 'Future error' -120))
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Match 'New error'
+		$digest | Should -Not -Match 'Old error'
+		$digest | Should -Not -Match 'Future error'
+		$digest | Should -Match 'Lines in the period: 1\.'
+	}
+
+	It 'Looks back at most MaxDays after a long break' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Set-Content (Join-Path $folders.Work 'last-review.txt') ([DateTimeOffset]::Now.AddDays(-30).ToString('o'))
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(
+			(Format-LogLine 'ERR' 'NLBE_Bot.Old' 'Too old' (60 * 24 * 3))
+			(Format-LogLine 'ERR' 'NLBE_Bot.Recent' 'Recent' 60))
+
+		# Act.
+		Invoke-Review $folders @{ MaxDays = 2 }
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Match 'Recent'
+		$digest | Should -Not -Match 'Too old'
+	}
+
+	It 'Skips files that were last written before the last review' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(Format-LogLine 'ERR' 'NLBE_Bot.Old' 'Stale file')
+		(Get-Item (Join-Path $folders.Log 'nlbe-bot-20260101.log')).LastWriteTime = (Get-Date).AddDays(-3)
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Not -Match 'Stale file'
+	}
+
+	It 'Adds the continuation lines of a warning as detail, at most six, with secrets masked' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		$lines = @(Format-LogLine 'ERR' 'NLBE_Bot.Test' 'Request failed')
+		$lines += '   at Some.Method() application_id=abcdef123456 &x'
+		$lines += ''
+		$lines += 1..8 | ForEach-Object { "   frame $_" }
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' $lines
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Match '    at Some\.Method\(\) application_id=\*\*\* &x'
+		$digest | Should -Not -Match 'abcdef123456'
+		([regex]::Matches($digest, '(?m)^    \S')).Count | Should -Be 6
+	}
+
+	It 'Ignores continuation lines that follow an informational message' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(
+			(Format-LogLine 'INF' 'NLBE_Bot.Test' 'Fine')
+			'   stray continuation')
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Not -Match 'stray continuation'
+	}
+
+	It 'Ignores the structured properties at the end of a line' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @("$(Format-LogLine 'WRN' 'NLBE_Bot.Test' 'Slow call') {""Scope.MessageId"":1}")
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Match 'NLBE_Bot\.Test: Slow call'
+		$digest | Should -Not -Match 'Scope\.MessageId'
+	}
+
+	It 'Masks secrets in messages' -TestCases @(
+		@{ Secret = 'aaaaaaaaaaaaaaaaaaaaaa.bbbbbbb.cccccccccccccccccccccc'; Expected = '\*\*\*token\*\*\*' }
+		@{ Secret = 'Bot abcdefghijklmnopqrstuvwxyz'; Expected = 'Bot \*\*\*' }
+		@{ Secret = 'Bearer abcdefghijklmnopqrstuvwxyz'; Expected = 'Bearer \*\*\*' }
+		@{ Secret = 'application_id=abc123&x=1'; Expected = 'application_id=\*\*\*&x=1' }
+		@{ Secret = '0123456789abcdef0123456789abcdef'; Expected = '\*\*\*hex\*\*\*' }
+	) {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(Format-LogLine 'ERR' 'NLBE_Bot.Test' "Failed with $Secret")
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Match $Expected
+		$digest | Should -Not -Match ([regex]::Escape($Secret))
+	}
+
+	It 'Can read a log file the bot still has open for writing' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		$path = Join-Path $folders.Log 'nlbe-bot-20260101.log'
+		$stream = [IO.FileStream]::new($path, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
+		$bytes = [Text.Encoding]::UTF8.GetBytes((Format-LogLine 'ERR' 'NLBE_Bot.Test' 'Open file') + "`n")
+		$stream.Write($bytes, 0, $bytes.Length)
+		$stream.Flush()
+
+		# Act.
+		try { Invoke-Review $folders } finally { $stream.Dispose() }
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Match 'Open file'
+	}
+
+	It 'Does not run Claude or update the last review time with DigestOnly' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(Format-LogLine 'INF' 'NLBE_Bot.Bot' 'Connected')
+		$claude = New-FakeClaude $folders
+
+		# Act.
+		Invoke-Review $folders @{ Claude = $claude }
+
+		# Assert.
+		Test-Path (Join-Path $folders.Work 'claude-prompt.txt') | Should -BeFalse
+		Test-Path (Join-Path $folders.Work 'last-review.txt') | Should -BeFalse
+	}
+}
+
+Describe 'Review-NlbeLogs Claude run' {
+	It 'Gives Claude the prompt with the digest and only read-only and issue tools, then saves the summary and the time' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(Format-LogLine 'ERR' 'NLBE_Bot.Test' 'Broken')
+		$claude = New-FakeClaude $folders
+
+		# Act.
+		Invoke-Review $folders @{ Claude = $claude; DigestOnly = $false; Repo = 'owner/repo' }
+
+		# Assert.
+		$prompt = Get-Content (Join-Path $folders.Work 'claude-prompt.txt') -Raw
+		$prompt | Should -Match 'digest\.md'
+		$prompt | Should -Match 'gh issue list --repo owner/repo'
+		$arguments = Get-Content (Join-Path $folders.Work 'claude-args.txt') -Raw
+		$arguments | Should -Match '-p\|--allowedTools\|Read\|Grep\|Glob'
+		$arguments | Should -Match 'Bash\(gh issue create:\*\)'
+		$arguments | Should -Match 'PowerShell\(gh issue view:\*\)'
+		$arguments | Should -Not -Match 'gh issue close|gh issue edit'
+		Get-ChildItem (Join-Path $folders.Work 'runs') -Recurse -Filter 'summary.md' | Get-Content -Raw | Should -Match 'Summary of the review'
+		$state = (Get-Content (Join-Path $folders.Work 'last-review.txt') -Raw).Trim()
+		[DateTimeOffset]::Parse($state, [Globalization.CultureInfo]::InvariantCulture) | Should -BeGreaterThan ([DateTimeOffset]::Now.AddMinutes(-5))
+	}
+
+	It 'Fails and keeps the last review time when Claude fails' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(Format-LogLine 'ERR' 'NLBE_Bot.Test' 'Broken')
+		$claude = New-FakeClaude $folders -ExitCode 3
+
+		# Act.
+		$act = { Invoke-Review $folders @{ Claude = $claude; DigestOnly = $false } }
+
+		# Assert.
+		$act | Should -Throw '*Claude exited with code 3*'
+		Test-Path (Join-Path $folders.Work 'last-review.txt') | Should -BeFalse
+	}
+}
