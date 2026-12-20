@@ -127,6 +127,72 @@ public class DiscordAlertLoggerProviderTests
 	}
 
 	[TestMethod]
+	public void Log_DoesNotQueue_WhenDSharpPlusSkipsAnEmptyGatewayMessage()
+	{
+		// Arrange.
+		ILogger logger = _provider!.CreateLogger("DSharpPlus.BaseDiscordClient");
+		Exception exception = new ExceptionWithStackTrace(
+			"   at DSharpPlus.DiscordClient.HandleSocketMessageAsync(String data)\n" +
+			"   at DSharpPlus.DiscordClient.<InternalConnectAsync>g__SocketOnMessage|484_1(IWebSocketClient sender, SocketMessageEventArgs e)");
+
+		// Act.
+		logger.LogError(DSharpPlus.LoggerEvents.WebSocketReceiveFailure, exception, "Socket handler suppressed an exception");
+
+		// Assert.
+		Assert.IsFalse(_queue!.Reader.TryRead(out _));
+	}
+
+	[TestMethod]
+	public void Log_Queues_WhenDSharpPlusFailsToDispatchAGatewayEvent()
+	{
+		// Arrange.
+		ILogger logger = _provider!.CreateLogger("DSharpPlus.BaseDiscordClient");
+		Exception exception = new ExceptionWithStackTrace(
+			"   at DSharpPlus.DiscordClient.OnMessageCreateEventAsync(DiscordMessage message, TransportUser author, TransportMember member)\n" +
+			"   at DSharpPlus.DiscordClient.HandleDispatchAsync(GatewayPayload payload)\n" +
+			"   at DSharpPlus.DiscordClient.HandleSocketMessageAsync(String data)");
+
+		// Act.
+		logger.LogError(DSharpPlus.LoggerEvents.WebSocketReceiveFailure, exception, "Socket handler suppressed an exception");
+
+		// Assert.
+		Assert.IsTrue(_queue!.Reader.TryRead(out _));
+	}
+
+	[TestMethod]
+	[DataRow(false, DisplayName = "No exception")]
+	[DataRow(true, DisplayName = "Another exception type")]
+	public void IsEmptyGatewayMessage_ReturnsFalse_WhenItIsNotANullReferenceFromTheSocketHandler(bool withException)
+	{
+		// Arrange.
+		Exception? exception = withException ? new InvalidOperationException("Not a null reference.") : null;
+
+		// Act.
+		bool result = DiscordAlertLoggerProvider.IsEmptyGatewayMessage(exception);
+
+		// Assert.
+		Assert.IsFalse(result);
+	}
+
+	[TestMethod]
+	public void IsEmptyGatewayMessage_ReturnsFalse_WhenTheNullReferenceHasNoStackTrace()
+	{
+		// Act.
+		bool result = DiscordAlertLoggerProvider.IsEmptyGatewayMessage(new NullReferenceException());
+
+		// Assert.
+		Assert.IsFalse(result);
+	}
+
+	/// <summary>
+	/// A null reference with a given stack trace, as DSharpPlus logs it; a thrown exception would get the test's own frames.
+	/// </summary>
+	private sealed class ExceptionWithStackTrace(string stackTrace) : NullReferenceException("Object reference not set to an instance of an object.")
+	{
+		public override string StackTrace => stackTrace;
+	}
+
+	[TestMethod]
 	public void Log_QueuesOtherDSharpPlusErrors()
 	{
 		// Arrange.
