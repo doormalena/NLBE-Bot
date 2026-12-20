@@ -12,6 +12,7 @@ A Discord bot for the NLBE World of Tanks Blitz community server. It runs as a W
 - [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
+  - [Automatic updates](#automatic-updates)
 - [Configuration](#configuration)
 - [Logs and monitoring](#logs-and-monitoring)
 - [Documentation](#documentation)
@@ -49,7 +50,7 @@ Commands have English names; the former Dutch names still work as aliases. The b
 	```
 
 4. Set the secrets of the service, see [Secrets](#secrets). The service must exist first, because they are stored in its registry key.
-6. Start the service: `sc.exe start "NLBE-Bot"`.
+5. Start the service: `sc.exe start "NLBE-Bot"`.
 6. Check the log (see [Logs and monitoring](#logs-and-monitoring)): it shows the public IP address, which must be allowed in the Wargaming application.
 
 **Upgrading from a version before .NET 11:** install the [.NET 11 Runtime](https://dotnet.microsoft.com/download/dotnet/11.0) on the server before deploying, because the package is framework-dependent and will not start without it.
@@ -61,9 +62,58 @@ To update:
 3. Back up the whole folder (for example copy it next to it with the date in the name). It holds `botstate.json` and the logs, which the package does not.
 4. Remove the files of the old version that the new one does not use. An older version can leave files behind, such as DLLs that moved into the .NET shared framework; they are not overwritten, and can make the bot fail to start or load the wrong version. The safe way is to extract the new release into an emptied folder, keeping only `botstate.json` and the `logs\` folder of the old one. Alternatively, compare the folder with the contents of the package and delete what is not in it.
 5. Extract the new release into the folder. The package contains `appsettings.json` and `appsettings.Production.json`, so **changes made to these files on the server are overwritten**. The production configuration is kept in the repository: `appsettings.Production.json` there is what is deployed, so make a change (an ID, a log level) in the repository and release it instead of on the server. If you must change something on the server temporarily (for example a log level), write it down and put it back after every update, or use an environment variable (see [Configuration](#configuration)), which is not overwritten.
-5. Start the service: `sc.exe start "NLBE-Bot"`, and check the log.
+6. Start the service: `sc.exe start "NLBE-Bot"`, and check the log.
 
-Keep `botstate.json`: it holds the bot's runtime state, including whether commands or events are ignored. [#78](https://github.com/doormalena/NLBE-Bot/issues/78) will automate the deployment, so these manual steps are only needed until then.
+Keep `botstate.json`: it holds the bot's runtime state, including whether commands or events are ignored. When the [automatic updates](#automatic-updates) are installed, these manual steps are only a fallback.
+
+### Automatic updates
+
+A small updater on the server (`tools/deploy/Deploy-NlbeBot.ps1`) installs a new release a few minutes after it is published, so the manual steps above are only a fallback. It pulls from GitHub, so the server needs no inbound access, and the repository holds nothing about the server: every location is a parameter. Each run it:
+
+1. asks the public GitHub API for the latest release (no token) and stops when that version is installed, older, or failed before;
+2. downloads the package and installs it only when its build attestation (GitHub artifact attestation, [#87](https://github.com/doormalena/NLBE-Bot/issues/87)) verifies (`gh attestation verify`, signed by the release workflow on `main`);
+3. checks that the archive is complete and that the .NET runtime in `NLBE-Bot.runtimeconfig.json` is installed, before anything is stopped;
+4. stops the service, backs up the program folder (not `logs\`; the last 5 backups are kept), replaces the program files and removes the files that are not in the package. It never touches `botstate.json`, `deploy-status.json` or `logs\`;
+5. starts the service and waits for `Client (v<version>) is ready to process events` in the bot's log. When that does not appear within `-ReadyTimeoutSeconds` (default 180), it restores the backup and starts the previous version again;
+6. writes the outcome (`updated`, `rolled-back` or `refused`, with a reason code) to `deploy-status.json` in the program folder, which the bot reports in the Bot Test channel.
+
+It logs every step to `logs\nlbe-deploy-yyyyMMdd.log` in the format of the bot's own log files (kept 30 days), and the [daily log review](#logs-and-monitoring) reads it too. Its state (the versions that failed, so a broken release is not retried every 5 minutes) is in its own folder, not in the program folder. A newer release, or a run with `-Version`, clears it. Exit codes: 0 done or nothing to do, 1 error, 2 GitHub could not be reached (retried), 3 release refused, 4 rolled back, 5 rollback failed (act by hand), 9 another run is busy.
+
+**Installing the updater** (once, in an elevated PowerShell 7; needs the [GitHub CLI](https://cli.github.com/) installed for all users, no sign-in):
+
+```pwsh
+# Look first: -WhatIf lists every change without making it.
+.\tools\deploy\Install-NlbeDeployTask.ps1 -InstallFolder <InstallFolder> -BackupFolder <BackupFolder> `
+	-ServiceName <ServiceName> -StateFolder <StateFolder> -WhatIf
+# Then run it for real (it is safe to repeat).
+.\tools\deploy\Install-NlbeDeployTask.ps1 -InstallFolder <InstallFolder> -BackupFolder <BackupFolder> `
+	-ServiceName <ServiceName> -StateFolder <StateFolder>
+```
+
+`<BackupFolder>` and `<StateFolder>` must be outside `<InstallFolder>`. The script:
+
+- creates a local account (`svc-nlbe-deploy`, or `-AccountName`) with a random password that nobody sees: it is handed to the task and discarded (a repeat run sets a new one). The account is not an administrator and not the bot's account;
+- copies the scripts to `<StateFolder>\bin`, where only administrators can write, so the account cannot change the code the task runs;
+- gives the account **Modify** on `<InstallFolder>`, `<BackupFolder>` and `<StateFolder>`, and nothing else;
+- adds an entry for the account to the service's security descriptor (`sc.exe sdset`), allowing it to query, start and stop that one service (`CCLCSWRPWPLOCRRC`), not to reconfigure, delete or change the permissions of it;
+- registers the task `NLBE-Bot deploy` (every 5 minutes and at startup, one instance at a time, 30 minutes at most) to run as that account.
+
+The account has **no access to the bot's secrets** ([#33](https://github.com/doormalena/NLBE-Bot/issues/33)): not to the service account's profile with the user secrets, and the service's registry key must not hold an `Environment` value with them, because any local user can read that (the script warns when it does). The updater itself uses no secrets: only public GitHub data.
+
+Steps to do by hand, because they are risky to automate:
+
+1. Deny the account interactive and remote sign-in: in the Local Security Policy under *User Rights Assignment*, add it to *Deny log on locally* and *Deny log on through Remote Desktop Services*. If your policy denies batch logons, it needs *Log on as a batch job* (the task runs as a batch job).
+2. Check that `gh` works for the account: it must be in the PATH of all users and needs no sign-in. The updater keeps `gh`'s cache in `<StateFolder>\gh`.
+3. Run the updater once by hand with `-WhatIf` as that account (or as an administrator), and look at the log.
+
+**Deploying or rolling back by hand** is one command (also when the version is older, or failed before; the updater then holds automatic updates until a release newer than the latest one appears):
+
+```pwsh
+.\tools\deploy\Deploy-NlbeBot.ps1 -InstallFolder <InstallFolder> -BackupFolder <BackupFolder> `
+	-ServiceName <ServiceName> -StateFolder <StateFolder> -Version 3.8.31
+```
+
+Releases from before attestations existed cannot be verified and are refused; add `-AllowUnattested` (only with `-Version`, logged as a warning) when you trust that version. The backups in `<BackupFolder>` (`NLBE-Bot-v<version>-<time>`) hold the whole program folder except `logs\`. A release that is refused or rolled back is reported in Bot Test and stays in the updater's list of failed versions until a newer release appears.
 
 ## Configuration
 
@@ -149,7 +199,7 @@ A disabled feature ignores its Discord events, and its commands disappear from `
 - **Log files:** `logs\nlbe-bot-yyyyMMdd.log` in the application folder, kept for 30 days.
 - **Windows Event Log:** warnings and errors.
 - **Discord alerts:** errors are posted in the Bot Test channel. Configure this under `NLBEBot:Alerts` (`Enabled`, `MinimumLevel`, `ChannelId`, `MaxAlertsPerMinute`, `DuplicateWindowInMinutes`, `OutageThresholdInSeconds`). Alerts raised while the connection to Discord is lost are kept (up to 50) and posted after the reconnect as one summary with the duration of the connection loss. A connection loss without alerts is only reported when it lasted at least `OutageThresholdInSeconds` (default 60).
-- **Daily log review:** [tools/log-review/Review-NlbeLogs.ps1](tools/log-review/Review-NlbeLogs.ps1) summarises the warnings and errors since its last run. Claude then opens an issue labelled `from-logs` for each new bug. It runs from a scheduled task on a machine that can read the log folder; the folders are parameters (see the script for how to install it).
+- **Daily log review:** [tools/log-review/Review-NlbeLogs.ps1](tools/log-review/Review-NlbeLogs.ps1) summarises the warnings and errors of the bot's logs and of the updater's `nlbe-deploy-*.log` files since its last run. Claude then opens an issue labelled `from-logs` for each new bug. It runs from a scheduled task on a machine that can read the log folder; the folders are parameters (see the script for how to install it).
 
 Log levels are set under `Logging:LogLevel` and are picked up without a restart. Production logs at `Debug` (set in `appsettings.Production.json`, which is part of the package): heartbeats, job checks and API calls are in the log files; the Event Log and the Discord alerts keep their own levels. For example, `"NLBE_Bot.Services.HallOfFameService": "Debug"` shows details for the Hall of Fame only.
 
@@ -212,7 +262,7 @@ In `dotnet.yml`, a separate `powershell` job (independent of the .NET build) ins
 
 ## Releasing
 
-Every push to `main` runs the **Release** workflow (`.github/workflows/release.yml`). It calculates the version with GitVersion, runs the tests, builds the Windows package and tags the commit `v<version>`, so every merge gets its own version. The run then waits for approval in the `release` environment: open the run in the Actions tab and choose **Review deployments** → **Approve**. After approval, a GitHub release is created for that tag with the package and generated release notes. The package of a push to `main` is attested (build provenance) by the `attest` job, the only job with `id-token` and `attestations` write permission, and the `release` job verifies that attestation before it creates the release; see [Verifying a package](#verifying-a-package). Reject the run, or leave it, to keep the version without a release; you can approve any waiting run later to publish exactly that version.
+Every push to `main` runs the **Release** workflow (`.github/workflows/release.yml`). It calculates the version with GitVersion, runs the tests, builds the Windows package and tags the commit `v<version>`, so every merge gets its own version. The run then waits for approval in the `release` environment: open the run in the Actions tab and choose **Review deployments** → **Approve**. After approval, a GitHub release is created for that tag with the package and generated release notes. The package of a push to `main` is attested (build provenance) by the `attest` job, the only job with `id-token` and `attestations` write permission, and the `release` job verifies that attestation before it creates the release; see [Verifying a package](#verifying-a-package). Reject the run, or leave it, to keep the version without a release; you can approve any waiting run later to publish exactly that version. Publishing the release is also the signal to deploy: the [updater](#automatic-updates) on the server picks it up within minutes.
 
 The version follows the commit messages since the last tag: `feat!:` or `BREAKING CHANGE:` → major, `feat:` → minor, any other commit → patch. When two merges land shortly after each other, the second run can calculate the version the first just tagged; its tag job then fails, and **Re-run all jobs** gives it the next version.
 
