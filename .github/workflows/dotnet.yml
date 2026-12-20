@@ -103,7 +103,7 @@ jobs:
       # Review-NlbeLogs.ps1 is excluded from coverage until it has tests (#115); remove the exclusion then.
       env:
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-      run: dotnet sonarscanner begin /o:"doormalena" /k:"NLBE-Bot" /v:"${{ env.GitVersion_SemVer }}" /d:sonar.token=$SONAR_TOKEN /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml /d:sonar.coverage.exclusions=*.Tests/**/*,tools.Tests/**/*,tools/log-review/Review-NlbeLogs.ps1 /d:sonar.coverageReportPaths=pester-coverage-sonar.xml
+      run: dotnet sonarscanner begin /o:"doormalena" /k:"NLBE-Bot" /v:"${{ env.GitVersion_SemVer }}" /d:sonar.token=$SONAR_TOKEN /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml /d:sonar.coverage.exclusions=*.Tests/**/*,tools.Tests/**/*,tools/log-review/Review-NlbeLogs.ps1,**/*.psd1 /d:sonar.coverageReportPaths=pester-coverage-sonar.xml
 
     - name: "Restore dependencies"
       run: dotnet restore
