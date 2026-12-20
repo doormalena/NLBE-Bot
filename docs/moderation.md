@@ -162,6 +162,18 @@ A member who the bot cannot help any further is remembered in `botstate.json` an
 
 Once the member has a role other than Noob (or has left), the bot forgets them at the next catch-up. See [User management](user-management.md) for the flows.
 
+### Deployment messages
+
+After the updater installed (or refused) a new release, the bot posts the result once in Bot Test. The updater writes the result to `deploy-status.json` next to the bot; the bot only reads it and remembers the last reported deployment in `botstate.json` (`LastReportedDeploymentId`), so the message is posted once, also after a restart. It is posted on a heartbeat, so while events are ignored (`nlbe ignore events`) it waits until they are turned back on.
+
+| Message | Meaning | What to do |
+|---|---|---|
+| `✅ Bijgewerkt van v1.2.3 naar v1.2.4.` with a link to the release notes | The new version runs. | Nothing. |
+| `⚠️ De update naar v1.2.4 is mislukt (<reden>). Teruggezet naar v1.2.3.` (also an alert) | The new version was installed but did not become ready, so the previous version was restored. The bot runs v1.2.3. | Do not retry blindly: the same release fails again. Read the deploy log (`logs\nlbe-deploy-yyyyMMdd.log`) and the bot log of the failed start, fix the cause (usually a bug in the release or a missing setting) and merge a fix; the next release is installed automatically. |
+| `⚠️ Update naar v1.2.4 niet geïnstalleerd: <reden>. v1.2.3 blijft draaien.` (also an alert) | A new release was found but not installed; the running bot was not touched. | Depends on the reason: *de herkomst van het pakket kon niet worden gecontroleerd* (the package does not come from this repository's release build; check the release), *de server voldoet niet aan de eisen van de nieuwe versie* (for example a newer .NET runtime is needed; install it), *het pakket kon niet worden gedownload* (network or GitHub; usually fixes itself at the next check), *het pakket is onvolledig of ongeldig* (rebuild the release), *de installatie is mislukt* (see the deploy log). |
+
+Reasons the bot does not know are shown as *onbekende reden*; the reason code is in the alert and in `deploy-status.json`. If the running version differs from the one the message expects, the bot logs a warning ("says version ... is running, but this is ...") but still posts the message. A `deploy-status.json` that cannot be read (invalid JSON, unknown outcome) is logged once as a warning and nothing is posted.
+
 ## Daily log review
 
 The bot's log files are reviewed once a day, so that errors nobody noticed in Discord still get found.
