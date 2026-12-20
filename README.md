@@ -238,7 +238,7 @@ Use a test Discord server and put its IDs in `appsettings.Development.json`.
 | `WorldOfTanksBlitzApi` | Client for the Wargaming World of Tanks Blitz API and WotInspector. |
 | `NLBE-Bot.Tests`, `WorldOfTanksBlitzApi.Tests` | MSTest unit tests. |
 
-The PowerShell tools in `tools/` have Pester 5 tests (PowerShell 7, Windows or Linux): `pwsh tools/Invoke-ToolTests.ps1` (the same as `Invoke-Pester tools -Output Detailed`; add `-CoverageFile coverage.xml` for JaCoCo coverage). Keep the scripts clean for `Invoke-ScriptAnalyzer -Path tools -Recurse`.
+The PowerShell tools in `tools/` have Pester 5 tests in `tools.Tests/` (the same layout as `tools/`; PowerShell 7, Windows or Linux, the machine is mocked). Install Pester locally (`Install-Module Pester -Scope CurrentUser`), then run them from VS Code (the Pester Tests extension) or with `Invoke-Pester -Path tools.Tests -Output Detailed`. Keep the scripts and tests clean for `Invoke-ScriptAnalyzer -Path tools,tools.Tests -Recurse`.
 
 Pull requests must pass the build, the tests and the [SonarCloud quality gate](https://sonarcloud.io/summary/new_code?id=NLBE-Bot). Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, …): they determine the version. [CLAUDE.md](CLAUDE.md) describes the architecture and conventions in more detail. The [architecture](docs/architecture.md) and [user management](docs/user-management.md) documents show the design in diagrams.
 

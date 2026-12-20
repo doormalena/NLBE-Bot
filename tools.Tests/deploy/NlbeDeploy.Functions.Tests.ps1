@@ -2,7 +2,7 @@
 # Tests of the logic in NlbeDeploy.Functions.ps1. Nothing here needs Windows, a service or the network.
 
 BeforeAll {
-	. (Join-Path $PSScriptRoot 'NlbeDeploy.Functions.ps1')
+	. (Join-Path $PSScriptRoot '../../tools/deploy/NlbeDeploy.Functions.ps1')
 }
 
 Describe 'ConvertTo-DeployVersion' {

@@ -98,6 +98,41 @@ $script:MaxDownloadFailures = 3
 $script:LogFolder = Join-Path $InstallFolder 'logs'
 $script:DryRun = [bool] $WhatIfPreference
 
+# Small wrappers around the machine, so the tests can replace them.
+
+function Get-CurrentTime {
+	return [DateTimeOffset]::Now
+}
+
+function Get-ServiceObject {
+	return Get-Service -Name $ServiceName -ErrorAction Stop
+}
+
+function Get-FileProductVersion {
+	param([string] $Path)
+	return [Diagnostics.FileVersionInfo]::GetVersionInfo($Path).ProductVersion
+}
+
+function Invoke-Gh {
+	<# Runs the GitHub CLI; returns the output lines and the exit code. #>
+	param([string[]] $Arguments)
+	$output = @(& $Gh @Arguments 2>&1)
+	return [pscustomobject]@{ Output = $output; ExitCode = $LASTEXITCODE }
+}
+
+function Invoke-Dotnet {
+	<# Runs the dotnet command; returns the output lines and the exit code. #>
+	param([string[]] $Arguments)
+	$output = @(& $Dotnet @Arguments)
+	return [pscustomobject]@{ Output = $output; ExitCode = $LASTEXITCODE }
+}
+
+function ConvertTo-NativePath {
+	<# The replacement plan uses backslashes; this makes a relative path usable on the platform it runs on. #>
+	param([string] $RelativePath)
+	return $RelativePath -replace '[\\/]', [string] [IO.Path]::DirectorySeparatorChar
+}
+
 function Write-DeployLog {
 	param([ValidateSet('Debug', 'Information', 'Warning', 'Error')] [string] $Level = 'Information', [Parameter(Mandatory)] [string] $Message)
 	$line = Format-DeployLogLine -Level $Level -Message $Message
@@ -137,29 +172,33 @@ function Get-InstalledVersion {
 	param([string] $Folder)
 	$dll = Join-Path $Folder 'NLBE-Bot.dll'
 	if (-not (Test-Path -LiteralPath $dll)) { return $null }
-	return ConvertTo-DeployVersion ([Diagnostics.FileVersionInfo]::GetVersionInfo($dll).ProductVersion)
+	return ConvertTo-DeployVersion (Get-FileProductVersion $dll)
 }
 
 function Get-RelativeFilePath {
 	param([string] $Root)
-	$prefix = (Resolve-Path -LiteralPath $Root).Path.TrimEnd('\') + '\'
+	$prefix = (Resolve-Path -LiteralPath $Root).Path.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
 	Get-ChildItem -LiteralPath $Root -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($prefix.Length) }
 }
 
 function Wait-ServiceStatus {
 	param([string] $Status, [int] $Seconds)
-	$service = Get-Service -Name $ServiceName
+	$service = Get-ServiceObject
 	try {
 		$service.WaitForStatus($Status, [TimeSpan]::FromSeconds($Seconds))
 		return $true
 	}
-	catch [System.ServiceProcess.TimeoutException] {
-		return $false
+	catch {
+		# System.ServiceProcess.TimeoutException (that assembly exists on Windows only), wrapped by the method call.
+		for ($exception = $_.Exception; $exception; $exception = $exception.InnerException) {
+			if ($exception.GetType().Name -eq 'TimeoutException') { return $false }
+		}
+		throw
 	}
 }
 
 function Invoke-ServiceStop {
-	$service = Get-Service -Name $ServiceName
+	$service = Get-ServiceObject
 	if ($service.Status -eq 'Stopped') { return $true }
 	Write-DeployLog Information "Stopping service $ServiceName."
 	if ($service.Status -ne 'StopPending') { $service.Stop() }
@@ -167,7 +206,7 @@ function Invoke-ServiceStop {
 }
 
 function Invoke-ServiceStart {
-	$service = Get-Service -Name $ServiceName
+	$service = Get-ServiceObject
 	if ($service.Status -eq 'Running') { return }
 	Write-DeployLog Information "Starting service $ServiceName."
 	if ($service.Status -ne 'StartPending') { $service.Start() }
@@ -176,7 +215,7 @@ function Invoke-ServiceStart {
 function Wait-BotReady {
 	<# Polls the bot's log files until the ready line of this version, written after -Since, appears. #>
 	param([string] $ReadyVersion, [DateTimeOffset] $Since)
-	$deadline = [DateTimeOffset]::Now.AddSeconds($ReadyTimeoutSeconds)
+	$deadline = (Get-CurrentTime).AddSeconds($ReadyTimeoutSeconds)
 	do {
 		$files = Get-ChildItem -LiteralPath $script:LogFolder -Filter 'nlbe-bot-*.log' -ErrorAction SilentlyContinue |
 			Where-Object { $_.LastWriteTime -ge $Since.LocalDateTime.AddMinutes(-1) }
@@ -194,22 +233,22 @@ function Wait-BotReady {
 			}
 		}
 		Start-Sleep -Seconds 3
-	} while ([DateTimeOffset]::Now -lt $deadline)
+	} while ((Get-CurrentTime) -lt $deadline)
 	return $false
 }
 
 function Copy-ProgramFile {
 	<# Applies a replacement plan from a source folder (the package or a backup) to the install folder. #>
 	param([string] $Source, $Plan)
-	$root = (Resolve-Path -LiteralPath $InstallFolder).Path.TrimEnd('\')
-	foreach ($relative in $Plan.Copy) {
+	$root = (Resolve-Path -LiteralPath $InstallFolder).Path.TrimEnd('\', '/')
+	foreach ($relative in $Plan.Copy | ForEach-Object { ConvertTo-NativePath $_ }) {
 		$target = Join-Path $root $relative
 		$directory = Split-Path $target -Parent
 		if (-not (Test-Path -LiteralPath $directory)) { New-Item -ItemType Directory -Path $directory | Out-Null }
 		Copy-Item -LiteralPath (Join-Path $Source $relative) -Destination $target -Force
 	}
 	Write-DeployLog Information "Replaced $(@($Plan.Copy).Count) files."
-	foreach ($relative in $Plan.Remove) {
+	foreach ($relative in $Plan.Remove | ForEach-Object { ConvertTo-NativePath $_ }) {
 		Write-DeployLog Information "Removing $relative (not in the version being installed)."
 		Remove-Item -LiteralPath (Join-Path $root $relative) -Force
 	}
@@ -226,7 +265,7 @@ function Backup-ProgramFolder {
 	$name = Get-BackupName -Version $PreviousVersion
 	$target = Join-Path $BackupFolder $name
 	Write-DeployLog Information "Backing up the program folder to the backup folder as $name."
-	$root = (Resolve-Path -LiteralPath $InstallFolder).Path.TrimEnd('\')
+	$root = (Resolve-Path -LiteralPath $InstallFolder).Path.TrimEnd('\', '/')
 	$count = 0
 	foreach ($relative in (Get-RelativeFilePath $root)) {
 		# The logs are not part of a backup; deploy-status.json describes an outcome, not the program.
@@ -298,11 +337,11 @@ function Invoke-AttestationVerification {
 	$env:GH_CONFIG_DIR = Join-Path $StateFolder 'gh'
 	$env:GH_PROMPT_DISABLED = '1'
 	$env:GH_NO_UPDATE_NOTIFIER = '1'
-	$output = & $Gh attestation verify $Package --repo $script:Repository `
-		--signer-workflow "$script:Repository/.github/workflows/release.yml" --source-ref refs/heads/main `
-		--deny-self-hosted-runners --bundle $bundleFile 2>&1
-	$exit = $LASTEXITCODE
-	foreach ($line in @($output) | Where-Object { $_ } | Select-Object -First 15) {
+	$result = Invoke-Gh @('attestation', 'verify', $Package, '--repo', $script:Repository,
+		'--signer-workflow', "$script:Repository/.github/workflows/release.yml", '--source-ref', 'refs/heads/main',
+		'--deny-self-hosted-runners', '--bundle', $bundleFile)
+	$exit = $result.ExitCode
+	foreach ($line in @($result.Output) | Where-Object { $_ } | Select-Object -First 15) {
 		Write-DeployLog Debug "gh: $line"
 	}
 	if ($exit -eq 0) { return 'verified' }
@@ -374,7 +413,7 @@ function Resolve-Release {
 		return $false
 	}
 	$Context.New = $choice.Version
-	$status = (Get-Service -Name $ServiceName).Status
+	$status = (Get-ServiceObject).Status
 	if (-not $Context.Requested -and $status -ne 'Running') {
 		Write-DeployLog Warning "Release v$($Context.New) is available, but the service is $status; it is not updated while it is stopped. Start it or run with -Version."
 		return $false
@@ -444,8 +483,9 @@ function Confirm-Requirement {
 	[OutputType([bool])]
 	param($Context)
 	try {
-		$runtimes = @(& $Dotnet --list-runtimes)
-		if ($LASTEXITCODE -ne 0) { throw "dotnet --list-runtimes exited with code $LASTEXITCODE." }
+		$result = Invoke-Dotnet @('--list-runtimes')
+		if ($result.ExitCode -ne 0) { throw "dotnet --list-runtimes exited with code $($result.ExitCode)." }
+		$runtimes = @($result.Output)
 	}
 	catch {
 		return Invoke-Refusal -Context $Context -Reason 'requirements-not-met' -Message "The installed .NET runtimes could not be listed: $($_.Exception.Message)"
@@ -484,7 +524,7 @@ function Invoke-NewVersionStart {
 	[OutputType([bool])]
 	param($Context)
 	if ($Context.InstallFailed) { return $false }
-	$since = [DateTimeOffset]::Now
+	$since = Get-CurrentTime
 	try {
 		Invoke-ServiceStart
 		Write-DeployLog Information "Waiting up to $ReadyTimeoutSeconds seconds for v$($Context.New) to be ready."
@@ -534,7 +574,7 @@ function Restore-PreviousVersion {
 		if (-not (Invoke-ServiceStop)) { throw 'The service did not stop in time.' }
 		$plan = Get-ReplacementPlan -PackageFiles (Get-RelativeFilePath $Context.Backup) -InstalledFiles (Get-RelativeFilePath $InstallFolder)
 		Copy-ProgramFile -Source $Context.Backup -Plan $plan
-		$since = [DateTimeOffset]::Now
+		$since = Get-CurrentTime
 		Invoke-ServiceStart
 		if (-not (Wait-BotReady -ReadyVersion $Context.Installed -Since $since)) { throw "v$($Context.Installed) did not become ready." }
 	}
@@ -561,7 +601,7 @@ function Invoke-Deployment {
 		Write-DeployLog Error 'NLBE-Bot.dll was not found in the install folder; install the bot by hand first (see the README).'
 		return 1
 	}
-	$service = Get-Service -Name $ServiceName -ErrorAction Stop
+	$service = Get-ServiceObject
 	Write-DeployLog Debug "Installed version is v$($context.Installed); the service is $($service.Status)."
 	if ($Version) {
 		$context.Requested = ConvertTo-DeployVersion $Version
@@ -582,53 +622,63 @@ function Invoke-Deployment {
 
 # Main.
 
-$exitCode = 1
-$lock = $null
-try {
-	foreach ($pair in @(@('InstallFolder', $InstallFolder), @('BackupFolder', $BackupFolder), @('StateFolder', $StateFolder))) {
-		if (-not [IO.Path]::IsPathRooted($pair[1])) { throw "$($pair[0]) must be an absolute path." }
-	}
-	if (-not (Test-Path -LiteralPath $InstallFolder)) { throw 'The install folder does not exist.' }
-	$InstallFolder = (Resolve-Path -LiteralPath $InstallFolder).Path.TrimEnd('\')
-	$install = $InstallFolder + '\'
-	foreach ($pair in @(@('BackupFolder', $BackupFolder), @('StateFolder', $StateFolder))) {
-		if (([IO.Path]::GetFullPath($pair[1]).TrimEnd('\') + '\').StartsWith($install, [StringComparison]::OrdinalIgnoreCase)) {
-			throw "$($pair[0]) must not be inside the install folder."
+function Invoke-DeployMain {
+	[OutputType([int])]
+	param()
+	$exitCode = 1
+	$lock = $null
+	try {
+		foreach ($pair in @(@('InstallFolder', $InstallFolder), @('BackupFolder', $BackupFolder), @('StateFolder', $StateFolder))) {
+			if (-not [IO.Path]::IsPathRooted($pair[1])) { throw "$($pair[0]) must be an absolute path." }
 		}
-	}
-	$script:LogFolder = Join-Path $InstallFolder 'logs'
-	$mayRun = $true
-	if (-not $script:DryRun) {
-		New-Item -ItemType Directory -Force $script:LogFolder, $BackupFolder, $StateFolder | Out-Null
-		try {
-			# One run at a time.
-			$lock = [IO.File]::Open((Join-Path $StateFolder 'deploy.lock'), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
-		}
-		catch [IO.IOException] {
-			Write-DeployLog Debug 'Another run is in progress.'
-			$exitCode = 9
-			$mayRun = $false
-		}
-	}
-	if ($mayRun) {
-		if (-not $script:DryRun) {
-			foreach ($name in Get-ExpiredDeployLog -FileNames (Get-ChildItem -LiteralPath $script:LogFolder -Filter 'nlbe-deploy-*.log' | ForEach-Object Name)) {
-				Remove-Item -LiteralPath (Join-Path $script:LogFolder $name) -Force
+		if (-not (Test-Path -LiteralPath $InstallFolder)) { throw 'The install folder does not exist.' }
+		$separator = [IO.Path]::DirectorySeparatorChar
+		$InstallFolder = (Resolve-Path -LiteralPath $InstallFolder).Path.TrimEnd('\', '/')
+		$install = $InstallFolder + $separator
+		foreach ($pair in @(@('BackupFolder', $BackupFolder), @('StateFolder', $StateFolder))) {
+			if (([IO.Path]::GetFullPath($pair[1]).TrimEnd('\', '/') + $separator).StartsWith($install, [StringComparison]::OrdinalIgnoreCase)) {
+				throw "$($pair[0]) must not be inside the install folder."
 			}
 		}
-		$exitCode = Invoke-Deployment
+		$script:LogFolder = Join-Path $InstallFolder 'logs'
+		$mayRun = $true
+		if (-not $script:DryRun) {
+			New-Item -ItemType Directory -Force $script:LogFolder, $BackupFolder, $StateFolder | Out-Null
+			try {
+				# One run at a time.
+				$lock = [IO.File]::Open((Join-Path $StateFolder 'deploy.lock'), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+			}
+			catch [IO.IOException] {
+				Write-DeployLog Debug 'Another run is in progress.'
+				$exitCode = 9
+				$mayRun = $false
+			}
+		}
+		if ($mayRun) {
+			if (-not $script:DryRun) {
+				foreach ($name in Get-ExpiredDeployLog -FileNames (Get-ChildItem -LiteralPath $script:LogFolder -Filter 'nlbe-deploy-*.log' | ForEach-Object Name)) {
+					Remove-Item -LiteralPath (Join-Path $script:LogFolder $name) -Force
+				}
+			}
+			$exitCode = Invoke-Deployment
+		}
 	}
-}
-catch {
-	Write-DeployLog Error "The updater failed: $($_.Exception.GetType().Name): $($_.Exception.Message)"
-	$exitCode = 1
-}
-finally {
-	if ($lock) {
-		# Only the run that holds the lock cleans the download folder.
-		$workRoot = Join-Path $StateFolder 'work'
-		if (Test-Path -LiteralPath $workRoot) { Remove-Item -LiteralPath $workRoot -Recurse -Force -ErrorAction SilentlyContinue }
-		$lock.Dispose()
+	catch {
+		Write-DeployLog Error "The updater failed: $($_.Exception.GetType().Name): $($_.Exception.Message)"
+		$exitCode = 1
 	}
+	finally {
+		if ($lock) {
+			# Only the run that holds the lock cleans the download folder.
+			$workRoot = Join-Path $StateFolder 'work'
+			if (Test-Path -LiteralPath $workRoot) { Remove-Item -LiteralPath $workRoot -Recurse -Force -ErrorAction SilentlyContinue }
+			$lock.Dispose()
+		}
+	}
+	return $exitCode
 }
-exit $exitCode
+
+# The tests dot-source this file to reach the functions; only a real run starts the updater.
+if ($MyInvocation.InvocationName -ne '.') {
+	exit (Invoke-DeployMain)
+}
