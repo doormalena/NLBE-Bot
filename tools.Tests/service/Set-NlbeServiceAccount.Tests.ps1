@@ -313,15 +313,14 @@ Describe 'Set-ServiceAccountSetup' {
 	}
 }
 
-Describe 'Get-UserSecretsIdFromProject' {
+Describe 'Get-UserSecretsId' {
 	BeforeEach {
-		$script:Params = @{ UserSecretsId = '' }
-		. $script:Script @script:Params
+		. $script:Script
 	}
 
-	It 'reads the id from the csproj of the bot' {
+	It 'defaults to the UserSecretsId in the csproj of the bot, so the script works without the repository' {
 		# Act.
-		$id = Get-UserSecretsIdFromProject
+		$id = Get-UserSecretsId
 
 		# Assert.
 		$id | Should -Match '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
@@ -333,15 +332,7 @@ Describe 'Get-UserSecretsIdFromProject' {
 		$UserSecretsId = '..\..\evil'
 
 		# Act and assert.
-		{ Get-UserSecretsIdFromProject } | Should -Throw '*not a valid UserSecretsId*'
-	}
-
-	It 'asks for -UserSecretsId when the csproj is not there' {
-		# Arrange.
-		Mock Test-Path { $false }
-
-		# Act and assert.
-		{ Get-UserSecretsIdFromProject } | Should -Throw '*pass -UserSecretsId*'
+		{ Get-UserSecretsId } | Should -Throw '*not a valid UserSecretsId*'
 	}
 }
 
