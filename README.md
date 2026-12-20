@@ -187,8 +187,27 @@ Use a test Discord server and put its IDs in `appsettings.Development.json`.
 | `NLBE-Bot` | The bot: Windows service host, commands, event handlers, jobs and services. |
 | `WorldOfTanksBlitzApi` | Client for the Wargaming World of Tanks Blitz API and WotInspector. |
 | `NLBE-Bot.Tests`, `WorldOfTanksBlitzApi.Tests` | MSTest unit tests. |
+| `tools`, `tools.Tests` | PowerShell scripts and their Pester tests. |
 
 Pull requests must pass the build, the tests and the [SonarCloud quality gate](https://sonarcloud.io/summary/new_code?id=NLBE-Bot). Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, …): they determine the version. [CLAUDE.md](CLAUDE.md) describes the architecture and conventions in more detail. The [architecture](docs/architecture.md) and [user management](docs/user-management.md) documents show the design in diagrams.
+
+### PowerShell
+
+The scripts live in `tools/`; their [Pester](https://pester.dev) tests live in `tools.Tests/`, mirroring `tools/` the way `NLBE-Bot.Tests` mirrors `NLBE-Bot` (`tools/deploy/Deploy-NlbeBot.ps1` is tested by `tools.Tests/deploy/Deploy-NlbeBot.Tests.ps1`). Install Pester 5 and [PSScriptAnalyzer](https://github.com/PowerShell/PSScriptAnalyzer) once (PowerShell 7):
+
+```pwsh
+Install-Module Pester -RequiredVersion 5.9.2 -Scope CurrentUser -Force -SkipPublisherCheck
+Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
+```
+
+Then run the tests from VS Code (the *Pester Tests* extension) or from the repository root:
+
+```pwsh
+Invoke-Pester -Path tools.Tests -Output Detailed
+Invoke-ScriptAnalyzer -Path . -Recurse -Settings PSScriptAnalyzerSettings.psd1
+```
+
+In `dotnet.yml`, a separate `powershell` job (independent of the .NET build) installs the same modules, runs `Invoke-ScriptAnalyzer` (an error fails the build, warnings do not) and every `*.Tests.ps1` under `tools.Tests/` (none is fine) with code coverage of `tools/**/*.ps1`, and uploads the coverage. SonarCloud analyses the PowerShell files itself. Its analysis starts in the `build` job (`sonarscanner begin`) and ends in a `sonarcloud` job that waits for `build` and `powershell`; see the comments in the workflow.
 
 ## Releasing
 
