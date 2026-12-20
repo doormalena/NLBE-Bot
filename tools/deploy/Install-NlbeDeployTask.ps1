@@ -246,7 +246,7 @@ function Install-DeployTask {
 
 	# 5. Warn about secrets this account could read.
 	if (Test-ServiceEnvironmentValue $ServiceName) {
-		Write-Warning "The registry key of the service still has an Environment value. Any local user, also $AccountName, can read it. Move the secrets to the service account's user secrets and remove the value first (#33)."
+		Write-Warning "The registry key of the service still has an Environment value. Any local user, also $AccountName, can read it. Run tools/service/Set-NlbeServiceAccount.ps1 first: it moves the secrets to the service account's user secrets and removes the value (#33)."
 	}
 
 	# 6. The task.

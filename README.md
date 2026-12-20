@@ -49,7 +49,7 @@ Commands have English names; the former Dutch names still work as aliases. The b
 	sc.exe failure "NLBE-Bot" reset= 86400 actions= restart/60000
 	```
 
-4. Set the secrets of the service, see [Secrets](#secrets). The service must exist first, because they are stored in its registry key.
+4. Run the service as its own low-privilege account and set its secrets with `tools\service\Set-NlbeServiceAccount.ps1`, see [Secrets](#secrets). The service must exist first.
 5. Start the service: `sc.exe start "NLBE-Bot"`.
 6. Check the log (see [Logs and monitoring](#logs-and-monitoring)): it shows the public IP address, which must be allowed in the Wargaming application.
 
@@ -98,7 +98,7 @@ It logs every step to `logs\nlbe-deploy-yyyyMMdd.log` in the format of the bot's
 - adds an entry for the account to the service's security descriptor (`sc.exe sdset`), allowing it to query, start and stop that one service (`CCLCSWRPWPLOCRRC`), not to reconfigure, delete or change the permissions of it;
 - registers the task `NLBE-Bot deploy` (every 5 minutes and at startup, one instance at a time, 30 minutes at most) to run as that account.
 
-The account has **no access to the bot's secrets** ([#33](https://github.com/doormalena/NLBE-Bot/issues/33)): not to the service account's profile with the user secrets, and the service's registry key must not hold an `Environment` value with them, because any local user can read that (the script warns when it does). The updater itself uses no secrets: only public GitHub data.
+The account has **no access to the bot's secrets** ([#33](https://github.com/doormalena/NLBE-Bot/issues/33)): not to the service account's profile with the user secrets (`Set-NlbeServiceAccount.ps1` restricts it to SYSTEM, the administrators and `NT SERVICE\NLBE-Bot`), and the service's registry key must not hold an `Environment` value with them, because any local user can read that (the script warns when it does; run `Set-NlbeServiceAccount.ps1` first). The updater itself uses no secrets: only public GitHub data. It works the same when the service runs as `NT SERVICE\NLBE-Bot`: the updater only queries, starts and stops the service, which is allowed by the service's own security descriptor and not by the account it runs as, and the files it writes in `<InstallFolder>` get the Modify rights of both accounts through inheritance.
 
 Steps to do by hand, because they are risky to automate:
 
@@ -128,36 +128,41 @@ Never put secrets in the `appsettings` files in the repository.
 | `NLBEBot:DiscordToken` | Bot token of the Discord application. |
 | `NLBEBot:WotbApi:ApplicationId` | ID of the Wargaming application. |
 
-For the Windows service, set them as environment variables of the service (use `__` instead of `:`), in PowerShell 7 as an administrator:
+The Windows service runs as the virtual account `NT SERVICE\NLBE-Bot` ([#33](https://github.com/doormalena/NLBE-Bot/issues/33)): it needs no password, has no rights outside its own folder, and is not an administrator. The secrets are in that account's [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets) file, `C:\Windows\ServiceProfiles\NLBE-Bot\AppData\Roaming\Microsoft\UserSecrets\<UserSecretsId>\secrets.json` (the id is in `NLBE-Bot.csproj`), which only SYSTEM, the administrators and that account can open. They are not in the service's registry key, which every local user can read, and not in the updater's reach.
+
+Set this up once, in PowerShell 7 as an administrator, from a checkout of the repository on the server (the service must exist):
 
 ```pwsh
-# Typed input stays out of the PowerShell history and off the screen.
-$token = Read-Host "Discord token" -MaskInput
-$appId = Read-Host "Wargaming application ID" -MaskInput
-
-New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\NLBE-Bot" `
-	-Name Environment -PropertyType MultiString -Force -Value @(
-		"NLBEBot__DiscordToken=$token",
-		"NLBEBot__WotbApi__ApplicationId=$appId"
-	) | Out-Null
-
-Remove-Variable token, appId
+# Look first: -WhatIf lists every change without making it.
+.\tools\service\Set-NlbeServiceAccount.ps1 -WhatIf
+# Then run it for real (it is safe to repeat). It asks for both secrets with hidden input.
+.\tools\service\Set-NlbeServiceAccount.ps1
+Restart-Service NLBE-Bot
 ```
 
-- Use double quotes, so that `$token` and `$appId` are replaced by their values.
-- Never type a secret in the command itself: PowerShell saves commands in its history file (`%APPDATA%\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt`).
-- `-Force` replaces the whole `Environment` value, so always set both secrets together.
-- The service reads its environment only when it starts: restart it after a change (`Restart-Service NLBE-Bot`).
+Parameters: `-ContentRoot` (default `C:\ProgramData\NLBEBot`), `-ServiceName` (default `NLBE-Bot`; also the name of the account and its profile folder), `-UserSecretsId` (default: read from `NLBE-Bot.csproj`; give it when you run the script without the repository), `-ServiceProfilesFolder` (default `C:\Windows\ServiceProfiles`) and `-ResetSecrets`. The script:
 
-To check which secrets are set without showing their values:
+- registers the Event Log source `.NET Runtime` (Application log) when it is missing: the bot's Event Log provider uses that default source, and a virtual account cannot create a source at runtime;
+- asks for the Discord token and the Wargaming application ID with hidden input. A secret is never an argument, is not shown and is not logged. A secret already in the file is kept; use `-ResetSecrets` to replace both (for example after regenerating the token). Other settings in the file are kept;
+- creates the profile folders for the secrets file and restricts them to SYSTEM, the administrators and the service account (read only);
+- gives the account **Modify** on `-ContentRoot` (`botstate.json`, `logs\`, `appsettings*.json`) and nothing else;
+- sets the service to run as `NT SERVICE\NLBE-Bot` (`sc.exe config obj=`, with an unrestricted service SID);
+- removes the `Environment` value from the service's registry key, only when the secrets file holds both secrets.
+
+The service reads its account and its secrets only when it starts, so restart it afterwards. Then check:
+
+1. The log (`logs\nlbe-bot-yyyyMMdd.log`) shows the bot starting and connecting, and `botstate.json` and the log files are still written (the account has Modify on the folder).
+2. A missing secret still fails fast: temporarily rename `secrets.json`, restart the service, and the log must name the missing setting (`NLBEBot:DiscordToken`); rename it back.
+3. **Regenerate the Discord token** in the Discord developer portal (Bot, **Reset Token**) and run the script with `-ResetSecrets`: the old token was readable in the registry, so treat it as exposed. If the Wargaming application ID was readable too, you can create a new application and use its ID.
+
+To check which settings are set without showing their values:
 
 ```pwsh
-(Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\NLBE-Bot").Environment |
-	ForEach-Object { ($_ -split '=', 2)[0] + '=***' }
+(Get-Content "C:\Windows\ServiceProfiles\NLBE-Bot\AppData\Roaming\Microsoft\UserSecrets\<UserSecretsId>\secrets.json" -Raw |
+	ConvertFrom-Json).PSObject.Properties.Name
 ```
 
-If a secret is missing or misspelled, the bot does not start and the log names the setting. Local users can read the service's registry key; [#33](https://github.com/doormalena/NLBE-Bot/issues/33) moves the secrets to a better protected place.
-
+If a secret is missing or misspelled, the bot does not start and the log names the setting. Environment variables (`NLBEBot__DiscordToken`) still override the file, but do not use them for the service.
 For development, use [user secrets](#development).
 
 ### Discord server
