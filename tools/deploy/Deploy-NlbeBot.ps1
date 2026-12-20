@@ -622,24 +622,35 @@ function Invoke-Deployment {
 
 # Main.
 
+function Assert-DeployFolder {
+	<# Throws when a folder parameter is unusable: not absolute, missing, or a backup/state folder inside the install folder. #>
+	foreach ($pair in @(@('InstallFolder', $InstallFolder), @('BackupFolder', $BackupFolder), @('StateFolder', $StateFolder))) {
+		if (-not [IO.Path]::IsPathRooted($pair[1])) { throw "$($pair[0]) must be an absolute path." }
+	}
+	if (-not (Test-Path -LiteralPath $InstallFolder)) { throw 'The install folder does not exist.' }
+	$separator = [IO.Path]::DirectorySeparatorChar
+	$install = (Resolve-Path -LiteralPath $InstallFolder).Path.TrimEnd('\', '/') + $separator
+	foreach ($pair in @(@('BackupFolder', $BackupFolder), @('StateFolder', $StateFolder))) {
+		if (([IO.Path]::GetFullPath($pair[1]).TrimEnd('\', '/') + $separator).StartsWith($install, [StringComparison]::OrdinalIgnoreCase)) {
+			throw "$($pair[0]) must not be inside the install folder."
+		}
+	}
+}
+
+function Clear-ExpiredLogFile {
+	foreach ($name in Get-ExpiredDeployLog -FileNames (Get-ChildItem -LiteralPath $script:LogFolder -Filter 'nlbe-deploy-*.log' | ForEach-Object Name)) {
+		Remove-Item -LiteralPath (Join-Path $script:LogFolder $name) -Force
+	}
+}
+
 function Invoke-DeployMain {
 	[OutputType([int])]
 	param()
 	$exitCode = 1
 	$lock = $null
 	try {
-		foreach ($pair in @(@('InstallFolder', $InstallFolder), @('BackupFolder', $BackupFolder), @('StateFolder', $StateFolder))) {
-			if (-not [IO.Path]::IsPathRooted($pair[1])) { throw "$($pair[0]) must be an absolute path." }
-		}
-		if (-not (Test-Path -LiteralPath $InstallFolder)) { throw 'The install folder does not exist.' }
-		$separator = [IO.Path]::DirectorySeparatorChar
+		Assert-DeployFolder
 		$InstallFolder = (Resolve-Path -LiteralPath $InstallFolder).Path.TrimEnd('\', '/')
-		$install = $InstallFolder + $separator
-		foreach ($pair in @(@('BackupFolder', $BackupFolder), @('StateFolder', $StateFolder))) {
-			if (([IO.Path]::GetFullPath($pair[1]).TrimEnd('\', '/') + $separator).StartsWith($install, [StringComparison]::OrdinalIgnoreCase)) {
-				throw "$($pair[0]) must not be inside the install folder."
-			}
-		}
 		$script:LogFolder = Join-Path $InstallFolder 'logs'
 		$mayRun = $true
 		if (-not $script:DryRun) {
@@ -655,11 +666,7 @@ function Invoke-DeployMain {
 			}
 		}
 		if ($mayRun) {
-			if (-not $script:DryRun) {
-				foreach ($name in Get-ExpiredDeployLog -FileNames (Get-ChildItem -LiteralPath $script:LogFolder -Filter 'nlbe-deploy-*.log' | ForEach-Object Name)) {
-					Remove-Item -LiteralPath (Join-Path $script:LogFolder $name) -Force
-				}
-			}
+			if (-not $script:DryRun) { Clear-ExpiredLogFile }
 			$exitCode = Invoke-Deployment
 		}
 	}

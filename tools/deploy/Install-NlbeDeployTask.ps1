@@ -127,21 +127,21 @@ function Set-DeployAccount {
 	[CmdletBinding(SupportsShouldProcess)]
 	[OutputType([string])]
 	param()
-	$password = Get-RandomPassword
-	$securePassword = [Security.SecureString]::new()
-	foreach ($character in $password.ToCharArray()) { $securePassword.AppendChar($character) }
+	$plain = Get-RandomPassword
+	$secureText = [Security.SecureString]::new()
+	foreach ($character in $plain.ToCharArray()) { $secureText.AppendChar($character) }
 	if (Get-LocalUser -Name $AccountName -ErrorAction SilentlyContinue) {
 		if ($PSCmdlet.ShouldProcess($AccountName, 'Set a new random password')) {
-			Set-LocalUser -Name $AccountName -Password $securePassword
+			Set-LocalUser -Name $AccountName -Password $secureText
 			Write-Step "Account $AccountName exists; its password was replaced by a new random one."
 		}
 	}
 	elseif ($PSCmdlet.ShouldProcess($AccountName, 'Create the local account')) {
-		New-LocalUser -Name $AccountName -Password $securePassword -PasswordNeverExpires -UserMayNotChangePassword `
+		New-LocalUser -Name $AccountName -Password $secureText -PasswordNeverExpires -UserMayNotChangePassword `
 			-Description 'Runs the NLBE-Bot updater. Minimal rights.' | Out-Null
 		Write-Step "Created the local account $AccountName."
 	}
-	return $password
+	return $plain
 }
 
 function Grant-ServiceControl {
@@ -165,7 +165,7 @@ function Grant-ServiceControl {
 function Register-DeployTask {
 	[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', '', Justification = 'Register-ScheduledTask takes the password of the account as plain text.')]
 	[CmdletBinding(SupportsShouldProcess)]
-	param([string] $Bin, [string] $MachineAccount, [string] $Password)
+	param([string] $Bin, [string] $MachineAccount, [string] $AccountSecret)
 	$pwsh = (Get-Process -Id $PID).Path
 	$arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$(Join-Path $Bin 'Deploy-NlbeBot.ps1')`"" +
 		" -InstallFolder `"$InstallFolder`" -BackupFolder `"$BackupFolder`" -ServiceName `"$ServiceName`"" +
@@ -179,9 +179,25 @@ function Register-DeployTask {
 		$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 30) `
 			-StartWhenAvailable -RunOnlyIfNetworkAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 		Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -Settings $settings `
-			-User $MachineAccount -Password $Password -RunLevel Limited -Force | Out-Null
+			-User $MachineAccount -Password $AccountSecret -RunLevel Limited -Force | Out-Null
 		Write-Step "Registered the task '$TaskName': every 5 minutes and at startup, as $MachineAccount."
 	}
+}
+
+function Assert-InstallTarget {
+	<# Throws when the folders or the service cannot be used. #>
+	foreach ($path in $InstallFolder, $BackupFolder, $StateFolder) {
+		if (-not [IO.Path]::IsPathRooted($path)) { throw "'$path' is not an absolute path." }
+	}
+	$separator = [IO.Path]::DirectorySeparatorChar
+	$install = [IO.Path]::GetFullPath($InstallFolder).TrimEnd('\', '/') + $separator
+	foreach ($path in $BackupFolder, $StateFolder) {
+		if (([IO.Path]::GetFullPath($path).TrimEnd('\', '/') + $separator).StartsWith($install, [StringComparison]::OrdinalIgnoreCase)) {
+			throw "'$path' must not be inside the install folder."
+		}
+	}
+	if (-not (Test-Path -LiteralPath $InstallFolder)) { throw 'The install folder does not exist; install the bot first (see the README).' }
+	if (-not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)) { throw "The service '$ServiceName' does not exist." }
 }
 
 function Install-DeployTask {
@@ -199,23 +215,12 @@ function Install-DeployTask {
 		return
 	}
 
-	foreach ($path in $InstallFolder, $BackupFolder, $StateFolder) {
-		if (-not [IO.Path]::IsPathRooted($path)) { throw "'$path' is not an absolute path." }
-	}
-	$separator = [IO.Path]::DirectorySeparatorChar
-	$install = [IO.Path]::GetFullPath($InstallFolder).TrimEnd('\', '/') + $separator
-	foreach ($path in $BackupFolder, $StateFolder) {
-		if (([IO.Path]::GetFullPath($path).TrimEnd('\', '/') + $separator).StartsWith($install, [StringComparison]::OrdinalIgnoreCase)) {
-			throw "'$path' must not be inside the install folder."
-		}
-	}
-	if (-not (Test-Path -LiteralPath $InstallFolder)) { throw 'The install folder does not exist; install the bot first (see the README).' }
-	if (-not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)) { throw "The service '$ServiceName' does not exist." }
+	Assert-InstallTarget
 
 	$machineAccount = "$env:COMPUTERNAME\$AccountName"
 
 	# 1. The account.
-	$password = Set-DeployAccount
+	$accountSecret = Set-DeployAccount
 	$sid = $null
 	if (-not $WhatIfPreference -or (Get-LocalUser -Name $AccountName -ErrorAction SilentlyContinue)) {
 		$sid = (Get-LocalUser -Name $AccountName).SID.Value
@@ -245,7 +250,7 @@ function Install-DeployTask {
 	}
 
 	# 6. The task.
-	Register-DeployTask -Bin $bin -MachineAccount $machineAccount -Password $password
+	Register-DeployTask -Bin $bin -MachineAccount $machineAccount -AccountSecret $accountSecret
 
 	Write-Step 'Done. Remaining manual steps (see the README): deny interactive and remote log on for the account, check gh is reachable for it, run the updater once by hand with -WhatIf.'
 }
