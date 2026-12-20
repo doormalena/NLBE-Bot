@@ -79,7 +79,24 @@ A small updater on the server (`tools/deploy/Deploy-NlbeBot.ps1`) installs a new
 
 It logs every step to `logs\nlbe-deploy-yyyyMMdd.log` in the format of the bot's own log files (kept 30 days), and the [daily log review](#logs-and-monitoring) reads it too. Its state (the versions that failed, so a broken release is not retried every 5 minutes) is in its own folder, not in the program folder. A newer release, or a run with `-Version`, clears it. Exit codes: 0 done or nothing to do, 1 error, 2 GitHub could not be reached (retried), 3 release refused, 4 rolled back, 5 rollback failed (act by hand), 9 another run is busy.
 
-**Installing the updater** (once, in an elevated PowerShell 7; needs the [GitHub CLI](https://cli.github.com/) installed for all users, no sign-in):
+**Installing the GitHub CLI** for all users. `winget` is not available on Windows Server, so use the MSI from the GitHub CLI releases. In an elevated PowerShell 7:
+
+```pwsh
+# Find the latest 64-bit MSI and download it.
+$release = Invoke-RestMethod https://api.github.com/repos/cli/cli/releases/latest
+$asset = $release.assets | Where-Object name -like 'gh_*_windows_amd64.msi'
+$msi = Join-Path $env:TEMP $asset.name
+Invoke-WebRequest $asset.browser_download_url -OutFile $msi
+# Status must be Valid (signed by GitHub); do not install it otherwise.
+Get-AuthenticodeSignature $msi | Format-List Status, SignerCertificate
+# Install for the whole machine (C:\Program Files\GitHub CLI, on the system PATH).
+Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn ALLUSERS=1" -Wait
+Remove-Item $msi
+```
+
+In a new PowerShell window, `gh --version` must work and `where.exe gh` must show `C:\Program Files\GitHub CLI\gh.exe`. `gh` does not update itself; run the same commands again now and then.
+
+**Installing the updater** (once, in an elevated PowerShell 7, from a copy of `tools\deploy\`; the repository is not needed; needs the GitHub CLI above, no sign-in):
 
 ```pwsh
 # Look first: -WhatIf lists every change without making it.
@@ -128,9 +145,9 @@ Never put secrets in the `appsettings` files in the repository.
 | `NLBEBot:DiscordToken` | Bot token of the Discord application. |
 | `NLBEBot:WotbApi:ApplicationId` | ID of the Wargaming application. |
 
-The Windows service runs as the virtual account `NT SERVICE\NLBE-Bot` ([#33](https://github.com/doormalena/NLBE-Bot/issues/33)): it needs no password, has no rights outside its own folder, and is not an administrator. The secrets are in that account's [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets) file, `C:\Windows\ServiceProfiles\NLBE-Bot\AppData\Roaming\Microsoft\UserSecrets\<UserSecretsId>\secrets.json` (the id is in `NLBE-Bot.csproj`), which only SYSTEM, the administrators and that account can open. They are not in the service's registry key, which every local user can read, and not in the updater's reach.
+The Windows service runs as the virtual account `NT SERVICE\NLBE-Bot` ([#33](https://github.com/doormalena/NLBE-Bot/issues/33)): it needs no password, has no rights outside its own folder, and is not an administrator. The secrets are in that account's [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets) file, `C:\Windows\ServiceProfiles\NLBE-Bot\AppData\Roaming\Microsoft\UserSecrets\a2a1dbc7-2786-42fe-9349-55d40d0b3123\secrets.json` (the id is in `NLBE-Bot.csproj`), which only SYSTEM, the administrators and that account can open. They are not in the service's registry key, which every local user can read, and not in the updater's reach.
 
-Set this up once, in PowerShell 7 as an administrator, from a checkout of the repository on the server (the service must exist):
+Set this up once, in PowerShell 7 as an administrator, from a copy of `tools\service\` on the server (the repository is not needed; the service must exist):
 
 ```pwsh
 # Look first: -WhatIf lists every change without making it.
@@ -140,7 +157,7 @@ Set this up once, in PowerShell 7 as an administrator, from a checkout of the re
 Restart-Service NLBE-Bot
 ```
 
-Parameters: `-ContentRoot` (default `C:\ProgramData\NLBEBot`), `-ServiceName` (default `NLBE-Bot`; also the name of the account and its profile folder), `-UserSecretsId` (default: read from `NLBE-Bot.csproj`; give it when you run the script without the repository), `-ServiceProfilesFolder` (default `C:\Windows\ServiceProfiles`) and `-ResetSecrets`. The script:
+Parameters: `-ContentRoot` (default `C:\ProgramData\NLBEBot`), `-ServiceName` (default `NLBE-Bot`; also the name of the account and its profile folder), `-UserSecretsId` (default `a2a1dbc7-2786-42fe-9349-55d40d0b3123`, the bot's id; a test keeps it equal to the one in `NLBE-Bot.csproj`), `-ServiceProfilesFolder` (default `C:\Windows\ServiceProfiles`) and `-ResetSecrets`. The script:
 
 - registers the Event Log source `.NET Runtime` (Application log) when it is missing: the bot's Event Log provider uses that default source, and a virtual account cannot create a source at runtime;
 - asks for the Discord token and the Wargaming application ID with hidden input. A secret is never an argument, is not shown and is not logged. A secret already in the file is kept; use `-ResetSecrets` to replace both (for example after regenerating the token). Other settings in the file are kept;

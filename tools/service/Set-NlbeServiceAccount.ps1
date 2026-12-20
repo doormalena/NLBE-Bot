@@ -13,7 +13,7 @@
 	 2. Asks for the Discord token and the Wargaming application ID with masked input (never as an argument, never
 	    echoed, never logged) and writes them to the user secrets file of the service account:
 	    <ServiceProfilesFolder>\<ServiceName>\AppData\Roaming\Microsoft\UserSecrets\<UserSecretsId>\secrets.json.
-	    The id is read from NLBE-Bot.csproj (or -UserSecretsId). The folder and the file only allow SYSTEM, the
+	    The id is the bot's UserSecretsId (-UserSecretsId). The folder and the file only allow SYSTEM, the
 	    administrators and the service account (read). A secret that is already in the file is kept unless
 	    -ResetSecrets is given; other settings in the file are kept.
 	 3. Gives the service account Modify, and only that, on -ContentRoot (botstate.json, logs\, appsettings*.json).
@@ -32,7 +32,8 @@
 	The name of the Windows service; also the name of the virtual account and of its profile folder. Default NLBE-Bot.
 
 .PARAMETER UserSecretsId
-	The UserSecretsId of the bot. Default: read from NLBE-Bot\NLBE-Bot.csproj next to the tools folder.
+	The UserSecretsId of the bot (the UserSecretsId in NLBE-Bot.csproj; a test keeps the default in step with it), so the
+	script works from a copy of the tools folder without the repository.
 
 .PARAMETER ServiceProfilesFolder
 	The folder of the profiles of service accounts. Default C:\Windows\ServiceProfiles.
@@ -49,7 +50,7 @@
 param(
 	[string] $ContentRoot = 'C:\ProgramData\NLBEBot',
 	[ValidatePattern('^[A-Za-z0-9._-]{1,80}$')] [string] $ServiceName = 'NLBE-Bot',
-	[string] $UserSecretsId,
+	[string] $UserSecretsId = 'a2a1dbc7-2786-42fe-9349-55d40d0b3123',
 	[string] $ServiceProfilesFolder = 'C:\Windows\ServiceProfiles',
 	[switch] $ResetSecrets
 )
@@ -124,18 +125,10 @@ function Read-SecretValue {
 	return (ConvertFrom-SecureString -SecureString $secure -AsPlainText).Trim()
 }
 
-function Get-UserSecretsIdFromProject {
-	<# Reads the UserSecretsId from the csproj of the bot, or from -UserSecretsId when given. #>
-	$id = $UserSecretsId
-	if (-not $id) {
-		$project = Join-Path $PSScriptRoot '../../NLBE-Bot/NLBE-Bot.csproj'
-		if (-not (Test-Path -LiteralPath $project)) {
-			throw 'Could not find NLBE-Bot.csproj to read the UserSecretsId from; pass -UserSecretsId.'
-		}
-		$id = ([xml] (Get-Content -LiteralPath $project -Raw)).SelectSingleNode('//UserSecretsId').InnerText
-	}
-	if ($id -notmatch '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$') { throw "'$id' is not a valid UserSecretsId." }
-	return $id
+function Get-UserSecretsId {
+	<# Returns -UserSecretsId, after checking that it is a GUID, so no path can be injected into the secrets folder. #>
+	if ($UserSecretsId -notmatch '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$') { throw "'$UserSecretsId' is not a valid UserSecretsId." }
+	return $UserSecretsId
 }
 
 function Get-SecretsFolder {
@@ -169,7 +162,7 @@ function Set-ServiceSecret {
 	[CmdletBinding(SupportsShouldProcess)]
 	[OutputType([bool])]
 	param([string] $Account)
-	$folder = Get-SecretsFolder (Get-UserSecretsIdFromProject)
+	$folder = Get-SecretsFolder (Get-UserSecretsId)
 	$file = Join-Path $folder 'secrets.json'
 	$settings = Read-ExistingSecret $file
 	$changed = $false
