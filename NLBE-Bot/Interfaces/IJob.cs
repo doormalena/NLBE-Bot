@@ -11,3 +11,5 @@ internal interface IJob
 internal interface IVerifyServerNicknamesJob : IJob;
 
 internal interface IAnnounceWeeklyWinnerJob : IJob;
+
+internal interface IReportDeploymentJob : IJob;

@@ -39,19 +39,23 @@ public class BotDependenciesTests
 		IVerifyServerNicknamesJob verify = Substitute.For<IVerifyServerNicknamesJob>();
 		IAnnounceWeeklyWinnerJob announce = Substitute.For<IAnnounceWeeklyWinnerJob>();
 
+		IReportDeploymentJob report = Substitute.For<IReportDeploymentJob>();
+
 		// Act.
-		BotJobs jobs = new(verify, announce);
+		BotJobs jobs = new(verify, announce, report);
 
 		// Assert.
 		Assert.AreSame(verify, jobs.VerifyServerNicknames);
 		Assert.AreSame(announce, jobs.AnnounceWeeklyWinner);
+		Assert.AreSame(report, jobs.ReportDeployment);
 	}
 
 	[TestMethod]
 	public void BotJobs_ThrowsArgumentNullException_WhenAJobIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsExactly<ArgumentNullException>(() => new BotJobs(null!, Substitute.For<IAnnounceWeeklyWinnerJob>()));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new BotJobs(Substitute.For<IVerifyServerNicknamesJob>(), null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new BotJobs(null!, Substitute.For<IAnnounceWeeklyWinnerJob>(), Substitute.For<IReportDeploymentJob>()));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new BotJobs(Substitute.For<IVerifyServerNicknamesJob>(), null!, Substitute.For<IReportDeploymentJob>()));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new BotJobs(Substitute.For<IVerifyServerNicknamesJob>(), Substitute.For<IAnnounceWeeklyWinnerJob>(), null!));
 	}
 }
