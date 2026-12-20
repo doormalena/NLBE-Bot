@@ -139,6 +139,14 @@ jobs:
           coverage.xml
         include-hidden-files: true
 
+    - name: "Upload SonarCloud scanner engine"
+      # The scanner engine that begin downloaded; end runs it again.
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: sonar-cache
+        path: ~/.sonar/cache
+        include-hidden-files: true
+
   sonarcloud:
     # The SonarCloud analysis is split over two jobs so that the PowerShell job does not have to wait for the build:
     # begin (build job) and end (here) must run on an identical checkout path, because .sonarqube holds absolute paths.
@@ -168,6 +176,12 @@ jobs:
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: powershell-coverage
+
+    - name: "Download SonarCloud scanner engine"
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: sonar-cache
+        path: ~/.sonar/cache
 
     - name: "Publish SonarCloud results"
       env:
