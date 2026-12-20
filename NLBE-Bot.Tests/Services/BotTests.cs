@@ -111,6 +111,7 @@ public class BotTests
 			Arg.Any<Func<object, Exception?, string>>());
 
 		await _discordClientMock.Received(1).DisconnectAsync();
+		await _botStateMock!.Received(1).SaveAsync();
 	}
 
 	[TestMethod]
@@ -122,6 +123,8 @@ public class BotTests
 						.Returns(x => throw connectException);
 		_discordClientMock!.DisconnectAsync()
 						.Returns(x => throw new InvalidOperationException());
+		Exception saveException = new IOException("Disk full");
+		_botStateMock!.SaveAsync().Returns(x => throw saveException);
 
 		// Act.
 		await _bot!.StartAsync(CancellationToken.None);
@@ -136,6 +139,12 @@ public class BotTests
 			Arg.Any<EventId>(),
 			Arg.Is<object>(v => v!.ToString()!.Contains("NLBE Bot experienced an unrecoverable exception; the bot is offline")),
 			connectException,
+			Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.Received().Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(v => v!.ToString()!.Contains("The bot state could not be saved while stopping.")),
+			saveException,
 			Arg.Any<Func<object, Exception?, string>>());
 
 		_loggerMock!.Received().Log(

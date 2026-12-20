@@ -241,10 +241,22 @@ The check posts one embed per category in Bot Test (`ChannelIds:BotTest`), inste
 | Clanrol wijkt af | Orange | Lid · Clan: spel / rol · Actie | The clan in the game differs from the clan role. |
 | Bijnamen aangepast | Grey (nothing to do) | Lid · Oude bijnaam · Nieuwe bijnaam | The bot changed the nickname. |
 | Bijnamen niet aan te passen | Orange | Lid · Huidige bijnaam · Verwachte bijnaam | The member's role is above the bot's, or they own the server; they got a private message. |
-| Bijnamen zonder WoTB-speler | Orange | Lid · Bijnaam · Privébericht (verstuurd / niet verstuurd) | The nickname matches no WoTB player; the bot asked them by private message. |
+| Bijnamen zonder WoTB-speler | Orange | Lid · Bijnaam · Dag · laatst online · lid sinds | The nickname matches no WoTB player; the bot asked them by private message. |
+| Bijnamen zonder WoTB-speler, privébericht niet verstuurd | Orange | Lid · Bijnaam · Dag · laatst online · lid sinds | As above, but the private message could not be sent; ask them yourself. |
+| Voorstel: leden verwijderen | Orange | Lid · Bijnaam · Dag · laatst online · lid sinds | The nickname has matched no WoTB player for `DaysBeforeRemovalProposal` or more checks in a row; repeated every day. |
 | Registratie niet afgerond | Orange | Lid · Lid sinds · Dagen | [Catching up](#catching-up-after-downtime) found members who waited too long (footer "Inhaalcontrole"). |
 
 Discord shows at most three inline fields side by side and 1024 characters in a field, so a table has three columns, user text in a cell is cut at 40 characters, and a long table continues in a next embed with "(vervolg)" in its title; a row is never split. `Helpers/MemberReport` builds these embeds.
+
+### Nicknames without a WoTB player
+
+A member whose nickname matches no WoTB player is not simply asked again every day. `IBotState` keeps per member since when, and for how many daily checks in a row, the nickname has matched no player (`NicknameProblem`). A check that runs again on the same day (after a failure) does not count twice.
+
+- **Day 1 to N−1:** the bot asks the member by private message and reports them with the day, e.g. `3/5 · 18-12-2026 · 12-03-2024` (day 3 of 5, last online on 18-12-2026, member since 12-03-2024). N is `NLBEBot:NicknameCheck:DaysBeforeRemovalProposal` (default 5).
+- **From day N on:** no more private messages; every day the report "Voorstel: leden verwijderen" proposes to remove the member, with the day count (e.g. `7 · niet gezien · 12-03-2024`), until the nickname matches. The bot never removes anyone itself: a moderator decides.
+- The count is forgotten when the nickname matches a WoTB player again, when the member loses the Members role, or when they leave. A member the check skipped after an API error keeps their count.
+
+**Last online.** Discord keeps no "last seen" time that a bot can read, so the bot records it from presence updates (`GuildMemberEventHandler.HandlePresenceUpdated`, which needs the Presence intent): the last moment each member had a status other than offline (online, idle, do not disturb; going offline also counts). A member who is online during the check shows "nu". A member never seen shows "niet gezien"; the description says since when the bot records it ("Laatst online wordt bijgehouden sinds …"). A member who always appears offline (invisible) is never seen; the join date and the day count still help. Presence updates come often, so `BotState` saves them at most every 5 minutes, and once more when the bot stops; a crash loses at most those minutes. The time is forgotten when the member leaves.
 
 A WoTB API error for one member (for example `INVALID_SEARCH` for a nickname with spaces or brackets in the player name) skips only that member, with a warning that names the nickname. When the check fails as a whole, it waits an hour (`VerifyServerNicknamesJob.RetryDelay`) before it tries again.
 
@@ -323,8 +335,11 @@ flowchart TD
     fix -->|"failed (logged)"| countF["Count as failed"]
     fix -->|"UnauthorizedAccessException<br/>(role above the bot, owner)"| dm1["Private message:<br/>please change your nickname<br/>Row: current and expected nickname"]
     reportC & countF & dm1 --> nf["For each not-found member:<br/>private message"]
-    nf --> rowN["Row: nickname, private message<br/>sent / not sent"]
-    rowN --> reportN["Bot Test: one embed per category with rows:<br/>Bijnamen aangepast, Bijnamen niet aan te passen,<br/>Bijnamen zonder WoTB-speler"]
+    nf --> days{"Day count<br/>(checks in a row)"}
+    days -->|"below N"| rowN["Private message<br/>Row: nickname, day, last online, member since"]
+    days -->|"N or more"| rowP["Row in Voorstel: leden verwijderen<br/>(no private message, every day)"]
+    rowP --> reportN
+    rowN --> reportN["Bot Test: one embed per category with rows:<br/>Bijnamen aangepast, Bijnamen niet aan te passen,<br/>Bijnamen zonder WoTB-speler (privébericht niet verstuurd),<br/>Voorstel: leden verwijderen"]
     reportN --> summary(["Information log: changed, failed, not allowed,<br/>not found, skipped, clan role mismatches, messages sent"])
 
     mark -.->|exception| restore(["Restore the previous timestamp<br/>Error log → retry after an hour"])
@@ -379,6 +394,7 @@ Notes:
 | `NLBEBot:RoleIds:Noob` | Join, member updated (skip), leave (cleanup) |
 | `NLBEBot:RoleIds:MustReadRules` | Join, rules acceptance |
 | `NLBEBot:RoleIds:Members` | Rules acceptance, daily nickname check |
+| `NLBEBot:NicknameCheck:DaysBeforeRemovalProposal` | Daily nickname check: after how many checks in a row a nickname without a WoTB player becomes a removal proposal (default 5) |
 | `NLBEBot:RoleIds:Nlbe`, `Nlbe2` | Member updated (clan tag from the clan role) |
 | `NLBEBot:ClanIds` | Join (own clans: ask a deputy for the role) |
 | `NLBEBot:NewPlayerWaitTimeInDays` (default `1`) | Join and catching up (time to answer before the kick) |

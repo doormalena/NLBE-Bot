@@ -18,6 +18,12 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 	private readonly Lock _lock = new();
 	private readonly SemaphoreSlim _saveLock = new(1, 1);
 	private BotStateData _data = new();
+	private DateTimeOffset _lastOnlineSaved = DateTimeOffset.MinValue;
+
+	/// <summary>
+	/// How often a presence update saves the state at most: they come often, and losing a few minutes on a crash does not matter.
+	/// </summary>
+	internal static readonly TimeSpan LastOnlineSaveInterval = TimeSpan.FromMinutes(5);
 
 	public bool IgnoreCommands
 	{
@@ -223,6 +229,97 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 		}
 	}
 
+	public NicknameProblem? GetNicknameProblem(ulong memberId)
+	{
+		lock (_lock)
+		{
+			return _data.NicknameProblems.TryGetValue(memberId, out NicknameProblem? problem)
+				? new NicknameProblem { Since = problem.Since, Days = problem.Days, LastCounted = problem.LastCounted }
+				: null;
+		}
+	}
+
+	public IReadOnlyCollection<ulong> GetMembersWithNicknameProblem()
+	{
+		lock (_lock)
+		{
+			return [.. _data.NicknameProblems.Keys];
+		}
+	}
+
+	public void SetNicknameProblem(ulong memberId, NicknameProblem? problem)
+	{
+		lock (_lock)
+		{
+			if (problem == null)
+			{
+				if (!_data.NicknameProblems.Remove(memberId))
+				{
+					return;
+				}
+			}
+			else
+			{
+				_data.NicknameProblems[memberId] = new NicknameProblem { Since = problem.Since, Days = problem.Days, LastCounted = problem.LastCounted };
+			}
+
+			SaveIfEnabled();
+		}
+	}
+
+	public DateTimeOffset? LastOnlineRecordedSince
+	{
+		get
+		{
+			lock (_lock)
+			{
+				return _data.LastOnlineRecordedSince;
+			}
+		}
+	}
+
+	public DateTimeOffset? GetLastOnline(ulong memberId)
+	{
+		lock (_lock)
+		{
+			return _data.LastOnline.TryGetValue(memberId, out DateTimeOffset time) ? time : null;
+		}
+	}
+
+	public void SetLastOnline(ulong memberId, DateTimeOffset time)
+	{
+		lock (_lock)
+		{
+			_data.LastOnline[memberId] = time;
+
+			if (_data.LastOnlineRecordedSince == null)
+			{
+				_data.LastOnlineRecordedSince = time;
+			}
+			else if (time - _lastOnlineSaved < LastOnlineSaveInterval)
+			{
+				return;
+			}
+
+			_lastOnlineSaved = time;
+			SaveIfEnabled();
+		}
+	}
+
+	public void ForgetMember(ulong memberId)
+	{
+		lock (_lock)
+		{
+			bool removedLastOnline = _data.LastOnline.Remove(memberId);
+			bool removedProblem = _data.NicknameProblems.Remove(memberId);
+
+			if (removedLastOnline || removedProblem)
+			{
+				SaveIfEnabled();
+			}
+		}
+	}
+
 	private void SaveIfEnabled()
 	{
 		if (_autoSave)
@@ -298,7 +395,7 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 		}
 
 		_data = data;
-		_logger.LogInformation("Bot state loaded from {StateFile}: IgnoreEvents={IgnoreEvents}, IgnoreCommands={IgnoreCommands}, members waiting for a moderator: {WaitingCount}, registrations running: {RegisteringCount}.",
-			_stateFile, data.IgnoreEvents, data.IgnoreCommands, data.MembersWaitingForModerator.Count, data.RegistrationsStarted.Count);
+		_logger.LogInformation("Bot state loaded from {StateFile}: IgnoreEvents={IgnoreEvents}, IgnoreCommands={IgnoreCommands}, members waiting for a moderator: {WaitingCount}, registrations running: {RegisteringCount}, nickname problems: {NicknameProblemCount}, members seen online: {LastOnlineCount}.",
+			_stateFile, data.IgnoreEvents, data.IgnoreCommands, data.MembersWaitingForModerator.Count, data.RegistrationsStarted.Count, data.NicknameProblems.Count, data.LastOnline.Count);
 	}
 }

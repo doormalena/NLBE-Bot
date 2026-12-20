@@ -1,6 +1,7 @@
 namespace NLBE_Bot.EventHandlers;
 
 using DSharpPlus;
+using DSharpPlus.Entities;
 using DSharpPlus.EventArgs;
 using DSharpPlus.Exceptions;
 using Microsoft.Extensions.Logging;
@@ -58,6 +59,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		client.GuildMemberAdded += OnMemberAdded;
 		client.GuildMemberUpdated += OnMemberUpdated;
 		client.GuildMemberRemoved += OnMemberRemoved;
+		client.PresenceUpdated += OnPresenceUpdated;
 	}
 
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
@@ -77,6 +79,38 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	private async Task OnMemberRemoved(DiscordClient _, GuildMemberRemoveEventArgs e)
 	{
 		await HandleMemberRemoved(new DiscordGuildWrapper(e.Guild), new DiscordMemberWrapper(e.Member));
+	}
+
+	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
+	private async Task OnPresenceUpdated(DiscordClient _, PresenceUpdateEventArgs e)
+	{
+		DiscordGuild? guild = e.PresenceAfter?.Guild;
+
+		if (guild == null || e.User == null)
+		{
+			return;
+		}
+
+		await HandlePresenceUpdated(new DiscordGuildWrapper(guild), e.User.Id, e.User.IsBot,
+			e.PresenceBefore is { Status: not UserStatus.Offline }, e.PresenceAfter is { Status: not UserStatus.Offline });
+	}
+
+	/// <summary>
+	/// Records when a member was last online (online, idle or do not disturb), for the daily nickname check: Discord keeps no
+	/// "last seen" time that a bot can read. Going offline also counts, because the member was online until then.
+	/// </summary>
+	internal async Task HandlePresenceUpdated(IDiscordGuild guild, ulong userId, bool isBot, bool wasOnline, bool isOnline)
+	{
+		if (isBot || !(wasOnline || isOnline))
+		{
+			return;
+		}
+
+		await ExecuteIfAllowedAsync("PresenceUpdated", guild, () =>
+		{
+			_botState!.SetLastOnline(userId, _timeProvider.GetUtcNow());
+			return Task.CompletedTask;
+		}, userId: userId);
 	}
 
 	internal async Task HandleMemberAdded(IDiscordClient sender, IDiscordGuild guild, IDiscordMember member)
@@ -396,6 +430,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 			// Logged before the channel checks, so a departure is always logged.
 			_logger.LogInformation("Member {Username} ({Nickname}) left the server. Roles: {Roles}.", member.Username, member.DisplayName, roleList);
+			_botState!.ForgetMember(member.Id);
 			_botState!.SetRegistrationStarted(member.Id, null);
 			_botState.SetWaitingForModerator(member.Id, false);
 

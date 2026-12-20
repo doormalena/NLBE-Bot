@@ -3,6 +3,7 @@ namespace NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 internal interface IBotState
 {
@@ -66,4 +67,37 @@ internal interface IBotState
 
 	/// <param name="started">When the registration started; <c>null</c> when it finished or stopped.</param>
 	public void SetRegistrationStarted(ulong memberId, DateTimeOffset? started);
+
+	/// <returns>How long the nickname of the member has matched no WoTB player; <c>null</c> when it matches.</returns>
+	public NicknameProblem? GetNicknameProblem(ulong memberId);
+
+	/// <returns>A copy of the IDs of the members whose nickname matches no WoTB player.</returns>
+	public IReadOnlyCollection<ulong> GetMembersWithNicknameProblem();
+
+	/// <param name="problem">The problem; <c>null</c> when the nickname matches again.</param>
+	public void SetNicknameProblem(ulong memberId, NicknameProblem? problem);
+
+	/// <summary>
+	/// Since when the bot records when members are online (<see cref="SetLastOnline"/>); <c>null</c> before the first record.
+	/// </summary>
+	public DateTimeOffset? LastOnlineRecordedSince
+	{
+		get;
+	}
+
+	/// <returns>When the member was last seen online (online, idle or do not disturb); <c>null</c> when not since <see cref="LastOnlineRecordedSince"/>.</returns>
+	public DateTimeOffset? GetLastOnline(ulong memberId);
+
+	/// <summary>
+	/// Records that the member was online at <paramref name="time"/>. Presence updates come often, so this saves the state at
+	/// most every few minutes; <see cref="SaveAsync"/> on shutdown saves the rest.
+	/// </summary>
+	public void SetLastOnline(ulong memberId, DateTimeOffset time);
+
+	/// <summary>
+	/// Forgets what the bot keeps about a member who left: when they were last online, and their nickname problem.
+	/// </summary>
+	public void ForgetMember(ulong memberId);
+
+	public Task SaveAsync();
 }
