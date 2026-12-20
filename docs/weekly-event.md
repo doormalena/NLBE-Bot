@@ -6,7 +6,7 @@ The weekly event is an optional feature. It is only active when `NLBEBot:Feature
 
 ## In short
 
-Every week the server plays with one tank. Members post replays of that tank and compete for the best score in seven categories. The winner (most damage) chooses the tank of the next week by private message. If nobody chooses, or nobody took part, the bot picks a random tier VIII, IX or X tech tree tank.
+Every week the server plays with one tank. Members post replays of that tank and compete for the most damage in one battle (a top 10), and for the honour in six other categories. The winner (number 1 of the top 10) chooses the tank of the next week by private message. If nobody chooses, or nobody took part, the bot picks a random tier VIII, IX or X tech tree tank.
 
 ```mermaid
 flowchart TD
@@ -34,32 +34,78 @@ flowchart TD
 | The winner's answers by private message | `MessageEventHandler.HandleDirectMessage` |
 | Starting an event by hand | `BotCommands.HandleWeekly` (`nlbe weekly`) |
 
+## The tank card
+
+Both messages of an event (the one in General and the one in the weekly event channel) start with the same tank card, so members see at once what they have to play:
+
+| Part | Content | Source |
+|---|---|---|
+| Title | The name of the tank, linking to its BlitzKit page (`https://blitzkit.app/tanks/<slug>`, e.g. `wz-120`) | `WotbVehicle.Name`; the slug comes from the BlitzKit tank definitions |
+| Thumbnail | The picture of the tank (`<BlitzKitApi:BaseUri>/tanks/<tank ID>/icons/big.webp`) | BlitzKit, for every tank |
+| Details line | `🇨🇳 China · Medium Tank · Tier IX · Tech tree` | `nation`, `type`, `tier` and `is_premium` of the tank, and the tank type of the BlitzKit tank definitions (which also tells collector tanks apart) |
+
+Nation, class and type are not translated; they are shown in English, as in the game:
+
+| Part | Values |
+|---|---|
+| Nation | China, USSR, Germany, USA, UK, France, Japan, European, Other |
+| Class | Light Tank, Medium Tank, Heavy Tank, Tank Destroyer |
+| Tier | A Roman numeral, `Tier I` to `Tier X` |
+| Type | Tech tree, Premium or Collector |
+
+The icon before the nation is the round nation icon of [BlitzKit](https://blitzkit.app/tanks/wz-120/) (`https://api.blitzkit.app/flags/circle/<nation>.webp`). Discord cannot show an image inside a line of text, so the icons are uploaded once as application emojis of the bot (a bot can use its own application emojis on every server) and their IDs are configured; see [Application emojis for the nations](#application-emojis-for-the-nations). A nation without a configured ID gets a flag emoji instead (🇨🇳 China, 🇷🇺 USSR, 🇩🇪 Germany, 🇺🇸 USA, 🇬🇧 UK, 🇫🇷 France, 🇯🇵 Japan, 🇪🇺 European; Other has no flag and shows only its name).
+
+A tank that is not known (not in the WotB vehicle list), without a picture or without a BlitzKit page never blocks an event: the card shows what is known and the bot logs a warning.
+
+## The announcement in General
+
+When a new event starts, the bot posts one message in the General channel: a short text and the tank card as an embed. The text depends on who chose the tank, and always says what wins and where to go. The channel names are clickable links (`<#id>`, from `ChannelIds:ReplayResults` and `ChannelIds:WeeklyEvent`); a link is left out when its channel is not configured.
+
+> 🎲 Nieuw wekelijks event: de WZ-120!
+> De winnaar heeft niet op tijd een tank gekozen. Daarom heb ik zelf een tank gekozen.
+> De speler met de meeste damage in één battle wint en mag de tank van volgende week kiezen.
+> Stuur je replays in via #replay-results en volg de stand in #wekelijks-event. Veel succes! 💪
+>
+> **WZ-120** (embed, with the picture of the tank on the right)
+> 🇨🇳 China · Medium Tank · Tier IX · Tech tree
+
+| Chosen by | Emoji | Second line |
+|---|---|---|
+| The bot (random tank) | 🎲 | The reason from the table in [Nobody chooses](#nobody-chooses-the-random-tank), followed by `Daarom heb ik zelf een tank gekozen.` |
+| The winner (by private message) | 🎉 | `**<PlayerName>** heeft deze tank gekozen als winnaar van vorige week.` (the in-game name, kept with the winner in `botstate.json` as `WeeklyEventWinner.PlayerName`); `De winnaar van vorige week heeft deze tank gekozen.` when it is unknown (the winner was asked by an older version) |
+| A moderator (`nlbe weekly <tank>`, or `nlbe weekly` and a choice by private message) | 🎉 | `Een moderator heeft deze tank gekozen.` |
+
 ## The event message
 
-An event is one embed (gold) in the weekly event channel. The title is the name of the tank. The bot edits this message every time a best score is beaten; the running event is the last message in the channel. When someone posts another message there, the bot looks back through the last 20 messages for the latest embed it posted itself (and logs a warning), so a remark does not stop the event. Still, keep the channel for the event.
+An event is one embed (gold) in the weekly event channel. The title is the name of the tank. The bot edits this message every time a replay changes the scores; the running event is the last message in the channel. When someone posts another message there, the bot looks back through the last 20 messages for the latest embed it posted itself (and logs a warning), so a remark does not stop the event. Still, keep the channel for the event.
 
-The description reads (the dates are formatted in Dutch, in the server's local time):
+The message has the tank card at the top (title, picture and details line), then the description (the dates are formatted in Dutch, in the server's local time) that says what wins:
 
-> Van maandag 8 december 14:00 tot maandag 15 december 14:00.
-> Speel met deze tank, stuur je replays in en pak de topscores! De winnaar mag de tank van volgende week kiezen. 🏆
+> 🇨🇳 China · Medium Tank · Tier IX · Tech tree
+> Van maandag 14 december 13:00 tot maandag 21 december 13:00.
+> De speler met de meeste damage in één battle wint en mag de tank van volgende week kiezen. 🏆
 
-Below that, one field per category. A new event starts with no scores:
+Only the damage in one battle decides the winner. Below the description are the top 10 and the records:
 
-> Nog geen topscore. Pak jij hem? 💪
+> **🏆 Top 10 meeste damage**
+> 1. [Player1](https://...) `3456` damage
+> 2. [Player2](https://...) `3120` damage
+> 3. [Player3](https://...) `2988` damage
+> 4. [Player4](https://...) `2765` damage
+> 5. [Player5](https://...) `2540` damage
+>
+> **🏆 Top 10 (vervolg)**
+> 6. [Player6](https://...) `2310` damage
+> 7. [Player7](https://...) `2105` damage
+>
+> **🎖️ Records (voor de eer)**
+> XP: [Player2](https://...) `1520` · Credits: [Player1](https://...) `98000` · Geblokkeerd: [Player3](https://...) `2100` · Assist: [Player2](https://...) `1800` · Vernietigd: [Player1](https://...) `5` · Penetraties: [Player4](https://...) `14`
 
-A field with a score shows the player (linking to the replay on WotInspector), the score and a unit:
+- **Top 10:** one line per player, with the best replay of that player (the player name links to the replay on WotInspector). A player appears once, with their highest damage. A field value holds at most 1024 characters, so the top 10 is shown in two fields (places 1 to 5, and 6 to 10).
+- **Records:** one line with the best score of each other category (XP, credits, damage blocked by armor, assisted damage, enemies destroyed, penetrating shots), with the player and the replay. A category without a score is left out. These records are for the honour; they do not decide the winner.
+- **No replays yet:** a new event shows, instead of the top 10 and the records, one line in the description: `Nog geen replays ingestuurd. Wees de eerste! 💪`
 
-| Category (field name) | Unit shown | Taken from the replay |
-|---|---|---|
-| Meeste damage: | `damage` | damage made |
-| Meeste XP: | `XP` | base experience |
-| Meeste credits: | `credits` | base credits |
-| Meeste geblokkeerde damage: | `geblokkeerd` | damage blocked by armor |
-| Meeste assist-damage: | `assist-damage` | assisted damage (spotting and tracking combined) |
-| Meeste vernietigde tanks: | `vernietigd` | enemies destroyed |
-| Meeste penetraties: | `penetraties` | penetrating shots |
-
-For example: `[PlayerName](https://...) `2345` damage`. Only the best score per category is kept, together with the player's name and the replay link. The event has no other state: the scores are read back from the embed when the bot needs them. Older messages that use the English category names are still read.
+The event has no other state: the top 10, the records and the card are read back from the embed when the bot needs them. The winner is the number 1 of the top 10. An event that is running in the format before the top 10 (one field per category, `Meeste damage:`, with only the best player per category; older ones in English) is still read, with its best damage score as the number 1. The first replay that counts edits the message into the current format.
 
 The week starts and ends at the Wargaming weekly reset, Monday 12:00 UTC (13:00 in winter, 14:00 in summer, Dutch time). The start date is that reset, not the moment the message was posted: an event that is started on a Wednesday still runs from the Monday before.
 
@@ -76,7 +122,11 @@ A replay counts for the event when all of these are true:
 
 Anyone who is a member of the server (the "Leden" role) can take part, also members who are not in the NLBE or NLBE2 clan. This is intended: the bot does not check clan membership, and the name shown is the player name in the replay, not the Discord member. (The Hall of Fame is different: it only takes NLBE clan members.)
 
-For each category, a score replaces the current best only when it is strictly higher. A replay that ties a score changes nothing. A replay can set several records at once. The result message then starts with a congratulation. For one category:
+For each category, a score replaces the current best only when it is strictly higher. A replay that ties a score changes nothing. A replay can set several records at once.
+
+The top 10 for most damage works per player (the name in the replay, case ignored): a replay puts the player in the top 10 when its damage is higher than their own place in it, or, for a player who is not in it yet, higher than the number 10 (or when there are fewer than 10 players). The player then takes the place of their earlier score. A replay with the same damage as another player goes behind that player. A replay with no damage is never listed.
+
+The result message of a replay that sets a record starts with a congratulation. For one category:
 
 > 🎉 Gefeliciteerd, je hebt nu de beste score voor **meeste damage** in het wekelijkse event!
 
@@ -85,6 +135,10 @@ For several categories:
 > 🎉 Gefeliciteerd, je hebt nu de beste score voor meerdere onderdelen van het wekelijkse event:
 > • Meeste damage
 > • Meeste XP
+
+A replay that gets into the top 10 at place 2 or lower says so, after the congratulation if there is one (place 1 is the record for most damage, which the congratulation already tells):
+
+> Je staat nu op plek 3 voor de meeste damage!
 
 A replay of another tank, an old replay or a replay from an excluded mode is shown as usual, without a weekly event line. If the replay has no player details, only damage, XP and credits are checked. If the weekly event cannot be checked, the replay result is still shown; the problem is logged.
 
@@ -119,7 +173,7 @@ flowchart TD
     win -->|asked| done(["Bot Test: the event is over,<br/>the winner was asked;<br/>wait for the choice"])
 ```
 
-The winner is the player with the most damage. When an event ends, the bot:
+The winner is the number 1 of the top 10: the player with the most damage in one battle. When an event ends, the bot:
 
 1. Looks for the winner on the server by comparing the player name in the replay with the WoTB name in each member's nickname (`[CLAN] PlayerName`), ignoring case and escaping. Bots are skipped.
 2. Sends the winner a private message (see below).
@@ -204,14 +258,7 @@ Things to know:
 - When the vehicle list cannot be loaded: `Oeps, ik kan de lijst met tanks nu niet ophalen. Probeer het over een paar minuten nog eens!`
 - After a valid choice, the winner can no longer change it by private message; the winner is cleared so the conversation cannot start a second event.
 - When the event message cannot be posted, the winner gets `Oeps, het is me niet gelukt om het event met de **<tank>** te plaatsen. Geen zorgen, een moderator zet het voor je klaar!`, the Bot Test channel gets a report in the warning colour (orange), ``Ik kon het wekelijkse event met de **<tank>**, gekozen door **<PlayerName>**, niet plaatsen. Start het met `nlbe weekly <tank>`.`` (the Discord username when the in-game name is unknown), and the error is logged (and alerted). The winner is cleared in that case too, so the deadline job does not start a random event on top of the one a moderator starts.
-- After the event message is posted, the General channel gets the announcement and Bot Test an information report (`**<PlayerName>** heeft de **<tank>** gekozen. Het nieuwe wekelijkse event is gestart.`):
-
-  > 🎯 **Nieuw wekelijks event: de <tank>!**
-  > **PlayerName** heeft deze tank gekozen als winnaar van vorige week.
-  > Speel deze week met de **<tank>**, stuur je replays in en pak de topscores. De winnaar mag de tank van volgende week kiezen. Veel succes! 💪
-
-  The in-game name is kept with the winner in `botstate.json` (`WeeklyEventWinner.PlayerName`). Without it (a moderator chose after `nlbe weekly`, or the winner was asked by an older version) the second line is left out and the report says `De **<tank>** is per privébericht gekozen.`. A failed post in General is logged as an error; the event is started anyway.
-- The event message is posted at once. The new event starts at the last weekly reset, so replays since that Monday already count.
+- The event message is posted at once and the new event is announced in General (see [The announcement in General](#the-announcement-in-general)). A choice of the winner also gets an information report in Bot Test: `**<PlayerName>** heeft de **<tank>** gekozen. Het nieuwe wekelijkse event is gestart.` (`De winnaar` when the in-game name is unknown); a moderator's choice gets none. A failed post in General is logged as an error; the event is started anyway. The new event starts at the last weekly reset, so replays since that Monday already count.
 
 ### Nobody chooses: the random tank
 
@@ -220,11 +267,12 @@ When the deadline passes without a choice, or when there is nobody to ask, the b
 - tier VIII, IX or X, from the tech tree (premium tanks are excluded);
 - not one of the tanks of the last 4 messages in the weekly event channel (the last 4 events).
 
-The bot posts the new event message in the weekly event channel and announces it in the General channel:
+The bot posts the new event message in the weekly event channel and announces it in the General channel, with the tank card (see [The announcement in General](#the-announcement-in-general)):
 
-> 🎲 **Nieuw wekelijks event: de <tank>!**
+> 🎲 Nieuw wekelijks event: de <tank>!
 > <reason> Daarom heb ik zelf een tank gekozen.
-> Speel deze week met de **<tank>**, stuur je replays in en pak de topscores. De winnaar mag de tank van volgende week kiezen. Veel succes! 💪
+> De speler met de meeste damage in één battle wint en mag de tank van volgende week kiezen.
+> Stuur je replays in via #replay-results en volg de stand in #wekelijks-event. Veel succes! 💪
 
 The Bot Test channel gets an information report: `<reason>` and `Nieuw wekelijks event gestart met een willekeurige tank: **<tank>**.`. Its title is `Wekelijks event afgelopen: <ended tank>` when an event just ended (no participants, winner not reachable), so that finished event gets one report; otherwise it is `Nieuw wekelijks event`. A report that cannot be posted is logged as a warning. When the reason is that the winner did not choose, the winner also gets a private message: `Hoi! Je hebt niet op tijd een tank gekozen, dus heb ik er zelf een uitgekozen: de **<tank>**. Geen zorgen, volgende keer beter! Veel plezier met het nieuwe event. 🎉`
 
@@ -252,7 +300,7 @@ The command message gets the usual reactions (in progress, then done). Use it to
 
 Mind these points:
 
-- A new event message becomes the running event immediately, and starts at the last reset. It does not remove an earlier message: the old event simply is no longer the latest event message.
+- The new event is announced in General like any other (`Een moderator heeft deze tank gekozen.`). A new event message becomes the running event immediately, and starts at the last reset. It does not remove an earlier message: the old event simply is no longer the latest event message.
 - When the event message cannot be posted, the error is logged (and posted as an alert) and the moderator gets an answer saying so; the command message does not get the "done" reaction. A pending winner is then kept.
 - `nlbe weekly` without a tank does not replace another member who is still choosing; wait for that choice or the deadline, or start the event with a tank name.
 
@@ -261,7 +309,7 @@ Mind these points:
 | Where | What |
 |---|---|
 | Bot Test | One report per event as an embed: the event that ended with the winner (in-game name) who was asked, or with the reason and the random tank; the tank the winner chose; in the warning colour, that no random event could be started or the winner's choice could not be posted, with the `nlbe weekly <tank>` hint |
-| General | The winner congratulation; the announcement of a random tank or of the tank the winner chose |
+| General | The winner congratulation; the announcement of every new event, with the tank card |
 | Winner (private) | The question; the answers in the conversation; the notice of a random pick |
 | Logs and alerts | Every step in `logs\`; errors (the event message cannot be read or posted, an error in the job) also appear as alerts in the alerts channel |
 
@@ -271,8 +319,43 @@ Mind these points:
 |---|---|
 | `NLBEBot:Features:WeeklyEvent` | Turns the whole feature on (default `false`) |
 | `NLBEBot:ChannelIds:WeeklyEvent` | The channel with the event messages (the bot needs View, Send, Embed Links and Read Message History) |
-| `NLBEBot:ChannelIds:General` | The winner, random tank and chosen tank announcements |
+| `NLBEBot:ChannelIds:General` | The winner congratulation and the announcement of every new event |
 | `NLBEBot:ChannelIds:BotTest` | Messages for moderators |
-| `NLBEBot:ChannelIds:ReplayResults` / `MasteryReplays` | Where replays are posted |
+| `NLBEBot:ChannelIds:ReplayResults` / `MasteryReplays` | Where replays are posted; `ReplayResults` is also linked in the announcement in General |
+| `NLBEBot:WeeklyEvent:NationEmojis` | The IDs of the application emojis of the nations, by nation (optional, see below); without an ID a nation shows a flag emoji |
+| `NLBEBot:BlitzKitApi:BaseUri` | Where the tank pictures are loaded from (`<BaseUri>/tanks/<tank ID>/icons/big.webp`) |
+| `NLBEBot:BlitzKitApi:TankPageBaseUri` | The address of the BlitzKit tank pages the title of the tank card links to (default `https://blitzkit.app/tanks`) |
 
 Winners can only get a private message when they allow direct messages from server members; see the [Discord application setup guide](discord-application-setup-guide.md).
+
+### Application emojis for the nations
+
+The nation icon in the details line of the tank card is an application emoji. Uploading them is a one-time job for the owner of the bot:
+
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications), the application of the bot, and the page **Emojis**.
+2. Upload one image per nation, with exactly these names. BlitzKit's round nation icons (`https://api.blitzkit.app/flags/circle/<nation>.webp`, for example `.../china.webp`) can be used; convert them to PNG first when the portal does not accept WebP. Use one consistent set for all nine nations.
+
+| Nation | Name of the emoji |
+|---|---|
+| China | `nation_china` |
+| USSR | `nation_ussr` |
+| Germany | `nation_germany` |
+| USA | `nation_usa` |
+| UK | `nation_uk` |
+| France | `nation_france` |
+| Japan | `nation_japan` |
+| European | `nation_european` |
+| Other | `nation_other` |
+
+3. Copy the ID of each emoji (the portal shows it, or use the `<:name:id>` of the emoji) and put it in the configuration, by nation, in user secrets, `appsettings.{Environment}.json` or an environment variable (`NLBEBot__WeeklyEvent__NationEmojis__china`):
+
+```json
+"WeeklyEvent": {
+	"NationEmojis": {
+		"china": 123456789012345678,
+		"ussr": 123456789012345679
+	}
+}
+```
+
+The bot writes the emoji as `<:nation_china:123456789012345678>`; the name is only for readability, Discord uses the ID. A nation without an ID (or with ID `0`) shows its flag emoji, so the icons can be added one at a time. The settings reload while the bot runs.

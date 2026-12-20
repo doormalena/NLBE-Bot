@@ -11,7 +11,7 @@ using WorldOfTanksBlitzApi.Models;
 /// <c>tank_definitions.proto</c> in https://github.com/blitzkit/blitzkit. Only the fields the bot uses are read:
 /// <code>
 /// message TankDefinitions { map&lt;uint32, TankDefinition&gt; tanks = 1; }
-/// message TankDefinition { uint32 id = 1; string nation = 11; I18nString name = 12; uint32 tier = 16; TankClass class = 17; ... }
+/// message TankDefinition { uint32 id = 1; string slug = 2; string nation = 11; I18nString name = 12; TankType type = 13; uint32 tier = 16; TankClass class = 17; ... }
 /// message I18nString { map&lt;string, string&gt; locales = 1; }
 /// </code>
 /// </summary>
@@ -26,6 +26,10 @@ internal static class BlitzKitTankDefinitionsReader
 	/// The Wargaming vehicle types of BlitzKit's <c>TankClass</c>: light, medium, heavy and tank destroyer.
 	/// </summary>
 	private static readonly string[] VehicleTypes = ["lightTank", "mediumTank", "heavyTank", "AT-SPG"];
+
+	// The values of BlitzKit's TankType other than researchable (0).
+	private const ulong PremiumTankType = 1;
+	private const ulong CollectorTankType = 2;
 
 	/// <exception cref="InvalidDataException">The data is not a valid tank definitions message.</exception>
 	public static Dictionary<long, WotbVehicle> Read(byte[] data)
@@ -99,11 +103,19 @@ internal static class BlitzKitTankDefinitionsReader
 				case (1, VarintWireType):
 					vehicle.TankId = (long) reader.ReadVarint();
 					break;
+				case (2, LengthDelimitedWireType):
+					vehicle.Slug = Encoding.UTF8.GetString(reader.ReadBytes());
+					break;
 				case (11, LengthDelimitedWireType):
 					vehicle.Nation = Encoding.UTF8.GetString(reader.ReadBytes());
 					break;
 				case (12, LengthDelimitedWireType):
 					vehicle.Name = ReadEnglish(reader.ReadBytes());
+					break;
+				case (13, VarintWireType):
+					ulong tankType = reader.ReadVarint();
+					vehicle.IsPremium = tankType == PremiumTankType;
+					vehicle.IsCollector = tankType == CollectorTankType;
 					break;
 				case (16, VarintWireType):
 					vehicle.Tier = (int) reader.ReadVarint();

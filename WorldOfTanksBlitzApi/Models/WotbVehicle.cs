@@ -35,6 +35,21 @@ public class WotbVehicle
 		get; internal set;
 	}
 
+	/// <summary>
+	/// The part of the BlitzKit tank page address after <c>/tanks/</c> (e.g. <c>wz-120</c>). Only known for tanks read from the BlitzKit tank definitions.
+	/// </summary>
+	[JsonIgnore]
+	public string Slug { get; internal set; } = string.Empty;
+
+	/// <summary>
+	/// Whether this is a collector tank. Only known for tanks read from the BlitzKit tank definitions.
+	/// </summary>
+	[JsonIgnore]
+	public bool IsCollector
+	{
+		get; internal set;
+	}
+
 	[JsonInclude, JsonPropertyName("engines")]
 	public List<int> Engines { get; internal set; } = [];
 

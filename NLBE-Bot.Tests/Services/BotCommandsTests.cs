@@ -949,6 +949,7 @@ public class BotCommandsTests
 		_botStateMock!.Received(1).WeeklyEventWinner = null;
 		await _memberMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default!);
 		VerifyLogged(LogLevel.Information, "Cleared the pending weekly event winner 7: the event was started by");
+		await _weeklyEventServiceMock!.Received(1).AnnounceNewWeeklyEventAsync(_guildMock!, "Tiger II", WeeklyEventChoice.Moderator);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
@@ -1027,6 +1028,7 @@ public class BotCommandsTests
 		_botStateMock!.DidNotReceive().WeeklyEventWinner = Arg.Any<WeeklyEventWinner?>();
 		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuted(_messageMock!);
 		VerifyLogged(LogLevel.Error, "Weekly event with tank Tiger II could not be posted in the weekly event channel.");
+		await _weeklyEventServiceMock!.DidNotReceiveWithAnyArgs().AnnounceNewWeeklyEventAsync(default!, default!, default);
 		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
@@ -1045,7 +1047,7 @@ public class BotCommandsTests
 
 		// Assert.
 		await _memberMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("Welke tank")));
-		_botStateMock!.Received(1).WeeklyEventWinner = Arg.Is<WeeklyEventWinner>(w => w.UserId == 42 && w.LastEventDate >= before && w.LastEventDate.Kind == DateTimeKind.Utc);
+		_botStateMock!.Received(1).WeeklyEventWinner = Arg.Is<WeeklyEventWinner>(w => w.UserId == 42 && w.AskedByModerator && w.LastEventDate >= before && w.LastEventDate.Kind == DateTimeKind.Utc);
 		await _weeklyEventServiceMock!.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);

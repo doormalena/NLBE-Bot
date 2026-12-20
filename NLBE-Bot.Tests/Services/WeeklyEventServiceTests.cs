@@ -22,11 +22,13 @@ public class WeeklyEventServiceTests
 	private const ulong BotTestChannelId = 1;
 	private const ulong GeneralChannelId = 2;
 	private const ulong WeeklyEventChannelId = 3;
+	private const ulong ReplayResultsChannelId = 4;
 
 	private IUserService? _userServiceMock;
 	private IBotState? _botStateMock;
 	private ILogger<WeeklyEventService>? _loggerMock;
 	private IVehiclesRepository? _vehiclesRepositoryMock;
+	private ITankCardService? _tankCardServiceMock;
 	private IDiscordGuild? _guildMock;
 	private IDiscordChannel? _botTestChannelMock;
 	private IDiscordChannel? _generalChannelMock;
@@ -42,12 +44,16 @@ public class WeeklyEventServiceTests
 		_botStateMock = Substitute.For<IBotState>();
 		_loggerMock = Substitute.For<ILogger<WeeklyEventService>>();
 		_vehiclesRepositoryMock = Substitute.For<IVehiclesRepository>();
+		_tankCardServiceMock = Substitute.For<ITankCardService>();
+		_tankCardServiceMock.GetCardAsync(Arg.Any<string>()).Returns(call => Card(call.Arg<string>()));
+		_tankCardServiceMock.GetCardAsync(Arg.Any<WotbVehicle>()).Returns(call => Card(call.Arg<WotbVehicle>().Name));
 		IOptions<BotOptions> options = Options.Create(new BotOptions()
 		{
 			ChannelIds = new()
 			{
 				BotTest = BotTestChannelId,
 				General = GeneralChannelId,
+				ReplayResults = ReplayResultsChannelId,
 				WeeklyEvent = WeeklyEventChannelId
 			},
 			Features = new()
@@ -64,7 +70,7 @@ public class WeeklyEventServiceTests
 		_guildMock.GetChannel(GeneralChannelId).Returns(_generalChannelMock);
 		_guildMock.GetChannel(WeeklyEventChannelId).Returns(_weeklyEventChannelMock);
 
-		_service = new WeeklyEventService(_userServiceMock, _botStateMock, _loggerMock, options, _vehiclesRepositoryMock);
+		_service = new WeeklyEventService(_userServiceMock, _botStateMock, _loggerMock, options, _vehiclesRepositoryMock, _tankCardServiceMock);
 	}
 
 	[TestMethod]
@@ -268,7 +274,7 @@ public class WeeklyEventServiceTests
 		// Assert.
 		Assert.IsTrue(started);
 		await _weeklyEventChannelMock.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Title == "Tiger II"));
-		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("Nieuw wekelijks event: de Tiger II!") && s.Contains(reasonText)));
+		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("Nieuw wekelijks event: de Tiger II!") && s.Contains(reasonText) && s.Contains("<#4>") && s.Contains("<#3>")), Arg.Is<IDiscordEmbed>(e => e.Title == "Tiger II"));
 		await _botTestChannelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
 		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Title == "Nieuw wekelijks event" &&
 																						  e.Description.Contains(reasonText) &&
@@ -346,55 +352,66 @@ public class WeeklyEventServiceTests
 	}
 
 	[TestMethod]
-	public async Task AnnounceChosenTankAsync_AnnouncesInGeneralAndReportsInBotTest_WithTheWinnersInGameName()
+	public async Task AnnounceNewWeeklyEventAsync_NamesTheWinnerAndReportsInBotTest_WhenTheWinnerChoseWithAKnownInGameName()
 	{
 		// Act.
-		await _service!.AnnounceChosenTankAsync(_guildMock!, "WZ-120", "Player" + Constants.UNDERSCORE_REPLACEMENT_CHAR + "one");
+		await _service!.AnnounceNewWeeklyEventAsync(_guildMock!, "WZ-120", WeeklyEventChoice.Winner, "Player" + Constants.UNDERSCORE_REPLACEMENT_CHAR + "one");
 
 		// Assert.
-		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("Nieuw wekelijks event: de WZ-120!") && s.Contains(@"**Player\_one** heeft deze tank gekozen")));
+		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("Nieuw wekelijks event: de WZ-120!\n**Player\\_one** heeft deze tank gekozen als winnaar van vorige week.\n")),
+			Arg.Is<IDiscordEmbed>(e => e.Title == "WZ-120"));
 		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Title == "Nieuw wekelijks event: WZ-120" &&
-																						   e.Description.Contains(@"**Player\_one** heeft de **WZ-120** gekozen") &&
+																						   e.Description == "**Player\\_one** heeft de **WZ-120** gekozen. Het nieuwe wekelijkse event is gestart." &&
 																						   e.Inner.Color.Value.Value == MemberReport.InformationColor.Value));
 		VerifyLogged(LogLevel.Information, "New weekly event with the chosen tank WZ-120 announced in the General channel.");
 	}
 
 	[TestMethod]
-	public async Task AnnounceChosenTankAsync_NamesNobody_WhenTheInGameNameIsUnknown()
+	public async Task AnnounceNewWeeklyEventAsync_ReportsWithoutName_WhenTheWinnersInGameNameIsUnknown()
 	{
 		// Act.
-		await _service!.AnnounceChosenTankAsync(_guildMock!, "WZ-120", null);
+		await _service!.AnnounceNewWeeklyEventAsync(_guildMock!, "WZ-120", WeeklyEventChoice.Winner);
 
 		// Assert.
-		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith("🎯 **Nieuw wekelijks event: de WZ-120!**\nSpeel deze week") && !s.Contains("gekozen")));
-		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.StartsWith("De **WZ-120** is per privébericht gekozen.")));
+		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.StartsWith("De winnaar heeft de **WZ-120** gekozen.")));
 	}
 
 	[TestMethod]
-	public async Task AnnounceChosenTankAsync_LogsErrorAndStillReports_WhenTheAnnouncementInGeneralFails()
+	public async Task AnnounceNewWeeklyEventAsync_DoesNotReport_WhenAModeratorChose()
+	{
+		// Act.
+		await _service!.AnnounceNewWeeklyEventAsync(_guildMock!, "WZ-120", WeeklyEventChoice.Moderator, "Player");
+
+		// Assert.
+		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("Een moderator heeft deze tank gekozen.") && !s.Contains("Player")), Arg.Any<IDiscordEmbed>());
+		await _botTestChannelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default(IDiscordEmbed)!);
+	}
+
+	[TestMethod]
+	public async Task AnnounceNewWeeklyEventAsync_StillReports_WhenTheAnnouncementInGeneralFails()
 	{
 		// Arrange.
-		_generalChannelMock!.SendMessageAsync(Arg.Any<string>()).ThrowsAsync(new InvalidOperationException("No access"));
+		_generalChannelMock!.SendMessageAsync(Arg.Any<string>(), Arg.Any<IDiscordEmbed>()).ThrowsAsync(new InvalidOperationException("No access"));
 
 		// Act.
-		await _service!.AnnounceChosenTankAsync(_guildMock!, "WZ-120", "Winner");
+		await _service!.AnnounceNewWeeklyEventAsync(_guildMock!, "WZ-120", WeeklyEventChoice.Winner, "Winner");
 
 		// Assert.
-		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("Could not announce the new weekly event with the chosen tank WZ-120")), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
 		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Any<IDiscordEmbed>());
+		_loggerMock!.DidNotReceive().Log(LogLevel.Information, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("announced in the General channel")), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
-	public async Task AnnounceChosenTankAsync_OnlyReports_WhenTheGeneralChannelIsMissing()
+	public async Task AnnounceNewWeeklyEventAsync_OnlyReports_WhenTheGeneralChannelIsMissing()
 	{
 		// Arrange.
 		_guildMock!.GetChannel(GeneralChannelId).Returns((IDiscordChannel?) null);
 
 		// Act.
-		await _service!.AnnounceChosenTankAsync(_guildMock, "WZ-120", "Winner");
+		await _service!.AnnounceNewWeeklyEventAsync(_guildMock, "WZ-120", WeeklyEventChoice.Winner, "Winner");
 
 		// Assert.
-		await _generalChannelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
+		await _generalChannelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
 		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Any<IDiscordEmbed>());
 	}
 
@@ -442,7 +459,7 @@ public class WeeklyEventServiceTests
 		// Assert.
 		Assert.IsTrue(started);
 		await winner.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("niet op tijd een tank gekozen") && s.Contains("**Tiger II**")));
-		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("niet op tijd een tank gekozen")));
+		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("niet op tijd een tank gekozen")), Arg.Any<IDiscordEmbed>());
 	}
 
 	[TestMethod]
@@ -471,14 +488,14 @@ public class WeeklyEventServiceTests
 		// Arrange.
 		SetupVehicles(Vehicle(1, "Tiger II", tier: 8));
 		_weeklyEventChannelMock!.GetMessagesAsync(4).Returns([]);
-		_generalChannelMock!.SendMessageAsync(Arg.Any<string>()).ThrowsAsync(new InvalidOperationException("No access"));
+		_generalChannelMock!.SendMessageAsync(Arg.Any<string>(), Arg.Any<IDiscordEmbed>()).ThrowsAsync(new InvalidOperationException("No access"));
 
 		// Act.
 		bool started = await _service!.StartRandomWeeklyEvent(_guildMock!, RandomTankReason.NoParticipants);
 
 		// Assert.
 		Assert.IsTrue(started);
-		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("Could not announce the new weekly event with the random tank Tiger II")), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("Could not announce the new weekly event with the tank Tiger II")), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -509,7 +526,7 @@ public class WeeklyEventServiceTests
 		Assert.IsFalse(started);
 		_botStateMock.Received(1).WeeklyEventWinner = null; // Not retried on every heartbeat.
 		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains("nlbe weekly <tank>") && e.Inner.Color.Value.Value == MemberReport.WarningColor.Value));
-		await _generalChannelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
+		await _generalChannelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
 		VerifyLogged(LogLevel.Error, "No new weekly event started with a random tank (NoParticipants)");
 	}
 
@@ -643,14 +660,33 @@ public class WeeklyEventServiceTests
 	}
 
 	[TestMethod]
-	public async Task CreateNewWeeklyEvent_PostsEventWithAllCategories()
+	public async Task CreateNewWeeklyEvent_PostsTheTankCardAndNoScores_WhenTheEventStarts()
 	{
 		// Act.
 		await _service!.CreateNewWeeklyEvent("Tiger I", _weeklyEventChannelMock!);
 
 		// Assert.
-		await _weeklyEventChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Title == "Tiger I" && e.Fields.Count == Enum.GetValues<WeeklyEventType>().Length));
+		await _weeklyEventChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e =>
+			e.Title == "Tiger I" &&
+			e.Fields.Count == 0 &&
+			e.Description.StartsWith("Details of Tiger I\nVan ", StringComparison.Ordinal) &&
+			e.Description.Contains("Nog geen replays ingestuurd") &&
+			e.Thumbnail.Url.ToString() == "https://tank.example/image.webp"));
 		VerifyLogged(LogLevel.Information, "New weekly event with tank Tiger I posted");
+	}
+
+	[TestMethod]
+	public async Task CreateNewWeeklyEvent_PostsTheEventWithTheNameOnly_WhenTheTankCardCannotBeBuilt()
+	{
+		// Arrange.
+		_tankCardServiceMock!.GetCardAsync("Tiger I").ThrowsAsync(new InvalidOperationException("API down"));
+
+		// Act.
+		await _service!.CreateNewWeeklyEvent("Tiger I", _weeklyEventChannelMock!);
+
+		// Assert.
+		await _weeklyEventChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Title == "Tiger I" && e.Thumbnail == null));
+		_loggerMock!.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("The tank card of Tiger I could not be built")), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -665,6 +701,69 @@ public class WeeklyEventServiceTests
 
 		// Assert.
 		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()! == "Could not post the new weekly event with tank Tiger I in weekly-event; the event was not started. Start it with the weekly command."), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	[DataRow("Winner", "De winnaar van vorige week heeft deze tank gekozen.", DisplayName = "Chosen by the winner")]
+	[DataRow("Moderator", "Een moderator heeft deze tank gekozen.", DisplayName = "Chosen by a moderator")]
+	public async Task AnnounceNewWeeklyEventAsync_PostsTextAndTankCardInGeneral_WhenTheTankWasChosen(string choiceName, string introduction)
+	{
+		// Act.
+		await _service!.AnnounceNewWeeklyEventAsync(_guildMock!, "Tiger I", Enum.Parse<WeeklyEventChoice>(choiceName));
+
+		// Assert.
+		await _generalChannelMock!.Received(1).SendMessageAsync(
+			"\uD83C\uDF89 Nieuw wekelijks event: de Tiger I!\n" + introduction + "\n" +
+			"De speler met de meeste damage in \u00E9\u00E9n battle wint en mag de tank van volgende week kiezen.\n" +
+			"Stuur je replays in via <#4> en volg de stand in <#3>. Veel succes! \uD83D\uDCAA",
+			Arg.Is<IDiscordEmbed>(e => e.Title == "Tiger I" && e.Description == "Details of Tiger I"));
+	}
+
+	[TestMethod]
+	[DataRow(4UL, 0UL, "Stuur je replays in via <#4>. Veel succes! \uD83D\uDCAA", DisplayName = "Only the replay channel")]
+	[DataRow(0UL, 3UL, "Volg de stand in <#3>. Veel succes! \uD83D\uDCAA", DisplayName = "Only the weekly event channel")]
+	[DataRow(0UL, 0UL, "Veel succes! \uD83D\uDCAA", DisplayName = "No channels")]
+	public async Task AnnounceNewWeeklyEventAsync_LeavesOutTheLink_WhenTheChannelIsNotConfigured(ulong replayResults, ulong weeklyEvent, string lastLine)
+	{
+		// Arrange.
+		IOptions<BotOptions> options = Options.Create(new BotOptions()
+		{
+			ChannelIds = new() { General = GeneralChannelId, ReplayResults = replayResults, WeeklyEvent = weeklyEvent },
+			Features = new() { WeeklyEvent = true }
+		});
+		WeeklyEventService service = new(_userServiceMock!, _botStateMock!, _loggerMock!, options, _vehiclesRepositoryMock!, _tankCardServiceMock!);
+
+		// Act.
+		await service.AnnounceNewWeeklyEventAsync(_guildMock!, "Tiger I", WeeklyEventChoice.Winner);
+
+		// Assert.
+		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.EndsWith("\n" + lastLine, StringComparison.Ordinal)), Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	public async Task AnnounceNewWeeklyEventAsync_PostsNothing_WhenTheGeneralChannelIsMissing()
+	{
+		// Arrange.
+		_guildMock!.GetChannel(GeneralChannelId).Returns((IDiscordChannel?) null);
+
+		// Act.
+		await _service!.AnnounceNewWeeklyEventAsync(_guildMock, "Tiger I", WeeklyEventChoice.Winner);
+
+		// Assert.
+		await _generalChannelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+	}
+
+	[TestMethod]
+	public async Task AnnounceNewWeeklyEventAsync_LogsError_WhenThePostFails()
+	{
+		// Arrange.
+		_generalChannelMock!.SendMessageAsync(Arg.Any<string>(), Arg.Any<IDiscordEmbed>()).ThrowsAsync(new InvalidOperationException("No access"));
+
+		// Act.
+		await _service!.AnnounceNewWeeklyEventAsync(_guildMock!, "Tiger I", WeeklyEventChoice.Moderator);
+
+		// Assert.
+		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("Could not announce the new weekly event with the tank Tiger I")), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -777,7 +876,7 @@ public class WeeklyEventServiceTests
 	{
 		// Arrange.
 		IOptions<BotOptions> options = Options.Create(new BotOptions() { ChannelIds = new() { WeeklyEvent = WeeklyEventChannelId } });
-		WeeklyEventService service = new(_userServiceMock!, _botStateMock!, _loggerMock!, options, _vehiclesRepositoryMock!);
+		WeeklyEventService service = new(_userServiceMock!, _botStateMock!, _loggerMock!, options, _vehiclesRepositoryMock!, _tankCardServiceMock!);
 
 		// Act.
 		string result = await service.GetStringForWeeklyEvent(_guildMock!, new WotInspectorBattle());
@@ -812,6 +911,66 @@ public class WeeklyEventServiceTests
 
 		// Assert.
 		Assert.AreEqual("\uD83C\uDF89 Gefeliciteerd, je hebt nu de beste score voor meerdere onderdelen van het wekelijkse event:\n• Meeste damage\n• Meeste XP\n" + Environment.NewLine, result);
+	}
+
+	[TestMethod]
+	public async Task GetStringForWeeklyEvent_NamesThePlace_WhenTheReplayEntersTheTop10WithoutARecord()
+	{
+		// Arrange.
+		WotInspectorBattle battle = await SetupCountingBattle(damage: 1500, exp: 0, existingDamage: 3000);
+
+		// Act.
+		string result = await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
+
+		// Assert.
+		Assert.AreEqual("Winner", _service.WeeklyEvent!.TopDamage[1].Player);
+		Assert.AreEqual("Winner", _service.WeeklyEvent.TopDamage[1].Player);
+	}
+
+	[TestMethod]
+	public async Task GetStringForWeeklyEvent_NamesThePlaceAfterTheCongratulation_WhenTheReplayIsARecordAndInTheTop10()
+	{
+		// Arrange.
+		WotInspectorBattle battle = await SetupCountingBattle(damage: 1500, exp: 900, existingDamage: 3000);
+
+		// Act.
+		string result = await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
+
+		// Assert.
+		Assert.AreEqual("\uD83C\uDF89 Gefeliciteerd, je hebt nu de beste score voor **meeste xp** in het wekelijkse event!\nJe staat nu op plek 2 voor de meeste damage!" + Environment.NewLine, result);
+	}
+
+	[TestMethod]
+	public async Task GetStringForWeeklyEvent_PutsTheReplayInTheTop10OfTheMessage_WhenTheReplayCounts()
+	{
+		// Arrange.
+		IDiscordMessage message = WeeklyEventMessage("Tiger I");
+		_weeklyEventChannelMock!.GetMessagesAsync(1).Returns([message]);
+		await _service!.ReadWeeklyEvent(_guildMock!);
+		_vehiclesRepositoryMock!.GetByIdAsync(5).Returns(new WotbVehicle() { TankId = 5, Name = "Tiger I" });
+		WotInspectorBattle battle = new() { Id = "battle", PlayerName = "Winner", DetailsUrl = "https://replay", VehicleDescr = 5, DamageMade = 2500, RoomType = 1, BattleStartTime = _service.WeeklyEvent!.StartDate.AddHours(1) };
+
+		// Act.
+		await _service.GetStringForWeeklyEvent(_guildMock!, battle);
+
+		// Assert.
+		await message.Received(1).ModifyAsync(Arg.Is<IDiscordEmbed>(e => e.Fields.Count == 1 && e.Fields[0].Value == "1. [Winner](https://replay) `2500` damage" && e.Thumbnail.Url.ToString() == "https://tank.example/image.webp"));
+		VerifyLogged(LogLevel.Information, "Winner is number 1 in the weekly event top 10");
+	}
+
+	[TestMethod]
+	public async Task CheckAndHandleWeeklyEvent_KeepsTheCardOfTheMessage_WhenTheTankCardCannotBeBuilt()
+	{
+		// Arrange.
+		WotInspectorBattle battle = await SetupCountingBattle(damage: 2500, exp: 0);
+		_tankCardServiceMock!.GetCardAsync(Arg.Any<WotbVehicle>()).ThrowsAsync(new InvalidOperationException("API down"));
+
+		// Act.
+		List<WeeklyEventType> result = await _service!.CheckAndHandleWeeklyEvent(battle);
+
+		// Assert.
+		CollectionAssert.AreEqual(new[] { WeeklyEventType.Most_damage }, result);
+		_loggerMock!.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("The tank card of Tiger I could not be built; the weekly event message keeps the card it had.")), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -857,9 +1016,9 @@ public class WeeklyEventServiceTests
 		VerifyLogged(LogLevel.Warning, "Vehicle 5 of replay battle not found");
 	}
 
-	private async Task<WotInspectorBattle> SetupCountingBattle(int damage, int exp, int roomType = 1)
+	private async Task<WotInspectorBattle> SetupCountingBattle(int damage, int exp, int roomType = 1, int existingDamage = 0)
 	{
-		IDiscordMessage message = WeeklyEventMessage("Tiger I");
+		IDiscordMessage message = WeeklyEventMessage("Tiger I", existingDamage);
 		_weeklyEventChannelMock!.GetMessagesAsync(1).Returns([message]);
 		await _service!.ReadWeeklyEvent(_guildMock!);
 		_vehiclesRepositoryMock!.GetByIdAsync(5).Returns(new WotbVehicle() { TankId = 5, Name = "Tiger I" });
@@ -901,7 +1060,7 @@ public class WeeklyEventServiceTests
 		return member;
 	}
 
-	private static IDiscordMessage WeeklyEventMessage(string tank)
+	private static IDiscordMessage WeeklyEventMessage(string tank, int existingDamage = 0)
 	{
 		List<WeeklyEventItem> items = [];
 		foreach (WeeklyEventType type in Enum.GetValues<WeeklyEventType>())
@@ -909,7 +1068,14 @@ public class WeeklyEventServiceTests
 			items.Add(new WeeklyEventItem(type));
 		}
 
-		IDiscordEmbed embed = new WeeklyEvent(tank, items).GenerateEmbed();
+		WeeklyEvent weeklyEvent = new(tank, items);
+
+		if (existingDamage > 0)
+		{
+			weeklyEvent.UpdateTopDamage(existingDamage, "Player1", "https://replay/1");
+		}
+
+		IDiscordEmbed embed = weeklyEvent.GenerateEmbed();
 		IDiscordMessage message = Substitute.For<IDiscordMessage>();
 		message.Embeds.Returns([embed]);
 		message.CreationTimestamp.Returns(DateTimeOffset.Now);
@@ -924,5 +1090,10 @@ public class WeeklyEventServiceTests
 			Arg.Is<object>(o => o!.ToString()!.Contains(text)),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	private static TankCard Card(string name)
+	{
+		return new TankCard(name, "https://tank.example/page", "https://tank.example/image.webp", "Details of " + name);
 	}
 }

@@ -2361,6 +2361,8 @@ internal class BotCommands(IDiscordClient discordClient,
 			_botState.WeeklyEventWinner = null;
 		}
 
+		await _weeklyEventHandler.AnnounceNewWeeklyEventAsync(ctx.Guild, chosenTank, WeeklyEventChoice.Moderator);
+
 		return true;
 	}
 
@@ -2379,7 +2381,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		}
 
 		await caller.SendMessageAsync("Hoi! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank. \uD83D\uDE80"); //deze triggert OOK het dmchannelcreated event
-		_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = caller.Id, LastEventDate = DateTime.UtcNow };
+		_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = caller.Id, LastEventDate = DateTime.UtcNow, AskedByModerator = true };
 		_logger.LogInformation("Asked {Username} by private message which tank to use for the next weekly event.", caller.Username);
 		return true;
 	}

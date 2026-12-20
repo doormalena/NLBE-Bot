@@ -65,6 +65,28 @@ public class BlitzKitRepositoryTests
 	}
 
 	[TestMethod]
+	public async Task FindVehicleAsync_ReturnsTheTank_WhenBlitzKitKnowsIt()
+	{
+		// Act.
+		WotbVehicle? vehicle = await _repository.FindVehicleAsync(18049);
+
+		// Assert.
+		Assert.IsNotNull(vehicle);
+		Assert.AreEqual("Li", vehicle.Name);
+	}
+
+	[TestMethod]
+	public async Task FindVehicleAsync_ReturnsNullAndLogsDebug_WhenBlitzKitDoesNotKnowTheTank()
+	{
+		// Act.
+		WotbVehicle? vehicle = await _repository.FindVehicleAsync(1);
+
+		// Assert.
+		Assert.IsNull(vehicle);
+		_loggerMock.Received(1).Log(LogLevel.Debug, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString()!.Contains("Tank 1 is not in the BlitzKit tank definitions")), null, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
 	public async Task GetVehicleAsync_ReturnsTheTankAndLogsInformation_WhenBlitzKitKnowsIt()
 	{
 		// Act.

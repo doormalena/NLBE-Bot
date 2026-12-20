@@ -1,10 +1,13 @@
 namespace NLBE_Bot.Tests.Models;
 
+using DSharpPlus.Entities;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NSubstitute;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 [TestClass]
 public class WeeklyEventTests
@@ -64,7 +67,163 @@ public class WeeklyEventTests
 		CultureInfo dutch = CultureInfo.GetCultureInfo("nl-NL");
 		Assert.StartsWith("Van " + start.ToLocalTime().ToString("dddd d MMMM HH:mm", dutch) + " tot " + start.AddDays(7).ToLocalTime().ToString("dddd d MMMM HH:mm", dutch) + ".", embed.Description);
 		Assert.Contains("maandag 23 juni", embed.Description);
-		Assert.AreEqual("Meeste damage:", embed.Fields[0].Name);
-		Assert.Contains("Nog geen topscore", embed.Fields[0].Value);
+		Assert.IsEmpty(embed.Fields);
+		Assert.Contains("Nog geen replays ingestuurd. Wees de eerste!", embed.Description);
+		Assert.Contains("De speler met de meeste damage in \u00E9\u00E9n battle wint", embed.Description);
+	}
+
+	[TestMethod]
+	public void GenerateEmbed_ShowsTheTankCard_WhenTheEventHasOne()
+	{
+		// Arrange.
+		TankCard card = new("WZ-120", "https://tank.example/page", "https://tank.example/image.webp", "China \u00B7 Medium Tank \u00B7 Tier IX \u00B7 Tech tree");
+		WeeklyEvent weeklyEvent = new("WZ-120", AllItems(), card);
+
+		// Act.
+		IDiscordEmbed embed = weeklyEvent.GenerateEmbed();
+
+		// Assert.
+		Assert.AreEqual("WZ-120", embed.Title);
+		Assert.AreEqual("https://tank.example/page", embed.Inner.Url.ToString());
+		Assert.AreEqual("https://tank.example/image.webp", embed.Thumbnail.Url.ToString());
+		Assert.StartsWith("China \u00B7 Medium Tank \u00B7 Tier IX \u00B7 Tech tree\nVan ", embed.Description);
+	}
+
+	[TestMethod]
+	public void GenerateEmbed_ShowsTopTenInTwoFieldsAndTheRecords_WhenThereAreScores()
+	{
+		// Arrange.
+		WeeklyEvent weeklyEvent = new("WZ-120", AllItems());
+
+		for (int i = 1; i <= 7; i++)
+		{
+			weeklyEvent.UpdateTopDamage(1000 + i, "Player" + i, "https://replay/" + i);
+		}
+
+		weeklyEvent.WeeklyEventItems[(int) WeeklyEventType.Most_exp] = new WeeklyEventItem(1520, "Player2", "https://replay/2", WeeklyEventType.Most_exp);
+		weeklyEvent.WeeklyEventItems[(int) WeeklyEventType.Most_hits] = new WeeklyEventItem(14, "Player4", "https://replay/4", WeeklyEventType.Most_hits);
+
+		// Act.
+		IDiscordEmbed embed = weeklyEvent.GenerateEmbed();
+
+		// Assert.
+		Assert.HasCount(3, embed.Fields);
+		Assert.AreEqual("\uD83C\uDFC6 Top 10 meeste damage", embed.Fields[0].Name);
+		Assert.AreEqual("1. [Player7](https://replay/7) `1007` damage\n2. [Player6](https://replay/6) `1006` damage\n3. [Player5](https://replay/5) `1005` damage\n4. [Player4](https://replay/4) `1004` damage\n5. [Player3](https://replay/3) `1003` damage", embed.Fields[0].Value);
+		Assert.AreEqual("\uD83C\uDFC6 Top 10 (vervolg)", embed.Fields[1].Name);
+		Assert.AreEqual("6. [Player2](https://replay/2) `1002` damage\n7. [Player1](https://replay/1) `1001` damage", embed.Fields[1].Value);
+		Assert.AreEqual("\uD83C\uDF96\uFE0F Records (voor de eer)", embed.Fields[2].Name);
+		Assert.AreEqual("XP: [Player2](https://replay/2) `1520` \u00B7 Penetraties: [Player4](https://replay/4) `14`", embed.Fields[2].Value);
+		Assert.DoesNotContain("Nog geen replays", embed.Description);
+	}
+
+	[TestMethod]
+	public void Constructor_ReadsTheTopTenRecordsAndCardBack_WhenReadFromAMessageWeGenerated()
+	{
+		// Arrange.
+		TankCard card = new("WZ-120", "https://tank.example/page", "https://tank.example/image.webp", "China \u00B7 Medium Tank \u00B7 Tier IX \u00B7 Tech tree");
+		WeeklyEvent original = new("WZ-120", AllItems(), card);
+
+		for (int i = 1; i <= 8; i++)
+		{
+			original.UpdateTopDamage(1000 + i, "Player" + i, "https://replay/" + i);
+		}
+
+		original.WeeklyEventItems[(int) WeeklyEventType.Most_credits] = new WeeklyEventItem(98000, "Player3", "https://replay/3", WeeklyEventType.Most_credits);
+
+		// Act.
+		WeeklyEvent read = new(MessageOf(original.GenerateEmbed()));
+
+		// Assert.
+		Assert.AreEqual("WZ-120", read.Tank);
+		Assert.HasCount(8, read.TopDamage);
+		Assert.AreEqual("Player8", read.TopDamage[0].Player);
+		Assert.AreEqual("Player1", read.TopDamage[7].Player);
+		Assert.AreEqual(1008, read.WeeklyEventItems[(int) WeeklyEventType.Most_damage].Value);
+		Assert.AreEqual("Player8", read.WeeklyEventItems[(int) WeeklyEventType.Most_damage].Player);
+		Assert.AreEqual(98000, read.WeeklyEventItems[(int) WeeklyEventType.Most_credits].Value);
+		Assert.AreEqual(0, read.WeeklyEventItems[(int) WeeklyEventType.Most_exp].Value);
+		Assert.AreEqual("https://tank.example/page", read.Card!.Url);
+		Assert.AreEqual("https://tank.example/image.webp", read.Card.ImageUrl);
+		Assert.AreEqual(card.Details, read.Card.Details);
+	}
+
+	[TestMethod]
+	public void Constructor_ReadsTheEvent_WhenPostedInTheFormatBeforeTheTop10()
+	{
+		// Arrange.
+		DiscordEmbedBuilder builder = new() { Title = "Leo", Description = "Van maandag 8 december 14:00 tot maandag 15 december 14:00.\nSpeel met deze tank, stuur je replays in en pak de topscores! De winnaar mag de tank van volgende week kiezen. \uD83C\uDFC6" };
+		builder.AddField("Meeste damage:", "[Player1](https://replay/1) `2345` damage");
+		builder.AddField("Meeste XP:", "Nog geen topscore. Pak jij hem? \uD83D\uDCAA");
+		builder.AddField("Meeste credits:", "[Player2](https://replay/2) `9000` credits");
+
+		// Act.
+		WeeklyEvent read = new(MessageOf(new DiscordEmbedWrapper(builder.Build())));
+
+		// Assert.
+		Assert.HasCount(Enum.GetValues<WeeklyEventType>().Length, read.WeeklyEventItems);
+		Assert.HasCount(1, read.TopDamage);
+		Assert.AreEqual("Player1", read.TopDamage[0].Player);
+		Assert.AreEqual(2345, read.TopDamage[0].Value);
+		Assert.AreEqual("Player2", read.WeeklyEventItems[(int) WeeklyEventType.Most_credits].Player);
+		Assert.AreEqual(string.Empty, read.WeeklyEventItems[(int) WeeklyEventType.Most_exp].Player);
+		Assert.AreEqual(string.Empty, read.Card!.Details);
+
+		// The first edit turns it into the current format.
+		IDiscordEmbed embed = read.GenerateEmbed();
+		Assert.AreEqual("\uD83C\uDFC6 Top 10 meeste damage", embed.Fields[0].Name);
+		Assert.AreEqual("1. [Player1](https://replay/1) `2345` damage", embed.Fields[0].Value);
+	}
+
+	[TestMethod]
+	public void UpdateTopDamage_PutsPlayersInOrderAndKeepsTheBestPerPlayer_WhenScoresComeIn()
+	{
+		// Arrange.
+		WeeklyEvent weeklyEvent = new("Leo", AllItems());
+
+		// Act and assert.
+		Assert.AreEqual(1, weeklyEvent.UpdateTopDamage(2000, "Player1", "https://replay/1"));
+		Assert.AreEqual(2, weeklyEvent.UpdateTopDamage(1500, "Player2", "https://replay/2"));
+		Assert.AreEqual(1, weeklyEvent.UpdateTopDamage(2500, "Player2", "https://replay/3"));
+		Assert.IsNull(weeklyEvent.UpdateTopDamage(1000, "player2", "https://replay/4"), "A lower score of the same player does not count, whatever the case.");
+		Assert.IsNull(weeklyEvent.UpdateTopDamage(2500, "Player2", "https://replay/5"), "The same score does not count.");
+		Assert.AreEqual(3, weeklyEvent.UpdateTopDamage(2000, "Player3", "https://replay/6"), "A tie goes behind the first player with the score.");
+		Assert.IsNull(weeklyEvent.UpdateTopDamage(0, "Player4", "https://replay/7"));
+		CollectionAssert.AreEqual(new[] { "Player2", "Player1", "Player3" }, weeklyEvent.TopDamage.ConvertAll(item => item.Player));
+		Assert.AreEqual("Player2", weeklyEvent.WeeklyEventItems[(int) WeeklyEventType.Most_damage].Player);
+		Assert.AreEqual(2500, weeklyEvent.WeeklyEventItems[(int) WeeklyEventType.Most_damage].Value);
+		Assert.AreEqual("https://replay/3", weeklyEvent.WeeklyEventItems[(int) WeeklyEventType.Most_damage].Url);
+	}
+
+	[TestMethod]
+	public void UpdateTopDamage_DropsTheLastPlayer_WhenTheTopTenIsFullAndAScoreIsHigher()
+	{
+		// Arrange.
+		WeeklyEvent weeklyEvent = new("Leo", AllItems());
+
+		for (int i = 1; i <= WeeklyEvent.TopSize; i++)
+		{
+			weeklyEvent.UpdateTopDamage(1000 + i, "Player" + i, "https://replay/" + i);
+		}
+
+		// Act and assert.
+		Assert.IsNull(weeklyEvent.UpdateTopDamage(1001, "Player11", "https://replay/11"), "Not higher than the number 10.");
+		Assert.AreEqual(6, weeklyEvent.UpdateTopDamage(1006, "Player12", "https://replay/12"));
+		Assert.HasCount(WeeklyEvent.TopSize, weeklyEvent.TopDamage);
+		Assert.IsFalse(weeklyEvent.TopDamage.Exists(item => item.Player == "Player1"));
+		Assert.AreEqual("Player2", weeklyEvent.TopDamage[^1].Player);
+	}
+
+	private static List<WeeklyEventItem> AllItems()
+	{
+		return [.. Enum.GetValues<WeeklyEventType>().Select(type => new WeeklyEventItem(type))];
+	}
+
+	private static IDiscordMessage MessageOf(IDiscordEmbed embed)
+	{
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.Embeds.Returns([embed]);
+		message.CreationTimestamp.Returns(new DateTimeOffset(2025, 6, 24, 1, 30, 0, TimeSpan.FromHours(2)));
+		return message;
 	}
 }

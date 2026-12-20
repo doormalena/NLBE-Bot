@@ -122,6 +122,14 @@ internal class BotOptions : IValidatableObject
 	} = new();
 
 	/// <summary>
+	/// Settings of the weekly event messages; all optional.
+	/// </summary>
+	public WeeklyEventOptions WeeklyEvent
+	{
+		get; set;
+	} = new();
+
+	/// <summary>
 	/// Requires the IDs of enabled optional features. Runs after the attribute validation succeeded.
 	/// </summary>
 	public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)

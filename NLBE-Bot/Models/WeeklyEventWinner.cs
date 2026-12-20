@@ -12,9 +12,17 @@ internal class WeeklyEventWinner
 	}
 
 	/// <summary>
-	/// The winner's in-game player name, as in the weekly event; null in a state saved by older versions.
+	/// The winner's in-game player name, as in the weekly event; null when a moderator took over the choice, or in a state saved by older versions.
 	/// </summary>
 	public string? PlayerName
+	{
+		get; set;
+	}
+
+	/// <summary>
+	/// Whether a moderator took over the choice with <c>nlbe weekly</c>, instead of the winner being asked; it decides how the new event is announced.
+	/// </summary>
+	public bool AskedByModerator
 	{
 		get; set;
 	}

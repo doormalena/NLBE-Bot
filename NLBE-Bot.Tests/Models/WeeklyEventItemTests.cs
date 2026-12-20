@@ -7,17 +7,15 @@ using NLBE_Bot.Models;
 public class WeeklyEventItemTests
 {
 	[TestMethod]
-	public void Constructor_ReadsTheItemBack_WhenGeneratedByTheBot()
+	public void Constructor_ReadsTheItem_WhenPostedInTheFormatBeforeTheTop10()
 	{
 		// Arrange.
-		EmbedField field = new WeeklyEventItem(2345, "Player_1", "https://replay", WeeklyEventType.Most_assist_damage).GenerateEmbedField();
+		DiscordEmbedField field = Field("Meeste assist-damage:", "[Player_1](https://replay) `2345` assist-damage");
 
 		// Act.
-		WeeklyEventItem item = new(Field(field.Name, field.Value));
+		WeeklyEventItem item = new(field);
 
 		// Assert.
-		Assert.AreEqual("Meeste assist-damage:", field.Name);
-		Assert.AreEqual("[Player_1](https://replay) `2345` assist-damage", field.Value);
 		Assert.AreEqual(WeeklyEventType.Most_assist_damage, item.WeeklyEventType);
 		Assert.AreEqual("Player_1", item.Player);
 		Assert.AreEqual("https://replay", item.Url);
@@ -43,15 +41,101 @@ public class WeeklyEventItemTests
 	public void Constructor_ReadsAnEmptyItem_WhenThereIsNoScoreYet()
 	{
 		// Arrange.
-		EmbedField field = new WeeklyEventItem(WeeklyEventType.Most_exp).GenerateEmbedField();
+		DiscordEmbedField field = Field("Meeste XP:", "Nog geen topscore. Pak jij hem? \uD83D\uDCAA");
 
 		// Act.
-		WeeklyEventItem item = new(Field(field.Name, field.Value));
+		WeeklyEventItem item = new(field);
 
 		// Assert.
 		Assert.AreEqual(WeeklyEventType.Most_exp, item.WeeklyEventType);
 		Assert.AreEqual(string.Empty, item.Player);
 		Assert.AreEqual(0, item.Value);
+	}
+
+	[TestMethod]
+	public void Constructor_ReadsNothing_WhenTheFieldIsNotACategory()
+	{
+		// Act.
+		WeeklyEventItem item = new(Field("Records", "text"));
+
+		// Assert.
+		Assert.AreEqual(string.Empty, item.Player);
+		Assert.AreEqual(0, item.Value);
+	}
+
+	[TestMethod]
+	public void TryParseTopLine_ReadsTheLineBack_WhenGeneratedByTheBot()
+	{
+		// Arrange.
+		string line = new WeeklyEventItem(3456, "Player_1", "https://replay", WeeklyEventType.Most_damage).GenerateTopLine(3);
+
+		// Act.
+		bool parsed = WeeklyEventItem.TryParseTopLine(line, out WeeklyEventItem item);
+
+		// Assert.
+		Assert.AreEqual("3. [Player_1](https://replay) `3456` damage", line);
+		Assert.IsTrue(parsed);
+		Assert.AreEqual("Player_1", item.Player);
+		Assert.AreEqual("https://replay", item.Url);
+		Assert.AreEqual(3456, item.Value);
+		Assert.AreEqual(WeeklyEventType.Most_damage, item.WeeklyEventType);
+	}
+
+	[TestMethod]
+	[DataRow("")]
+	[DataRow("Nog geen topscore")]
+	[DataRow("[Player](https://replay) `12` damage")]
+	public void TryParseTopLine_ReturnsFalse_WhenTheLineIsNotAPlace(string line)
+	{
+		// Act.
+		bool parsed = WeeklyEventItem.TryParseTopLine(line, out _);
+
+		// Assert.
+		Assert.IsFalse(parsed);
+	}
+
+	[TestMethod]
+	[DataRow(WeeklyEventType.Most_exp, "XP: [Player_1](https://replay) `1520`")]
+	[DataRow(WeeklyEventType.Most_credits, "Credits: [Player_1](https://replay) `1520`")]
+	[DataRow(WeeklyEventType.Most_damage_bounced, "Geblokkeerd: [Player_1](https://replay) `1520`")]
+	[DataRow(WeeklyEventType.Most_assist_damage, "Assist: [Player_1](https://replay) `1520`")]
+	[DataRow(WeeklyEventType.Most_destroyed, "Vernietigd: [Player_1](https://replay) `1520`")]
+	[DataRow(WeeklyEventType.Most_hits, "Penetraties: [Player_1](https://replay) `1520`")]
+	public void TryParseRecord_ReadsTheRecordBack_WhenGeneratedByTheBot(WeeklyEventType type, string expected)
+	{
+		// Arrange.
+		string text = new WeeklyEventItem(1520, "Player_1", "https://replay", type).GenerateRecordText();
+
+		// Act.
+		bool parsed = WeeklyEventItem.TryParseRecord(text, out WeeklyEventItem item);
+
+		// Assert.
+		Assert.AreEqual(expected, text);
+		Assert.IsTrue(parsed);
+		Assert.AreEqual(type, item.WeeklyEventType);
+		Assert.AreEqual("Player_1", item.Player);
+		Assert.AreEqual(1520, item.Value);
+	}
+
+	[TestMethod]
+	[DataRow("")]
+	[DataRow("Onbekend: [Player](https://replay) `12`")]
+	[DataRow("XP: geen score")]
+	public void TryParseRecord_ReturnsFalse_WhenTheTextIsNotARecord(string text)
+	{
+		// Act.
+		bool parsed = WeeklyEventItem.TryParseRecord(text, out _);
+
+		// Assert.
+		Assert.IsFalse(parsed);
+	}
+
+	[TestMethod]
+	public void IsRecordType_ReturnsFalseOnlyForDamage_WhenCalled()
+	{
+		// Act and assert.
+		Assert.IsFalse(WeeklyEventItem.IsRecordType(WeeklyEventType.Most_damage));
+		Assert.IsTrue(WeeklyEventItem.IsRecordType(WeeklyEventType.Most_exp));
 	}
 
 	private static DiscordEmbedField Field(string name, string value)

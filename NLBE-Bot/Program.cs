@@ -144,6 +144,7 @@ public static class Program
 				services.AddSingleton<IBotEventHandlers, BotEventHandler>();
 				services.AddSingleton<ICatchUpService, CatchUpService>();
 				services.AddSingleton<IWeeklyEventService, WeeklyEventService>();
+				services.AddSingleton<ITankCardService, TankCardService>();
 				services.AddSingleton<ICommandEventHandler, CommandEventHandler>();
 				services.AddSingleton<IGuildMemberEventHandler, GuildMemberEventHandler>();
 				services.AddSingleton<IMessageEventHandler, MessageEventHandler>();

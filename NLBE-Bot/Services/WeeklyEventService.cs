@@ -22,13 +22,15 @@ internal class WeeklyEventService(IUserService userService,
 								  IBotState botState,
 								  ILogger<WeeklyEventService> _logger,
 								  IOptions<BotOptions> options,
-								  IVehiclesRepository vehiclesRepository) : IWeeklyEventService
+								  IVehiclesRepository vehiclesRepository,
+								  ITankCardService tankCardService) : IWeeklyEventService
 {
 	private readonly ILogger<WeeklyEventService> _logger = _logger ?? throw new ArgumentNullException(nameof(_logger));
 	private readonly IBotState _botState = botState ?? throw new ArgumentNullException(nameof(botState));
 	private readonly IUserService _userService = userService ?? throw new ArgumentNullException(nameof(userService));
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
+	private readonly ITankCardService _tankCardService = tankCardService ?? throw new ArgumentNullException(nameof(tankCardService));
 
 	/// <summary>
 	/// The local time of day (server time) at which the bot picks a random tank when the winner has not chosen.
@@ -251,16 +253,7 @@ internal class WeeklyEventService(IUserService userService,
 
 		_logger.LogInformation("New weekly event started with the random tank {TankName} ({Reason}).", tank, reason);
 
-		try
-		{
-			await generalChannel.SendMessageAsync("🎲 **Nieuw wekelijks event: de " + tank + "!**\n" +
-												  GetRandomTankReasonText(reason) + " Daarom heb ik zelf een tank gekozen.\n" +
-												  "Speel deze week met de **" + tank + "**, stuur je replays in en pak de topscores. De winnaar mag de tank van volgende week kiezen. Veel succes! 💪");
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Could not announce the new weekly event with the random tank {TankName} in the General channel.", tank);
-		}
+		await AnnounceAsync(generalChannel, tank, "\uD83C\uDFB2", GetRandomTankReasonText(reason) + " Daarom heb ik zelf een tank gekozen.");
 
 		await PostReportAsync(botTestChannel, CreateReport(reportTitle,
 			GetRandomTankReasonText(reason) + "\nNieuw wekelijks event gestart met een willekeurige tank: **" + tank + "**."), _logger);
@@ -274,31 +267,76 @@ internal class WeeklyEventService(IUserService userService,
 	}
 
 	/// <summary>
-	/// Announces in the General channel, and reports in the Bot Test channel, the new weekly event with the tank the winner
-	/// chose. <paramref name="playerName"/> is the winner's in-game name; null when a moderator chose (<c>nlbe weekly</c>)
-	/// or the winner was asked by an older version.
+	/// Announces a new weekly event whose tank was chosen by the winner or by a moderator in the General channel. A choice of
+	/// the winner is also reported in the Bot Test channel. <paramref name="playerName"/> is the winner's in-game name; null
+	/// when unknown (a winner asked by an older version), and then the winner is not named.
 	/// </summary>
-	public async Task AnnounceChosenTankAsync(IDiscordGuild guild, string tank, string? playerName)
+	public async Task AnnounceNewWeeklyEventAsync(IDiscordGuild guild, string tank, WeeklyEventChoice choice, string? playerName = null)
 	{
-		string chooser = string.IsNullOrEmpty(playerName) ? string.Empty : "**" + FormatPlayerName(playerName) + "**";
+		string chooser = choice == WeeklyEventChoice.Winner && !string.IsNullOrEmpty(playerName) ? "**" + FormatPlayerName(playerName) + "**" : string.Empty;
 
 		if (!Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.General), _logger, "General channel", out IDiscordChannel generalChannel))
 		{
-			try
+			string introduction = choice == WeeklyEventChoice.Moderator ? "Een moderator heeft deze tank gekozen."
+				: chooser.Length > 0 ? chooser + " heeft deze tank gekozen als winnaar van vorige week."
+				: "De winnaar van vorige week heeft deze tank gekozen.";
+
+			if (await AnnounceAsync(generalChannel, tank, "🎉", introduction))
 			{
-				await generalChannel.SendMessageAsync("🎯 **Nieuw wekelijks event: de " + tank + "!**\n" +
-													  (chooser.Length > 0 ? chooser + " heeft deze tank gekozen als winnaar van vorige week.\n" : string.Empty) +
-													  "Speel deze week met de **" + tank + "**, stuur je replays in en pak de topscores. De winnaar mag de tank van volgende week kiezen. Veel succes! 💪");
 				_logger.LogInformation("New weekly event with the chosen tank {TankName} announced in the General channel.", tank);
-			}
-			catch (Exception ex)
-			{
-				_logger.LogError(ex, "Could not announce the new weekly event with the chosen tank {TankName} in the General channel.", tank);
 			}
 		}
 
-		await PostReportAsync(guild.GetChannel(_options.ChannelIds.BotTest), CreateReport("Nieuw wekelijks event: " + tank,
-			(chooser.Length > 0 ? chooser + " heeft de **" + tank + "** gekozen." : "De **" + tank + "** is per privébericht gekozen.") + " Het nieuwe wekelijkse event is gestart."), _logger);
+		if (choice == WeeklyEventChoice.Winner)
+		{
+			await PostReportAsync(guild.GetChannel(_options.ChannelIds.BotTest), CreateReport("Nieuw wekelijks event: " + tank,
+				(chooser.Length > 0 ? chooser : "De winnaar") + " heeft de **" + tank + "** gekozen. Het nieuwe wekelijkse event is gestart."), _logger);
+		}
+	}
+
+	/// <summary>
+	/// One message in the General channel: a short text with what wins and where to go, and the tank card as an embed.
+	/// </summary>
+	/// <returns>Whether the message was posted.</returns>
+	private async Task<bool> AnnounceAsync(IDiscordChannel generalChannel, string tank, string emoji, string introduction)
+	{
+		try
+		{
+			TankCard card = await GetCardOrUnknownAsync(tank);
+			string content = emoji + " Nieuw wekelijks event: de " + tank + "!\n" +
+							 introduction + "\n" +
+							 "De speler met de meeste damage in één battle wint en mag de tank van volgende week kiezen.\n" +
+							 GetChannelLinksText();
+			await generalChannel.SendMessageAsync(content, card.ToEmbed());
+			return true;
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Could not announce the new weekly event with the tank {TankName} in the General channel.", tank);
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// Where to post replays and where to follow the scores, as channel links. A link is left out when its channel is not configured.
+	/// </summary>
+	private string GetChannelLinksText()
+	{
+		ulong replayResults = _options.ChannelIds.ReplayResults;
+		ulong weeklyEvent = _options.ChannelIds.WeeklyEvent;
+		List<string> parts = [];
+
+		if (replayResults != 0)
+		{
+			parts.Add("Stuur je replays in via <#" + replayResults + ">");
+		}
+
+		if (weeklyEvent != 0)
+		{
+			parts.Add((parts.Count > 0 ? "volg" : "Volg") + " de stand in <#" + weeklyEvent + ">");
+		}
+
+		return (parts.Count > 0 ? string.Join(" en ", parts) + ". " : string.Empty) + "Veel succes! \uD83D\uDCAA";
 	}
 
 	private async Task<string?> PickRandomTankAsync(IDiscordChannel weeklyEventChannel)
@@ -387,12 +425,22 @@ internal class WeeklyEventService(IUserService userService,
 
 	public async Task<List<WeeklyEventType>> CheckAndHandleWeeklyEvent(WotInspectorBattle battle)
 	{
+		return (await ScoreBattleAsync(battle)).Types;
+	}
+
+	/// <summary>
+	/// The records a replay set, and the place it took in the top 10 for most damage (when the top 10 changed).
+	/// </summary>
+	private readonly record struct WeeklyScore(List<WeeklyEventType> Types, int? Place);
+
+	private async Task<WeeklyScore> ScoreBattleAsync(WotInspectorBattle battle)
+	{
 		List<WeeklyEventType> weeklyEventTypes = [];
 
 		if (WeeklyEvent == null)
 		{
 			_logger.LogError("No weekly event loaded; the replay score of {PlayerName} was not checked.", ReplayFile.CleanText(battle.PlayerName));
-			return weeklyEventTypes;
+			return new WeeklyScore(weeklyEventTypes, null);
 		}
 
 		WotbVehicle? vehicle = await _vehiclesRepository.GetByIdAsync(battle.VehicleDescr);
@@ -400,7 +448,7 @@ internal class WeeklyEventService(IUserService userService,
 		if (vehicle == null)
 		{
 			_logger.LogWarning("Vehicle {VehicleId} of replay {BattleId} not found in the vehicles repository; weekly event score not checked.", battle.VehicleDescr, battle.Id);
-			return weeklyEventTypes;
+			return new WeeklyScore(weeklyEventTypes, null);
 		}
 
 		if (string.Equals(WeeklyEvent.Tank, vehicle.Name, StringComparison.OrdinalIgnoreCase))
@@ -420,6 +468,13 @@ internal class WeeklyEventService(IUserService userService,
 			UpdateBestScore(weeklyEventTypes, 5, WeeklyEventType.Most_destroyed, protagonistPlayerData?.EnemiesDestroyed, battle);
 			UpdateBestScore(weeklyEventTypes, 6, WeeklyEventType.Most_hits, protagonistPlayerData?.ShotsPen, battle);
 
+			int? place = WeeklyEvent.UpdateTopDamage(battle.DamageMade, battle.PlayerName, battle.DetailsUrl);
+
+			if (place.HasValue)
+			{
+				_logger.LogInformation("{PlayerName} is number {Place} in the weekly event top 10 for most damage with {Damage} damage.", ReplayFile.CleanText(battle.PlayerName), place.Value, battle.DamageMade);
+			}
+
 			if (weeklyEventTypes.Count > 0)
 			{
 				_logger.LogInformation("New weekly event best score(s) by {PlayerName}: {Categories}.", ReplayFile.CleanText(battle.PlayerName), string.Join(", ", weeklyEventTypes));
@@ -429,10 +484,28 @@ internal class WeeklyEventService(IUserService userService,
 				_logger.LogInformation("Replay of {PlayerName} in the weekly event tank did not beat any best score.", ReplayFile.CleanText(battle.PlayerName));
 			}
 
+			await RefreshCardAsync(vehicle);
 			await UpdateLastWeeklyEvent();
+			return new WeeklyScore(weeklyEventTypes, place);
 		}
 
-		return weeklyEventTypes;
+		return new WeeklyScore(weeklyEventTypes, null);
+	}
+
+	/// <summary>
+	/// Updates the tank card of the event from the tank of the replay, so a message in the earlier format gets the card and a message that
+	/// is edited keeps it. The event is never blocked by it.
+	/// </summary>
+	private async Task RefreshCardAsync(WotbVehicle vehicle)
+	{
+		try
+		{
+			WeeklyEvent!.Card = await _tankCardService.GetCardAsync(vehicle);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "The tank card of {TankName} could not be built; the weekly event message keeps the card it had.", vehicle.Name);
+		}
 	}
 
 	/// <summary>
@@ -471,7 +544,15 @@ internal class WeeklyEventService(IUserService userService,
 			return string.Empty;
 		}
 
-		string content = FormatBestScores(await CheckAndHandleWeeklyEvent(battle));
+		WeeklyScore score = await ScoreBattleAsync(battle);
+		string content = FormatBestScores(score.Types);
+
+		if (score.Place > 1)
+		{
+			// Place 1 is the record for most damage, which the congratulation already tells.
+			content += (content.Length > 0 && !content.EndsWith('\n') ? "\n" : string.Empty) + "Je staat nu op plek " + score.Place + " voor de meeste damage!";
+		}
+
 		return content + (content.Length > 0 ? Environment.NewLine : string.Empty);
 	}
 
@@ -589,7 +670,8 @@ internal class WeeklyEventService(IUserService userService,
 			weeklyEventItems.Add(new WeeklyEventItem(type));
 		}
 
-		WeeklyEvent weeklyEvent = new(tank, weeklyEventItems);
+		TankCard card = await GetCardOrUnknownAsync(tank);
+		WeeklyEvent weeklyEvent = new(tank, weeklyEventItems, card);
 
 		try
 		{
@@ -601,6 +683,22 @@ internal class WeeklyEventService(IUserService userService,
 		{
 			_logger.LogError(ex, "Could not post the new weekly event with tank {TankName} in {ChannelName}; the event was not started. Start it with the weekly command.", tank, weeklyEventChannel.Name);
 			return false;
+		}
+	}
+
+	/// <summary>
+	/// The tank card, or a card with only the name when it could not be built: the event is never blocked by it.
+	/// </summary>
+	private async Task<TankCard> GetCardOrUnknownAsync(string tank)
+	{
+		try
+		{
+			return await _tankCardService.GetCardAsync(tank);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "The tank card of {TankName} could not be built; the weekly event message only shows the name.", tank);
+			return TankCard.Unknown(tank);
 		}
 	}
 }
