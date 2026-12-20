@@ -21,6 +21,7 @@ internal class TankCardService(IVehiclesRepository vehiclesRepository,
 							   ILogger<TankCardService> logger) : ITankCardService
 {
 	private const string Separator = " · ";
+	private const char UrlSeparator = '/';
 
 	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
 	private readonly IBlitzKitRepository _blitzKitRepository = blitzKitRepository ?? throw new ArgumentNullException(nameof(blitzKitRepository));
@@ -88,7 +89,7 @@ internal class TankCardService(IVehiclesRepository vehiclesRepository,
 		string pageBase = _options.BlitzKitApi.TankPageBaseUri.TrimEnd('/');
 
 		return new TankCard(vehicle.Name,
-							slug.Length > 0 ? pageBase + "/" + slug : string.Empty,
+							slug.Length > 0 ? pageBase + UrlSeparator + slug : string.Empty,
 							vehicle.TankId > 0 ? imageBase + "/tanks/" + vehicle.TankId + "/icons/big.webp" : string.Empty,
 							FormatDetails(vehicle, collector));
 	}
@@ -113,7 +114,18 @@ internal class TankCardService(IVehiclesRepository vehiclesRepository,
 			parts.Add("Tier " + RomanTiers[vehicle.Tier - 1]);
 		}
 
-		parts.Add(collector ? "Collector" : vehicle.IsPremium ? "Premium" : "Tech tree");
+		string kind = "Tech tree";
+
+		if (collector)
+		{
+			kind = "Collector";
+		}
+		else if (vehicle.IsPremium)
+		{
+			kind = "Premium";
+		}
+
+		parts.Add(kind);
 		return string.Join(Separator, parts);
 	}
 

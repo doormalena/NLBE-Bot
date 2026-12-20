@@ -4,6 +4,7 @@ using DSharpPlus.Entities;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 public class WeeklyEventItem
@@ -101,18 +102,11 @@ public class WeeklyEventItem
 	/// </summary>
 	internal static bool TryGetTypeOfField(string fieldName, out WeeklyEventType type)
 	{
-		foreach (WeeklyEventType candidate in Enum.GetValues<WeeklyEventType>())
-		{
-			// Messages posted before the names were translated use the English name of the type.
-			if (fieldName == GetName(candidate) + ":" || fieldName == candidate.ToString().Replace('_', ' ') + ":")
-			{
-				type = candidate;
-				return true;
-			}
-		}
-
-		type = default;
-		return false;
+		// Messages posted before the names were translated use the English name of the type.
+		IEnumerable<WeeklyEventType> matches = Enum.GetValues<WeeklyEventType>().Where(candidate => fieldName == GetName(candidate) + ":" || fieldName == candidate.ToString().Replace('_', ' ') + ":");
+		bool found = matches.Any();
+		type = found ? matches.First() : default;
+		return found;
 	}
 
 	/// <summary>

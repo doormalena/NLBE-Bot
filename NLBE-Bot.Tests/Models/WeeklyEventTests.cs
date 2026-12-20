@@ -189,7 +189,7 @@ public class WeeklyEventTests
 		Assert.IsNull(weeklyEvent.UpdateTopDamage(2500, "Player2", "https://replay/5"), "The same score does not count.");
 		Assert.AreEqual(3, weeklyEvent.UpdateTopDamage(2000, "Player3", "https://replay/6"), "A tie goes behind the first player with the score.");
 		Assert.IsNull(weeklyEvent.UpdateTopDamage(0, "Player4", "https://replay/7"));
-		CollectionAssert.AreEqual(new[] { "Player2", "Player1", "Player3" }, weeklyEvent.TopDamage.ConvertAll(item => item.Player));
+		CollectionAssert.AreEqual(ExpectedOrder, weeklyEvent.TopDamage.ConvertAll(item => item.Player));
 		Assert.AreEqual("Player2", weeklyEvent.WeeklyEventItems[(int) WeeklyEventType.Most_damage].Player);
 		Assert.AreEqual(2500, weeklyEvent.WeeklyEventItems[(int) WeeklyEventType.Most_damage].Value);
 		Assert.AreEqual("https://replay/3", weeklyEvent.WeeklyEventItems[(int) WeeklyEventType.Most_damage].Url);
@@ -213,6 +213,8 @@ public class WeeklyEventTests
 		Assert.IsFalse(weeklyEvent.TopDamage.Exists(item => item.Player == "Player1"));
 		Assert.AreEqual("Player2", weeklyEvent.TopDamage[^1].Player);
 	}
+
+	private static readonly string[] ExpectedOrder = ["Player2", "Player1", "Player3"];
 
 	private static List<WeeklyEventItem> AllItems()
 	{
