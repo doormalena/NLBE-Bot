@@ -100,6 +100,16 @@ internal class Bot(IDiscordClient discordClient,
 				_logger.LogError(ex, "An error occurred while disconnecting the Discord client gracefully.");
 			}
 
+			try
+			{
+				// Presence updates save the state at most every few minutes; this saves the rest.
+				await _botState.SaveAsync();
+			}
+			catch (Exception ex)
+			{
+				_logger.LogError(ex, "The bot state could not be saved while stopping.");
+			}
+
 			_logger.LogInformation("NLBE Bot is stopped.");
 		}
 	}

@@ -83,11 +83,11 @@ The startup check logs the permissions the bot still misses (see [Startup check]
 **Requires OAuth2 Code Grant:** OFF  
 
 ### Privileged Gateway Intents
-- Presence Intent: OFF  
+- Presence Intent: ON — needed to record when members were last online, for the daily nickname check. Turn it on before deploying a version that requests it: without it Discord refuses the connection.  
 - Server Members Intent: ON — needed for member join/leave events and for loading all members for the daily nickname check.  
 - Message Content Intent: ON — needed to read `nlbe …` commands and replay attachments in the replay channels.  
 
-The bot requests these intents in code (`DiscordIntents.AllUnprivileged | MessageContents | GuildMembers` in `Program.cs`). It fails to connect if they are not enabled in the Developer Portal.
+The bot requests these intents in code (`DiscordIntents.AllUnprivileged | MessageContents | GuildMembers | GuildPresences` in `Program.CreateDiscordConfiguration`). It fails to connect if they are not enabled in the Developer Portal.
 
 ---
 

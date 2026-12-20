@@ -329,6 +329,163 @@ public class BotStateTests
 		}
 	}
 
+	[TestMethod]
+	public void SetNicknameProblem_RemembersAndForgetsTheProblem()
+	{
+		// Arrange.
+		BotState state = new(_loggerMock, autoSave: false);
+		NicknameProblem problem = new() { Since = new DateTime(2026, 12, 18), Days = 3, LastCounted = new DateTime(2026, 12, 20) };
+
+		// Act.
+		state.SetNicknameProblem(1, problem);
+		state.SetNicknameProblem(2, problem);
+		state.SetNicknameProblem(2, null);
+		state.SetNicknameProblem(3, null);
+		problem.Days = 99; // The state keeps its own copy.
+
+		// Assert.
+		NicknameProblem? stored = state.GetNicknameProblem(1);
+		Assert.IsNotNull(stored);
+		Assert.AreEqual(new DateTime(2026, 12, 18), stored.Since);
+		Assert.AreEqual(3, stored.Days);
+		Assert.AreEqual(new DateTime(2026, 12, 20), stored.LastCounted);
+		Assert.IsNull(state.GetNicknameProblem(2));
+		CollectionAssert.AreEqual(new ulong[] { 1 }, state.GetMembersWithNicknameProblem().ToArray());
+	}
+
+	[TestMethod]
+	public void SetLastOnline_RemembersTheLatestTime_AndSinceWhenItIsRecorded()
+	{
+		// Arrange.
+		BotState state = new(_loggerMock, autoSave: false);
+		DateTimeOffset first = new(2026, 12, 20, 10, 0, 0, TimeSpan.Zero);
+
+		// Act.
+		state.SetLastOnline(1, first);
+		state.SetLastOnline(1, first.AddMinutes(1));
+		state.SetLastOnline(2, first.AddMinutes(10));
+
+		// Assert.
+		Assert.AreEqual(first, state.LastOnlineRecordedSince);
+		Assert.AreEqual(first.AddMinutes(1), state.GetLastOnline(1));
+		Assert.AreEqual(first.AddMinutes(10), state.GetLastOnline(2));
+		Assert.IsNull(state.GetLastOnline(3));
+	}
+
+	[TestMethod]
+	public async Task SetLastOnline_SavesAtMostEveryFewMinutes()
+	{
+		// Arrange.
+		string tempFile = Path.GetTempFileName();
+		BotState state = new(_loggerMock, tempFile);
+		DateTimeOffset first = new(2026, 12, 20, 10, 0, 0, TimeSpan.Zero);
+
+		try
+		{
+			// Act.
+			state.SetLastOnline(1, first); // The first record is saved.
+			await WaitUntilSavedAsync(tempFile, loaded => loaded.GetLastOnline(1) != null);
+			state.SetLastOnline(2, first.AddMinutes(1)); // Too soon: not saved.
+			state.SetLastOnline(3, first + BotState.LastOnlineSaveInterval); // Saved, with member 2.
+			BotState loaded = await WaitUntilSavedAsync(tempFile, loaded => loaded.GetLastOnline(3) != null);
+
+			// Assert.
+			Assert.AreEqual(first.AddMinutes(1), loaded.GetLastOnline(2));
+			Assert.AreEqual(first, loaded.LastOnlineRecordedSince);
+		}
+		finally
+		{
+			await DeleteWhenSavedAsync(tempFile);
+		}
+	}
+
+	[TestMethod]
+	public async Task SetLastOnline_DoesNotSave_WithinTheInterval()
+	{
+		// Arrange.
+		string tempFile = Path.GetTempFileName();
+		BotState state = new(_loggerMock, tempFile);
+		DateTimeOffset first = new(2026, 12, 20, 10, 0, 0, TimeSpan.Zero);
+
+		try
+		{
+			state.SetLastOnline(1, first);
+			await WaitUntilSavedAsync(tempFile, loaded => loaded.GetLastOnline(1) != null);
+
+			// Act.
+			state.SetLastOnline(2, first.AddMinutes(1));
+			await Task.Delay(200, TestContext.CancellationToken);
+
+			// Assert.
+			BotState loaded = await TryLoadAsync(tempFile);
+			Assert.IsNull(loaded.GetLastOnline(2));
+		}
+		finally
+		{
+			await DeleteWhenSavedAsync(tempFile);
+		}
+	}
+
+	[TestMethod]
+	public void ForgetMember_ForgetsLastOnlineAndTheNicknameProblem()
+	{
+		// Arrange.
+		BotState state = new(_loggerMock, autoSave: false);
+		state.SetLastOnline(1, DateTimeOffset.UtcNow);
+		state.SetNicknameProblem(1, new NicknameProblem { Days = 1 });
+		state.SetLastOnline(2, DateTimeOffset.UtcNow);
+
+		// Act.
+		state.ForgetMember(1);
+		state.ForgetMember(3);
+
+		// Assert.
+		Assert.IsNull(state.GetLastOnline(1));
+		Assert.IsNull(state.GetNicknameProblem(1));
+		Assert.IsNotNull(state.GetLastOnline(2));
+	}
+
+	[TestMethod]
+	public async Task ForgetMember_SavesTheState_WhenItKnewTheMember()
+	{
+		// Arrange.
+		string tempFile = Path.GetTempFileName();
+		BotState state = new(_loggerMock, tempFile);
+		state.SetNicknameProblem(1, new NicknameProblem { Days = 1 });
+
+		try
+		{
+			await WaitUntilSavedAsync(tempFile, loaded => loaded.GetNicknameProblem(1) != null);
+
+			// Act.
+			state.ForgetMember(1);
+			BotState loaded = await WaitUntilSavedAsync(tempFile, loaded => loaded.GetNicknameProblem(1) == null);
+
+			// Assert.
+			Assert.IsEmpty(loaded.GetMembersWithNicknameProblem());
+		}
+		finally
+		{
+			await DeleteWhenSavedAsync(tempFile);
+		}
+	}
+
+	/// <summary>
+	/// Saves run in the background: reads the file until <paramref name="saved"/> holds, or gives up after two seconds.
+	/// </summary>
+	private async Task<BotState> WaitUntilSavedAsync(string stateFile, Func<BotState, bool> saved)
+	{
+		BotState loaded = await TryLoadAsync(stateFile);
+
+		for (int attempt = 0; attempt < 100 && !saved(loaded); attempt++)
+		{
+			await Task.Delay(20, TestContext.CancellationToken);
+			loaded = await TryLoadAsync(stateFile);
+		}
+
+		return loaded;
+	}
+
 	private async Task<BotState> TryLoadAsync(string file)
 	{
 		BotState state = new(_loggerMock, file, autoSave: false);
@@ -430,7 +587,7 @@ public class BotStateTests
 	{
 		// Arrange.
 		string tempFile = Path.GetTempFileName();
-		await File.WriteAllTextAsync(tempFile, """{ "IgnoreEvents": true, "IgnoreCommands": false, "MembersWaitingForModerator": [1, 2] }""", TestContext.CancellationToken);
+		await File.WriteAllTextAsync(tempFile, """{ "IgnoreEvents": true, "IgnoreCommands": false, "MembersWaitingForModerator": [1, 2], "LastOnline": { "7": "2026-12-20T10:00:00+00:00" } }""", TestContext.CancellationToken);
 		BotState state = new(_loggerMock, tempFile, autoSave: false);
 
 		try
@@ -442,7 +599,7 @@ public class BotStateTests
 			_loggerMock.Received(1).Log(
 				LogLevel.Information,
 				Arg.Any<EventId>(),
-				Arg.Is<object>(v => v!.ToString()! == $"Bot state loaded from {tempFile}: IgnoreEvents=True, IgnoreCommands=False, members waiting for a moderator: 2, registrations running: 0."),
+				Arg.Is<object>(v => v!.ToString()! == $"Bot state loaded from {tempFile}: IgnoreEvents=True, IgnoreCommands=False, members waiting for a moderator: 2, registrations running: 0, nickname problems: 0, members seen online: 1."),
 				null,
 				Arg.Any<Func<object, Exception?, string>>());
 		}

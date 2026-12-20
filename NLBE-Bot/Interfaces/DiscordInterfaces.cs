@@ -43,6 +43,7 @@ internal interface IDiscordClient
 	public event AsyncEventHandler<DiscordClient, GuildMemberAddEventArgs> GuildMemberAdded;
 	public event AsyncEventHandler<DiscordClient, GuildMemberUpdateEventArgs> GuildMemberUpdated;
 	public event AsyncEventHandler<DiscordClient, GuildMemberRemoveEventArgs> GuildMemberRemoved;
+	public event AsyncEventHandler<DiscordClient, PresenceUpdateEventArgs> PresenceUpdated;
 	public event AsyncEventHandler<DiscordClient, ClientErrorEventArgs> ClientErrored;
 	public event AsyncEventHandler<DiscordClient, SocketCloseEventArgs> SocketClosed;
 	public event AsyncEventHandler<DiscordClient, SocketErrorEventArgs> SocketErrored;
@@ -440,6 +441,14 @@ internal interface IDiscordMember
 		get;
 	}
 	public DateTimeOffset JoinedAt
+	{
+		get;
+	}
+
+	/// <summary>
+	/// Whether the member is online now (online, idle or do not disturb); needs the Presence intent.
+	/// </summary>
+	public bool IsOnline
 	{
 		get;
 	}

@@ -99,6 +99,10 @@ internal class DiscordClientWrapper(DiscordClient discordClient) : IDiscordClien
 	{
 		add => _discordClient.GuildMemberRemoved += value; remove => _discordClient.GuildMemberRemoved -= value;
 	}
+	public event AsyncEventHandler<DiscordClient, PresenceUpdateEventArgs> PresenceUpdated
+	{
+		add => _discordClient.PresenceUpdated += value; remove => _discordClient.PresenceUpdated -= value;
+	}
 	public event AsyncEventHandler<DiscordClient, ClientErrorEventArgs> ClientErrored
 	{
 		add => _discordClient.ClientErrored += value; remove => _discordClient.ClientErrored -= value;
@@ -567,6 +571,8 @@ internal class DiscordMemberWrapper(DiscordMember member) : IDiscordMember
 	public DiscordPresence Presence => _member.Presence;
 
 	public DateTimeOffset JoinedAt => _member.JoinedAt;
+
+	public bool IsOnline => _member.Presence is { Status: not UserStatus.Offline };
 
 	public bool? Verified => _member.Verified;
 

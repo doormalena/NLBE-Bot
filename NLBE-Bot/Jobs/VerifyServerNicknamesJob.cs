@@ -89,13 +89,14 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			{
 				if (!await TryEvaluateMember(memberRole, results, member))
 				{
-					results.Skipped++;
+					results.SkippedIds.Add(member.Id);
 				}
 			}
 
+			ForgetSolvedNicknameProblems(results);
 			string footer = $"Dagelijkse bijnaamcontrole · {now:dd-MM-yyyy HH:mm}";
 			await ReportClanRoleMismatches(botTestChannel, results.ClanRoleMismatches, footer);
-			await NotifyNicknameIssues(botTestChannel, guild, results, footer);
+			await NotifyNicknameIssues(botTestChannel, guild, results, now, footer);
 			_retryNotBefore = null;
 			return true;
 		}
@@ -205,11 +206,11 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			: $"rol {roleTag} afnemen".EscapeUserText();
 	}
 
-	private async Task NotifyNicknameIssues(IDiscordChannel botTestChannel, IDiscordGuild guild, NicknameCheckResults results, string footer)
+	private async Task NotifyNicknameIssues(IDiscordChannel botTestChannel, IDiscordGuild guild, NicknameCheckResults results, DateTime now, string footer)
 	{
 		List<IDiscordMember> invalidPlayerMatches = results.InvalidPlayerMatches;
 		Dictionary<IDiscordMember, string> invalidPlayerClanMatches = results.InvalidPlayerClanMatches;
-		int skipped = results.Skipped;
+		int skipped = results.SkippedIds.Count;
 
 		if (invalidPlayerClanMatches.Count + invalidPlayerMatches.Count == 0)
 		{
@@ -230,13 +231,6 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			"De bot mag deze bijnamen niet aanpassen: de rol van het lid staat boven die van de bot, of het lid is eigenaar van de " +
 			"server. De leden kregen een privébericht met het verzoek hun bijnaam aan te passen; doe het anders zelf.",
 			["Lid", "Huidige bijnaam", "Verwachte bijnaam"])
-		{
-			Footer = footer
-		};
-		MemberReport notFoundReport = new("Bijnamen zonder WoTB-speler",
-			"Deze bijnamen komen niet overeen met een WoTB-spelersnaam. De leden kregen een privébericht met het verzoek hun " +
-			"bijnaam aan te passen; vraag het ze zelf als dat niet verstuurd kon worden.",
-			["Lid", "Bijnaam", "Privébericht"])
 		{
 			Footer = footer
 		};
@@ -269,29 +263,129 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			}
 		}
 
-		foreach (IDiscordMember memberNotFound in invalidPlayerMatches)
-		{
-			bool sent = await SendPrivateMessageToUpdateNickname(memberNotFound, guild);
-
-			if (sent)
-			{
-				privateMessagesSent++;
-				_logger.LogInformation("Nickname {Nickname} of {Username} does not match any WoTB player name; a private message asked them to correct it.", memberNotFound.DisplayName, memberNotFound.Username);
-			}
-			else
-			{
-				_logger.LogWarning("Nickname {Nickname} of {Username} does not match any WoTB player name, and the private message asking them to correct it could not be sent.", memberNotFound.DisplayName, memberNotFound.Username);
-			}
-
-			notFoundReport.AddRow(memberNotFound.Mention, MemberReport.Text(memberNotFound.DisplayName), sent ? "verstuurd" : "niet verstuurd");
-		}
-
 		await changedReport.PostAsync(_messageService, botTestChannel);
 		await notAllowedReport.PostAsync(_messageService, botTestChannel);
-		await notFoundReport.PostAsync(_messageService, botTestChannel);
+		privateMessagesSent += await ReportMembersWithoutPlayerAsync(botTestChannel, guild, invalidPlayerMatches, now, footer);
 
 		_logger.LogInformation("Nickname check summary: {Changed} changed, {Failed} failed, {NotAllowed} not allowed, {NotFound} without matching WoTB player, {Skipped} skipped, {ClanRoleMismatches} clan role mismatches, {PrivateMessagesSent} private messages sent.",
 			changedReport.Count, failed, notAllowedReport.Count, invalidPlayerMatches.Count, skipped, results.ClanRoleMismatches.Count, privateMessagesSent);
+	}
+
+	/// <summary>
+	/// Asks the members whose nickname matches no WoTB player by private message, and reports them with the number of daily
+	/// checks in a row, when they were last online and since when they are a member. After
+	/// <see cref="NicknameCheckOptions.DaysBeforeRemovalProposal"/> checks the report proposes to remove them once; from then on
+	/// the bot neither asks nor reports them, until their nickname matches again.
+	/// </summary>
+	/// <returns>The number of private messages sent.</returns>
+	private async Task<int> ReportMembersWithoutPlayerAsync(IDiscordChannel botTestChannel, IDiscordGuild guild, List<IDiscordMember> members, DateTime now, string footer)
+	{
+		int removalDays = _options.NicknameCheck.DaysBeforeRemovalProposal;
+		DateTimeOffset? recordedSince = _botState.LastOnlineRecordedSince;
+		string lastOnlineNote = recordedSince.HasValue
+			? $" Laatst online wordt bijgehouden sinds {recordedSince.Value.ToLocalTime():dd-MM-yyyy}."
+			: " Laatst online wordt nog niet bijgehouden.";
+		string[] columns = ["Lid", "Bijnaam", "Dag · laatst online · lid sinds"];
+
+		MemberReport sentReport = new("Bijnamen zonder WoTB-speler",
+			"Deze bijnamen komen niet overeen met een WoTB-spelersnaam. De leden kregen een privébericht met het verzoek hun " +
+			$"bijnaam aan te passen. Na {removalDays} dagen op rij stelt de bot voor ze te verwijderen.{lastOnlineNote}", columns)
+		{
+			Footer = footer
+		};
+		MemberReport notSentReport = new("Bijnamen zonder WoTB-speler, privébericht niet verstuurd",
+			"Deze bijnamen komen niet overeen met een WoTB-spelersnaam, en het privébericht met het verzoek de bijnaam aan te " +
+			$"passen kon niet verstuurd worden. Vraag het ze zelf. Na {removalDays} dagen op rij stelt de bot voor ze te verwijderen.{lastOnlineNote}", columns)
+		{
+			Footer = footer
+		};
+		MemberReport removalReport = new("Voorstel: leden verwijderen",
+			$"De bijnaam van deze leden komt al {removalDays} dagelijkse controles op rij niet overeen met een WoTB-spelersnaam. " +
+			"Overweeg ze van de server te verwijderen. De bot vraagt het ze niet meer en meldt ze niet opnieuw, tot hun bijnaam " +
+			$"weer klopt.{lastOnlineNote}", ["Lid", "Bijnaam", "Laatst online · lid sinds"])
+		{
+			Footer = footer
+		};
+
+		foreach (IDiscordMember member in members)
+		{
+			NicknameProblem problem = CountNicknameProblem(member.Id, now);
+			string activity = $"{DescribeLastOnline(member)} · {member.JoinedAt.ToLocalTime():dd-MM-yyyy}";
+
+			if (problem.Days > removalDays)
+			{
+				_logger.LogDebug("Nickname {Nickname} of {Username} has matched no WoTB player for {Days} checks in a row; removal was proposed before, so the member is not asked or reported again.", member.DisplayName, member.Username, problem.Days);
+			}
+			else if (problem.Days == removalDays)
+			{
+				_logger.LogInformation("Nickname {Nickname} of {Username} has matched no WoTB player for {Days} checks in a row since {Since:yyyy-MM-dd}; proposed to remove the member.", member.DisplayName, member.Username, problem.Days, problem.Since);
+				removalReport.AddRow(member.Mention, MemberReport.Text(member.DisplayName), activity);
+			}
+			else if (await SendPrivateMessageToUpdateNickname(member, guild))
+			{
+				_logger.LogInformation("Nickname {Nickname} of {Username} does not match any WoTB player name (day {Days} of {RemovalDays}); a private message asked them to correct it.", member.DisplayName, member.Username, problem.Days, removalDays);
+				sentReport.AddRow(member.Mention, MemberReport.Text(member.DisplayName), $"{problem.Days}/{removalDays} · {activity}");
+			}
+			else
+			{
+				_logger.LogWarning("Nickname {Nickname} of {Username} does not match any WoTB player name (day {Days} of {RemovalDays}), and the private message asking them to correct it could not be sent.", member.DisplayName, member.Username, problem.Days, removalDays);
+				notSentReport.AddRow(member.Mention, MemberReport.Text(member.DisplayName), $"{problem.Days}/{removalDays} · {activity}");
+			}
+		}
+
+		await sentReport.PostAsync(_messageService, botTestChannel);
+		await notSentReport.PostAsync(_messageService, botTestChannel);
+		await removalReport.PostAsync(_messageService, botTestChannel);
+		return sentReport.Count;
+	}
+
+	/// <summary>
+	/// Counts today's check for the member: one day more than the previous check, or the first day. A check that runs again
+	/// on the same day (after a failure) does not count twice.
+	/// </summary>
+	private NicknameProblem CountNicknameProblem(ulong memberId, DateTime now)
+	{
+		NicknameProblem? previous = _botState.GetNicknameProblem(memberId);
+
+		if (previous != null && previous.LastCounted == now.Date)
+		{
+			return previous;
+		}
+
+		NicknameProblem problem = new()
+		{
+			Since = previous?.Since ?? now.Date,
+			Days = (previous?.Days ?? 0) + 1,
+			LastCounted = now.Date
+		};
+		_botState.SetNicknameProblem(memberId, problem);
+		return problem;
+	}
+
+	private string DescribeLastOnline(IDiscordMember member)
+	{
+		if (member.IsOnline)
+		{
+			return "nu";
+		}
+
+		DateTimeOffset? lastOnline = _botState.GetLastOnline(member.Id);
+		return lastOnline.HasValue ? $"{lastOnline.Value.ToLocalTime():dd-MM-yyyy}" : "niet gezien";
+	}
+
+	/// <summary>
+	/// Forgets the day count of members whose nickname matches a WoTB player again, or who are no longer checked (they left, or
+	/// lost the Members role). A member the check skipped after an API error keeps their count.
+	/// </summary>
+	private void ForgetSolvedNicknameProblems(NicknameCheckResults results)
+	{
+		HashSet<ulong> stillOpen = [.. results.InvalidPlayerMatches.Select(member => member.Id), .. results.SkippedIds];
+
+		foreach (ulong memberId in _botState.GetMembersWithNicknameProblem().Where(memberId => !stillOpen.Contains(memberId)))
+		{
+			_logger.LogDebug("Nickname of member {MemberId} matches a WoTB player again, or the member is no longer checked; the day count is reset.", memberId);
+			_botState.SetNicknameProblem(memberId, null);
+		}
 	}
 
 	private async Task<bool> SendPrivateMessageToUpdateNickname(IDiscordMember member, IDiscordGuild guild)
@@ -315,6 +409,6 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		public List<ClanRoleMismatch> ClanRoleMismatches { get; } = [];
 
 		/// <summary>Members that could not be checked.</summary>
-		public int Skipped { get; set; }
+		public HashSet<ulong> SkippedIds { get; } = [];
 	}
 }

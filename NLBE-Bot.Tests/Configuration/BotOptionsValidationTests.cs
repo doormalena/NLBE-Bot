@@ -107,6 +107,24 @@ public class BotOptionsValidationTests
 	}
 
 	[TestMethod]
+	[DataRow(0, true)]
+	[DataRow(1, false)]
+	[DataRow(365, false)]
+	[DataRow(366, true)]
+	public void Validate_ChecksTheDaysBeforeARemovalProposal(int days, bool fails)
+	{
+		// Arrange.
+		BotOptions options = CreateValidOptions();
+		options.NicknameCheck.DaysBeforeRemovalProposal = days;
+
+		// Act.
+		ValidateOptionsResult result = Validate(options);
+
+		// Assert.
+		Assert.AreEqual(fails, result.Failed);
+	}
+
+	[TestMethod]
 	[DataRow(nameof(RoleIdsOptions.MustReadRules))]
 	[DataRow(nameof(RoleIdsOptions.Nlbe))]
 	[DataRow(nameof(RoleIdsOptions.Administrator))]

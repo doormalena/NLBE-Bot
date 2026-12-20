@@ -932,6 +932,7 @@ public class GuildMemberEventHandlerTests
 			Arg.Any<Func<object, Exception?, string>>()
 		);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!);
+		botState.Received(1).ForgetMember(member.Id);
 	}
 
 	[TestMethod]
@@ -1059,6 +1060,59 @@ public class GuildMemberEventHandlerTests
 		_botStateMock = Substitute.For<IBotState>();
 		_handler!.Register(_discordClientMock!, _botStateMock);
 		return (guild, member);
+	}
+
+	[TestMethod]
+	[DataRow(false, true, DisplayName = "Comes online")]
+	[DataRow(true, true, DisplayName = "Changes status while online")]
+	[DataRow(true, false, DisplayName = "Goes offline")]
+	public async Task HandlePresenceUpdated_RecordsWhenTheMemberWasOnline(bool wasOnline, bool isOnline)
+	{
+		// Arrange.
+		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
+		guild.Id.Returns(_options!.Value.ServerId);
+		IBotState botState = Substitute.For<IBotState>();
+		_handler!.Register(_discordClientMock!, botState);
+
+		// Act.
+		await _handler.HandlePresenceUpdated(guild, 42, isBot: false, wasOnline, isOnline);
+
+		// Assert.
+		botState.Received(1).SetLastOnline(42, Now);
+	}
+
+	[TestMethod]
+	[DataRow(true, true, DisplayName = "A bot")]
+	[DataRow(false, false, DisplayName = "Stays offline")]
+	public async Task HandlePresenceUpdated_RecordsNothing_WhenItIsABotOrTheMemberStaysOffline(bool isBot, bool isOnline)
+	{
+		// Arrange.
+		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
+		guild.Id.Returns(_options!.Value.ServerId);
+		IBotState botState = Substitute.For<IBotState>();
+		_handler!.Register(_discordClientMock!, botState);
+
+		// Act.
+		await _handler.HandlePresenceUpdated(guild, 42, isBot, wasOnline: false, isOnline);
+
+		// Assert.
+		botState.DidNotReceiveWithAnyArgs().SetLastOnline(default, default);
+	}
+
+	[TestMethod]
+	public async Task HandlePresenceUpdated_RecordsNothing_ForAnotherServer()
+	{
+		// Arrange.
+		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
+		guild.Id.Returns(999UL);
+		IBotState botState = Substitute.For<IBotState>();
+		_handler!.Register(_discordClientMock!, botState);
+
+		// Act.
+		await _handler.HandlePresenceUpdated(guild, 42, isBot: false, wasOnline: false, isOnline: true);
+
+		// Assert.
+		botState.DidNotReceiveWithAnyArgs().SetLastOnline(default, default);
 	}
 
 	#region CatchUpRegistrations

@@ -380,7 +380,7 @@ public class VerifyServerNicknamesJobTests
 			embed.Color.Value == DiscordColor.Gray.Value &&
 			embed.Fields[1].Value == $"{MemberReport.Text("Player1")}\n{MemberReport.Text("[NLBE2] Player2")}" &&
 			embed.Fields[2].Value == $"{MemberReport.Text("[NLBE] Player1")}\n{MemberReport.Text("[TAG] Player2")}"), null);
-		await _messageServcieMock.Received(1).CreateEmbed(Arg.Any<IDiscordChannel>(), Arg.Any<EmbedOptions>(), Arg.Any<IDiscordMessage?>());
+		await _messageServcieMock!.Received(1).CreateEmbed(Arg.Any<IDiscordChannel>(), Arg.Any<EmbedOptions>(), Arg.Any<IDiscordMessage?>());
 		_loggerMock!.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
@@ -425,11 +425,11 @@ public class VerifyServerNicknamesJobTests
 		await _messageServcieMock!.Received(1).CreateEmbed(channelMock, Arg.Is<EmbedOptions>(embed => embed.Title == "Bijnamen zonder WoTB-speler (1)" &&
 			embed.Description.Contains("komen niet overeen met een WoTB-spelersnaam") &&
 			embed.Fields[1].Value == MemberReport.Text("[TAG] Player") &&
-			embed.Fields[2].Value == "verstuurd"), null);
+			embed.Fields[2].Value.StartsWith("1/5 · ")), null);
 		_loggerMock!.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("does not match any WoTB player name; a private message asked them to correct it.")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("does not match any WoTB player name (day 1 of 5); a private message asked them to correct it.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -463,6 +463,165 @@ public class VerifyServerNicknamesJobTests
 
 		// Assert.
 		await _messageServcieMock!.Received(1).SendPrivateMessage(member, _guildMock.Name, Arg.Is<string>(s => s.EndsWith("\n- " + VerifyServerNicknamesJob.DefaultBotName)));
+	}
+
+	private static readonly DateTime CheckTime = new(2026, 12, 20, 0, 5, 0);
+
+	[TestMethod]
+	[DataRow(false, false, "niet gezien", DisplayName = "Not seen")]
+	[DataRow(false, true, "18-12-2026", DisplayName = "Seen before")]
+	[DataRow(true, true, "nu", DisplayName = "Online now")]
+	public async Task Execute_CountsTheFirstDay_AndShowsLastOnlineAndJoined(bool isOnline, bool seenBefore, string expectedLastOnline)
+	{
+		// Arrange.
+		(IDiscordChannel channel, IDiscordMember member) = ArrangeReportedMemberWithoutPlayer();
+		member.IsOnline.Returns(isOnline);
+		_botStateMock!.GetLastOnline(7).Returns(seenBefore ? new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero) : null);
+		_botStateMock.LastOnlineRecordedSince.Returns(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero));
+
+		// Act.
+		await _job!.Execute(_guildMock!, CheckTime);
+
+		// Assert.
+		_botStateMock.Received(1).SetNicknameProblem(7, Arg.Is<NicknameProblem>(p => p.Days == 1 && p.Since == CheckTime.Date && p.LastCounted == CheckTime.Date));
+		await _messageServcieMock!.Received(1).CreateEmbed(channel, Arg.Is<EmbedOptions>(embed => embed.Title == "Bijnamen zonder WoTB-speler (1)" &&
+			embed.Description.Contains("Na 5 dagen op rij stelt de bot voor ze te verwijderen.") &&
+			embed.Description.Contains("Laatst online wordt bijgehouden sinds 15-12-2026.") &&
+			embed.Fields[2].Name == "Dag · laatst online · lid sinds" &&
+			embed.Fields[2].Value == $"1/5 · {expectedLastOnline} · 12-03-2024"), null);
+	}
+
+	[TestMethod]
+	public async Task Execute_SaysLastOnlineIsNotRecordedYet_WhenNobodyWasSeen()
+	{
+		// Arrange.
+		(IDiscordChannel channel, _) = ArrangeReportedMemberWithoutPlayer();
+		_botStateMock!.LastOnlineRecordedSince.Returns((DateTimeOffset?) null);
+
+		// Act.
+		await _job!.Execute(_guildMock!, CheckTime);
+
+		// Assert.
+		await _messageServcieMock!.Received(1).CreateEmbed(channel, Arg.Is<EmbedOptions>(embed => embed.Description.EndsWith("Laatst online wordt nog niet bijgehouden.")), null);
+	}
+
+	[TestMethod]
+	[DataRow(19, 3, DisplayName = "Counted yesterday: one day more")]
+	[DataRow(20, 2, DisplayName = "Counted today already: not again")]
+	public async Task Execute_CountsTheDaysInARow(int lastCountedDay, int expectedDays)
+	{
+		// Arrange.
+		(IDiscordChannel channel, _) = ArrangeReportedMemberWithoutPlayer();
+		_botStateMock!.GetNicknameProblem(7).Returns(new NicknameProblem { Since = new DateTime(2026, 12, 18), Days = 2, LastCounted = new DateTime(2026, 12, lastCountedDay) });
+
+		// Act.
+		await _job!.Execute(_guildMock!, CheckTime);
+
+		// Assert.
+		_botStateMock.Received(expectedDays == 3 ? 1 : 0).SetNicknameProblem(7, Arg.Is<NicknameProblem>(p => p.Days == 3 && p.Since == new DateTime(2026, 12, 18)));
+		await _messageServcieMock!.Received(1).CreateEmbed(channel, Arg.Is<EmbedOptions>(embed => embed.Fields[2].Value.StartsWith($"{expectedDays}/5 · ")), null);
+	}
+
+	[TestMethod]
+	public async Task Execute_ProposesRemoval_OnTheLastDay_WithoutAskingAgain()
+	{
+		// Arrange.
+		(IDiscordChannel channel, IDiscordMember member) = ArrangeReportedMemberWithoutPlayer();
+		_botStateMock!.GetNicknameProblem(7).Returns(new NicknameProblem { Since = new DateTime(2026, 12, 16), Days = 4, LastCounted = new DateTime(2026, 12, 19) });
+
+		// Act.
+		await _job!.Execute(_guildMock!, CheckTime);
+
+		// Assert.
+		await _messageServcieMock!.DidNotReceiveWithAnyArgs().SendPrivateMessage(default!, default!, default!);
+		await _messageServcieMock!.Received(1).CreateEmbed(channel, Arg.Is<EmbedOptions>(embed => embed.Title == "Voorstel: leden verwijderen (1)" &&
+			embed.Description.StartsWith("De bijnaam van deze leden komt al 5 dagelijkse controles op rij niet overeen") &&
+			embed.Fields[0].Value == "<@7>" &&
+			embed.Fields[2].Value == "niet gezien · 12-03-2024"), null);
+		await _messageServcieMock!.Received(1).CreateEmbed(Arg.Any<IDiscordChannel>(), Arg.Any<EmbedOptions>(), Arg.Any<IDiscordMessage?>());
+		_loggerMock!.Received(1).Log(
+			LogLevel.Information,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains("has matched no WoTB player for 5 checks in a row since 2026-12-16; proposed to remove the member.")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task Execute_NeitherAsksNorReports_AfterTheRemovalWasProposed()
+	{
+		// Arrange.
+		ArrangeReportedMemberWithoutPlayer();
+		_botStateMock!.GetNicknameProblem(7).Returns(new NicknameProblem { Since = new DateTime(2026, 12, 15), Days = 5, LastCounted = new DateTime(2026, 12, 19) });
+
+		// Act.
+		await _job!.Execute(_guildMock!, CheckTime);
+
+		// Assert.
+		_botStateMock.Received(1).SetNicknameProblem(7, Arg.Is<NicknameProblem>(p => p.Days == 6));
+		await _messageServcieMock!.DidNotReceiveWithAnyArgs().SendPrivateMessage(default!, default!, default!);
+		await _messageServcieMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!, default);
+	}
+
+	[TestMethod]
+	public async Task Execute_ReportsSeparately_WhenThePrivateMessageCouldNotBeSent()
+	{
+		// Arrange.
+		(IDiscordChannel channel, IDiscordMember member) = ArrangeReportedMemberWithoutPlayer();
+		_messageServcieMock!.SendPrivateMessage(member, Arg.Any<string>(), Arg.Any<string>()).Returns((IDiscordMessage?) null);
+
+		// Act.
+		await _job!.Execute(_guildMock!, CheckTime);
+
+		// Assert.
+		await _messageServcieMock!.Received(1).CreateEmbed(channel, Arg.Is<EmbedOptions>(embed => embed.Title == "Bijnamen zonder WoTB-speler, privébericht niet verstuurd (1)" &&
+			embed.Description.Contains("Vraag het ze zelf.")), null);
+		await _messageServcieMock!.Received(1).CreateEmbed(Arg.Any<IDiscordChannel>(), Arg.Any<EmbedOptions>(), Arg.Any<IDiscordMessage?>());
+	}
+
+	[TestMethod]
+	public async Task Execute_ResetsTheCount_WhenTheNicknameMatchesAgain_ButNotForASkippedMember()
+	{
+		// Arrange.
+		(_, IDiscordMember member) = ArrangeReportedMemberWithoutPlayer();
+		IDiscordRole memberRole = member.Roles.First();
+		IDiscordMember skipped = Substitute.For<IDiscordMember>();
+		skipped.Id.Returns(9UL);
+		skipped.Roles.Returns([memberRole]);
+		skipped.DisplayName.Returns("Skipped");
+		_guildMock!.GetAllMembersAsync().Returns([member, skipped]);
+		_userServiceMock!.GetWotbPlayerNameFromDisplayName("Skipped").Returns(new WotbPlayerNameInfo(string.Empty, "Skipped"));
+		_userServiceMock.GetExpectedNicknameAsync("Skipped").Returns<string?>(_ => throw new InvalidOperationException("API error"));
+		_botStateMock!.GetMembersWithNicknameProblem().Returns([7UL, 8UL, 9UL]);
+
+		// Act.
+		await _job!.Execute(_guildMock, CheckTime);
+
+		// Assert.
+		_botStateMock.Received(1).SetNicknameProblem(8, null);
+		_botStateMock.DidNotReceive().SetNicknameProblem(7, null);
+		_botStateMock.DidNotReceive().SetNicknameProblem(9, Arg.Any<NicknameProblem?>());
+	}
+
+	private (IDiscordChannel Channel, IDiscordMember Member) ArrangeReportedMemberWithoutPlayer()
+	{
+		IDiscordChannel channel = Substitute.For<IDiscordChannel>();
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channel);
+		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
+		_guildMock.GetRole(Arg.Any<ulong>()).Returns(memberRole);
+
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Id.Returns(7UL);
+		member.Mention.Returns("<@7>");
+		member.Roles.Returns([memberRole]);
+		member.DisplayName.Returns("[TAG] Unknown");
+		member.JoinedAt.Returns(new DateTimeOffset(2024, 3, 12, 12, 0, 0, TimeSpan.Zero));
+		_guildMock.GetAllMembersAsync().Returns([member]);
+
+		_userServiceMock!.GetWotbPlayerNameFromDisplayName(member.DisplayName).Returns(new WotbPlayerNameInfo("[TAG]", "Unknown"));
+		_userServiceMock.GetExpectedNicknameAsync("Unknown").Returns((string?) null);
+		_botStateMock!.GetMembersWithNicknameProblem().Returns([]);
+		return (channel, member);
 	}
 
 	private IDiscordMember ArrangeMemberWithoutMatchingPlayer()
@@ -557,7 +716,7 @@ public class VerifyServerNicknamesJobTests
 
 		// Assert.
 		await _messageServcieMock!.Received(1).SendPrivateMessage(member, _guildMock.Name, Arg.Any<string>());
-		await _messageServcieMock.Received(1).CreateEmbed(channelMock, Arg.Is<EmbedOptions>(embed => embed.Title == "Bijnamen niet aan te passen (1)" &&
+		await _messageServcieMock!.Received(1).CreateEmbed(channelMock, Arg.Is<EmbedOptions>(embed => embed.Title == "Bijnamen niet aan te passen (1)" &&
 			embed.Fields[2].Value == MemberReport.Text("[] Player")), null);
 		_loggerMock!.Received().Log(
 			LogLevel.Warning,

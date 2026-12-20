@@ -259,7 +259,7 @@ public static class Program
 			AutoReconnect = true,
 			// Without this DSharpPlus stops after 5 failed attempts, leaving the service running but offline after a longer outage.
 			ReconnectIndefinitely = true,
-			Intents = DiscordIntents.AllUnprivileged | DiscordIntents.MessageContents | DiscordIntents.GuildMembers,
+			Intents = DiscordIntents.AllUnprivileged | DiscordIntents.MessageContents | DiscordIntents.GuildMembers | DiscordIntents.GuildPresences,
 			LoggerFactory = loggerFactory,
 		};
 	}

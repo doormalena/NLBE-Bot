@@ -52,4 +52,25 @@ internal class BotStateData
 	{
 		get; set;
 	} = [];
+
+	/// <summary>
+	/// How long the nickname of each member has matched no WoTB player, by member ID.
+	/// </summary>
+	public Dictionary<ulong, NicknameProblem> NicknameProblems
+	{
+		get; set;
+	} = [];
+
+	/// <summary>
+	/// When each member was last seen online, by member ID; recorded since <see cref="LastOnlineRecordedSince"/>.
+	/// </summary>
+	public Dictionary<ulong, DateTimeOffset> LastOnline
+	{
+		get; set;
+	} = [];
+
+	public DateTimeOffset? LastOnlineRecordedSince
+	{
+		get; set;
+	}
 }

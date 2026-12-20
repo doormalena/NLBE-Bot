@@ -162,6 +162,10 @@ A member who the bot cannot help any further is remembered in `botstate.json` an
 
 Once the member has a role other than Noob (or has left), the bot forgets them at the next catch-up. See [User management](user-management.md) for the flows.
 
+### Nicknames without a WoTB player
+
+The daily nickname check asks a member whose nickname matches no WoTB player by private message, and reports them in Bot Test with the day count, when they were last online and since when they are a member (for example `3/5 · 18-12-2026 · 12-03-2024`). After `NLBEBot:NicknameCheck:DaysBeforeRemovalProposal` checks in a row (default 5) the report "Voorstel: leden verwijderen" proposes to remove them, once; from then on the bot neither asks nor reports them, until the nickname matches again. Remove the member, or fix the nickname by hand. "Laatst online" needs the Presence intent; see [Nicknames without a WoTB player](user-management.md#nicknames-without-a-wotb-player).
+
 ### Deployment messages
 
 After the updater installed (or refused) a new release, the bot posts the result once in Bot Test. The updater writes the result to `deploy-status.json` next to the bot; the bot only reads it and remembers the last reported deployment in `botstate.json` (`LastReportedDeploymentId`), so the message is posted once, also after a restart. It is posted on a heartbeat, so while events are ignored (`nlbe ignore events`) it waits until they are turned back on.
