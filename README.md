@@ -207,7 +207,7 @@ Invoke-Pester -Path tools.Tests -Output Detailed
 Invoke-ScriptAnalyzer -Path . -Recurse -Settings PSScriptAnalyzerSettings.psd1
 ```
 
-In `dotnet.yml`, a separate `powershell` job installs the same modules, runs `Invoke-ScriptAnalyzer` (an error fails the build, warnings do not) and every `*.Tests.ps1` under `tools.Tests/` (none is fine) with code coverage of `tools/**/*.ps1`. The `build` job waits for it (`needs`), downloads the coverage and passes it to the SonarCloud analysis, which analyses the PowerShell files itself.
+In `dotnet.yml`, a separate `powershell` job (independent of the .NET build) installs the same modules, runs `Invoke-ScriptAnalyzer` (an error fails the build, warnings do not) and every `*.Tests.ps1` under `tools.Tests/` (none is fine) with code coverage of `tools/**/*.ps1`, and uploads the coverage. SonarCloud analyses the PowerShell files itself. Its analysis starts in the `build` job (`sonarscanner begin`) and ends in a `sonarcloud` job that waits for `build` and `powershell`; see the comments in the workflow.
 
 ## Releasing
 
