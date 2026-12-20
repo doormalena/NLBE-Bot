@@ -128,7 +128,8 @@ try {
 		$reader.Dispose()
 	}
 
-	$problems = $groups.Values | Where-Object Level -in 'WRN', 'ERR', 'FTL' | Sort-Object Level, Count -Descending
+	$problems = $groups.Values | Where-Object Level -in 'WRN', 'ERR', 'FTL' |
+		Sort-Object @{ Expression = { @{ FTL = 0; ERR = 1; WRN = 2 }[$_.Level] } }, @{ Expression = 'Count'; Descending = $true }
 	$frequent = $groups.Values | Where-Object { $_.Level -notin 'WRN', 'ERR', 'FTL' -and $_.Sample -notmatch '(?i)heartbeat' } |
 		Sort-Object Count -Descending | Select-Object -First 25
 

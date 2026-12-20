@@ -90,6 +90,28 @@ Describe 'Review-NlbeLogs digest' {
 		([regex]::Matches($digest, '\[ERR\]')).Count | Should -Be 1
 	}
 
+	It 'Lists fatal errors first, then errors, then warnings, each with the most frequent first' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(
+			(Format-LogLine 'WRN' 'NLBE_Bot.A' 'Frequent warning')
+			(Format-LogLine 'WRN' 'NLBE_Bot.A' 'Frequent warning')
+			(Format-LogLine 'WRN' 'NLBE_Bot.A' 'Frequent warning')
+			(Format-LogLine 'ERR' 'NLBE_Bot.B' 'Rare error')
+			(Format-LogLine 'ERR' 'NLBE_Bot.C' 'Common error')
+			(Format-LogLine 'ERR' 'NLBE_Bot.C' 'Common error')
+			(Format-LogLine 'FTL' 'NLBE_Bot.D' 'Fatal'))
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$order = 'Fatal', 'Common error', 'Rare error', 'Frequent warning' | ForEach-Object { $digest.IndexOf($_) }
+		$order | Should -Not -Contain -1
+		$order | Should -Be ($order | Sort-Object)
+	}
+
 	It 'Lists warnings and errors above the other messages' {
 		# Arrange.
 		$folders = New-TestFolderSet
