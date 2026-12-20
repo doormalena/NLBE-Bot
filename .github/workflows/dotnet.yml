@@ -71,7 +71,7 @@ jobs:
         path: pester-coverage-sonar.xml
 
   build:
-    needs: powershell
+    # Starts the SonarCloud analysis (begin) and builds and tests; the analysis is ended in the sonarcloud job.
     runs-on: ubuntu-latest
 
     steps:
@@ -79,12 +79,6 @@ jobs:
       with:
         fetch-depth: 0  # Fetches full history including all branches
 
-    - name: "Download PowerShell coverage"
-      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-      with:
-        name: powershell-coverage
-
-  
     - name: "Install .NET"
       uses: actions/setup-dotnet@v4
       with:
@@ -134,6 +128,46 @@ jobs:
         name: hang-dumps
         path: "**/TestResults/**/*.dmp"
         if-no-files-found: ignore
+
+    - name: "Upload SonarCloud state and .NET coverage"
+      # Hidden files are needed for the .sonarqube folder.
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: sonar-dotnet
+        path: |
+          .sonarqube
+          coverage.xml
+        include-hidden-files: true
+
+  sonarcloud:
+    # The SonarCloud analysis is split over two jobs so that the PowerShell job does not have to wait for the build:
+    # begin (build job) and end (here) must run on an identical checkout path, because .sonarqube holds absolute paths.
+    # The runners guarantee that (not documented by SonarCloud); the reports are restored to the paths they had.
+    needs: [build, powershell]
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0  # SonarCloud needs the full history.
+
+    - name: "Install .NET"
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 11.0.x
+
+    - name: "Install SonarScanner"
+      run: dotnet tool install --global dotnet-sonarscanner
+
+    - name: "Download .NET analysis state and coverage"
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: sonar-dotnet
+
+    - name: "Download PowerShell coverage"
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: powershell-coverage
 
     - name: "Publish SonarCloud results"
       env:
