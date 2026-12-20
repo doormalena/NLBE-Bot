@@ -183,6 +183,10 @@ jobs:
         name: sonar-cache
         path: ~/.sonar/cache
 
+    - name: "Restore execute permissions"
+      # Artifacts do not keep them, and the scanner engine starts its own Java.
+      run: chmod -R +x ~/.sonar/cache
+
     - name: "Publish SonarCloud results"
       env:
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
