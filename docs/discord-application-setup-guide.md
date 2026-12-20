@@ -78,7 +78,7 @@ The startup check logs the permissions the bot still misses (see [Startup check]
 ## 5. Bot Settings
 
 **Username:** NLBE-Bot (or NLBE-BOT (dev/test)
-**Token:** Click **Reset Token** on this page and copy the token; Discord shows it only once. A bot token has three parts separated by dots and is about 70 characters long. Use a separate application and token for the dev/test server. Store it as `NLBEBot:DiscordToken` in user secrets (`dotnet user-secrets set "NLBEBot:DiscordToken" "<token>" --project NLBE-Bot`) or in `appsettings.{Environment}.json` on the server. Never commit it.  
+**Token:** Click **Reset Token** on this page and copy the token; Discord shows it only once. A bot token has three parts separated by dots and is about 70 characters long. Use a separate application and token for the dev/test server. Store it as `NLBEBot:DiscordToken` in user secrets (`dotnet user-secrets set "NLBEBot:DiscordToken" "<token>" --project NLBE-Bot`) or, on the server, in the user secrets of the service account with `tools\service\Set-NlbeServiceAccount.ps1` (see [Secrets](../README.md#secrets)). Never commit it.  
 **Public Bot:** ON  
 **Requires OAuth2 Code Grant:** OFF  
 
