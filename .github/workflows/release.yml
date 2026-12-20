@@ -2,7 +2,8 @@
 # is tagged v<version> straight away. After approval in the "release"
 # environment, a GitHub release with the package is created for that tag; a
 # run that isn't approved leaves the tag without a release. Pull requests only
-# build the package, to check it.
+# build the package, to check it. The package of a push to main is attested
+# (build provenance); the release verifies that before it publishes.
 #
 # There is no workflow-wide concurrency group: GitHub cancels a pending run
 # when a newer one queues, and that run's merge would then get no tag.
@@ -86,6 +87,28 @@ jobs:
         path: NLBE-Bot-*-win-x64.zip
         if-no-files-found: error
 
+  attest:
+    # Build provenance (Sigstore) for the package, so that whoever installs it can verify that this workflow built it
+    # from main. A separate job, and not a step of "package": that job also runs for pull requests and the tests,
+    # and would then hold id-token and attestations write access too. Only the package of a push to main is attested.
+    needs: package
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: release-package
+
+    - name: "Attest build provenance"
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: NLBE-Bot-${{ needs.package.outputs.version }}-win-x64.zip
+
   tag:
     needs: package
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -118,7 +141,7 @@ jobs:
         fi
 
   release:
-    needs: [ package, tag ]
+    needs: [ package, attest, tag ]
     runs-on: ubuntu-latest
     # Required reviewers on this environment must approve before the release is published.
     environment: release
@@ -129,6 +152,18 @@ jobs:
     - uses: actions/download-artifact@v4
       with:
         name: release-package
+
+    - name: "Verify the attestation of the package"
+      # A release never contains a package that this workflow did not build from main.
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ needs.package.outputs.version }}
+      run: >-
+        gh attestation verify "NLBE-Bot-$VERSION-win-x64.zip"
+        --repo "$GITHUB_REPOSITORY"
+        --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+        --source-ref refs/heads/main
+        --source-digest "$GITHUB_SHA"
 
     - name: "Create GitHub release"
       env:
