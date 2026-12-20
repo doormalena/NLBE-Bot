@@ -1,0 +1,28 @@
+# Continuous integration for every push to main and every pull request: builds and tests the .NET solution and the
+# PowerShell scripts side by side, then reports both to SonarCloud. Each part is a reusable workflow; the parts share
+# their artifacts because they run in this one workflow run.
+
+name: CI
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  dotnet:
+    uses: ./.github/workflows/dotnet.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  powershell:
+    uses: ./.github/workflows/powershell.yml
+
+  sonarcloud:
+    needs: [dotnet, powershell]
+    uses: ./.github/workflows/sonarcloud.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

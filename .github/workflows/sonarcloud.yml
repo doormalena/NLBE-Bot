@@ -1,0 +1,56 @@
+# Ends the SonarCloud analysis that dotnet.yml started (sonarscanner end), with the .NET and PowerShell coverage. Called by
+# ci.yml after both. begin and end must run on an identical checkout path, because .sonarqube holds absolute paths; the
+# runners guarantee that (not documented by SonarCloud), and the artifacts are restored to the paths they had.
+
+name: SonarCloud
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+    secrets:
+      SONAR_TOKEN:
+        required: true
+
+jobs:
+  analysis:
+    name: "Publish"
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0  # SonarCloud needs the full history.
+
+    - name: "Install .NET"
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 11.0.x
+
+    - name: "Install SonarScanner"
+      run: dotnet tool install --global dotnet-sonarscanner
+
+    - name: "Download .NET analysis state and coverage"
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: sonar-dotnet
+
+    - name: "Download PowerShell coverage"
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: powershell-coverage
+
+    - name: "Download SonarCloud scanner engine"
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: sonar-cache
+        path: ~/.sonar/cache
+
+    - name: "Restore execute permissions"
+      # Artifacts do not keep them, and the scanner engine starts its own Java.
+      run: chmod -R +x ~/.sonar/cache
+
+    - name: "Publish SonarCloud results"
+      env:
+        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      run: dotnet sonarscanner end /d:sonar.token=$SONAR_TOKEN

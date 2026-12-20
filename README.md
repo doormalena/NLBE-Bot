@@ -1,6 +1,6 @@
 # NLBE-Bot
 
-[![.NET](https://github.com/doormalena/NLBE-Bot/actions/workflows/dotnet.yml/badge.svg)](https://github.com/doormalena/NLBE-Bot/actions/workflows/dotnet.yml)
+[![CI](https://github.com/doormalena/NLBE-Bot/actions/workflows/ci.yml/badge.svg)](https://github.com/doormalena/NLBE-Bot/actions/workflows/ci.yml)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=NLBE-Bot&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=NLBE-Bot)
 [![Latest release](https://img.shields.io/github/v/release/doormalena/NLBE-Bot)](https://github.com/doormalena/NLBE-Bot/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -258,7 +258,7 @@ Invoke-Pester -Path tools.Tests -Output Detailed
 Invoke-ScriptAnalyzer -Path . -Recurse -Settings PSScriptAnalyzerSettings.psd1
 ```
 
-In `dotnet.yml`, a separate `powershell` job (independent of the .NET build) installs the same modules, runs `Invoke-ScriptAnalyzer` (an error fails the build, warnings do not) and every `*.Tests.ps1` under `tools.Tests/` (none is fine) with code coverage of `tools/**/*.ps1`, and uploads the coverage. SonarCloud analyses the PowerShell files itself. Its analysis starts in the `build` job (`sonarscanner begin`) and ends in a `sonarcloud` job that waits for `build` and `powershell`; see the comments in the workflow.
+The **CI** workflow (`ci.yml`) runs three reusable workflows: `dotnet.yml` (build and test) and `powershell.yml` side by side, then `sonarcloud.yml`. `powershell.yml` installs the same modules, runs `Invoke-ScriptAnalyzer` (an error fails the build, warnings do not) and every `*.Tests.ps1` under `tools.Tests/` (none is fine) with code coverage of `tools/**/*.ps1`, and uploads the coverage. SonarCloud analyses the PowerShell files itself. Its analysis starts in `dotnet.yml` (`sonarscanner begin`) and ends in `sonarcloud.yml`, which waits for both; see the comments in the workflows.
 
 ## Releasing
 
