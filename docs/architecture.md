@@ -70,6 +70,7 @@ flowchart TB
     subgraph jobs["Jobs (on heartbeat)"]
         nickJob["VerifyServerNicknamesJob"]
         weeklyJob["AnnounceWeeklyWinnerJob"]
+        deployJob["ReportDeploymentJob"]
     end
 
     subgraph services["Services"]
@@ -101,7 +102,7 @@ flowchart TB
     botSvc -->|Register| root
     root --> cmdH & memberH & msgH
     cmdH & memberH & msgH -. derive from .-> base
-    root -->|heartbeat| nickJob & weeklyJob
+    root -->|heartbeat| nickJob & weeklyJob & deployJob
 
     cmds --> services
     memberH & msgH --> services
@@ -154,7 +155,7 @@ sequenceDiagram
     D-->>EH: GuildDownloadCompleted (check channels, roles, permissions)
     loop every heartbeat
         D-->>EH: Heartbeated (the first one, and all while events are ignored, is skipped)
-        EH->>EH: RunJobAsync(VerifyServerNicknames, AnnounceWeeklyWinner)
+        EH->>EH: RunJobAsync(VerifyServerNicknames, AnnounceWeeklyWinner, ReportDeployment)
     end
 ```
 

@@ -485,6 +485,9 @@ $RECYCLE.BIN/
 
 # NLBE-Bot runtime state
 botstate.json
+# Written by the updater on the server, never part of the repository or the release package
+deploy-status.json
 
 # Claude Code agent worktrees
 .claude/worktrees/
+pester-coverage-sonar.xml

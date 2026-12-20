@@ -160,6 +160,13 @@ public static class Program
 				services.AddSingleton<IPermissionCheckService, PermissionCheckService>();
 				services.AddSingleton<IAnnounceWeeklyWinnerJob, AnnounceWeeklyWinnerJob>();
 				services.AddSingleton<IVerifyServerNicknamesJob, VerifyServerNicknamesJob>();
+				services.AddSingleton<IReportDeploymentJob, ReportDeploymentJob>();
+				services.AddSingleton<IDeploymentStatusReader>(provider =>
+				{
+					// Written by the updater next to the application (see tools/deploy), never by the bot.
+					string statusFile = Path.Combine(hostContext.HostingEnvironment.ContentRootPath, "deploy-status.json");
+					return new DeploymentStatusReader(provider.GetRequiredService<ILogger<DeploymentStatusReader>>(), statusFile);
+				});
 				services.AddSingleton<IDiscordMessageUtils, DiscordMessageUtils>();
 				services.AddHttpClient<IPublicIpAddress, PublicIpAddress>();
 				services.AddHttpClient<IAttachmentService, AttachmentService>();

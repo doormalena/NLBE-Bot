@@ -32,6 +32,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	private readonly IMessageEventHandler _messageHandler = messageHandler ?? throw new ArgumentNullException(nameof(messageHandler));
 	private readonly IVerifyServerNicknamesJob _verifyServerNicknamesJob = jobs?.VerifyServerNicknames ?? throw new ArgumentNullException(nameof(jobs));
 	private readonly IAnnounceWeeklyWinnerJob _announceWeeklyWinnerJob = jobs.AnnounceWeeklyWinner;
+	private readonly IReportDeploymentJob _reportDeploymentJob = jobs.ReportDeployment;
 	private readonly IPermissionCheckService _permissionCheckService = permissionCheckService ?? throw new ArgumentNullException(nameof(permissionCheckService));
 	private readonly ICatchUpService _catchUpService = catchUpService ?? throw new ArgumentNullException(nameof(catchUpService));
 	private readonly IDiscordConnectionState _connectionState = connectionState ?? throw new ArgumentNullException(nameof(connectionState));
@@ -220,6 +221,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 
 		await RunJobAsync("Job:VerifyServerNicknames", () => _verifyServerNicknamesJob.Execute(guild, now));
 		await RunJobAsync("Job:AnnounceWeeklyWinner", () => _announceWeeklyWinnerJob.Execute(guild, now));
+		await RunJobAsync("Job:ReportDeployment", () => _reportDeploymentJob.Execute(guild, now));
 	}
 
 	/// <summary>
