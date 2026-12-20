@@ -273,9 +273,9 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 
 	/// <summary>
 	/// Asks the members whose nickname matches no WoTB player by private message, and reports them with the number of daily
-	/// checks in a row, when they were last online and since when they are a member. After
-	/// <see cref="NicknameCheckOptions.DaysBeforeRemovalProposal"/> checks the report proposes to remove them once; from then on
-	/// the bot neither asks nor reports them, until their nickname matches again.
+	/// checks in a row, when they were last online and since when they are a member. From
+	/// <see cref="NicknameCheckOptions.DaysBeforeRemovalProposal"/> checks on, the report proposes to remove them, every day, and
+	/// the bot no longer asks them, until their nickname matches again.
 	/// </summary>
 	/// <returns>The number of private messages sent.</returns>
 	private async Task<int> ReportMembersWithoutPlayerAsync(IDiscordChannel botTestChannel, IDiscordGuild guild, List<IDiscordMember> members, DateTime now, string footer)
@@ -300,9 +300,9 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			Footer = footer
 		};
 		MemberReport removalReport = new("Voorstel: leden verwijderen",
-			$"De bijnaam van deze leden komt al {removalDays} dagelijkse controles op rij niet overeen met een WoTB-spelersnaam. " +
-			"Overweeg ze van de server te verwijderen. De bot vraagt het ze niet meer en meldt ze niet opnieuw, tot hun bijnaam " +
-			$"weer klopt.{lastOnlineNote}", ["Lid", "Bijnaam", "Laatst online · lid sinds"])
+			$"De bijnaam van deze leden komt al {removalDays} of meer dagelijkse controles op rij niet overeen met een WoTB-spelersnaam. " +
+			"Verwijder ze van de server. De bot stuurt ze geen privébericht meer, en meldt ze hier elke dag tot hun bijnaam " +
+			$"weer klopt.{lastOnlineNote}", columns)
 		{
 			Footer = footer
 		};
@@ -312,14 +312,10 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			NicknameProblem problem = CountNicknameProblem(member.Id, now);
 			string activity = $"{DescribeLastOnline(member)} · {member.JoinedAt.ToLocalTime():dd-MM-yyyy}";
 
-			if (problem.Days > removalDays)
+			if (problem.Days >= removalDays)
 			{
-				_logger.LogDebug("Nickname {Nickname} of {Username} has matched no WoTB player for {Days} checks in a row; removal was proposed before, so the member is not asked or reported again.", member.DisplayName, member.Username, problem.Days);
-			}
-			else if (problem.Days == removalDays)
-			{
-				_logger.LogInformation("Nickname {Nickname} of {Username} has matched no WoTB player for {Days} checks in a row since {Since:yyyy-MM-dd}; proposed to remove the member.", member.DisplayName, member.Username, problem.Days, problem.Since);
-				removalReport.AddRow(member.Mention, MemberReport.Text(member.DisplayName), activity);
+				_logger.LogInformation("Nickname {Nickname} of {Username} has matched no WoTB player for {Days} checks in a row since {Since:yyyy-MM-dd}; proposed to remove the member, without a private message.", member.DisplayName, member.Username, problem.Days, problem.Since);
+				removalReport.AddRow(member.Mention, MemberReport.Text(member.DisplayName), $"{problem.Days} · {activity}");
 			}
 			else if (await SendPrivateMessageToUpdateNickname(member, guild))
 			{

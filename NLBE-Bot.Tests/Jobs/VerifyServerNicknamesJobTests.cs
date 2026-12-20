@@ -523,44 +523,33 @@ public class VerifyServerNicknamesJobTests
 	}
 
 	[TestMethod]
-	public async Task Execute_ProposesRemoval_OnTheLastDay_WithoutAskingAgain()
+	[DataRow(4, 5, DisplayName = "The first day of the proposal")]
+	[DataRow(6, 7, DisplayName = "A later day: proposed again")]
+	public async Task Execute_ProposesRemovalEveryDay_FromTheLastDay_WithoutAskingAgain(int previousDays, int expectedDays)
 	{
 		// Arrange.
-		(IDiscordChannel channel, IDiscordMember member) = ArrangeReportedMemberWithoutPlayer();
-		_botStateMock!.GetNicknameProblem(7).Returns(new NicknameProblem { Since = new DateTime(2026, 12, 16), Days = 4, LastCounted = new DateTime(2026, 12, 19) });
+		(IDiscordChannel channel, _) = ArrangeReportedMemberWithoutPlayer();
+		_botStateMock!.GetNicknameProblem(7).Returns(new NicknameProblem { Since = new DateTime(2026, 12, 13), Days = previousDays, LastCounted = new DateTime(2026, 12, 19) });
 
 		// Act.
 		await _job!.Execute(_guildMock!, CheckTime);
 
 		// Assert.
+		_botStateMock.Received(1).SetNicknameProblem(7, Arg.Is<NicknameProblem>(p => p.Days == expectedDays));
 		await _messageServcieMock!.DidNotReceiveWithAnyArgs().SendPrivateMessage(default!, default!, default!);
 		await _messageServcieMock!.Received(1).CreateEmbed(channel, Arg.Is<EmbedOptions>(embed => embed.Title == "Voorstel: leden verwijderen (1)" &&
-			embed.Description.StartsWith("De bijnaam van deze leden komt al 5 dagelijkse controles op rij niet overeen") &&
+			embed.Description.StartsWith("De bijnaam van deze leden komt al 5 of meer dagelijkse controles op rij niet overeen") &&
+			embed.Description.Contains("De bot stuurt ze geen privébericht meer, en meldt ze hier elke dag") &&
 			embed.Fields[0].Value == "<@7>" &&
-			embed.Fields[2].Value == "niet gezien · 12-03-2024"), null);
+			embed.Fields[2].Name == "Dag · laatst online · lid sinds" &&
+			embed.Fields[2].Value == $"{expectedDays} · niet gezien · 12-03-2024"), null);
 		await _messageServcieMock!.Received(1).CreateEmbed(Arg.Any<IDiscordChannel>(), Arg.Any<EmbedOptions>(), Arg.Any<IDiscordMessage?>());
 		_loggerMock!.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("has matched no WoTB player for 5 checks in a row since 2026-12-16; proposed to remove the member.")),
+			Arg.Is<object>(o => o!.ToString()!.Contains($"has matched no WoTB player for {expectedDays} checks in a row since 2026-12-13; proposed to remove the member, without a private message.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
-	}
-
-	[TestMethod]
-	public async Task Execute_NeitherAsksNorReports_AfterTheRemovalWasProposed()
-	{
-		// Arrange.
-		ArrangeReportedMemberWithoutPlayer();
-		_botStateMock!.GetNicknameProblem(7).Returns(new NicknameProblem { Since = new DateTime(2026, 12, 15), Days = 5, LastCounted = new DateTime(2026, 12, 19) });
-
-		// Act.
-		await _job!.Execute(_guildMock!, CheckTime);
-
-		// Assert.
-		_botStateMock.Received(1).SetNicknameProblem(7, Arg.Is<NicknameProblem>(p => p.Days == 6));
-		await _messageServcieMock!.DidNotReceiveWithAnyArgs().SendPrivateMessage(default!, default!, default!);
-		await _messageServcieMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!, default);
 	}
 
 	[TestMethod]

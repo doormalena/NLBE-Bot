@@ -164,7 +164,7 @@ Once the member has a role other than Noob (or has left), the bot forgets them a
 
 ### Nicknames without a WoTB player
 
-The daily nickname check asks a member whose nickname matches no WoTB player by private message, and reports them in Bot Test with the day count, when they were last online and since when they are a member (for example `3/5 · 18-12-2026 · 12-03-2024`). After `NLBEBot:NicknameCheck:DaysBeforeRemovalProposal` checks in a row (default 5) the report "Voorstel: leden verwijderen" proposes to remove them, once; from then on the bot neither asks nor reports them, until the nickname matches again. Remove the member, or fix the nickname by hand. "Laatst online" needs the Presence intent; see [Nicknames without a WoTB player](user-management.md#nicknames-without-a-wotb-player).
+The daily nickname check asks a member whose nickname matches no WoTB player by private message, and reports them in Bot Test with the day count, when they were last online and since when they are a member (for example `3/5 · 18-12-2026 · 12-03-2024`). From `NLBEBot:NicknameCheck:DaysBeforeRemovalProposal` checks in a row on (default 5), the bot no longer sends a private message, and the report "Voorstel: leden verwijderen" proposes to remove them every day, until the nickname matches again. Remove the member, or fix the nickname by hand. "Laatst online" needs the Presence intent; see [Nicknames without a WoTB player](user-management.md#nicknames-without-a-wotb-player).
 
 ### Deployment messages
 
