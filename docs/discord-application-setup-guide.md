@@ -140,9 +140,9 @@ If channel permission overrides are used, make sure the bot keeps these permissi
 | `MasteryReplays` | View, Send, Embed Links, Add Reactions, Manage Messages, Read Message History (to restore the Hall of Fame in `nlbe migratehof`) |
 | `HallOfFame` | View, Send, Embed Links, Read Message History, Manage Messages (to delete the messages of a previous bot in `nlbe migratehof`) |
 | `Maps` | View, Read Message History |
-| `BotTest` | View, Send, Embed Links |
+| `BotTest` | View, Send, Embed Links (alerts, member reports) |
 | Any channel where members use commands | View, Send, Embed Links, Add Reactions, Manage Messages |
-| `Deputies` | View, Send, Embed Links (member reports); with Polls also Add Reactions, Mention Everyone |
+| `Deputies` (Polls) | View, Send, Embed Links, Add Reactions, Mention Everyone |
 | `DeputiesPolls` (Polls) | View, Send, Embed Links, Add Reactions, Mention Everyone |
 | `Log` (Tournaments, ReactionTools) | View, Send, Read Message History |
 | `TournamentSignUp` (Tournaments) | View, Send, Embed Links, Add Reactions, Read Message History, Manage Messages, Mention Everyone |

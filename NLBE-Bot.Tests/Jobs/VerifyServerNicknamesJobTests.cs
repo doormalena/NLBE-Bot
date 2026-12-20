@@ -1,9 +1,11 @@
 namespace NLBE_Bot.Tests.Jobs;
 
 using DSharpPlus;
+using DSharpPlus.Entities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Jobs;
 using NLBE_Bot.Models;
@@ -29,7 +31,7 @@ public class VerifyServerNicknamesJobTests
 		{
 			ChannelIds = new()
 			{
-				Deputies = 1234
+				BotTest = 1234
 			},
 			RoleIds = new()
 			{
@@ -58,7 +60,7 @@ public class VerifyServerNicknamesJobTests
 		await _job!.Execute(_guildMock!, now);
 
 		// Assert.
-		_guildMock!.Received(1).GetChannel(_optionsMock!.Value.ChannelIds.Deputies);
+		_guildMock!.Received(1).GetChannel(_optionsMock!.Value.ChannelIds.BotTest);
 		Assert.AreEqual(_botStateMock!.LasTimeServerNicknamesWereVerified, now);
 	}
 
@@ -70,7 +72,7 @@ public class VerifyServerNicknamesJobTests
 		DateTime now = DateTime.Now;
 		Exception ex = new("fail");
 		_botStateMock!.LasTimeServerNicknamesWereVerified.Returns(yesterday);
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.Deputies).Returns(x => throw ex);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(x => throw ex);
 
 		// Act.
 		await _job!.Execute(_guildMock!, now);
@@ -92,7 +94,7 @@ public class VerifyServerNicknamesJobTests
 		// Arrange.
 		DateTime failedAt = new(2026, 12, 14, 10, 0, 0);
 		_botStateMock!.LasTimeServerNicknamesWereVerified.Returns(failedAt.AddDays(-1));
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.Deputies).Returns(x => throw new InvalidOperationException("fail"));
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(x => throw new InvalidOperationException("fail"));
 
 		// Act.
 		await _job!.Execute(_guildMock!, failedAt);
@@ -102,7 +104,7 @@ public class VerifyServerNicknamesJobTests
 
 		// Assert.
 		Assert.AreEqual(1, callsBeforeTheDelay);
-		_guildMock!.Received(2).GetChannel(_optionsMock!.Value.ChannelIds.Deputies);
+		_guildMock!.Received(2).GetChannel(_optionsMock!.Value.ChannelIds.BotTest);
 	}
 
 	[TestMethod]
@@ -111,7 +113,7 @@ public class VerifyServerNicknamesJobTests
 		// Arrange.
 		DateTime now = DateTime.Today;
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.Deputies).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
 
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		_guildMock!.GetRole(Arg.Any<ulong>()).Returns(memberRole);
@@ -187,7 +189,7 @@ public class VerifyServerNicknamesJobTests
 	public async Task Execute_LogsWarning_WhenChannelIsNull()
 	{
 		// Arrange.
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.Deputies).Returns((IDiscordChannel?) null);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns((IDiscordChannel?) null);
 
 		// Act.
 		await _job!.Execute(_guildMock!, DateTime.Today);
@@ -196,14 +198,14 @@ public class VerifyServerNicknamesJobTests
 		_loggerMock!.Received().Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Deputies channel is missing; the action is skipped. Check its configured ID.")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Bot Test channel is missing; the action is skipped. Check its configured ID.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
 		_loggerMock!.Received(1).Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Daily nickname check skipped until tomorrow: the Deputies channel 1234 or the Members role 1234567890 is missing.")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Daily nickname check skipped until tomorrow: the Bot Test channel 1234 or the Members role 1234567890 is missing.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -215,7 +217,7 @@ public class VerifyServerNicknamesJobTests
 	{
 		// Arrange.
 		IDiscordChannel testChannel = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.Deputies).Returns(testChannel);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(testChannel);
 		_guildMock!.GetRole(Arg.Any<ulong>()).Returns((IDiscordRole?) null);
 
 		// Act.
@@ -239,7 +241,7 @@ public class VerifyServerNicknamesJobTests
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.Deputies).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
 		_guildMock.Name.Returns("NLBE");
 
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
@@ -249,6 +251,7 @@ public class VerifyServerNicknamesJobTests
 		member.Roles.Returns([memberRole]);
 		member.DisplayName.Returns(displayName);
 		member.Username.Returns("player");
+		member.Mention.Returns("<@1>");
 		_guildMock!.GetAllMembersAsync().Returns([member]);
 
 		_userServiceMock!.GetWotbPlayerNameFromDisplayName(displayName).Returns(new WotbPlayerNameInfo(string.Empty, "Player"));
@@ -260,8 +263,9 @@ public class VerifyServerNicknamesJobTests
 		await _job!.Execute(_guildMock!, DateTime.Today);
 
 		// Assert.
-		await _messageServcieMock!.Received(1).SendMessage(channelMock, null, "NLBE",
-			Arg.Is<string>(s => s.Contains("**player**") && s.Contains("**[NLBE] Player**") && s.Contains("Geef de clanrol **NLBE**")));
+		await _messageServcieMock!.Received(1).CreateEmbed(channelMock, Arg.Is<EmbedOptions>(embed => embed.Title == "Clanrol wijkt af (1)" &&
+			embed.Color.Value == DiscordColor.Orange.Value &&
+			embed.Fields.Select(field => field.Value).SequenceEqual(new[] { "<@1>", "NLBE / geen", "rol NLBE geven" })), null);
 		await _userServiceMock.DidNotReceive().ChangeMemberNickname(member, "[NLBE] Player");
 		await _userServiceMock.Received(nicknameChanges ? 1 : 0).ChangeMemberNickname(member, "[] Player");
 		_loggerMock!.Received(1).Log(
@@ -279,25 +283,17 @@ public class VerifyServerNicknamesJobTests
 	}
 
 	[TestMethod]
-	[DataRow("[] Player", "[NLBE] Player",
-		"**player** heeft op Discord de clanrol **NLBE**, maar zit in het spel niet (meer) in een clan (**[] Player**). Neem de clanrol **NLBE** af, of voeg de speler in het spel toe aan clan **NLBE**. Tot die tijd houdt de bijnaam de clantag van de rol (**[NLBE] Player**).",
-		DisplayName = "Clan role, no clan in the game")]
-	[DataRow("[TAG] Player", "[NLBE] Player",
-		"**player** heeft op Discord de clanrol **NLBE**, maar zit in het spel in clan **TAG** (**[TAG] Player**). Neem de clanrol **NLBE** af, of voeg de speler in het spel toe aan clan **NLBE**. Tot die tijd houdt de bijnaam de clantag van de rol (**[NLBE] Player**).",
-		DisplayName = "Clan role, other clan in the game")]
-	[DataRow("[NLBE2] Player", "[NLBE] Player",
-		"**player** heeft op Discord de clanrol **NLBE**, maar zit in het spel in clan **NLBE2** (**[NLBE2] Player**). Vervang de clanrol **NLBE** door **NLBE2**, of voeg de speler in het spel toe aan clan **NLBE**. Tot die tijd houdt de bijnaam de clantag van de rol (**[NLBE] Player**).",
-		DisplayName = "Clan role, other NLBE clan in the game")]
-	[DataRow("[NLBE] Player", "[] Player",
-		"**player** zit in het spel in clan **NLBE** (**[NLBE] Player**), maar heeft op Discord geen clanrol. Geef de clanrol **NLBE**. Tot die tijd heeft de bijnaam geen clantag (**[] Player**).",
-		DisplayName = "No clan role, NLBE clan in the game")]
-	public void DescribeClanRoleMismatch_SaysWhatIsWrongAndWhatToDo(string inGameNickname, string expectedNickname, string expected)
+	[DataRow(null, "NLBE", "rol NLBE afnemen", DisplayName = "Clan role, no clan in the game")]
+	[DataRow("TAG", "NLBE", "rol NLBE afnemen", DisplayName = "Clan role, other clan in the game")]
+	[DataRow("NLBE2", "NLBE", "rol NLBE vervangen door NLBE2", DisplayName = "Clan role, other NLBE clan in the game")]
+	[DataRow("NLBE", null, "rol NLBE geven", DisplayName = "No clan role, NLBE clan in the game")]
+	public void DescribeClanRoleAction_SaysWhatToDoWithTheClanRole(string? gameTag, string? roleTag, string expected)
 	{
 		// Act.
-		string message = VerifyServerNicknamesJob.DescribeClanRoleMismatch("player", inGameNickname, expectedNickname);
+		string action = VerifyServerNicknamesJob.DescribeClanRoleAction(gameTag, roleTag);
 
 		// Assert.
-		Assert.AreEqual(expected, message);
+		Assert.AreEqual(expected, action);
 	}
 
 	[TestMethod]
@@ -305,7 +301,7 @@ public class VerifyServerNicknamesJobTests
 	{
 		// Arrange,
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.Deputies).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
 
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		_guildMock!.GetRole(Arg.Any<ulong>()).Returns(memberRole);
@@ -324,7 +320,7 @@ public class VerifyServerNicknamesJobTests
 		await _job!.Execute(_guildMock!, DateTime.Today);
 
 		// Assert.
-		await channelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
+		await _messageServcieMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!, default);
 		_loggerMock!.Received().Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
@@ -346,7 +342,7 @@ public class VerifyServerNicknamesJobTests
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.Deputies).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
 
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		_guildMock.GetRole(Arg.Any<ulong>()).Returns(memberRole);
@@ -380,12 +376,11 @@ public class VerifyServerNicknamesJobTests
 		// Assert.
 		await _userServiceMock.Received(1).ChangeMemberNickname(member1, "[NLBE] Player1");
 		await _userServiceMock.Received(1).ChangeMemberNickname(member2, "[TAG] Player2");
-		await _messageServcieMock!.Received(2).SendMessage(
-			channelMock,
-			null,
-			_guildMock.Name,
-			Arg.Is<string>(msg => msg!.Contains("is aangepast van"))
-		);
+		await _messageServcieMock!.Received(1).CreateEmbed(channelMock, Arg.Is<EmbedOptions>(embed => embed.Title == "Bijnamen aangepast (2)" &&
+			embed.Color.Value == DiscordColor.Gray.Value &&
+			embed.Fields[1].Value == $"{MemberReport.Text("Player1")}\n{MemberReport.Text("[NLBE2] Player2")}" &&
+			embed.Fields[2].Value == $"{MemberReport.Text("[NLBE] Player1")}\n{MemberReport.Text("[TAG] Player2")}"), null);
+		await _messageServcieMock.Received(1).CreateEmbed(Arg.Any<IDiscordChannel>(), Arg.Any<EmbedOptions>(), Arg.Any<IDiscordMessage?>());
 		_loggerMock!.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
@@ -400,7 +395,7 @@ public class VerifyServerNicknamesJobTests
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.Deputies).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
 
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		_guildMock.GetRole(Arg.Any<ulong>()).Returns(memberRole);
@@ -427,12 +422,10 @@ public class VerifyServerNicknamesJobTests
 			_guildMock.Name,
 			Arg.Is<string>(s => s!.Contains("Voor iedere gebruiker in de NLBE discord server wordt gecontroleerd of de ingestelde bijnaam overeenkomt met je WoTB spelersnaam.\nHelaas is dit voor jou niet het geval.\nWil je dit aanpassen?"))
 		);
-		await _messageServcieMock!.Received(1).SendMessage(
-			channelMock,
-			null,
-			_guildMock.Name,
-			Arg.Is<string>(msg => msg!.Contains("komt niet overeen met een WoTB-spelersnaam"))
-		);
+		await _messageServcieMock!.Received(1).CreateEmbed(channelMock, Arg.Is<EmbedOptions>(embed => embed.Title == "Bijnamen zonder WoTB-speler (1)" &&
+			embed.Description.Contains("komen niet overeen met een WoTB-spelersnaam") &&
+			embed.Fields[1].Value == MemberReport.Text("[TAG] Player") &&
+			embed.Fields[2].Value == "verstuurd"), null);
 		_loggerMock!.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
@@ -474,7 +467,7 @@ public class VerifyServerNicknamesJobTests
 
 	private IDiscordMember ArrangeMemberWithoutMatchingPlayer()
 	{
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.Deputies).Returns(Substitute.For<IDiscordChannel>());
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(Substitute.For<IDiscordChannel>());
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		_guildMock.GetRole(Arg.Any<ulong>()).Returns(memberRole);
 
@@ -495,7 +488,7 @@ public class VerifyServerNicknamesJobTests
 		// Arrange
 
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.Deputies).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
 
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		_guildMock.GetRole(Arg.Any<ulong>()).Returns(memberRole);
@@ -523,7 +516,7 @@ public class VerifyServerNicknamesJobTests
 		await _job!.Execute(_guildMock!, DateTime.Today);
 
 		// Assert.
-		await _messageServcieMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
+		await _messageServcieMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!, default);
 		_loggerMock!.Received().Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
@@ -538,7 +531,7 @@ public class VerifyServerNicknamesJobTests
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.Deputies).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		memberRole.Id.Returns(123UL);
 		_guildMock.GetRole(Arg.Any<ulong>()).Returns(memberRole);
@@ -564,6 +557,8 @@ public class VerifyServerNicknamesJobTests
 
 		// Assert.
 		await _messageServcieMock!.Received(1).SendPrivateMessage(member, _guildMock.Name, Arg.Any<string>());
+		await _messageServcieMock.Received(1).CreateEmbed(channelMock, Arg.Is<EmbedOptions>(embed => embed.Title == "Bijnamen niet aan te passen (1)" &&
+			embed.Fields[2].Value == MemberReport.Text("[] Player")), null);
 		_loggerMock!.Received().Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),

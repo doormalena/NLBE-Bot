@@ -167,7 +167,7 @@ public class PermissionCheckServiceTests
 	}
 
 	[TestMethod]
-	public void Check_ReportsAMissingDeputiesChannel_WhenPollsAreDisabled()
+	public void Check_IgnoresTheDeputiesChannel_WhenPollsAreDisabled()
 	{
 		// Arrange.
 		_guildMock.GetChannel(9).Returns((IDiscordChannel?) null);
@@ -176,8 +176,7 @@ public class PermissionCheckServiceTests
 		int problems = _service.Check(_guildMock);
 
 		// Assert.
-		Assert.AreEqual(1, problems);
-		VerifyLogged(LogLevel.Error, "ChannelIds:Deputies does not exist");
+		Assert.AreEqual(0, problems);
 	}
 
 	[TestMethod]

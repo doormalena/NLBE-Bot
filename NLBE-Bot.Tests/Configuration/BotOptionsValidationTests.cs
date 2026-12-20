@@ -134,6 +134,7 @@ public class BotOptionsValidationTests
 		ValidateOptionsResult result = Validate(options);
 
 		// Assert.
+		Assert.AreEqual(0UL, options.ChannelIds.Deputies);
 		Assert.AreEqual(0UL, options.ChannelIds.TournamentSignUp);
 		Assert.AreEqual(0UL, options.ChannelIds.WeeklyEvent);
 		Assert.AreEqual(0UL, options.ChannelIds.Log);
@@ -141,6 +142,7 @@ public class BotOptionsValidationTests
 	}
 
 	[TestMethod]
+	[DataRow(nameof(FeaturesOptions.Polls), "ChannelIds:Deputies")]
 	[DataRow(nameof(FeaturesOptions.Polls), "ChannelIds:DeputiesPolls")]
 	[DataRow(nameof(FeaturesOptions.Polls), "RoleIds:DeputyNlbe")]
 	[DataRow(nameof(FeaturesOptions.Polls), "RoleIds:DeputyNlbe2")]
@@ -224,7 +226,6 @@ public class BotOptionsValidationTests
 			ChannelIds = new()
 			{
 				BotTest = 1,
-				Deputies = 10,
 				General = 2,
 				HallOfFame = 3,
 				MasteryReplays = 5,

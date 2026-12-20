@@ -141,8 +141,7 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 			(nameof(channels.MasteryReplays), channels.MasteryReplays, replays | Permissions.ReadMessageHistory, true),
 			// Manage Messages is needed to delete the messages of a previous bot in MigrateHOF.
 			(nameof(channels.HallOfFame), channels.HallOfFame, ShowEmbeds | Permissions.ReadMessageHistory | Permissions.ManageMessages, true),
-			// The member reports are posted here; the deputy polls need more.
-			(nameof(channels.Deputies), channels.Deputies, features.Polls ? polls : ShowEmbeds, true),
+			(nameof(channels.Deputies), channels.Deputies, polls, features.Polls),
 			(nameof(channels.DeputiesPolls), channels.DeputiesPolls, polls, features.Polls),
 			(nameof(channels.Log), channels.Log, Permissions.AccessChannels | Permissions.SendMessages | Permissions.ReadMessageHistory, features.Tournaments || features.ReactionTools),
 			(nameof(channels.TournamentSignUp), channels.TournamentSignUp, replays | Permissions.ReadMessageHistory | Permissions.MentionEveryone, features.Tournaments),

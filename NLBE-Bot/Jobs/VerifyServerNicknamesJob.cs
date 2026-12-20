@@ -73,10 +73,10 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		{
 			_botState.LasTimeServerNicknamesWereVerified = now; // Update the last successful verification time to now to prevent multiple executions in parallel.
 
-			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Deputies), _logger, "Deputies channel", out IDiscordChannel deputiesChannel) ||
+			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel) ||
 				Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.Members), _logger, "Members role", out IDiscordRole memberRole))
 			{
-				_logger.LogError("Daily nickname check skipped until tomorrow: the Deputies channel {ChannelId} or the Members role {RoleId} is missing.", _options.ChannelIds.Deputies, _options.RoleIds.Members);
+				_logger.LogError("Daily nickname check skipped until tomorrow: the Bot Test channel {ChannelId} or the Members role {RoleId} is missing.", _options.ChannelIds.BotTest, _options.RoleIds.Members);
 				return false;
 			}
 
@@ -93,8 +93,9 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 				}
 			}
 
-			await ReportClanRoleMismatches(deputiesChannel, guild, results.ClanRoleMismatches);
-			await NotifyNicknameIssues(deputiesChannel, guild, results);
+			string footer = $"Dagelijkse bijnaamcontrole · {now:dd-MM-yyyy HH:mm}";
+			await ReportClanRoleMismatches(botTestChannel, results.ClanRoleMismatches, footer);
+			await NotifyNicknameIssues(botTestChannel, guild, results, footer);
 			_retryNotBefore = null;
 			return true;
 		}
@@ -157,55 +158,54 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 	}
 
 	/// <summary>
-	/// Tells the deputies in their channel about members whose clan in the game differs from their clan role, so they can
+	/// Tells the moderators in Bot Test about members whose clan in the game differs from their clan role, so they can
 	/// give or take the role. The bot does not change roles itself.
 	/// </summary>
-	private async Task ReportClanRoleMismatches(IDiscordChannel deputiesChannel, IDiscordGuild guild, List<ClanRoleMismatch> mismatches)
+	private async Task ReportClanRoleMismatches(IDiscordChannel botTestChannel, List<ClanRoleMismatch> mismatches, string footer)
 	{
+		MemberReport report = new("Clanrol wijkt af",
+			"De clan in het spel komt niet overeen met de clanrol op Discord. Pas de clanrol aan zoals in de kolom Actie, of voeg " +
+			"de speler in het spel toe aan de clan van de rol. Tot die tijd volgt de bijnaam de clanrol.",
+			["Lid", "Clan: spel / rol", "Actie"])
+		{
+			Footer = footer
+		};
+
 		foreach (ClanRoleMismatch mismatch in mismatches)
 		{
 			_logger.LogInformation("Clan of {Username} in the game ({InGameNickname}) does not match their clan role; the nickname follows the clan role ({ExpectedNickname}).",
 				mismatch.Member.Username, mismatch.InGameNickname, mismatch.ExpectedNickname);
-			await _messageService.SendMessage(deputiesChannel, null, guild.Name,
-				DescribeClanRoleMismatch(mismatch.Member.Username, mismatch.InGameNickname, mismatch.ExpectedNickname));
+
+			string? gameTag = UserService.SplitClanTag(mismatch.InGameNickname).ClanTag;
+			string? roleTag = UserService.SplitClanTag(mismatch.ExpectedNickname).ClanTag;
+			report.AddRow(mismatch.Member.Mention, $"{MemberReport.Text(NoClanIfEmpty(gameTag))} / {MemberReport.Text(NoClanIfEmpty(roleTag))}", DescribeClanRoleAction(gameTag, roleTag));
 		}
+
+		await report.PostAsync(_messageService, botTestChannel);
+	}
+
+	private static string NoClanIfEmpty(string? clanTag)
+	{
+		return string.IsNullOrEmpty(clanTag) ? "geen" : clanTag;
 	}
 
 	/// <summary>
-	/// Tells a deputy what is wrong and what to do. The clan role decides the tag in <paramref name="expectedNickname"/>, so a
-	/// tag there means the member has a clan role; an empty tag in <paramref name="inGameNickname"/> means no clan in the game.
+	/// What a moderator does with the clan role. The clan role decides the tag of the expected nickname, so
+	/// <paramref name="roleTag"/> is the member's clan role; an empty <paramref name="gameTag"/> means no clan in the game.
 	/// </summary>
-	internal static string DescribeClanRoleMismatch(string username, string inGameNickname, string expectedNickname)
+	internal static string DescribeClanRoleAction(string? gameTag, string? roleTag)
 	{
-		string? roleTag = UserService.SplitClanTag(expectedNickname).ClanTag;
-		string? gameTag = UserService.SplitClanTag(inGameNickname).ClanTag;
-
 		if (string.IsNullOrEmpty(roleTag))
 		{
-			return $"**{username}** zit in het spel in clan **{gameTag}** (**{inGameNickname}**), maar heeft op Discord geen clanrol. " +
-				   $"Geef de clanrol **{gameTag}**. Tot die tijd heeft de bijnaam geen clantag (**{expectedNickname}**).";
+			return $"rol {gameTag} geven".EscapeUserText();
 		}
 
-		string situation;
-		string action;
-
-		if (string.IsNullOrEmpty(gameTag))
-		{
-			situation = $"**{username}** heeft op Discord de clanrol **{roleTag}**, maar zit in het spel niet (meer) in een clan (**{inGameNickname}**).";
-			action = $"Neem de clanrol **{roleTag}** af, of voeg de speler in het spel toe aan clan **{roleTag}**.";
-		}
-		else
-		{
-			situation = $"**{username}** heeft op Discord de clanrol **{roleTag}**, maar zit in het spel in clan **{gameTag}** (**{inGameNickname}**).";
-			action = UserService.NlbeClanTags.Contains(gameTag)
-				? $"Vervang de clanrol **{roleTag}** door **{gameTag}**, of voeg de speler in het spel toe aan clan **{roleTag}**."
-				: $"Neem de clanrol **{roleTag}** af, of voeg de speler in het spel toe aan clan **{roleTag}**.";
-		}
-
-		return $"{situation} {action} Tot die tijd houdt de bijnaam de clantag van de rol (**{expectedNickname}**).";
+		return !string.IsNullOrEmpty(gameTag) && UserService.NlbeClanTags.Contains(gameTag)
+			? $"rol {roleTag} vervangen door {gameTag}".EscapeUserText()
+			: $"rol {roleTag} afnemen".EscapeUserText();
 	}
 
-	private async Task NotifyNicknameIssues(IDiscordChannel deputiesChannel, IDiscordGuild guild, NicknameCheckResults results)
+	private async Task NotifyNicknameIssues(IDiscordChannel botTestChannel, IDiscordGuild guild, NicknameCheckResults results, string footer)
 	{
 		List<IDiscordMember> invalidPlayerMatches = results.InvalidPlayerMatches;
 		Dictionary<IDiscordMember, string> invalidPlayerClanMatches = results.InvalidPlayerClanMatches;
@@ -213,12 +213,33 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 
 		if (invalidPlayerClanMatches.Count + invalidPlayerMatches.Count == 0)
 		{
-			// Only logged: a daily "nothing to do" in the deputies channel is noise.
+			// Only logged: a daily "nothing to do" in Bot Test is noise.
 			_logger.LogInformation("All nicknames have been reviewed; no changes were necessary ({Skipped} skipped, {ClanRoleMismatches} clan role mismatches).", skipped, results.ClanRoleMismatches.Count);
 			return;
 		}
 
-		int changed = 0, failed = 0, notAllowed = 0, privateMessagesSent = 0;
+		int failed = 0, privateMessagesSent = 0;
+		MemberReport changedReport = new("Bijnamen aangepast",
+			"De bot heeft deze bijnamen aangepast aan de WoTB-spelersnaam en de clanrol. Er is niets te doen.",
+			["Lid", "Oude bijnaam", "Nieuwe bijnaam"])
+		{
+			Color = MemberReport.InformationColor,
+			Footer = footer
+		};
+		MemberReport notAllowedReport = new("Bijnamen niet aan te passen",
+			"De bot mag deze bijnamen niet aanpassen: de rol van het lid staat boven die van de bot, of het lid is eigenaar van de " +
+			"server. De leden kregen een privébericht met het verzoek hun bijnaam aan te passen; doe het anders zelf.",
+			["Lid", "Huidige bijnaam", "Verwachte bijnaam"])
+		{
+			Footer = footer
+		};
+		MemberReport notFoundReport = new("Bijnamen zonder WoTB-speler",
+			"Deze bijnamen komen niet overeen met een WoTB-spelersnaam. De leden kregen een privébericht met het verzoek hun " +
+			"bijnaam aan te passen; vraag het ze zelf als dat niet verstuurd kon worden.",
+			["Lid", "Bijnaam", "Privébericht"])
+		{
+			Footer = footer
+		};
 
 		// Apply changes and notify users
 		foreach (KeyValuePair<IDiscordMember, string> memberChange in invalidPlayerClanMatches)
@@ -229,8 +250,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			{
 				if (await _userService.ChangeMemberNickname(memberChange.Key, memberChange.Value))
 				{
-					changed++;
-					await _messageService.SendMessage(deputiesChannel, null, guild.Name, $"De gebruikersbijnaam van **{memberChange.Key.Username}** is aangepast van **{oldNickname}** naar **{memberChange.Value}**");
+					changedReport.AddRow(memberChange.Key.Mention, MemberReport.Text(oldNickname), MemberReport.Text(memberChange.Value));
 				}
 				else
 				{
@@ -239,8 +259,8 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			}
 			catch (UnauthorizedAccessException ex)
 			{
-				notAllowed++;
 				_logger.LogWarning(ex, "Not allowed to change the nickname of {Username} (role above the bot's role, or server owner); asking them by private message.", memberChange.Key.Username);
+				notAllowedReport.AddRow(memberChange.Key.Mention, MemberReport.Text(oldNickname), MemberReport.Text(memberChange.Value));
 
 				if (await SendPrivateMessageToUpdateNickname(memberChange.Key, guild))
 				{
@@ -257,17 +277,21 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			{
 				privateMessagesSent++;
 				_logger.LogInformation("Nickname {Nickname} of {Username} does not match any WoTB player name; a private message asked them to correct it.", memberNotFound.DisplayName, memberNotFound.Username);
-				await _messageService.SendMessage(deputiesChannel, null, guild.Name, $"De gebruikersbijnaam **{memberNotFound.DisplayName}** van **{memberNotFound.Username}** komt niet overeen met een WoTB-spelersnaam. Er is een privébericht verstuurd met het verzoek tot correctie.");
 			}
 			else
 			{
 				_logger.LogWarning("Nickname {Nickname} of {Username} does not match any WoTB player name, and the private message asking them to correct it could not be sent.", memberNotFound.DisplayName, memberNotFound.Username);
-				await _messageService.SendMessage(deputiesChannel, null, guild.Name, $"De gebruikersbijnaam **{memberNotFound.DisplayName}** van **{memberNotFound.Username}** komt niet overeen met een WoTB-spelersnaam. Het privébericht met het verzoek tot correctie kon niet verstuurd worden.");
 			}
+
+			notFoundReport.AddRow(memberNotFound.Mention, MemberReport.Text(memberNotFound.DisplayName), sent ? "verstuurd" : "niet verstuurd");
 		}
 
+		await changedReport.PostAsync(_messageService, botTestChannel);
+		await notAllowedReport.PostAsync(_messageService, botTestChannel);
+		await notFoundReport.PostAsync(_messageService, botTestChannel);
+
 		_logger.LogInformation("Nickname check summary: {Changed} changed, {Failed} failed, {NotAllowed} not allowed, {NotFound} without matching WoTB player, {Skipped} skipped, {ClanRoleMismatches} clan role mismatches, {PrivateMessagesSent} private messages sent.",
-			changed, failed, notAllowed, invalidPlayerMatches.Count, skipped, results.ClanRoleMismatches.Count, privateMessagesSent);
+			changedReport.Count, failed, notAllowedReport.Count, invalidPlayerMatches.Count, skipped, results.ClanRoleMismatches.Count, privateMessagesSent);
 	}
 
 	private async Task<bool> SendPrivateMessageToUpdateNickname(IDiscordMember member, IDiscordGuild guild)
