@@ -558,7 +558,7 @@ Describe 'machine wrappers' {
 		Get-AccountSid 'NT AUTHORITY\SYSTEM' | Should -Be 'S-1-5-18'
 	}
 
-	It 'Get-AclEntryCount counts the entries of the access list' {
+	It 'Get-AclEntryCount counts the entries of the access list' -Skip:(-not $IsWindows) {
 		# Arrange.
 		$file = Join-Path $TestDrive 'acl.txt'
 		Set-Content $file 'x'
