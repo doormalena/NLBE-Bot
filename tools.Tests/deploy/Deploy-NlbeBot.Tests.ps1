@@ -114,6 +114,9 @@ Describe 'Invoke-DeployMain' {
 		$script:DownloadFails = $false
 		$script:Broken = @()
 		$script:StopHangs = $false
+		$script:ProcessLingers = 0
+		$script:ProcessHangs = $false
+		$script:FilesChangedWhileRunning = $false
 		$script:StartThrowsTimes = 0
 		$script:GhExit = 0
 		$script:GhArguments = $null
@@ -147,6 +150,14 @@ Describe 'Invoke-DeployMain' {
 
 		Mock Write-Information {}
 		Mock Get-ServiceObject { $script:Service }
+		Mock Get-ServiceProcessId { 4242 }
+		Mock Test-ProcessRunning {
+			# The process of the stopped service runs on for a few checks (or for ever); no program file may change meanwhile.
+			$running = $script:ProcessHangs -or $script:ProcessLingers -gt 0
+			if ($script:ProcessLingers -gt 0) { $script:ProcessLingers-- }
+			if ($running -and (Get-Content -LiteralPath (Join-Path $script:Fx.Install 'NLBE-Bot.dll') -Raw) -ne '1.0.0') { $script:FilesChangedWhileRunning = $true }
+			$running
+		}
 		Mock Get-CurrentTime { $script:Clock }
 		Mock Start-Sleep { $script:Clock = $script:Clock.AddSeconds($Seconds) }
 		Mock Get-FileProductVersion { (Get-Content -LiteralPath $Path -Raw).Trim() }
@@ -204,6 +215,20 @@ Describe 'Invoke-DeployMain' {
 			(Get-SavedState).failedVersions | Should -BeNullOrEmpty
 			Get-DeployLogText | Should -Match 'Deployment of v1.0.5 finished'
 			Test-Path (Join-Path $script:Fx.State 'work') | Should -BeFalse
+		}
+
+		It 'waits until the process of the stopped service has exited before it replaces the files' {
+			# Arrange.
+			$script:ProcessLingers = 3
+
+			# Act.
+			$exit = Invoke-DeployMain
+
+			# Assert.
+			$exit | Should -Be 0
+			Should -Invoke Test-ProcessRunning -Times 4 -Exactly -ParameterFilter { $Id -eq 4242 }
+			$script:FilesChangedWhileRunning | Should -BeFalse
+			(Get-Content -LiteralPath (Join-Path $script:Fx.Install 'NLBE-Bot.dll') -Raw) | Should -Be '1.0.5'
 		}
 
 		It 'verifies the attestation of the package with gh, without credentials' {
@@ -568,6 +593,37 @@ Describe 'Invoke-DeployMain' {
 			(Get-Content -LiteralPath (Join-Path $script:Fx.Install 'NLBE-Bot.dll') -Raw) | Should -Be '1.0.0'
 			Test-Path $script:Fx.Backup | Should -BeTrue
 			@(Get-ChildItem $script:Fx.Backup).Count | Should -Be 0
+			$script:Service.Calls | Should -Be @('stop', 'start')
+		}
+
+		It 'does not touch the files when the process of the stopped service does not exit' {
+			# Arrange.
+			$script:ProcessHangs = $true
+
+			# Act.
+			$exit = Invoke-DeployMain
+
+			# Assert.
+			$exit | Should -Be 3
+			(Get-DeployStatusFile).reason | Should -Be 'install-failed'
+			(Get-Content -LiteralPath (Join-Path $script:Fx.Install 'NLBE-Bot.dll') -Raw) | Should -Be '1.0.0'
+			@(Get-ChildItem $script:Fx.Backup).Count | Should -Be 0
+			Get-DeployLogText | Should -Match 'its process 4242 has not exited'
+			$script:Service.Calls | Should -Be @('stop', 'start')
+		}
+
+		It 'keeps the refusal when the service cannot be started again after a failed stop' {
+			# Arrange.
+			$script:StopHangs = $true
+			$script:StartThrowsTimes = 1
+
+			# Act.
+			$exit = Invoke-DeployMain
+
+			# Assert.
+			$exit | Should -Be 3
+			(Get-DeployStatusFile).reason | Should -Be 'install-failed'
+			Get-DeployLogText | Should -Match 'The service could not be started again: .*The service cannot be started\.'
 		}
 	}
 
@@ -893,6 +949,8 @@ Describe 'the service and the log' {
 		$script:Service | Add-Member -MemberType ScriptMethod -Name Start -Value { $this.Calls.Add('start') }
 		$script:Service | Add-Member -MemberType ScriptMethod -Name WaitForStatus -Value { param($Status, $Timeout) }
 		Mock Get-ServiceObject { $script:Service }
+		Mock Get-ServiceProcessId { 0 }
+		Mock Test-ProcessRunning { $true }
 	}
 
 	It 'does not stop a service that is already stopped' {
@@ -911,6 +969,15 @@ Describe 'the service and the log' {
 		# Act and assert.
 		Invoke-ServiceStop | Should -BeTrue
 		$script:Service.Calls | Should -BeNullOrEmpty
+	}
+
+	It 'does not wait for a process when the service has none' {
+		# Arrange.
+		$script:Service.Status = 'StopPending'
+
+		# Act and assert.
+		Invoke-ServiceStop | Should -BeTrue
+		Should -Invoke Test-ProcessRunning -Times 0 -Exactly
 	}
 
 	It 'does not start a service that is running or starting' {
@@ -1000,6 +1067,21 @@ Describe 'the wrappers around the machine' {
 	It 'cannot find a service that does not exist' {
 		# Act and assert.
 		{ Get-ServiceObject } | Should -Throw
+	}
+
+	It 'reports no process for a service that does not exist' -Skip:(-not $IsWindows) {
+		# Act and assert.
+		Get-ServiceProcessId | Should -Be 0
+	}
+
+	It 'tells whether a process runs' {
+		# Arrange.
+		$exited = Start-Process -FilePath $script:PwshPath -ArgumentList '-NoProfile', '-Command', 'exit' -PassThru
+		$exited.WaitForExit()
+
+		# Act and assert.
+		Test-ProcessRunning $PID | Should -BeTrue
+		Test-ProcessRunning $exited.Id | Should -BeFalse
 	}
 
 	It 'turns the paths of a replacement plan into paths of this platform' {

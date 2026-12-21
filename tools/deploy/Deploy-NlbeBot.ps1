@@ -108,6 +108,18 @@ function Get-ServiceObject {
 	return Get-Service -Name $ServiceName -ErrorAction Stop
 }
 
+function Get-ServiceProcessId {
+	<# The ID of the service's process from the service control manager (0 when it has none); needs only the right to query the service. #>
+	$service = Get-CimInstance -ClassName Win32_Service -Filter "Name='$($ServiceName -replace "'", "\'")'" -ErrorAction Stop
+	return [int] $service.ProcessId
+}
+
+function Test-ProcessRunning {
+	<# Whether a process with this ID exists; lists processes without opening one, so it works for a process of another account. #>
+	param([int] $Id)
+	return [bool] (Get-Process -Id $Id -ErrorAction SilentlyContinue)
+}
+
 function Get-FileProductVersion {
 	param([string] $Path)
 	return [Diagnostics.FileVersionInfo]::GetVersionInfo($Path).ProductVersion
@@ -197,12 +209,29 @@ function Wait-ServiceStatus {
 	}
 }
 
+function Wait-ProcessExit {
+	param([int] $Id, [int] $Seconds)
+	$deadline = (Get-CurrentTime).AddSeconds($Seconds)
+	while (Test-ProcessRunning $Id) {
+		if ((Get-CurrentTime) -ge $deadline) { return $false }
+		Start-Sleep -Seconds 1
+	}
+	return $true
+}
+
 function Invoke-ServiceStop {
+	<# Stops the service and waits until its process has exited: Windows reports the service as stopped just before that, while the process still holds the program files. #>
 	$service = Get-ServiceObject
 	if ($service.Status -eq 'Stopped') { return $true }
+	$processId = Get-ServiceProcessId
 	Write-DeployLog Information "Stopping service $ServiceName."
 	if ($service.Status -ne 'StopPending') { $service.Stop() }
-	return (Wait-ServiceStatus -Status 'Stopped' -Seconds 60)
+	if (-not (Wait-ServiceStatus -Status 'Stopped' -Seconds 60)) { return $false }
+	if ($processId -gt 0 -and -not (Wait-ProcessExit -Id $processId -Seconds 60)) {
+		Write-DeployLog Warning "The service $ServiceName is stopped, but its process $processId has not exited."
+		return $false
+	}
+	return $true
 }
 
 function Invoke-ServiceStart {
@@ -505,6 +534,8 @@ function Install-NewVersion {
 	param($Context)
 	if (-not (Invoke-ServiceStop)) {
 		Write-DeployLog Error 'The service did not stop in time; nothing was changed.'
+		try { Invoke-ServiceStart }
+		catch { Write-DeployLog Error "The service could not be started again: $($_.Exception.Message)" }
 		return Invoke-Refusal -Context $Context -Reason 'install-failed' -Message 'The service did not stop in time.'
 	}
 	$Context.Backup = Backup-ProgramFolder $Context.Installed
