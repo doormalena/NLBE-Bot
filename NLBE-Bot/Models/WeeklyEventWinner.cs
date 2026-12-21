@@ -12,6 +12,14 @@ internal class WeeklyEventWinner
 	}
 
 	/// <summary>
+	/// The winner's in-game player name, as in the weekly event; null in a state saved by older versions.
+	/// </summary>
+	public string? PlayerName
+	{
+		get; set;
+	}
+
+	/// <summary>
 	/// When the winner was asked to choose a tank, in UTC. A value that is not marked as UTC (as saved by older versions, in local time) is converted from local time.
 	/// </summary>
 	public DateTime LastEventDate
