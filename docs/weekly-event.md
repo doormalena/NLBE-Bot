@@ -6,7 +6,7 @@ The weekly event is an optional feature. It is only active when `NLBEBot:Feature
 
 ## In short
 
-Every week the server plays with one tank. Members post replays of that tank and compete for the best score in seven categories. The winner (most damage) chooses the tank of the next week by private message. If nobody chooses, or nobody took part, the bot picks a random tier 8 or tier 9 tech tree tank.
+Every week the server plays with one tank. Members post replays of that tank and compete for the best score in seven categories. The winner (most damage) chooses the tank of the next week by private message. If nobody chooses, or nobody took part, the bot picks a random tier VIII, IX or X tech tree tank.
 
 ```mermaid
 flowchart TD
@@ -112,24 +112,30 @@ flowchart TD
     stale --> pending{"Is someone still<br/>choosing a tank?"}
     pending -->|yes| wait(["Wait for the choice"])
     pending -->|no| rndStale["Random tank<br/>(no running event)"]
-    week -->|yes| msg["Bot Test: the event is over"]
-    msg --> part{"Anyone with a<br/>damage score?"}
+    week -->|yes| part{"Anyone with a<br/>damage score?"}
     part -->|no| rndNoOne["Random tank<br/>(no participants)"]
     part -->|yes| win["Announce the winner,<br/>ask them to choose"]
     win -->|could not ask| rndNr["Random tank<br/>(winner not reachable)"]
-    win -->|asked| done(["Wait for the choice"])
+    win -->|asked| done(["Bot Test: the event is over,<br/>the winner was asked;<br/>wait for the choice"])
 ```
 
 The winner is the player with the most damage. When an event ends, the bot:
 
-1. Posts in the Bot Test channel: `Het wekelijkse event met de **<tank>** is afgelopen.`
-2. Looks for the winner on the server by comparing the player name in the replay with the WoTB name in each member's nickname (`[CLAN] PlayerName`), ignoring case and escaping. Bots are skipped.
-3. Sends the winner a private message (see below).
-4. Congratulates the winner in the General channel, whether or not the private message could be sent:
+1. Looks for the winner on the server by comparing the player name in the replay with the WoTB name in each member's nickname (`[CLAN] PlayerName`), ignoring case and escaping. Bots are skipped.
+2. Sends the winner a private message (see below).
+3. Congratulates the winner in the General channel, whether or not the private message could be sent:
 
 > 🏆 **PlayerName** heeft het wekelijkse event met de **<tank>** gewonnen met maar liefst `2345` damage. Gefeliciteerd! 🎉
 
-When the private message was sent, this is added: `De winnaar mag nu de tank voor volgende week kiezen. Spannend!` In that case the Bot Test channel gets: `Winnaar van het wekelijkse event: **<username>**. Ik heb gevraagd een tank voor volgende week te kiezen.`
+When the private message was sent, this is added: `De winnaar mag nu de tank voor volgende week kiezen. Spannend!`
+
+The Bot Test channel gets one report per finished event: an embed in the information colour (grey), like the other Bot Test reports. Players are named by their in-game name, never by their Discord username. When the winner was asked:
+
+> **Wekelijks event afgelopen: <tank>**
+> Winnaar: **PlayerName** (@member) met `2345` damage.
+> Ik heb de winnaar gevraagd de tank voor volgende week te kiezen, uiterlijk dinsdag 22 december 08:00.
+
+The mention in an embed does not notify the member. When nobody took part, or the winner could not be reached, the report has the same title, with the reason and the random tank (see [the random tank](#nobody-chooses-the-random-tank)).
 
 If the winner is not on the server (or the General channel is missing), nothing is announced and the bot picks a tank itself. If the winner is found but the private message fails (typically because the member does not allow direct messages), the congratulation is posted without the last sentence and the bot picks a tank itself.
 
@@ -151,15 +157,15 @@ The time the winner was asked is saved in UTC (`WeeklyEventWinner.LastEventDate`
 
 ### The private message
 
-The bot sends the winner:
+The bot sends the winner, greeting them by their in-game name (the name in the event, not the Discord username):
 
-> Hoi @winner! 🎉
+> Hoi PlayerName! 🎉
 >
 > Gefeliciteerd, je hebt het wekelijkse event met de **<tank>** gewonnen met maar liefst **2345** damage!
 > Als winnaar mag jij de tank voor het volgende wekelijkse event kiezen. Stuur me gewoon de naam van de tank. Kan ik hem niet vinden, dan help ik je op weg.
 > Kies wel een tank die de afgelopen weken nog niet aan de beurt was.
 >
-> Je hebt tot dinsdag 08:00 de tijd; daarna kies ik zelf een willekeurige tier 8- of tier 9-tank. Succes met kiezen!
+> Je hebt tot dinsdag 08:00 de tijd; daarna kies ik zelf een willekeurige tier VIII-, IX- of X-tank. Succes met kiezen!
 
 Only the winner who was asked is answered; messages from others, and messages sent before the question, are ignored. Bots are ignored too, including the bot's own replies. The conversation works like this:
 
@@ -169,6 +175,7 @@ sequenceDiagram
     participant W as Winner
     participant B as Bot
     participant C as Weekly event channel
+    participant G as General and Bot Test
     J->>W: Private message with the question and the deadline
     W->>B: "Tiger"
     Note over B: Not an exact tank name:<br/>search all tank names containing the text
@@ -186,6 +193,7 @@ sequenceDiagram
     else
         B->>W: "Top keuze! 🎉 De **Tiger I** wordt de tank van het nieuwe wekelijkse event. Ik zet hem meteen klaar!"
         B->>C: New event message with the chosen tank
+        B->>G: Announcement of the chosen tank, and a report in Bot Test
     end
 ```
 
@@ -195,14 +203,21 @@ Things to know:
 - The list of tanks is the complete WoTB vehicle list. The bot only refuses a tank that was one of the last 4 weekly events (the same check as for the random pick, read from the event messages in the weekly event channel): `De **<tank>** was de afgelopen weken al aan de beurt. Kies je een andere tank? 🙂` The winner stays in the conversation and can choose again. Tier and premium status are not checked: the winner is free to choose.
 - When the vehicle list cannot be loaded: `Oeps, ik kan de lijst met tanks nu niet ophalen. Probeer het over een paar minuten nog eens!`
 - After a valid choice, the winner can no longer change it by private message; the winner is cleared so the conversation cannot start a second event.
-- When the event message cannot be posted, the winner gets `Oeps, het is me niet gelukt om het event met de **<tank>** te plaatsen. Geen zorgen, een moderator zet het voor je klaar!`, the Bot Test channel gets ``Ik kon het wekelijkse event met de **<tank>**, gekozen door <user>, niet plaatsen. Start het met `nlbe weekly <tank>`.`` and the error is logged (and alerted). The winner is cleared in that case too, so the deadline job does not start a random event on top of the one a moderator starts.
+- When the event message cannot be posted, the winner gets `Oeps, het is me niet gelukt om het event met de **<tank>** te plaatsen. Geen zorgen, een moderator zet het voor je klaar!`, the Bot Test channel gets a report in the warning colour (orange), ``Ik kon het wekelijkse event met de **<tank>**, gekozen door **<PlayerName>**, niet plaatsen. Start het met `nlbe weekly <tank>`.`` (the Discord username when the in-game name is unknown), and the error is logged (and alerted). The winner is cleared in that case too, so the deadline job does not start a random event on top of the one a moderator starts.
+- After the event message is posted, the General channel gets the announcement and Bot Test an information report (`**<PlayerName>** heeft de **<tank>** gekozen. Het nieuwe wekelijkse event is gestart.`):
+
+  > 🎯 **Nieuw wekelijks event: de <tank>!**
+  > **PlayerName** heeft deze tank gekozen als winnaar van vorige week.
+  > Speel deze week met de **<tank>**, stuur je replays in en pak de topscores. De winnaar mag de tank van volgende week kiezen. Veel succes! 💪
+
+  The in-game name is kept with the winner in `botstate.json` (`WeeklyEventWinner.PlayerName`). Without it (a moderator chose after `nlbe weekly`, or the winner was asked by an older version) the second line is left out and the report says `De **<tank>** is per privébericht gekozen.`. A failed post in General is logged as an error; the event is started anyway.
 - The event message is posted at once. The new event starts at the last weekly reset, so replays since that Monday already count.
 
 ### Nobody chooses: the random tank
 
 When the deadline passes without a choice, or when there is nobody to ask, the bot picks a tank at random (`StartRandomWeeklyEvent`):
 
-- tier 8 or tier 9, from the tech tree (premium tanks are excluded);
+- tier VIII, IX or X, from the tech tree (premium tanks are excluded);
 - not one of the tanks of the last 4 messages in the weekly event channel (the last 4 events).
 
 The bot posts the new event message in the weekly event channel and announces it in the General channel:
@@ -211,7 +226,7 @@ The bot posts the new event message in the weekly event channel and announces it
 > <reason> Daarom heb ik zelf een tank gekozen.
 > Speel deze week met de **<tank>**, stuur je replays in en pak de topscores. De winnaar mag de tank van volgende week kiezen. Veel succes! 💪
 
-The Bot Test channel gets `Nieuw wekelijks event gestart met een willekeurige tank: **<tank>**. <reason>`. When the reason is that the winner did not choose, the winner also gets a private message: `Hoi! Je hebt niet op tijd een tank gekozen, dus heb ik er zelf een uitgekozen: de **<tank>**. Geen zorgen, volgende keer beter! Veel plezier met het nieuwe event. 🎉`
+The Bot Test channel gets an information report: `<reason>` and `Nieuw wekelijks event gestart met een willekeurige tank: **<tank>**.`. Its title is `Wekelijks event afgelopen: <ended tank>` when an event just ended (no participants, winner not reachable), so that finished event gets one report; otherwise it is `Nieuw wekelijks event`. A report that cannot be posted is logged as a warning. When the reason is that the winner did not choose, the winner also gets a private message: `Hoi! Je hebt niet op tijd een tank gekozen, dus heb ik er zelf een uitgekozen: de **<tank>**. Geen zorgen, volgende keer beter! Veel plezier met het nieuwe event. 🎉`
 
 | Reason | When | Text shown |
 |---|---|---|
@@ -220,7 +235,7 @@ The Bot Test channel gets `Nieuw wekelijks event gestart met een willekeurige ta
 | Winner not reachable | Winner not on the server, or the private message failed | De winnaar van vorige week kon ik helaas niet bereiken. |
 | No running event | No event message, or the last event is stale | Het wekelijkse event lag een tijdje stil, maar het is terug! |
 
-A random pick is tried once. Whatever the outcome, the winner who was being asked is cleared, so a failure is reported and not retried on every heartbeat. When the vehicle list cannot be loaded, no tank is available, or the event message cannot be posted, the Bot Test channel gets this message and the error is logged (and alerted, see Discord alerts in [CLAUDE.md](../CLAUDE.md)):
+A random pick is tried once. Whatever the outcome, the winner who was being asked is cleared, so a failure is reported and not retried on every heartbeat. When the vehicle list cannot be loaded, no tank is available, or the event message cannot be posted, the Bot Test channel gets this report in the warning colour (orange), after the reason, and the error is logged (and alerted, see Discord alerts in [CLAUDE.md](../CLAUDE.md)):
 
 > Ik kon geen nieuw wekelijks event met een willekeurige tank starten. Start er een met `nlbe weekly <tank>`.
 
@@ -245,8 +260,8 @@ Mind these points:
 
 | Where | What |
 |---|---|
-| Bot Test | The event is over; the winner and that they were asked; a new random event; or that no random event could be started, or the winner's choice could not be posted, with the `nlbe weekly <tank>` hint |
-| General | The winner congratulation; the announcement of a random tank |
+| Bot Test | One report per event as an embed: the event that ended with the winner (in-game name) who was asked, or with the reason and the random tank; the tank the winner chose; in the warning colour, that no random event could be started or the winner's choice could not be posted, with the `nlbe weekly <tank>` hint |
+| General | The winner congratulation; the announcement of a random tank or of the tank the winner chose |
 | Winner (private) | The question; the answers in the conversation; the notice of a random pick |
 | Logs and alerts | Every step in `logs\`; errors (the event message cannot be read or posted, an error in the job) also appear as alerts in the alerts channel |
 
@@ -256,7 +271,7 @@ Mind these points:
 |---|---|
 | `NLBEBot:Features:WeeklyEvent` | Turns the whole feature on (default `false`) |
 | `NLBEBot:ChannelIds:WeeklyEvent` | The channel with the event messages (the bot needs View, Send, Embed Links and Read Message History) |
-| `NLBEBot:ChannelIds:General` | The winner and random tank announcements |
+| `NLBEBot:ChannelIds:General` | The winner, random tank and chosen tank announcements |
 | `NLBEBot:ChannelIds:BotTest` | Messages for moderators |
 | `NLBEBot:ChannelIds:ReplayResults` / `MasteryReplays` | Where replays are posted |
 

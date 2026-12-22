@@ -80,7 +80,7 @@ public class AnnounceWeeklyWinnerJobTests
 		await _job!.Execute(_guildMock, Reset.AddMinutes(1));
 
 		// Assert.
-		await channelMock.Received(1).SendMessageAsync("Het wekelijkse event met de **TestTank** is afgelopen.");
+		Assert.IsFalse(channelMock.ReceivedCalls().Any(), "The service reports the outcome in one message; the job posts nothing itself.");
 		await _weeklyEventServiceMock.Received(1).WeHaveAWinner(_guildMock, mostDmgItem, "TestTank");
 		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().StartRandomWeeklyEvent(default!, default);
 	}
@@ -102,7 +102,7 @@ public class AnnounceWeeklyWinnerJobTests
 		await _job!.Execute(_guildMock, Reset.AddMinutes(1));
 
 		// Assert.
-		await _weeklyEventServiceMock.Received(1).StartRandomWeeklyEvent(_guildMock, RandomTankReason.WinnerNotReachable);
+		await _weeklyEventServiceMock.Received(1).StartRandomWeeklyEvent(_guildMock, RandomTankReason.WinnerNotReachable, "TestTank");
 	}
 
 	[TestMethod]
@@ -118,7 +118,7 @@ public class AnnounceWeeklyWinnerJobTests
 
 		// Assert.
 		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().WeHaveAWinner(default!, default!, default!);
-		await _weeklyEventServiceMock.Received(1).StartRandomWeeklyEvent(_guildMock, RandomTankReason.NoParticipants);
+		await _weeklyEventServiceMock.Received(1).StartRandomWeeklyEvent(_guildMock, RandomTankReason.NoParticipants, "TestTank");
 		VerifyLogged(LogLevel.Information, "Weekly event with the TestTank finished without participants; the next tank is picked at random.");
 	}
 

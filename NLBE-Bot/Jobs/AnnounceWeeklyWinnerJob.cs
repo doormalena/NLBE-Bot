@@ -86,7 +86,7 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 		{
 			_botState.LastWeeklyWinnerAnnouncement = now;
 
-			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel bottestChannel))
+			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel _))
 			{
 				_logger.LogError("Weekly winner not announced: the Bot Test channel {ChannelId} is missing. It is not retried this week.", _options.ChannelIds.BotTest);
 				return;
@@ -114,13 +114,12 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 				return;
 			}
 
-			await bottestChannel.SendMessageAsync("Het wekelijkse event met de **" + weeklyEvent.Tank + "** is afgelopen.");
 			WeeklyEventItem? weeklyEventItemMostDMG = weeklyEvent.WeeklyEventItems.Find(weeklyEventItem => weeklyEventItem.WeeklyEventType == WeeklyEventType.Most_damage);
 
 			if (weeklyEventItemMostDMG == null || string.IsNullOrEmpty(weeklyEventItemMostDMG.Player))
 			{
 				_logger.LogInformation("Weekly event with the {TankName} finished without participants; the next tank is picked at random.", weeklyEvent.Tank);
-				await _weeklyEventService.StartRandomWeeklyEvent(guild, RandomTankReason.NoParticipants);
+				await _weeklyEventService.StartRandomWeeklyEvent(guild, RandomTankReason.NoParticipants, weeklyEvent.Tank);
 				return;
 			}
 
@@ -128,7 +127,7 @@ internal class AnnounceWeeklyWinnerJob(IWeeklyEventService weeklyEventService,
 
 			if (!await _weeklyEventService.WeHaveAWinner(guild, weeklyEventItemMostDMG, weeklyEvent.Tank))
 			{
-				await _weeklyEventService.StartRandomWeeklyEvent(guild, RandomTankReason.WinnerNotReachable);
+				await _weeklyEventService.StartRandomWeeklyEvent(guild, RandomTankReason.WinnerNotReachable, weeklyEvent.Tank);
 			}
 		}
 		catch (Exception ex)

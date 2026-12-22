@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.EventHandlers;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
@@ -407,8 +408,44 @@ public class MessageEventHandlerTests
 
 		// Assert
 		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("niet gelukt") && s.Contains("moderator")));
-		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("**Panther**") && s.Contains(Constants.Prefix + "weekly Panther")));
+		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Title == "Wekelijks event niet geplaatst: Panther" &&
+																					 e.Description.Contains("gekozen door **PlayerOne**") &&
+																					 e.Description.Contains(Constants.Prefix + "weekly Panther") &&
+																					 e.Inner.Color.Value.Value == MemberReport.WarningColor.Value));
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().AnnounceChosenTankAsync(default!, default!, default);
 		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), null, Arg.Any<Func<object, Exception?, string>>());
+		Assert.IsNull(botState.WeeklyEventWinner);
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_WeeklyEventDM_NamesTheUsernameInBotTest_WhenTheInGameNameIsUnknown()
+	{
+		// Arrange
+		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, IDiscordChannel botTestChannel) = ArrangeWinnerChoice("Panther");
+		botState.WeeklyEventWinner!.PlayerName = null;
+		msg.Author.Username.Returns("discord_user");
+		_weeklyEventServiceMock.CreateNewWeeklyEvent("Panther", weeklyEventChannel).Returns(false);
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains(@"gekozen door **discord\_user**")));
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_WeeklyEventDM_AnnouncesTheChosenTank_WithTheWinnersInGameName()
+	{
+		// Arrange
+		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, _) = ArrangeWinnerChoice("Panther");
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.StartsWith("Top keuze!") && s.Contains("**Panther**")));
+		await _weeklyEventServiceMock.Received(1).CreateNewWeeklyEvent("Panther", weeklyEventChannel);
+		await _weeklyEventServiceMock.Received(1).AnnounceChosenTankAsync(_guildMock!, "Panther", "PlayerOne");
 		Assert.IsNull(botState.WeeklyEventWinner);
 	}
 
@@ -433,7 +470,8 @@ public class MessageEventHandlerTests
 		botState.WeeklyEventWinner = new WeeklyEventWinner
 		{
 			UserId = 123,
-			LastEventDate = DateTime.UnixEpoch
+			LastEventDate = DateTime.UnixEpoch,
+			PlayerName = "PlayerOne"
 		};
 		_handler.Register(_discordClientMock, botState);
 
