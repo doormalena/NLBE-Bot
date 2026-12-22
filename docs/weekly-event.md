@@ -347,15 +347,13 @@ The nation icon in the details line of the tank card is an application emoji. Up
 | European | `nation_european` |
 | Other | `nation_other` |
 
-3. Copy the ID of each emoji (the portal shows it, or use the `<:name:id>` of the emoji) and put it in the configuration, by nation, in user secrets, `appsettings.{Environment}.json` or an environment variable (`NLBEBot__WeeklyEvent__NationEmojis__china`):
+3. Copy the ID of each emoji (the portal shows it in the list of emojis) and put it in the configuration, by nation. On the production server, put the IDs in the service's user secrets (`secrets.json` in the profile of the service account, next to the other settings). Do not put them in an `appsettings.Production.json` in the program folder: the updater removes every file that is not in the release package (only `botstate.json`, `deploy-status.json` and `logs\` are kept), so that file would be gone after the next update. Edit `secrets.json` in place as an administrator; don't copy or replace the file, or it loses its access list. The emoji IDs are not secret; user secrets is simply the configuration that survives an update. Add one flat key per nation, like the existing keys:
 
 ```json
-"WeeklyEvent": {
-	"NationEmojis": {
-		"china": 123456789012345678,
-		"ussr": 123456789012345679
-	}
-}
+"NLBEBot:WeeklyEvent:NationEmojis:china": "123456789012345678",
+"NLBEBot:WeeklyEvent:NationEmojis:ussr": "123456789012345679"
 ```
+
+On a development machine, `dotnet user-secrets set "NLBEBot:WeeklyEvent:NationEmojis:china" "123456789012345678" --project NLBE-Bot` does the same; an environment variable (`NLBEBot__WeeklyEvent__NationEmojis__china`) works too.
 
 The bot writes the emoji as `<:nation_china:123456789012345678>`; the name is only for readability, Discord uses the ID. A nation without an ID (or with ID `0`) shows its flag emoji, so the icons can be added one at a time. The settings reload while the bot runs.
