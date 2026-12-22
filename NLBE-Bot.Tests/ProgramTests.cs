@@ -167,6 +167,22 @@ public class ProgramTests
 	}
 
 	[TestMethod]
+	public void CreateHostBuilder_AddsTheEventLogThroughTheSafeWrapper_OnWindows()
+	{
+		if (!OperatingSystem.IsWindows())
+		{
+			Assert.Inconclusive("The Windows Event Log is only added on Windows.");
+		}
+
+		// Act.
+		using IHost host = Program.CreateHostBuilder([]).Build();
+		ILoggerProvider[] providers = [.. host.Services.GetServices<ILoggerProvider>()];
+
+		// Assert.
+		Assert.HasCount(1, providers.OfType<SafeEventLogLoggerProvider>());
+		Assert.IsFalse(providers.Any(p => p.GetType().Name == "EventLogLoggerProvider"), "A failing Event Log write must not reach the caller.");
+	}
+	[TestMethod]
 	public void Run_LogsFatalErrorToTheLogFileAndReturnsOne_WhenTheHostFails()
 	{
 		// Arrange.
