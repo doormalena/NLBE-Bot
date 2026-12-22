@@ -718,14 +718,15 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 			return;
 		}
 
+		WeeklyEventChoice choice = _botState!.WeeklyEventWinner!.AskedByModerator ? WeeklyEventChoice.Moderator : WeeklyEventChoice.Winner;
 		// The winner is cleared before posting: a second message cannot start a second event, and a failed post is left to a moderator instead of a random tank on top of it.
-		string? playerName = _botState!.WeeklyEventWinner?.PlayerName;
+		string? playerName = _botState.WeeklyEventWinner.PlayerName;
 		_botState.WeeklyEventWinner = null;
 		await channel.SendMessageAsync("Top keuze! \uD83C\uDF89 De **" + chosenTank + "** wordt de tank van het nieuwe wekelijkse event. Ik zet hem meteen klaar!");
 
 		if (await _weeklyEventService.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel))
 		{
-			await _weeklyEventService.AnnounceChosenTankAsync(guild, chosenTank, playerName);
+			await _weeklyEventService.AnnounceNewWeeklyEventAsync(guild, chosenTank, choice, playerName);
 			return;
 		}
 

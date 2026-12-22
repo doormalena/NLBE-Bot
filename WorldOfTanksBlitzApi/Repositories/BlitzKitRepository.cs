@@ -49,6 +49,19 @@ public sealed class BlitzKitRepository(IBlitzKitConnection connection, TimeProvi
 		return vehicle;
 	}
 
+	public async Task<WotbVehicle?> FindVehicleAsync(long tankId)
+	{
+		Dictionary<long, WotbVehicle>? vehicles = await GetVehiclesAsync();
+
+		if (vehicles != null && vehicles.TryGetValue(tankId, out WotbVehicle? vehicle))
+		{
+			return vehicle;
+		}
+
+		_logger.LogDebug("Tank {TankId} is not in the BlitzKit tank definitions.", tankId);
+		return null;
+	}
+
 	public void Dispose()
 	{
 		_loadLock.Dispose();

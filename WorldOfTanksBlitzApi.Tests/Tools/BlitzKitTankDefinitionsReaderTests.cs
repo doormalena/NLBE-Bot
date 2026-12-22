@@ -35,6 +35,24 @@ public class BlitzKitTankDefinitionsReaderTests
 	}
 
 	[TestMethod]
+	[DataRow(0, false, false, DisplayName = "Tech tree")]
+	[DataRow(1, true, false, DisplayName = "Premium")]
+	[DataRow(2, false, true, DisplayName = "Collector")]
+	public void Read_ReturnsTheSlugAndTheTypeOfTheTank(int tankType, bool premium, bool collector)
+	{
+		// Arrange.
+		byte[] data = Definitions(Tank(10033, "wz-132a", "china", Locales(("en", "WZ-132A")), tier: 9, tankClass: 0, tankType: tankType));
+
+		// Act.
+		Dictionary<long, WotbVehicle> result = BlitzKitTankDefinitionsReader.Read(data);
+
+		// Assert.
+		Assert.AreEqual("wz-132a", result[10033].Slug);
+		Assert.AreEqual(premium, result[10033].IsPremium);
+		Assert.AreEqual(collector, result[10033].IsCollector);
+	}
+	[TestMethod]
+
 	[DataRow(2, "heavyTank")]
 	[DataRow(3, "AT-SPG")]
 	[DataRow(9, "")]
@@ -147,10 +165,10 @@ public class BlitzKitTankDefinitionsReaderTests
 		return [.. tanks.SelectMany(tank => LengthDelimited(1, [.. Varint(1, (ulong) IdOf(tank)), .. LengthDelimited(2, tank)]))];
 	}
 
-	private static byte[] Tank(int id, string slug, string nation, byte[] name, int tier, int tankClass)
+	private static byte[] Tank(int id, string slug, string nation, byte[] name, int tier, int tankClass, int tankType = 0)
 	{
 		return [.. Varint(1, (ulong) id), .. LengthDelimited(2, Encoding.UTF8.GetBytes(slug)), .. LengthDelimited(11, Encoding.UTF8.GetBytes(nation)),
-			.. LengthDelimited(12, name), .. Varint(16, (ulong) tier), .. Varint(17, (ulong) tankClass)];
+			.. LengthDelimited(12, name), .. Varint(13, (ulong) tankType), .. Varint(16, (ulong) tier), .. Varint(17, (ulong) tankClass)];
 	}
 
 	/// <summary>

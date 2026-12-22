@@ -397,6 +397,36 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
+	[DataRow(false, "Winner", DisplayName = "Chosen by the winner")]
+	[DataRow(true, "Moderator", DisplayName = "Chosen by a moderator who took over")]
+	public async Task HandleDirectMessage_WeeklyEventDM_AnnouncesTheNewEventInGeneral_WhenTheEventWasPosted(bool askedByModerator, string choiceName)
+	{
+		// Arrange
+		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, _, _) = ArrangeWinnerChoice("Panther");
+		botState.WeeklyEventWinner!.AskedByModerator = askedByModerator;
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await _weeklyEventServiceMock.Received(1).AnnounceNewWeeklyEventAsync(_guildMock!, "Panther", Enum.Parse<WeeklyEventChoice>(choiceName), "PlayerOne");
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_WeeklyEventDM_DoesNotAnnounceTheEvent_WhenTheEventCannotBePosted()
+	{
+		// Arrange
+		(_, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, _) = ArrangeWinnerChoice("Panther");
+		_weeklyEventServiceMock.CreateNewWeeklyEvent("Panther", weeklyEventChannel).Returns(false);
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().AnnounceNewWeeklyEventAsync(default!, default!, default, default);
+	}
+
+	[TestMethod]
 	public async Task HandleDirectMessage_WeeklyEventDM_TellsWinnerAndBotTest_WhenTheEventCannotBePosted()
 	{
 		// Arrange
@@ -412,7 +442,7 @@ public class MessageEventHandlerTests
 																					 e.Description.Contains("gekozen door **PlayerOne**") &&
 																					 e.Description.Contains(Constants.Prefix + "weekly Panther") &&
 																					 e.Inner.Color.Value.Value == MemberReport.WarningColor.Value));
-		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().AnnounceChosenTankAsync(default!, default!, default);
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().AnnounceNewWeeklyEventAsync(default!, default!, default, default);
 		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), null, Arg.Any<Func<object, Exception?, string>>());
 		Assert.IsNull(botState.WeeklyEventWinner);
 	}
@@ -445,7 +475,7 @@ public class MessageEventHandlerTests
 		// Assert
 		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.StartsWith("Top keuze!") && s.Contains("**Panther**")));
 		await _weeklyEventServiceMock.Received(1).CreateNewWeeklyEvent("Panther", weeklyEventChannel);
-		await _weeklyEventServiceMock.Received(1).AnnounceChosenTankAsync(_guildMock!, "Panther", "PlayerOne");
+		await _weeklyEventServiceMock.Received(1).AnnounceNewWeeklyEventAsync(_guildMock!, "Panther", WeeklyEventChoice.Winner, "PlayerOne");
 		Assert.IsNull(botState.WeeklyEventWinner);
 	}
 
