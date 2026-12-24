@@ -7,6 +7,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.EventLog;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.EventHandlers;
@@ -23,7 +24,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
-using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi;
 using WorldOfTanksBlitzApi.Interfaces;
@@ -61,6 +62,17 @@ public static class Program
 		}
 	}
 
+	[SupportedOSPlatform("windows")]
+	private static void AddSafeEventLog(ILoggingBuilder logging)
+	{
+		logging.Services.AddSingleton<ILoggerProvider>(provider =>
+		{
+			Serilog.Core.Logger fileLogger = provider.GetRequiredService<Serilog.Core.Logger>();
+			return new SafeEventLogLoggerProvider(new EventLogLoggerProvider(provider.GetRequiredService<IOptions<EventLogSettings>>()),
+				ex => fileLogger.Warning(ex, "Could not write to the Windows Event Log; its entries are dropped until it is available again."));
+		});
+	}
+
 	internal static IHostBuilder CreateHostBuilder(string[] args)
 	{
 		return Host.CreateDefaultBuilder(args)
@@ -87,11 +99,15 @@ public static class Program
 				// Not AddSerilog: it adds a Trace filter for this provider that overrides every Logging:LogLevel rule, so
 				// DSharpPlus Trace (including the gateway login with the bot token) would reach the log files.
 				string contentRootPath = hostContext.HostingEnvironment.ContentRootPath;
-				logging.Services.AddSingleton<ILoggerProvider>(_ => new SerilogLoggerProvider(CreateFileLogger(contentRootPath), dispose: true));
+				// One file logger, also used by the Event Log provider to note that the Event Log is unavailable; the container disposes it.
+				logging.Services.AddSingleton(_ => CreateFileLogger(contentRootPath));
+				logging.Services.AddSingleton<ILoggerProvider>(provider => new SerilogLoggerProvider(provider.GetRequiredService<Serilog.Core.Logger>()));
 
-				if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+				if (OperatingSystem.IsWindows())
 				{
-					logging.AddEventLog();
+					// Not AddEventLog: a failing write (the Event Log service stops before the bot when Windows shuts down) would throw
+					// to the code that logged. The wrapper drops the entry and notes the first failure in the log files.
+					AddSafeEventLog(logging);
 				}
 
 				// Errors are also posted in Discord (see NLBEBot:Alerts); DiscordAlertService does the posting.
