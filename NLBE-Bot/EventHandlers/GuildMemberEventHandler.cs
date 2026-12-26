@@ -484,7 +484,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 			EmbedOptions embedOptions = new()
 			{
-				Title = member.Username + " heeft de server verlaten",
+				Title = InGameName.Format(member) + " heeft de server verlaten",
 				Fields = fields,
 			};
 
@@ -594,7 +594,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			return;
 		}
 
-		await botTestChannel.SendMessageAsync($"{DiscordAdminMention} **{member.Username}** (lid sinds {member.JoinedAt:dd-MM-yyyy}) heeft niet binnen {_options.NewPlayerWaitTimeInDays} dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer het recht Kick Members en de positie van de rol van de bot). Verwijder dit lid handmatig.");
+		await botTestChannel.SendMessageAsync($"{DiscordAdminMention} **{InGameName.Format(member)}** (lid sinds {member.JoinedAt:dd-MM-yyyy}) heeft niet binnen {_options.NewPlayerWaitTimeInDays} dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer het recht Kick Members en de positie van de rol van de bot). Verwijder dit lid handmatig.");
 	}
 
 	/// <summary>

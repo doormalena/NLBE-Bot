@@ -883,7 +883,9 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 		if (botTestChannel != null)
 		{
-			string chooser = string.IsNullOrEmpty(playerName) ? author.Username.EscapeUserText().AdaptToChat() : WeeklyEventService.FormatPlayerName(playerName);
+			string chooser = string.IsNullOrEmpty(playerName)
+				? InGameName.Format(await guild.GetMemberAsync(author.Id), author.Id)
+				: InGameName.Format(playerName);
 			await botTestChannel.SendMessageAsync(WeeklyEventService.CreateReport("Wekelijks event niet geplaatst: " + chosenTank,
 				"Ik kon het wekelijkse event met de **" + chosenTank + "**, gekozen door **" + chooser + "**, niet plaatsen. Start het met `" + Constants.Prefix + "weekly " + chosenTank + "`.",
 				warning: true));

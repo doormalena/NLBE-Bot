@@ -210,7 +210,7 @@ flowchart TD
     roles --> noob{"Had the Noob role?<br/>(left during registration)"}
     noob -->|yes| clean["Clean the member's messages<br/>from the welcome channel"]
     noob -->|no| embed
-    clean --> embed["Embed in the old-members channel:<br/>'&lt;user&gt; heeft de server verlaten'<br/>Bijnaam, Gebruiker, GebruikersID, Rollen"]
+    clean --> embed["Embed in the old-members channel:<br/>'&lt;in-game name&gt; heeft de server verlaten'<br/>Bijnaam, Gebruiker, GebruikersID, Rollen"]
     embed --> done(["Done (Information log)"])
     embed -->|"no access (403)"| noAccess(["Warning: give the bot's role access<br/>to the old-members channel"])
 ```

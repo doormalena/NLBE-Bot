@@ -75,14 +75,6 @@ internal class WeeklyEventService(IUserService userService,
 	}
 
 	/// <summary>
-	/// The in-game player name of a weekly event entry, ready to show in a message.
-	/// </summary>
-	internal static string FormatPlayerName(string playerName)
-	{
-		return playerName.Replace(Constants.UNDERSCORE_REPLACEMENT_CHAR, '_').EscapeUserText().AdaptToChat();
-	}
-
-	/// <summary>
 	/// A weekly event report for the Bot Test channel: an embed in the information colour, or the warning colour when a
 	/// moderator has to act.
 	/// </summary>
@@ -156,7 +148,7 @@ internal class WeeklyEventService(IUserService userService,
 
 		_logger.LogInformation("Weekly event winner {PlayerName} matched to server member {Username}.", weeklyEventItemMostDMG.Player, winner.Username);
 		DateTime now = DateTime.UtcNow;
-		string player = FormatPlayerName(weeklyEventItemMostDMG.Player);
+		string player = InGameName.Format(weeklyEventItemMostDMG.Player);
 		bool privateMessageSent = await AskWinnerToChooseAsync(winner, weeklyEventItemMostDMG, tank, now);
 
 		try
@@ -205,7 +197,7 @@ internal class WeeklyEventService(IUserService userService,
 	{
 		try
 		{
-			await winner.SendMessageAsync("Hoi " + FormatPlayerName(weeklyEventItemMostDMG.Player) + "! 🎉\n\n" +
+			await winner.SendMessageAsync("Hoi " + InGameName.Format(weeklyEventItemMostDMG.Player) + "! 🎉\n\n" +
 										  "Gefeliciteerd, je hebt het wekelijkse event met de **" + tank + "** gewonnen met maar liefst **" + weeklyEventItemMostDMG.Value + "** damage!\n" +
 										  "Als winnaar mag jij de tank voor het volgende wekelijkse event kiezen. Stuur me gewoon de naam van de tank. Kan ik hem niet vinden, dan help ik je op weg.\n" +
 										  "Kies wel een tank die de afgelopen weken nog niet aan de beurt was.\n\n" +
@@ -273,7 +265,7 @@ internal class WeeklyEventService(IUserService userService,
 	/// </summary>
 	public async Task AnnounceNewWeeklyEventAsync(IDiscordGuild guild, string tank, WeeklyEventChoice choice, string? playerName = null)
 	{
-		string chooser = choice == WeeklyEventChoice.Winner && !string.IsNullOrEmpty(playerName) ? "**" + FormatPlayerName(playerName) + "**" : string.Empty;
+		string chooser = choice == WeeklyEventChoice.Winner && !string.IsNullOrEmpty(playerName) ? "**" + InGameName.Format(playerName) + "**" : string.Empty;
 
 		if (!Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.General), _logger, "General channel", out IDiscordChannel generalChannel))
 		{
@@ -402,7 +394,7 @@ internal class WeeklyEventService(IUserService userService,
 
 			if (member != null)
 			{
-				await member.SendMessageAsync("Hoi! Je hebt niet op tijd een tank gekozen, dus heb ik er zelf een uitgekozen: de **" + tank + "**. " +
+				await member.SendMessageAsync("Hoi " + InGameName.Format(member) + "! Je hebt niet op tijd een tank gekozen, dus heb ik er zelf een uitgekozen: de **" + tank + "**. " +
 											  "Geen zorgen, volgende keer beter! Veel plezier met het nieuwe event. 🎉");
 			}
 		}

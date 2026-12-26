@@ -118,7 +118,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			[
 				new EmbedField { Name = "Type", Value = type.AdaptToChat(), Inline = true },
 				new EmbedField { Name = "Wanneer?", Value = wanneer.AdaptToChat(), Inline = true },
-				new EmbedField { Name = "Organisator", Value = organiser.DisplayName.AdaptToChat(), Inline = true }
+				new EmbedField { Name = "Organisator", Value = InGameName.Format(organiser), Inline = true }
 			],
 			Emojis = [.. tiers.Select(tier => GetRequiredEmoji(Emoj.GetName(Convert.ToInt32(tier))))]
 		};
@@ -352,21 +352,21 @@ internal class BotCommands(IDiscordClient discordClient,
 
 			foreach (Tuple<ulong, string> participant in participants)
 			{
-				sb.AppendLine(participant.Item2);
+				sb.AppendLine(InGameName.Format(participant.Item2));
 			}
 
 			embedFields.Add(new EmbedField
 			{
 				Inline = true,
 				Name = "Alle deelnemers (" + participants.Count + "):",
-				Value = sb.ToString().AdaptToChat()
+				Value = sb.ToString()
 			});
 		}
 
 		EmbedOptions embedOptions = new()
 		{
 			Title = "Teams",
-			Description = "Organisator: " + tiers[0].Organisator,
+			Description = "Organisator: " + InGameName.Format(tiers[0].Organisator),
 			Fields = embedFields,
 		};
 
@@ -389,7 +389,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	/// <summary>
-	/// The current display name of a participant, or the stored name when the participant left the server.
+	/// The current in-game name of a participant, or the stored name when the participant left the server.
 	/// </summary>
 	private async Task<string> GetParticipantName(IDiscordGuild guild, Tier tier, Tuple<ulong, string> user)
 	{
@@ -406,7 +406,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 			if (member != null && !string.IsNullOrEmpty(member.DisplayName))
 			{
-				name = member.DisplayName;
+				name = InGameName.Format(member);
 			}
 		}
 		catch (Exception ex)
@@ -644,7 +644,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			Emojis = [GetRequiredEmoji(":thumbsup:"), GetRequiredEmoji(":thinking:"), GetRequiredEmoji(":thumbsdown:")],
 			Author = new DiscordEmbedBuilder.EmbedAuthor
 			{
-				Name = caller.DisplayName,
+				Name = InGameName.Of(caller),
 				IconUrl = caller.AvatarUrl
 			},
 		};
@@ -2374,13 +2374,13 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			string deadline = WeeklyEventService.GetChoiceDeadline(pending.LastEventDate).ToString("dddd HH:mm", CultureInfo.GetCultureInfo("nl-NL"));
 			IDiscordMember? chooser = await ctx.Guild.GetMemberAsync(pending.UserId);
-			string chooserName = chooser?.DisplayName ?? "Een ander lid";
+			string chooserName = chooser != null ? InGameName.Format(chooser) : "Een ander lid";
 			_logger.LogInformation("Weekly event tank not asked: member {UserId} is still choosing until {Deadline}.", pending.UserId, deadline);
 			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + chooserName + "** is nog bezig met het kiezen van de tank, tot " + deadline + ". Wacht tot die keuze gemaakt is, of start het event met `" + Constants.Prefix + "weekly <tank>`.");
 			return false;
 		}
 
-		await caller.SendMessageAsync("Hoi! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank. \uD83D\uDE80"); //deze triggert OOK het dmchannelcreated event
+		await caller.SendMessageAsync("Hoi " + InGameName.Format(caller) + "! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank. \uD83D\uDE80"); //deze triggert OOK het dmchannelcreated event
 		_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = caller.Id, LastEventDate = DateTime.UtcNow, AskedByModerator = true };
 		_logger.LogInformation("Asked {Username} by private message which tank to use for the next weekly event.", caller.Username);
 		return true;

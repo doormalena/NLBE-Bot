@@ -447,7 +447,7 @@ public class WeeklyEventServiceTests
 	public async Task StartRandomWeeklyEvent_TellsTheWinner_WhenTheWinnerDidNotChoose()
 	{
 		// Arrange.
-		IDiscordMember winner = Member(10, "Winner");
+		IDiscordMember winner = Member(10, "[TAG] Winner");
 		_guildMock!.GetMemberAsync(10).Returns(winner);
 		_botStateMock!.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 10, LastEventDate = DateTime.Now.AddDays(-1) });
 		SetupVehicles(Vehicle(1, "Tiger II", tier: 8));
@@ -458,7 +458,7 @@ public class WeeklyEventServiceTests
 
 		// Assert.
 		Assert.IsTrue(started);
-		await winner.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("niet op tijd een tank gekozen") && s.Contains("**Tiger II**")));
+		await winner.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith("Hoi Winner! ") && s.Contains("niet op tijd een tank gekozen") && s.Contains("**Tiger II**")));
 		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("niet op tijd een tank gekozen")), Arg.Any<IDiscordEmbed>());
 	}
 

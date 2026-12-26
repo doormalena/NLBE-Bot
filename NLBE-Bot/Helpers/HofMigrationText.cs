@@ -48,7 +48,7 @@ internal static class HofMigrationText
 			$"- {item.Entry.Speler.EscapeUserText().AdaptToChat()}: {item.Entry.Tank} (tier {item.Entry.Tier}), {item.Entry.Damage} dmg → plaats {item.Position}"));
 		sb.AppendLine($"Gemiste replays: **{restore.UploadsProcessed} controleren**, {restore.UploadsSkipped} overslaan (geen NLBE-lid meer).");
 		AppendList(sb, restore.MissedUploads.Select(upload =>
-			$"- {upload.Username.AdaptToChat()}, {upload.Posted:dd-MM-yyyy HH:mm}: {ReplayFile.CleanFileName(upload.FileName).EscapeUserText().AdaptToChat()}"));
+			$"- {InGameName.Format(upload.PlayerName)}, {upload.Posted:dd-MM-yyyy HH:mm}: {ReplayFile.CleanFileName(upload.FileName).EscapeUserText().AdaptToChat()}"));
 
 		if (restore.UploadsProcessed > 0)
 		{

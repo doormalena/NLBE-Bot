@@ -448,19 +448,24 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleDirectMessage_WeeklyEventDM_NamesTheUsernameInBotTest_WhenTheInGameNameIsUnknown()
+	[DataRow("[TAG] Player_One", @"Player\_One", DisplayName = "On the server")]
+	[DataRow(null, @"Onbekend lid \(123\)", DisplayName = "No longer on the server")]
+	public async Task HandleDirectMessage_WeeklyEventDM_NamesTheMemberInBotTest_WhenTheWinnersNameWasNotSaved(string? displayName, string expectedName)
 	{
 		// Arrange
 		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, IDiscordChannel botTestChannel) = ArrangeWinnerChoice("Panther");
 		botState.WeeklyEventWinner!.PlayerName = null;
 		msg.Author.Username.Returns("discord_user");
+		IDiscordMember? member = displayName == null ? null : Substitute.For<IDiscordMember>();
+		member?.DisplayName.Returns(displayName);
+		_guildMock!.GetMemberAsync(123).Returns(member);
 		_weeklyEventServiceMock.CreateNewWeeklyEvent("Panther", weeklyEventChannel).Returns(false);
 
 		// Act
 		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
 
 		// Assert
-		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains(@"gekozen door **discord\_user**")));
+		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains("gekozen door **" + expectedName + "**")));
 	}
 
 	[TestMethod]

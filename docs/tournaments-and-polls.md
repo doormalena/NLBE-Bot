@@ -49,7 +49,7 @@ nlbe tournament "<type>" "<when>" <tier> [<tier> ...]
 
 Example: `nlbe tournament "" "Morgen 20u" 6 8 10` announces a Quick Tournament with sign-up for tier 6, 8 and 10.
 
-The bot posts an embed titled `Toernooi` in the sign-up channel, with `@everyone` in the message. The embed has the fields `Type`, `Wanneer?` and `Organisator` (the display name of whoever ran the command). The bot adds one reaction per tier (:six:, :eight:, :keycap_ten:, and so on). These reactions are the sign-up buttons, and they also decide which tiers count: a tier without a bot reaction cannot be signed up for.
+The bot posts an embed titled `Toernooi` in the sign-up channel, with `@everyone` in the message. The embed has the fields `Type`, `Wanneer?` and `Organisator` (the in-game name of whoever ran the command). The bot adds one reaction per tier (:six:, :eight:, :keycap_ten:, and so on). These reactions are the sign-up buttons, and they also decide which tiers count: a tier without a bot reaction cannot be signed up for.
 
 The command answers in the channel where it was used when the input is wrong:
 
@@ -117,8 +117,8 @@ Examples: `nlbe teams` and `nlbe teams 1` show the latest tournament, `nlbe team
 
 The number counts all messages in the sign-up channel, not just announcements. The bot then does one of two things:
 
-- When the message was posted by the bot, it takes the log lines with the date of that message. It posts an embed titled `Teams` with the description `Organisator: <name>` and a field `Tier :six:` (and so on) for each tier, with a numbered list of the participants. With more than one tier, an extra field `Alle deelnemers (<n>):` lists every participant once, including the organiser. When nobody signed up, the bot posts no embed.
-- When the message was posted by someone else, it reads the reactions on that message instead of the log, and shows them in the same embed, with the author of the message as organiser. When there are no tier reactions, the bot posts no embed. A member who signed up in more than one tier is marked in each of those tiers: a name in `code` format when the member is in exactly two tiers, **bold** when only in that tier, plain when in three or more. Then the stored display name is shown, not the current one.
+- When the message was posted by the bot, it takes the log lines with the date of that message. It posts an embed titled `Teams` with the description `Organisator: <name>` and a field `Tier :six:` (and so on) for each tier, with a numbered list of the participants by their in-game name. With more than one tier, an extra field `Alle deelnemers (<n>):` lists every participant once, including the organiser. When nobody signed up, the bot posts no embed.
+- When the message was posted by someone else, it reads the reactions on that message instead of the log, and shows them in the same embed, with the author of the message as organiser. When there are no tier reactions, the bot posts no embed. A member who signed up in more than one tier is marked in each of those tiers: a name in `code` format when the member is in exactly two tiers, **bold** when only in that tier, plain when in three or more. Then the stored name is shown, not the current one. Someone who reacted and left the server is shown as `Onbekend lid (<user ID>)`.
 
 Answers for wrong input:
 

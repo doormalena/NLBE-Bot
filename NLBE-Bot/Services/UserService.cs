@@ -130,6 +130,12 @@ internal class UserService(ILogger<UserService> logger,
 
 	public WotbPlayerNameInfo GetWotbPlayerNameFromDisplayName(string displayName)
 	{
+		return ParseDisplayName(displayName);
+	}
+
+	/// <inheritdoc cref="GetWotbPlayerNameFromDisplayName"/>
+	internal static WotbPlayerNameInfo ParseDisplayName(string displayName)
+	{
 		// Pattern: optional [CLAN] (with or without space), then player name
 		// Examples matched: "[TAG] Player", "[NLBE]John", "[] NoClanTagName", "NoClanTagName"
 		Match match = Regex.Match(displayName, @"^(?:\[(?<clan>[^\]]*)\]\s*)?(?<player>.+)$", RegexOptions.NonBacktracking);

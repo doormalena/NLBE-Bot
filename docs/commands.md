@@ -243,7 +243,7 @@ Sets the tank of the next weekly event, normally done by the winner of the previ
 - **Aliases:** none
 - **Arguments:**
   - `<tank name>`: starts a new event with that tank (name checked against the WoTB vehicle list, case ignored) in the weekly event channel at once, and clears a winner who was still choosing. An unknown name, or a failed post, is answered and not marked as done.
-  - none: the bot asks you by private message ("Hoi! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank.") and registers you as the one who chooses; your answer starts the event. Refused, naming the member and the deadline, while another member is still choosing.
+  - none: the bot asks you by private message ("Hoi PlayerName! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank.") and registers you as the one who chooses; your answer starts the event. Refused, naming the member and the deadline, while another member is still choosing.
 - **Who:** `Administrator`, `DiscordAdmin`
 - **Example:** `nlbe weekly Tiger II`
 
