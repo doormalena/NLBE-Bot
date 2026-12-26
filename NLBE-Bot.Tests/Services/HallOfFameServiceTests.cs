@@ -538,6 +538,66 @@ public class HallOfFameServiceTests
 	}
 
 	[TestMethod]
+	public async Task Handle_AddsReplayToTheOldMessageAndRenewsItsTitle_WhenTheTitleStillHasTheNumberEmoji()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500, player: "Bob"));
+		IDiscordMessage tier8 = CreateTierMessage(OldTierTitle(8), 2, ("Tiger II", [Entry("Alice", "a", 3000)]));
+		IDiscordMessage tier7 = CreateTierMessage(TierTitle(7), 3);
+		ArrangeHallOfFame(tier7, tier8, CreateTierMessage(OldTierTitle(9), 1));
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		string[] expectedPlayers = ["Alice", "Bob"];
+		CollectionAssert.AreEqual(expectedPlayers, ReadModifiedHallOfFame(tier8, 8).Single().Item2.Select(entry => entry.Speler).ToArray());
+		Assert.AreEqual("Tier VIII", GetModifiedEmbed(tier8).Title);
+		await tier7.DidNotReceiveWithAnyArgs().ModifyAsync(default(IDiscordEmbed)!);
+		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+	}
+
+	[TestMethod]
+	public async Task Handle_CreatesTheTierInOrder_WhenOldAndNewTitlesAreMixed()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500, player: "Bob"));
+		IDiscordMessage tier9 = CreateTierMessage(OldTierTitle(9), 1);
+		IDiscordMessage tier7 = CreateTierMessage(OldTierTitle(7), 2);
+		IDiscordMessage tier6 = CreateTierMessage(TierTitle(6), 3);
+		ArrangeHallOfFame(tier6, tier7, tier9);
+		IDiscordMessage newTier8 = CreateTierMessage(8, 2);
+		_hallOfFameChannelMock.GetMessageAsync(2).Returns(newTier8);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await tier7.Received(1).ModifyAsync(Arg.Is<IDiscordEmbed>(e => e!.Title == "Tier VIII"));
+		await tier9.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+		Assert.AreEqual("Bob", ReadModifiedHallOfFame(newTier8, 8).Single().Item2.Single().Speler);
+	}
+
+	[TestMethod]
+	public void GetTierMessages_ReturnsOnlyTheMessagesOfThatTier_ForOldAndNewTitles()
+	{
+		// Arrange. "Tier I" is also the start of "Tier II", "Tier IV" and "Tier IX".
+		List<IDiscordMessage> newMessages = [.. Enumerable.Range(1, 10).Select(tier => CreateTierMessage(tier, (ulong) tier))];
+		List<IDiscordMessage> oldMessages = [.. Enumerable.Range(1, 10).Select(tier => CreateTierMessage(OldTierTitle(tier), (ulong) (tier + 10)))];
+		List<IDiscordMessage> messages = [.. newMessages, .. oldMessages];
+
+		for (int tier = 1; tier <= 10; tier++)
+		{
+			// Act.
+			List<IDiscordMessage> result = _service.GetTierMessages(tier, messages);
+
+			// Assert.
+			IDiscordMessage[] expected = [oldMessages[tier - 1], newMessages[tier - 1]];
+			CollectionAssert.AreEqual(expected, result);
+		}
+	}
+
+	[TestMethod]
 	public async Task Handle_MovesLowerTiersDown_WhenTierMessageIsMissing()
 	{
 		// Arrange.
@@ -1158,6 +1218,22 @@ public class HallOfFameServiceTests
 	}
 
 	[TestMethod]
+	public async Task RestoreMissingEntries_ReadsARomanTier()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1);
+		ArrangeHallOfFame(tierMessage);
+		ArrangeMasteryReplays(CreateResult(ResultDescription("r1", 5000, 1).Replace("Tier: :eight:", "Tier: VIII"), BotJoinedAt.AddDays(1)));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, result!.Restored);
+	}
+
+	[TestMethod]
 	public async Task RestoreMissingEntries_ReadsTheTierEmoji_OfTheReleasedFormat()
 	{
 		// Arrange.
@@ -1725,7 +1801,15 @@ public class HallOfFameServiceTests
 		_hallOfFameChannelMock.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
 	}
 
-	private string TierTitle(int tier)
+	private static string TierTitle(int tier)
+	{
+		return TierText.Format(tier);
+	}
+
+	/// <summary>
+	/// The title the bot wrote before the Roman numerals, e.g. with the emoji of the number 9.
+	/// </summary>
+	private string OldTierTitle(int tier)
 	{
 		return "Tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier));
 	}
@@ -1735,11 +1819,16 @@ public class HallOfFameServiceTests
 		return $"[{player}]({ReplayBaseUrl}{replayId}) `{damage} dmg`";
 	}
 
-	private IDiscordMessage CreateTierMessage(int tier, ulong id, params (string Tank, string[] Entries)[] tanks)
+	private static IDiscordMessage CreateTierMessage(int tier, ulong id, params (string Tank, string[] Entries)[] tanks)
+	{
+		return CreateTierMessage(TierTitle(tier), id, tanks);
+	}
+
+	private static IDiscordMessage CreateTierMessage(string title, ulong id, params (string Tank, string[] Entries)[] tanks)
 	{
 		DiscordEmbedBuilder builder = new()
 		{
-			Title = TierTitle(tier),
+			Title = title,
 			Description = tanks.Length == 0 ? "Nog geen replays aan deze tier toegevoegd." : string.Empty
 		};
 

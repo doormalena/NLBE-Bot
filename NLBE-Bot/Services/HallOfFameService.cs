@@ -31,7 +31,6 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 {
 	private const int MaxFieldsPerEmbed = 15;
 	private const int HofMessageHistoryLimit = 100;
-	private const string TierTitlePrefix = "Tier ";
 	internal const string RetryableResult = "The Hall of Fame could not be changed; the replay is checked again later.";
 	private const string HallOfFameChannelName = "Hall Of Fame channel";
 
@@ -373,7 +372,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	{
 		List<IDiscordMessage> lowerTierMessages = [.. messagesNewestFirst
 			.Where(message => message.Embeds != null && message.Embeds.Count > 0)
-			.TakeWhile(message => GetTier(message) < tier)
+			.TakeWhile(message => GetTierOrZero(message) < tier)
 			.Reverse()];
 
 		_logger.LogInformation("Creating a Hall of Fame message for tier {Tier}; moving {MessageCount} lower tier message(s) down.", tier, lowerTierMessages.Count);
@@ -400,31 +399,14 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return await hallOfFameChannel.GetMessageAsync(newTierMessageId);
 	}
 
-	private int GetTier(IDiscordMessage message)
-	{
-		string emoji = message.Embeds[0].Title.Replace(TierTitlePrefix, string.Empty);
-		return Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(emoji));
-	}
-
 	private int GetTierOrZero(IDiscordMessage message)
 	{
-		string? title = message.Embeds is { Count: > 0 } ? message.Embeds[0].Title : null;
-
-		if (title == null || !title.StartsWith(TierTitlePrefix, StringComparison.Ordinal))
-		{
-			return 0;
-		}
-
-		return Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(title[TierTitlePrefix.Length..]));
+		return message.Embeds is { Count: > 0 } ? TierText.ReadTitle(message.Embeds[0].Title, _discordMessageUtils) : 0;
 	}
 
 	public List<IDiscordMessage> GetTierMessages(int tier, IReadOnlyList<IDiscordMessage> messages)
 	{
-		string tierEmoji = _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier))!.ToString();
-
-		return [.. messages
-			.Reverse()
-			.Where(message => message.Embeds != null && message.Embeds.Count > 0 && message.Embeds[0].Title.Contains(tierEmoji))];
+		return [.. messages.Reverse().Where(message => GetTierOrZero(message) == tier)];
 	}
 
 	public List<Tuple<string, List<TankHof>>> ConvertHOFMessageToTupleListAsync(IDiscordMessage message, int TIER)
@@ -510,7 +492,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 				newDiscEmbedBuilder.AddField(item.Item1, sb.ToString());
 			}
 
-			newDiscEmbedBuilder.Title = TierTitlePrefix + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier));
+			newDiscEmbedBuilder.Title = TierText.Format(tier);
 
 			IDiscordEmbed embed = new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
 			await message.ModifyAsync(embed);
@@ -776,7 +758,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	private async Task RestoreResult(IDiscordGuild guild, IDiscordMessage message, HofRestoreResult result, HofSnapshot snapshot)
 	{
 		ParsedReplayResult? parsed = (message.Embeds ?? [])
-			.Select(embed => ReplayResultParser.Parse(embed.Description, GetTierFromEmoji))
+			.Select(embed => ReplayResultParser.Parse(embed.Description, tier => TierText.Read(tier, _discordMessageUtils)))
 			.FirstOrDefault(parsedResult => parsedResult != null);
 
 		if (parsed == null)
@@ -825,11 +807,6 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 				_logger.LogWarning("Result {MessageId} of {PlayerName} in the {VehicleName} not restored: {Status}.", message.Id, entry.Speler, entry.Tank, entryResult.Status);
 				break;
 		}
-	}
-
-	private int GetTierFromEmoji(string emoji)
-	{
-		return Emoj.GetIndex(_discordMessageUtils.GetEmojiAsString(emoji));
 	}
 
 	/// <summary>
@@ -884,7 +861,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	private static bool IsHOFMessage(IDiscordMessage message)
 	{
-		return message.Embeds != null && message.Embeds.Count > 0 && message.Embeds[0].Title?.StartsWith(TierTitlePrefix, StringComparison.Ordinal) == true;
+		return message.Embeds != null && message.Embeds.Count > 0 && TierText.HasLabel(message.Embeds[0].Title);
 	}
 
 	private bool IsOwnMessage(IDiscordMessage message)
@@ -894,7 +871,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	private IDiscordEmbed CreateHOFResetEmbed(int tier)
 	{
-		return _messageService.CreateStandardEmbed(TierTitlePrefix + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)), "Nog geen replays aan deze tier toegevoegd.", Constants.HOF_COLOR);
+		return _messageService.CreateStandardEmbed(TierText.Format(tier), "Nog geen replays aan deze tier toegevoegd.", Constants.HOF_COLOR);
 	}
 
 	public static TankHof InitializeTankHof(WotInspectorBattle battle, WotbVehicle vehicle)

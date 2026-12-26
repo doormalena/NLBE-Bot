@@ -598,13 +598,14 @@ public class BotCommandsTests
 		SetCommand("Teams", NlbeRoleId);
 		Tier tier8 = new()
 		{
-			TierNummer = "8",
+			TierNummer = ":eight:",
+			Index = 8,
 			Organisator = "Organizer"
 		};
 		tier8.AddDeelnemer("Stored name", 1);
 		Tier tier10 = new()
 		{
-			TierNummer = "10"
+			TierNummer = ":unknown:"
 		};
 		tier10.AddDeelnemer("Other", 2);
 		List<Tier> tiers = [tier8, tier10];
@@ -623,8 +624,8 @@ public class BotCommandsTests
 			o.Title == "Teams" &&
 			o.Description == "Organisator: Organizer" &&
 			o.Fields.Count == 3 &&
-			o.Fields[0].Name == "Tier 8" && o.Fields[0].Value.Contains(@"1. Player\_One") &&
-			o.Fields[1].Value.Contains("1. Other") &&
+			o.Fields[0].Name == "Tier VIII" && o.Fields[0].Value.Contains(@"1. Player\_One") &&
+			o.Fields[1].Name == "Tier :unknown:" && o.Fields[1].Value.Contains("1. Other") &&
 			o.Fields[2].Name == "Alle deelnemers (2):" && o.Fields[2].Value.Contains(@"Player\_One")));
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
@@ -1506,13 +1507,16 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
-	public async Task HandleResetHof_ShouldCleanTierMessagesAndConfirm()
+	[DataRow(":eight:")] // The title of a message from before the Roman numerals.
+	[DataRow("VIII")]
+	public async Task HandleResetHof_ShouldCleanTierMessagesAndConfirm(string tierInTitle)
 	{
 		// Arrange.
 		SetCommand("ResetHOF", AdministratorRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
-		IDiscordMessage tier8Message = CreateEmbedMessage("Tier " + EmojiOf(8));
-		IDiscordMessage pinnedMessage = CreateEmbedMessage("Tier " + EmojiOf(1));
+		IDiscordMessage tier8Message = CreateEmbedMessage("Tier " + tierInTitle);
+		_discordMessageUtilsMock!.GetEmojiAsString(Arg.Any<string>()).Returns(call => call.Arg<string>());
+		IDiscordMessage pinnedMessage = CreateEmbedMessage("Tier I");
 		pinnedMessage.Pinned.Returns(true);
 		IDiscordMessage otherMessage = CreateEmbedMessage("Something else");
 		hofChannel.GetMessagesAsync(100).Returns([tier8Message, pinnedMessage, otherMessage]);
@@ -1538,7 +1542,7 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("ResetHOF", AdministratorRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
-		IDiscordMessage tier8Message = CreateEmbedMessage("Tier " + EmojiOf(8));
+		IDiscordMessage tier8Message = CreateEmbedMessage("Tier VIII");
 		hofChannel.GetMessagesAsync(100).Returns([tier8Message]);
 		ArrangeConfirmation("nee");
 
@@ -1652,7 +1656,7 @@ public class BotCommandsTests
 		// Assert.
 		await _hallOfFameServiceMock!.Received(1).EditHOFMessage(tier7Message, Arg.Is<List<Tuple<string, List<TankHof>>>>(tanks =>
 			tanks!.Count == 1 && tanks[0].Item1 == "Tiger" && tanks[0].Item2.Count == 1 && tanks[0].Item2[0].Speler == "good"));
-		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.StartsWith("**" + storedName + " werd verwijderd uit tier ")));
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**" + storedName + " werd verwijderd uit tier VII**");
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
@@ -1704,7 +1708,8 @@ public class BotCommandsTests
 			tanks![0].Item2[0].Speler == newName));
 		await _hallOfFameServiceMock!.Received(1).EditHOFMessage(tier10Message, Arg.Is<List<Tuple<string, List<TankHof>>>>(tanks =>
 			tanks![0].Item2[0].Speler == "someone" && tanks[0].Item2[1].Speler == newName));
-		await _messageServiceMock!.Received(2).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.StartsWith("**old werd veranderd naar " + newName + " in tier ")));
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**old werd veranderd naar " + newName + " in tier VIII**");
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**old werd veranderd naar " + newName + " in tier X**");
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
@@ -2499,11 +2504,6 @@ public class BotCommandsTests
 		return message;
 	}
 
-	private string EmojiOf(int tier)
-	{
-		return _discordMessageUtilsMock!.GetDiscordEmoji(Emoj.GetName(tier))!.ToString()!;
-	}
-
 	private static TankHof Hof(string player, string tank, int damage, int tier)
 	{
 		return new($"https://replays/{player}/{tank}", player, tank, damage, tier);
@@ -2548,8 +2548,8 @@ public class BotCommandsTests
 
 		// Assert.
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s =>
-			s.Contains("1: Single -> Tier: 8 -> Registraties: ") &&
-			s.Contains("2: Range -> Tiers: 6 - 10 -> Registraties: ? - ?") &&
+			s.Contains("1: Single -> Tier: VIII -> Registraties: ") &&
+			s.Contains("2: Range -> Tiers: VI - X -> Registraties: ? - ?") &&
 			s.Contains("3: Plain -> Registraties: ? - ?")));
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);

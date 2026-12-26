@@ -71,6 +71,8 @@ Diagrams of this architecture are in [docs/architecture.md](docs/architecture.md
 
 - Naming members: every message in a channel or a private message names a member through `Helpers/InGameName` (the WoTB player name from the server nickname, else the display name; escaped, without mentions), never by their Discord username. Exceptions: `nlbe user`, `nlbe userlist` and the "Gebruiker" field of the departure message show the Discord account itself, the tournament log lines keep the display name (the bot matches on it), and the application logs use the username.
 
+- Tiers: every message shows a tier as a Roman numeral through `Helpers/TierText`, which also reads tiers back from the bot's own messages, including the number emoji (`Tier :nine:`) of older Hall of Fame messages; keep reading both. The sign-up reactions and the tournament log lines keep the number emoji (the bot matches on it), and the replay card still shows one.
+
 - `.editorconfig` is strict and many IDE rules are set to `error`: tabs for indentation (spaces for md/yml), LF line endings, explicit accessibility modifiers, no `this.` qualification, predefined type keywords, readonly fields, file-scoped namespaces with `using` directives placed *inside/after* the namespace declaration.
 - Constructors use primary-constructor syntax with `?? throw new ArgumentNullException(nameof(x))` guards assigned to `_camelCase` readonly fields; nullable reference types are enabled.
 - Tests follow `Method_ExpectedBehavior_WhenCondition` naming with `// Arrange.` / `// Act.` / `// Assert.` comments, and verify logging through NSubstitute logger mocks.

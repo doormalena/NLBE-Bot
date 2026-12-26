@@ -165,7 +165,7 @@ public class TournamentServiceTests
 		await _messageServiceMock!.Received(1).CreateEmbed(Arg.Any<IDiscordChannel>(), Arg.Is<EmbedOptions>(options =>
 			options.Title == "1ste toernooi" &&
 			HasField(options, "Status", "registration started") &&
-			HasField(options, "Tiers", Emoj.GetName(6) + " tot " + Emoj.GetName(10)) &&
+			HasField(options, "Tiers", "VI tot X") &&
 			HasField(options, "Type", "Single elimination") &&
 			HasField(options, "Staat", "in progress") &&
 			HasField(options, "Best of", "3") &&

@@ -27,9 +27,9 @@ internal static class ReplayResultParser
 	private static readonly string[] DamageKeys = ["Damage"];
 	private static readonly string[] PositionKeys = ["Hall of Fame position", "Positie in HOF"];
 
-	/// <param name="tierFromEmoji">Converts the tier as written in the result (a number emoji) to the tier number, or 0.</param>
+	/// <param name="tierFromText">Converts the tier as written in the result (a number emoji or a Roman numeral) to the tier number, or 0.</param>
 	/// <returns>The result, or <c>null</c> when the description reports no Hall of Fame position.</returns>
-	public static ParsedReplayResult? Parse(string? description, Func<string, int> tierFromEmoji)
+	public static ParsedReplayResult? Parse(string? description, Func<string, int> tierFromText)
 	{
 		if (string.IsNullOrEmpty(description))
 		{
@@ -46,7 +46,7 @@ internal static class ReplayResultParser
 		string link = ReadLink(GetValue(values, LinkKeys));
 		string player = GetValue(values, PlayerKeys);
 		string tank = GetValue(values, TankKeys);
-		int tier = ReadTier(GetValue(values, TierKeys), tierFromEmoji);
+		int tier = ReadTier(GetValue(values, TierKeys), tierFromText);
 		bool hasDamage = int.TryParse(GetValue(values, DamageKeys), out int damage);
 
 		if (link.Length == 0 || player.Length == 0 || tank.Length == 0 || tier <= 0 || !hasDamage)
@@ -101,13 +101,13 @@ internal static class ReplayResultParser
 		return match.Success ? match.Groups["url"].Value : string.Empty;
 	}
 
-	private static int ReadTier(string value, Func<string, int> tierFromEmoji)
+	private static int ReadTier(string value, Func<string, int> tierFromText)
 	{
 		if (value.Length == 0)
 		{
 			return 0;
 		}
 
-		return int.TryParse(value, out int tier) ? tier : tierFromEmoji(value);
+		return int.TryParse(value, out int tier) ? tier : tierFromText(value);
 	}
 }

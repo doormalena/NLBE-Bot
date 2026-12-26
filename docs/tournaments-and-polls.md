@@ -117,7 +117,7 @@ Examples: `nlbe teams` and `nlbe teams 1` show the latest tournament, `nlbe team
 
 The number counts all messages in the sign-up channel, not just announcements. The bot then does one of two things:
 
-- When the message was posted by the bot, it takes the log lines with the date of that message. It posts an embed titled `Teams` with the description `Organisator: <name>` and a field `Tier :six:` (and so on) for each tier, with a numbered list of the participants by their in-game name. With more than one tier, an extra field `Alle deelnemers (<n>):` lists every participant once, including the organiser. When nobody signed up, the bot posts no embed.
+- When the message was posted by the bot, it takes the log lines with the date of that message. It posts an embed titled `Teams` with the description `Organisator: <name>` and a field `Tier VI` (and so on) for each tier, with a numbered list of the participants by their in-game name. With more than one tier, an extra field `Alle deelnemers (<n>):` lists every participant once, including the organiser. When nobody signed up, the bot posts no embed.
 - When the message was posted by someone else, it reads the reactions on that message instead of the log, and shows them in the same embed, with the author of the message as organiser. When there are no tier reactions, the bot posts no embed. A member who signed up in more than one tier is marked in each of those tiers: a name in `code` format when the member is in exactly two tiers, **bold** when only in that tier, plain when in three or more. Then the stored name is shown, not the current one. Someone who reacted and left the server is shown as `Onbekend lid (<user ID>)`.
 
 Answers for wrong input:
@@ -149,7 +149,7 @@ nlbe tournaments [<number>]
 
 This command has nothing to do with the sign-up channel or the log: it reads the tournaments from the Wargaming API: the tournaments that have a start date and that are upcoming or recent (ended at most 30 days ago; without an end date, started at most 30 days ago), in reverse order of the Wargaming list.
 
-- Without a number (or with a value that is not a positive number) it lists them: `<n>: <title> -> Tiers: <lowest> - <highest> -> Registraties: <start> - <end>` per tournament. With none, it answers `**Geen enkel toernooi kon ingeladen worden.**`.
+- Without a number (or with a value that is not a positive number) it lists them: `<n>: <title> -> Tiers: <lowest> - <highest> -> Registraties: <start> - <end>` per tournament, with the tiers as Roman numerals. With none, it answers `**Geen enkel toernooi kon ingeladen worden.**`.
 - With a number, it shows that tournament as an embed titled `1ste toernooi`, `2de toernooi`, and so on. The fields (shown when Wargaming has the value) are `Titel`, `Status`, `Overige regels`, `Start op`, `Registreren`, `Matchen beginnen op`, `Matchen eindigen op`, `Minimum spelers vereist`, `Prijsbeschrijving`, `Inschrijvingsgeld`, `Winnaarsgeld`, `Extra media link`, `Tiers`, `Type`, `Staat`, `Best of`, `Regels` and `Toernooi beschrijving`. Long texts are split into extra fields.
 - More than one argument gives `**Je mag maar 1 extra waarde meegeven.**`, and a number above the number of tournaments gives `**Er zijn maar <n> toernooien beschikbaar.**`.
 
@@ -171,7 +171,7 @@ sequenceDiagram
     B->>L: date|Teams|Piet|emoji 8|Jan|user ID
     D->>B: nlbe teams
     B->>L: Reads the log lines of that date
-    B->>D: Embed 'Teams' (tier 8: Piet, ...)
+    B->>D: Embed 'Teams' (Tier VIII: Piet, ...)
     D->>B: nlbe tagteams Start over 5 minuten
     B->>S: Mentions of all participants + the text
 ```
