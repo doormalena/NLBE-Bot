@@ -602,6 +602,11 @@ internal class DiscordMemberWrapper(DiscordMember member) : IDiscordMember
 	{
 		return _member.RemoveAsync(reason);
 	}
+
+	public async Task<IDiscordChannel> CreateDmChannelAsync()
+	{
+		return new DiscordChannelWrapper(await _member.CreateDmChannelAsync());
+	}
 }
 
 internal class DiscordEmbedWrapper(DiscordEmbed embed) : IDiscordEmbed

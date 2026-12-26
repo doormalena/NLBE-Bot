@@ -19,6 +19,18 @@ internal interface IMessageEventHandler
 	public Task CatchUpUploads(IDiscordGuild guild, DateTimeOffset now);
 
 	/// <summary>
+	/// Posts the results of the replays outside the Hall of Fame that were missed while the bot was offline or hung, and counts them for the weekly event.
+	/// </summary>
+	/// <param name="now">When the check started; replays from then on are handled as they come in.</param>
+	public Task CatchUpReplayResults(IDiscordGuild guild, DateTimeOffset now);
+
+	/// <summary>
+	/// Handles the private messages in which the weekly event winner chose a tank while the bot was offline or hung.
+	/// </summary>
+	/// <param name="now">When the check started; messages from then on are handled as they come in.</param>
+	public Task CatchUpWeeklyEventChoice(IDiscordGuild guild, DateTimeOffset now);
+
+	/// <summary>
 	/// Logs the tournament sign-ups that were made while the bot was offline or events were ignored (only when the Tournaments feature is on).
 	/// </summary>
 	public Task CatchUpTournamentSignUps(IDiscordGuild guild);

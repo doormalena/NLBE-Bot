@@ -220,7 +220,17 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 		}
 
 		await RunJobAsync("Job:VerifyServerNicknames", () => _verifyServerNicknamesJob.Execute(guild, now));
-		await RunJobAsync("Job:AnnounceWeeklyWinner", () => _announceWeeklyWinnerJob.Execute(guild, now));
+
+		if (_catchUpService.IsRunning)
+		{
+			// A replay or tank choice the bot missed must count before the winner or a random tank is picked.
+			_logger.LogDebug("Weekly winner job skipped for this heartbeat: the catch-up of missed events is still running.");
+		}
+		else
+		{
+			await RunJobAsync("Job:AnnounceWeeklyWinner", () => _announceWeeklyWinnerJob.Execute(guild, now));
+		}
+
 		await RunJobAsync("Job:ReportDeployment", () => _reportDeploymentJob.Execute(guild, now));
 	}
 

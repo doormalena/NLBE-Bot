@@ -749,7 +749,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	/// Reads the channel history in pages, back to the given moment.
 	/// </summary>
 	/// <returns>The messages posted since then, oldest first.</returns>
-	private static async Task<List<IDiscordMessage>> ReadMessagesSince(IDiscordChannel channel, DateTimeOffset since)
+	internal static async Task<List<IDiscordMessage>> ReadMessagesSince(IDiscordChannel channel, DateTimeOffset since)
 	{
 		List<IDiscordMessage> messages = [];
 		IReadOnlyList<IDiscordMessage> page = await channel.GetMessagesAsync(HofMessageHistoryLimit) ?? [];
@@ -846,7 +846,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	/// A replay upload by a member that the bot never finished, for example because it was offline or hung: it has
 	/// none of the reactions the bot leaves when done. Uploads that only have the in-progress reaction count too.
 	/// </summary>
-	private static bool IsMissedUpload(IDiscordMessage message, HashSet<string> handledReactions)
+	internal static bool IsMissedUpload(IDiscordMessage message, HashSet<string> handledReactions)
 	{
 		return message.Author?.IsBot == false &&
 			   message.Attachments?.Any(ReplayFile.IsReplay) == true &&

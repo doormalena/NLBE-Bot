@@ -40,6 +40,11 @@ internal class BotStateData
 		get; set;
 	}
 
+	public DateTimeOffset? LastMissedReplayResultsCheck
+	{
+		get; set;
+	}
+
 	public List<ulong> MembersWaitingForModerator
 	{
 		get; set;

@@ -47,6 +47,8 @@ public class CatchUpServiceTests
 		{
 			_guildMemberHandlerMock!.CatchUpRegistrations(_discordClientMock!, _guildMock!);
 			_messageHandlerMock!.CatchUpRulesAcceptances(_guildMock!);
+			_messageHandlerMock!.CatchUpWeeklyEventChoice(_guildMock!, now);
+			_messageHandlerMock!.CatchUpReplayResults(_guildMock!, now);
 			_messageHandlerMock!.CatchUpUploads(_guildMock!, now);
 			_messageHandlerMock!.CatchUpTournamentSignUps(_guildMock!);
 		});
@@ -109,12 +111,16 @@ public class CatchUpServiceTests
 		Task running = _service!.CatchUpAsync(_discordClientMock!, _guildMock!, DateTimeOffset.UtcNow);
 
 		// Act.
+		bool runningDuringTheCatchUp = _service.IsRunning;
 		await _service.CatchUpAsync(_discordClientMock!, _guildMock!, DateTimeOffset.UtcNow);
 		registrations.SetResult();
 		await running;
+		bool runningAfterTheCatchUp = _service.IsRunning;
 		await _service.CatchUpAsync(_discordClientMock!, _guildMock!, DateTimeOffset.UtcNow);
 
 		// Assert.
+		Assert.IsTrue(runningDuringTheCatchUp);
+		Assert.IsFalse(runningAfterTheCatchUp);
 		await _guildMemberHandlerMock.Received(2).CatchUpRegistrations(_discordClientMock!, _guildMock!);
 		await _messageHandlerMock!.Received(2).CatchUpUploads(_guildMock!, Arg.Any<DateTimeOffset>());
 	}

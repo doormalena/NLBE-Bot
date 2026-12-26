@@ -47,13 +47,13 @@ flowchart TD
 | Commands | Stopped, except `nlbe ignore`. The bot reacts to the command message with one pause reaction (⏸️), without an answer, so members see that it is alive but not listening. If the bot may not add reactions there, it only logs a warning.  | Keep working. |
 | Member flows: welcome and registration, rules acceptance, member update, leave | Keep working. | Stopped. |
 | Replay uploads (results, Hall of Fame, weekly event scores), tournament sign-ups, other message and reaction handling | Keep working. | Stopped. |
-| Catching up after downtime (missed registrations, rules acceptances and uploads) | Keeps working. | Skipped while events are ignored. It runs on startup, after a reconnect with a new session, and when events are turned back on. |
+| Catching up after downtime (missed registrations, rules acceptances, weekly event tank choice and replays) | Keeps working. | Skipped while events are ignored. It runs on startup, after a reconnect with a new session, and when events are turned back on. |
 | Daily nickname check and the weekly winner announcement | Keep working. | Paused: each heartbeat skips the jobs (Debug log: 'Jobs skipped for this heartbeat: events are ignored'). They run again from the next heartbeat after events are turned back on; a job decides itself whether it is due. |
 | Alerts in Bot Test | Keep working. | Keep working. |
 
 Notes:
 
-- Events that happen while events are ignored are lost. Discord does not keep them for the bot. The bot catches up on missed registrations, rules acceptances and uploads on startup, after a reconnect with a new session, and when events are turned back on with `nlbe ignore events` (in the background, after the confirmation).
+- Events that happen while events are ignored are lost. Discord does not keep them for the bot. The bot catches up on missed registrations, rules acceptances, the weekly event tank choice and replays on startup, after a reconnect with a new session, and when events are turned back on with `nlbe ignore events` (in the background, after the confirmation).
 - Events from another server than `NLBEBot:ServerId` are always dropped.
 - Both switches are saved in `botstate.json` next to the bot (`IgnoreCommands`, `IgnoreEvents`). They **survive a restart of the service**, so a bot that was stopped by hand stays stopped until a moderator turns it on again. The startup log shows the state: "Bot state loaded from ...: IgnoreEvents=..., IgnoreCommands=...".
 - The ignore command is the only command that works while commands are ignored; otherwise there would be no way back.

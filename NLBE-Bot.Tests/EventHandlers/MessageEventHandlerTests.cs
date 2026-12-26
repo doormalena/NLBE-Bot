@@ -1302,6 +1302,276 @@ public class MessageEventHandlerTests
 			Arg.Any<Func<object, Exception?, string>>());
 	}
 
+	private IDiscordChannel ArrangeMissedReplays(IBotState botState)
+	{
+		_handler.Register(_discordClientMock, botState);
+		IDiscordChannel masteryChannel = Substitute.For<IDiscordChannel>();
+		masteryChannel.Id.Returns(_options.Value.ChannelIds.MasteryReplays);
+		masteryChannel.GetMessagesAsync(100).Returns([]);
+		_guildMock.GetChannel(_options.Value.ChannelIds.MasteryReplays).Returns(masteryChannel);
+		_replayChannelMock.GetMessagesAsync(100).Returns([]);
+		_discordMessageUtilsMock.GetDiscordEmoji(Arg.Any<string>()).Returns(call => CreateEmoji(call.Arg<string>()));
+		_mapServiceMock.GetAllMaps().Returns([]);
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), Arg.Any<IDiscordAttachment>(), Arg.Any<IDiscordMember>()).Returns(new WotInspectorBattle());
+		return masteryChannel;
+	}
+
+	private static IDiscordEmoji CreateEmoji(string name)
+	{
+		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
+		emoji.Name.Returns(name);
+		return emoji;
+	}
+
+	private IDiscordMessage CreateReplayMessage(ulong id, DateTimeOffset posted, string? reaction = null, ulong? roleId = null, bool isMember = true)
+	{
+		IDiscordAttachment attachment = Substitute.For<IDiscordAttachment>();
+		attachment.FileName.Returns("battle.wotbreplay");
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.Id.Returns(id);
+		author.IsBot.Returns(false);
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.Id.Returns(id);
+		message.Author.Returns(author);
+		message.Attachments.Returns([attachment]);
+		message.CreationTimestamp.Returns(posted);
+
+		if (reaction != null)
+		{
+			IDiscordEmoji emoji = CreateEmoji(reaction);
+			IDiscordReaction messageReaction = Substitute.For<IDiscordReaction>();
+			messageReaction.Emoji.Returns(emoji);
+			message.Reactions.Returns([messageReaction]);
+		}
+
+		IDiscordRole role = CreateRole(roleId ?? _options.Value.RoleIds.Members);
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Id.Returns(id);
+		member.Roles.Returns([role]);
+		_guildMock.GetMemberAsync(id).Returns(isMember ? member : null);
+		return message;
+	}
+
+	[TestMethod]
+	public async Task CatchUpReplayResults_PostsOnlyTheMissedReplays_AndSavesWhenItStarted()
+	{
+		// Arrange.
+		IBotState botState = Substitute.For<IBotState>();
+		botState.LastMissedReplayResultsCheck.Returns(CatchUpStarted.AddHours(-2));
+		ArrangeMissedReplays(botState);
+		IDiscordMessage missed = CreateReplayMessage(1, CatchUpStarted.AddHours(-1));
+		IDiscordMessage interrupted = CreateReplayMessage(2, CatchUpStarted.AddMinutes(-50), Constants.IN_PROGRESS_REACTION);
+		IDiscordMessage done = CreateReplayMessage(3, CatchUpStarted.AddMinutes(-40), Constants.ACTION_COMPLETED_REACTION);
+		IDiscordMessage refused = CreateReplayMessage(4, CatchUpStarted.AddMinutes(-30), Constants.ERROR_REACTION);
+		IDiscordMessage left = CreateReplayMessage(5, CatchUpStarted.AddMinutes(-20), isMember: false);
+		IDiscordMessage live = CreateReplayMessage(6, CatchUpStarted.AddSeconds(1));
+		IDiscordMessage old = CreateReplayMessage(7, CatchUpStarted.AddHours(-3));
+		_replayChannelMock.GetMessagesAsync(100).Returns([live, left, refused, done, interrupted, missed, old]);
+
+		// Act.
+		await _handler.CatchUpReplayResults(_guildMock, CatchUpStarted);
+
+		// Assert.
+		Received.InOrder(() =>
+		{
+			_messageServiceMock.CreateEmbed(_replayChannelMock, Arg.Any<EmbedOptions>(), missed);
+			_messageServiceMock.CreateEmbed(_replayChannelMock, Arg.Any<EmbedOptions>(), interrupted);
+		});
+		await _messageServiceMock.ReceivedWithAnyArgs(2).CreateEmbed(default!, default!, default);
+		botState.Received(1).LastMissedReplayResultsCheck = CatchUpStarted;
+	}
+
+	[TestMethod]
+	public async Task CatchUpReplayResults_LeavesClanMembersInTheMasteryChannelToTheHallOfFame()
+	{
+		// Arrange.
+		IBotState botState = Substitute.For<IBotState>();
+		botState.LastMissedReplayResultsCheck.Returns(CatchUpStarted.AddHours(-2));
+		IDiscordChannel masteryChannel = ArrangeMissedReplays(botState);
+		IDiscordMessage clanMember = CreateReplayMessage(1, CatchUpStarted.AddHours(-1), roleId: _options.Value.RoleIds.Nlbe);
+		IDiscordMessage otherMember = CreateReplayMessage(2, CatchUpStarted.AddHours(-1));
+		masteryChannel.GetMessagesAsync(100).Returns([otherMember, clanMember]);
+
+		// Act.
+		await _handler.CatchUpReplayResults(_guildMock, CatchUpStarted);
+
+		// Assert.
+		await _messageServiceMock.Received(1).CreateEmbed(masteryChannel, Arg.Any<EmbedOptions>(), otherMember);
+		await _messageServiceMock.DidNotReceive().CreateEmbed(masteryChannel, Arg.Any<EmbedOptions>(), clanMember);
+		await _hallOfFameServiceMock.DidNotReceiveWithAnyArgs().ProcessUpload(default!, default!, default!, default!);
+	}
+
+	[TestMethod]
+	[DataRow(true, 1, DisplayName = "From the last check of the uploads")]
+	[DataRow(false, 0, DisplayName = "Nothing when the bot never checked before")]
+	public async Task CatchUpReplayResults_StartsFromTheUploadsCheck_TheFirstTime(bool uploadsChecked, int expectedResults)
+	{
+		// Arrange.
+		IBotState botState = Substitute.For<IBotState>();
+		botState.LastMissedReplayResultsCheck.Returns((DateTimeOffset?) null);
+		botState.LastMissedUploadsCheck.Returns(uploadsChecked ? CatchUpStarted.AddHours(-2) : null);
+		ArrangeMissedReplays(botState);
+		IDiscordMessage missed = CreateReplayMessage(1, CatchUpStarted.AddHours(-1));
+		_replayChannelMock.GetMessagesAsync(100).Returns([missed]);
+
+		// Act.
+		await _handler.CatchUpReplayResults(_guildMock, CatchUpStarted);
+
+		// Assert.
+		await _messageServiceMock.ReceivedWithAnyArgs(expectedResults).CreateEmbed(default!, default!, default);
+		botState.Received(1).LastMissedReplayResultsCheck = CatchUpStarted;
+	}
+
+	[TestMethod]
+	public async Task CatchUpReplayResults_LogsErrorAndReadsTheNextReplay_WhenOneFails()
+	{
+		// Arrange.
+		IBotState botState = Substitute.For<IBotState>();
+		botState.LastMissedReplayResultsCheck.Returns(CatchUpStarted.AddHours(-2));
+		ArrangeMissedReplays(botState);
+		IDiscordMessage failing = CreateReplayMessage(1, CatchUpStarted.AddHours(-1));
+		IDiscordMessage next = CreateReplayMessage(2, CatchUpStarted.AddMinutes(-30));
+		_replayChannelMock.GetMessagesAsync(100).Returns([next, failing]);
+		InvalidOperationException exception = new("reaction failed");
+		_messageServiceMock.ConfirmCommandExecuting(failing).Returns(Task.FromException(exception));
+
+		// Act.
+		await _handler.CatchUpReplayResults(_guildMock, CatchUpStarted);
+
+		// Assert.
+		await _messageServiceMock.Received(1).CreateEmbed(_replayChannelMock, Arg.Any<EmbedOptions>(), next);
+		_loggerMock.Received(1).Log(
+			LogLevel.Error,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.Contains("Error while reading missed replay 1.")),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task CatchUpReplayResults_DoesNotReadAReplayTwice_WhenItIsStillBeingRead()
+	{
+		// Arrange.
+		IBotState botState = Substitute.For<IBotState>();
+		botState.LastMissedReplayResultsCheck.Returns(CatchUpStarted.AddHours(-2));
+		ArrangeMissedReplays(botState);
+		IDiscordMessage message = CreateReplayMessage(1, CatchUpStarted.AddHours(-1), Constants.IN_PROGRESS_REACTION);
+		_replayChannelMock.GetMessagesAsync(100).Returns([message]);
+		TaskCompletionSource<WotInspectorBattle?> reading = new();
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), Arg.Any<IDiscordAttachment>(), Arg.Any<IDiscordMember>()).Returns(reading.Task);
+		Task live = _handler.HandleMessageCreated(_guildMock, _replayChannelMock, message, message.Author);
+
+		// Act.
+		Task catchUp = _handler.CatchUpReplayResults(_guildMock, CatchUpStarted);
+		reading.SetResult(new WotInspectorBattle());
+		await Task.WhenAll(live, catchUp);
+
+		// Assert.
+		await _messageServiceMock.Received(1).CreateEmbed(_replayChannelMock, Arg.Any<EmbedOptions>(), message);
+	}
+
+	[TestMethod]
+	public async Task CatchUpReplayResults_DoesNotSave_WhenTheReplayChannelIsMissing()
+	{
+		// Arrange.
+		IBotState botState = Substitute.For<IBotState>();
+		ArrangeMissedReplays(botState);
+		_guildMock.GetChannel(_options.Value.ChannelIds.ReplayResults).Returns((IDiscordChannel?) null);
+
+		// Act.
+		await _handler.CatchUpReplayResults(_guildMock, CatchUpStarted);
+
+		// Assert.
+		botState.DidNotReceive().LastMissedReplayResultsCheck = Arg.Any<DateTimeOffset?>();
+	}
+
+	private static IDiscordMessage CreateDirectMessage(ulong authorId, string content, int minutesBeforeCatchUp)
+	{
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.Author.Id.Returns(authorId);
+		message.Content.Returns(content);
+		message.CreationTimestamp.Returns(CatchUpStarted.AddMinutes(-minutesBeforeCatchUp));
+		return message;
+	}
+
+	private (IBotState BotState, IDiscordChannel DmChannel, IDiscordChannel WeeklyEventChannel) ArrangeMissedChoice(params IDiscordMessage[] newestFirst)
+	{
+		(IBotState botState, IDiscordChannel dmChannel, _, IDiscordChannel weeklyEventChannel, _) = ArrangeWinnerChoice(string.Empty);
+		dmChannel.GetMessagesAsync(100).Returns(newestFirst);
+		IDiscordMember winner = Substitute.For<IDiscordMember>();
+		winner.CreateDmChannelAsync().Returns(dmChannel);
+		_guildMock.GetMemberAsync(123UL).Returns(winner);
+		return (botState, dmChannel, weeklyEventChannel);
+	}
+
+	[TestMethod]
+	public async Task CatchUpWeeklyEventChoice_StartsTheEvent_WithTheTankTheWinnerChoseWhileTheBotWasOffline()
+	{
+		// Arrange.
+		ulong bot = _options.Value.BotUserId;
+		(IBotState botState, IDiscordChannel dmChannel, IDiscordChannel weeklyEventChannel) = ArrangeMissedChoice(
+			CreateDirectMessage(123, "Panzer", 1), CreateDirectMessage(123, "Panther", 2), CreateDirectMessage(bot, "Ik kan geen tank vinden", 3), CreateDirectMessage(123, "Tiger", 4));
+
+		// Act.
+		await _handler.CatchUpWeeklyEventChoice(_guildMock, CatchUpStarted);
+
+		// Assert: the answered message is not handled again, and the message after the choice does not start a second event.
+		await _weeklyEventServiceMock.Received(1).CreateNewWeeklyEvent("Panther", weeklyEventChannel);
+		await _weeklyEventServiceMock.ReceivedWithAnyArgs(1).CreateNewWeeklyEvent(default!, default!);
+		await dmChannel.DidNotReceive().SendMessageAsync(Arg.Is<string>(s => s.Contains("Tiger")));
+		Assert.IsNull(botState.WeeklyEventWinner);
+	}
+
+	[TestMethod]
+	public async Task CatchUpWeeklyEventChoice_DoesNothing_WhenTheBotAnsweredEverythingOrTheMessageIsNew()
+	{
+		// Arrange.
+		(IBotState botState, IDiscordChannel dmChannel, _) = ArrangeMissedChoice(
+			CreateDirectMessage(123, "Panther", -1), CreateDirectMessage(_options.Value.BotUserId, "Hoi!", 3));
+
+		// Act.
+		await _handler.CatchUpWeeklyEventChoice(_guildMock, CatchUpStarted);
+
+		// Assert.
+		await dmChannel.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
+		Assert.IsNotNull(botState.WeeklyEventWinner);
+	}
+
+	[TestMethod]
+	[DataRow("disabled", DisplayName = "The feature is off")]
+	[DataRow("no winner", DisplayName = "Nobody is choosing")]
+	[DataRow("no channel", DisplayName = "The weekly event channel is missing")]
+	[DataRow("left", DisplayName = "The winner left the server")]
+	public async Task CatchUpWeeklyEventChoice_DoesNotReadMessages_WhenThereIsNothingToChoose(string reason)
+	{
+		// Arrange.
+		(IBotState botState, IDiscordChannel dmChannel, _) = ArrangeMissedChoice(CreateDirectMessage(123, "Panther", 1));
+
+		switch (reason)
+		{
+			case "disabled":
+				_options.Value.Features.WeeklyEvent = false;
+				break;
+			case "no winner":
+				botState.WeeklyEventWinner = null;
+				break;
+			case "no channel":
+				_guildMock.GetChannel(_options.Value.ChannelIds.WeeklyEvent).Returns((IDiscordChannel?) null);
+				break;
+			default:
+				_guildMock.GetMemberAsync(123UL).Returns((IDiscordMember?) null);
+				break;
+		}
+
+		// Act.
+		await _handler.CatchUpWeeklyEventChoice(_guildMock, CatchUpStarted);
+
+		// Assert.
+		await dmChannel.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
+	}
+
 	[TestMethod]
 	public async Task HandleMessageReactionAdded_LogsErrorAndAcceptsTheNextMember_WhenAcceptingTheRulesForAMemberFails()
 	{

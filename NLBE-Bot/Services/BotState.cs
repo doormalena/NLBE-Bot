@@ -159,6 +159,25 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 		}
 	}
 
+	public DateTimeOffset? LastMissedReplayResultsCheck
+	{
+		get
+		{
+			lock (_lock)
+			{
+				return _data.LastMissedReplayResultsCheck;
+			}
+		}
+		set
+		{
+			lock (_lock)
+			{
+				_data.LastMissedReplayResultsCheck = value;
+				SaveIfEnabled();
+			}
+		}
+	}
+
 	public IReadOnlyCollection<ulong> GetMembersWaitingForModerator()
 	{
 		lock (_lock)

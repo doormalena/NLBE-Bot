@@ -201,7 +201,14 @@ An event only ends at a reset when it started exactly one week before that reset
 
 The job compares the last announcement with the last reset, so a bot that was off on Monday announces the winner as soon as it runs again, on the first heartbeat (the first heartbeat after a start is skipped). The announcement itself is only saved after it ran; when it fails with an error, it is retried on the next heartbeat. When the Bot Test channel is missing, it is not retried until the next reset.
 
-The choice deadline is also kept in `botstate.json`, so a winner who was asked before a restart still gets the original deadline. If it passed while the bot was offline, the random tank is picked on the first heartbeat after the start.
+The choice deadline is also kept in `botstate.json`, so a winner who was asked before a restart still gets the original deadline. If it passed while the bot was offline, the random tank is picked on the first heartbeat after the start, unless the winner chose a tank meanwhile.
+
+Replays and private messages that arrived while the bot was offline are handled by the [catch-up after downtime](user-management.md#catching-up-after-downtime):
+
+- **The tank choice:** the bot answers every message of the winner, so the messages after its own last message were missed. They are handled in order, as if they just came in, until a tank is chosen. This also works when the deadline passed while the bot was offline.
+- **Replays:** missed replays get their result and count for the event; see [Catching up on missed replay results](replays-and-hall-of-fame.md#catching-up-on-missed-replay-results).
+
+The job waits while the catch-up is running, so a missed replay or choice counts before the winner is announced or a random tank is picked.
 
 ## The winner chooses the next tank
 

@@ -420,6 +420,11 @@ internal interface IDiscordMember
 	public Task ModifyAsync(Action<MemberEditModel> action);
 	public Task RemoveAsync(string reason);
 
+	/// <summary>
+	/// The private conversation of the bot with this member.
+	/// </summary>
+	public Task<IDiscordChannel> CreateDmChannelAsync();
+
 	public DiscordMember Inner
 	{
 		get;
