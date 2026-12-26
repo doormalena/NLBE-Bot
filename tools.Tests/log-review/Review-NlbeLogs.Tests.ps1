@@ -1,6 +1,6 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }
-# Tests of Review-NlbeLogs.ps1. The script runs for real against log files in TestDrive; Claude is a stand-in script,
-# so nothing here needs the network, gh or Claude.
+# Tests of Review-NlbeLogs.ps1. The script runs for real against log files in TestDrive; Claude and gh are stand-in
+# scripts, so nothing here needs the network, gh or Claude.
 
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Read by the tests and the script under test.')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Helpers of the tests.')]
@@ -35,14 +35,31 @@ BeforeAll {
 
 	function New-FakeClaude {
 		<# A stand-in for claude: stores its arguments and the prompt, writes a summary and exits with the given code. #>
-		param($Folders, [int] $ExitCode = 0)
+		param($Folders, [int] $ExitCode = 0, [string] $Issues = "=== ISSUES ===`n[]")
 		$path = Join-Path $Folders.Work 'fake-claude.ps1'
+		Set-Content -Path (Join-Path $Folders.Work 'fake-issues.txt') -Value $Issues
 		$content = @"
 `$text = @(`$input) -join "`n"
 Set-Content -Path '$($Folders.Work)/claude-prompt.txt' -Value `$text
 Set-Content -Path '$($Folders.Work)/claude-args.txt' -Value (`$args -join '|')
 'Summary of the review.'
+Get-Content '$($Folders.Work)/fake-issues.txt'
 exit $ExitCode
+"@
+		Set-Content -Path $path -Value $content
+		return $path
+	}
+
+	function New-FakeGh {
+		<# A stand-in for gh: stores the arguments of each call and the body of each created issue. #>
+		param($Folders, [string] $FailOn = 'nothing')
+		$path = Join-Path $Folders.Work 'fake-gh.ps1'
+		$content = @"
+Add-Content -Path '$($Folders.Work)/gh-calls.txt' -Value (`$args -join '|')
+if (`$args[1] -eq '$FailOn') { exit 1 }
+if (`$args[1] -eq 'create') { Get-Content `$args[-1] | Add-Content -Path '$($Folders.Work)/gh-bodies.txt' }
+'[]'
+exit 0
 "@
 		Set-Content -Path $path -Value $content
 		return $path
@@ -316,40 +333,79 @@ Describe 'Review-NlbeLogs digest' {
 }
 
 Describe 'Review-NlbeLogs Claude run' {
-	It 'Gives Claude the prompt with the digest and only read-only and issue tools, then saves the summary and the time' {
-		# Arrange.
+	BeforeEach {
 		$folders = New-TestFolderSet
 		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(Format-LogLine 'ERR' 'NLBE_Bot.Test' 'Broken')
+		$stateFile = Join-Path $folders.Work 'last-review.txt'
+		$callsFile = Join-Path $folders.Work 'gh-calls.txt'
+	}
+
+	It 'Gives Claude the prompt and only tools that read files, then saves the summary and the time' {
+		# Arrange.
 		$claude = New-FakeClaude $folders
+		$gh = New-FakeGh $folders
 
 		# Act.
-		Invoke-Review $folders @{ Claude = $claude; DigestOnly = $false; Repo = 'owner/repo' }
+		Invoke-Review $folders @{ Claude = $claude; Gh = $gh; DigestOnly = $false; Repo = 'owner/repo' }
 
 		# Assert.
 		$prompt = Get-Content (Join-Path $folders.Work 'claude-prompt.txt') -Raw
 		$prompt | Should -Match 'digest\.md'
-		$prompt | Should -Match 'gh issue list --repo owner/repo'
-		$arguments = Get-Content (Join-Path $folders.Work 'claude-args.txt') -Raw
-		$arguments | Should -Match '-p\|--allowedTools\|Read\|Grep\|Glob'
-		$arguments | Should -Match 'Bash\(gh issue create:\*\)'
-		$arguments | Should -Match 'PowerShell\(gh issue view:\*\)'
-		$arguments | Should -Not -Match 'gh issue close|gh issue edit'
+		$prompt | Should -Match 'open-issues\.json'
+		$run = (Get-ChildItem (Join-Path $folders.Work 'runs') -Directory).Name
+		$arguments = (Get-Content (Join-Path $folders.Work 'claude-args.txt') -Raw).Trim()
+		$arguments | Should -BeLike "-p|--restricted|--strict-mcp-config|--tools|Read,Grep,Glob|--add-dir|*$run"
 		Get-ChildItem (Join-Path $folders.Work 'runs') -Recurse -Filter 'summary.md' | Get-Content -Raw | Should -Match 'Summary of the review'
-		$state = (Get-Content (Join-Path $folders.Work 'last-review.txt') -Raw).Trim()
+		@(Get-Content $callsFile) | Should -Be @('issue|list|--repo|owner/repo|--state|open|--limit|100|--json|number,title,body')
+		$state = (Get-Content $stateFile -Raw).Trim()
 		[DateTimeOffset]::Parse($state, [Globalization.CultureInfo]::InvariantCulture) | Should -BeGreaterThan ([DateTimeOffset]::Now.AddMinutes(-5))
 	}
 
-	It 'Fails and keeps the last review time when Claude fails' {
+	It 'Creates the proposed issues with secrets masked, at most five' {
 		# Arrange.
-		$folders = New-TestFolderSet
-		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @(Format-LogLine 'ERR' 'NLBE_Bot.Test' 'Broken')
-		$claude = New-FakeClaude $folders -ExitCode 3
+		$proposed = 1..7 | ForEach-Object { @{ title = "fix: problem $_"; body = "Logged application_id=abc12$_" } }
+		$claude = New-FakeClaude $folders -Issues ("=== ISSUES ===`n" + ($proposed | ConvertTo-Json))
+		$gh = New-FakeGh $folders
 
 		# Act.
-		$act = { Invoke-Review $folders @{ Claude = $claude; DigestOnly = $false } }
+		Invoke-Review $folders @{ Claude = $claude; Gh = $gh; DigestOnly = $false; Repo = 'owner/repo' }
 
 		# Assert.
-		$act | Should -Throw '*Claude exited with code 3*'
-		Test-Path (Join-Path $folders.Work 'last-review.txt') | Should -BeFalse
+		$created = @(Get-Content $callsFile | Where-Object { $_ -like 'issue|create|*' })
+		$created.Count | Should -Be 5
+		$created[0] | Should -BeLike 'issue|create|--repo|owner/repo|--label|from-logs|--title=fix: problem 1|--body-file|*'
+		$bodies = Get-Content (Join-Path $folders.Work 'gh-bodies.txt') -Raw
+		$bodies | Should -Match 'application_id=\*\*\*'
+		$bodies | Should -Not -Match 'abc12'
+	}
+
+	It 'Fails and keeps the last review time when <Case>' -TestCases @(
+		@{ Case = 'Claude fails'; ExitCode = 3; Issues = "=== ISSUES ===`n[]"; FailOn = 'nothing'; Message = '*Claude exited with code 3*' }
+		@{ Case = 'the answer has no list of issues'; ExitCode = 0; Issues = 'Nothing.'; FailOn = 'nothing'; Message = '*no list of issues*' }
+		@{ Case = 'the open issues cannot be listed'; ExitCode = 0; Issues = "=== ISSUES ===`n[]"; FailOn = 'list'; Message = '*Listing the open issues failed*' }
+	) {
+		# Arrange.
+		$claude = New-FakeClaude $folders -ExitCode $ExitCode -Issues $Issues
+		$gh = New-FakeGh $folders -FailOn $FailOn
+
+		# Act.
+		$act = { Invoke-Review $folders @{ Claude = $claude; Gh = $gh; DigestOnly = $false } }
+
+		# Assert.
+		$act | Should -Throw $Message
+		Test-Path $stateFile | Should -BeFalse
+	}
+
+	It 'Fails but keeps the review as done when an issue cannot be created' {
+		# Arrange.
+		$claude = New-FakeClaude $folders -Issues "=== ISSUES ===`n[{""title"":""fix: a"",""body"":""b""}]"
+		$gh = New-FakeGh $folders -FailOn 'create'
+
+		# Act.
+		$act = { Invoke-Review $folders @{ Claude = $claude; Gh = $gh; DigestOnly = $false } }
+
+		# Assert.
+		$act | Should -Throw '*Creating the issue*'
+		Test-Path $stateFile | Should -BeTrue
 	}
 }

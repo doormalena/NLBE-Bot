@@ -19,6 +19,7 @@ using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using Serilog;
 using Serilog.Extensions.Logging;
+using Serilog.Formatting.Display;
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -209,8 +210,8 @@ public static class Program
 		return new LoggerConfiguration()
 			.MinimumLevel.Verbose()
 			.WriteTo.File(
+				new IndentedEntryFormatter(new MessageTemplateTextFormatter("{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext}: {Message:lj} {Properties:j}{NewLine}{Exception}")),
 				Path.Combine(contentRootPath, LogDirectory, "nlbe-bot-.log"),
-				outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext}: {Message:lj} {Properties:j}{NewLine}{Exception}",
 				rollingInterval: RollingInterval.Day,
 				retainedFileCountLimit: 30,
 				fileSizeLimitBytes: 50 * 1024 * 1024,

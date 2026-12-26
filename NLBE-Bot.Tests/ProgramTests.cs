@@ -209,6 +209,42 @@ public class ProgramTests
 	}
 
 	[TestMethod]
+	[DataRow("\n")]
+	[DataRow("\r")]
+	[DataRow("\r\n")]
+	public void CreateFileLogger_IndentsFurtherLines_WhenAValueOrExceptionHasLineBreaks(string lineBreak)
+	{
+		// Arrange.
+		string logRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+
+		try
+		{
+			using (SerilogLoggerProvider provider = new(Program.CreateFileLogger(logRoot), dispose: true))
+			{
+				ILogger logger = provider.CreateLogger("Test");
+
+				// Act.
+				logger.LogError(new InvalidOperationException("third" + lineBreak + "fourth"), "Value: {Value}", "first" + lineBreak + "second");
+				logger.LogInformation("Next entry.");
+			}
+
+			// Assert.
+			string logFile = Directory.GetFiles(Path.Combine(logRoot, Program.LogDirectory), "nlbe-bot-*.log").Single();
+			string[] lines = File.ReadAllLines(logFile);
+			Assert.HasCount(5, lines);
+			Assert.EndsWith("[ERR] Test: Value: first", lines[0]);
+			Assert.StartsWith("    second", lines[1]);
+			Assert.AreEqual("    System.InvalidOperationException: third", lines[2]);
+			Assert.AreEqual("    fourth", lines[3]);
+			Assert.Contains("[INF] Test: Next entry.", lines[4]);
+		}
+		finally
+		{
+			Directory.Delete(logRoot, true);
+		}
+	}
+
+	[TestMethod]
 	public void CreateFileLogger_WritesTheMessageValues_WhenTheScopeHasPropertiesWithTheSameName()
 	{
 		// Arrange.

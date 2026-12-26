@@ -111,6 +111,16 @@ public class MessageServiceTests
 	}
 
 	[TestMethod]
+	public async Task SendMessage_ShowsMentionsAsText_WhenMessageContainsThem()
+	{
+		// Act.
+		await _service!.SendMessage(_channelMock!, _memberMock!, "GuildName", "a <@&1> <#2> @b");
+
+		// Assert.
+		await _channelMock!.Received(1).SendMessageAsync("a <@\u200B&1> <#2> @\u200Bb");
+	}
+
+	[TestMethod]
 	public async Task SendMessage_ShouldCallSayBotNotAuthorized_AndSendPrivateMessage_WhenUnauthorized()
 	{
 		// Arrange.

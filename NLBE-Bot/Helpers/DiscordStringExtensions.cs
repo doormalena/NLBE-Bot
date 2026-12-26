@@ -67,6 +67,15 @@ public static class DiscordStringExtensions
 		return sb.ToString();
 	}
 
+	/// <summary>
+	/// Shows mentions in the text as plain text: a zero-width space after each <c>@</c> keeps them from notifying anyone.
+	/// Channel links (<c>&lt;#123&gt;</c>) keep working.
+	/// </summary>
+	public static string WithoutMentions(this string text)
+	{
+		return text.Replace("@", "@\u200B");
+	}
+
 	public static string AdaptLink(this string text)
 	{
 		if (string.IsNullOrEmpty(text))
