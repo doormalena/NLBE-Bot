@@ -23,5 +23,8 @@ updates:
     commit-message:
       prefix: "chore"
     groups:
+      # The setup and execute actions only work in the same version, so they are updated together, major updates too.
+      gitversion:
+        patterns: [ "gittools/actions/*" ]
       actions-minor-and-patch:
         update-types: [ "minor", "patch" ]
