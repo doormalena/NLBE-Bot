@@ -264,6 +264,8 @@ Use a test Discord server and put its IDs in `appsettings.Development.json`.
 | `NLBE-Bot.Tests`, `WorldOfTanksBlitzApi.Tests` | MSTest unit tests. |
 | `tools`, `tools.Tests` | PowerShell scripts and their Pester tests. |
 
+`NLBE-Bot` and `WorldOfTanksBlitzApi` have a NuGet lock file (`packages.lock.json`) with the version and content hash of every package, including the ones other packages bring in. After you add, update or remove a package, run `dotnet restore` and commit the changed lock files: the workflows restore with `--locked-mode`, which fails when a lock file does not match its project. The test projects have no lock file on purpose: they are not released, and Dependabot does not update the lock files of projects that get a package through a project reference.
+
 Pull requests must pass the build, the tests and the [SonarCloud quality gate](https://sonarcloud.io/summary/new_code?id=NLBE-Bot). Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, …): they determine the version. [CLAUDE.md](CLAUDE.md) describes the architecture and conventions in more detail. The [architecture](docs/architecture.md) and [user management](docs/user-management.md) documents show the design in diagrams.
 
 ### PowerShell
@@ -291,7 +293,7 @@ Every dependency has a fixed version, so a build only changes with a commit. [De
 
 | Dependency | Version is in | Updated by |
 | --- | --- | --- |
-| NuGet packages | `*.csproj` | Dependabot |
+| NuGet packages | `*.csproj`, and `packages.lock.json` for the released projects | Dependabot |
 | `dotnet-sonarscanner`, `dotnet-coverage` | `.config/dotnet-tools.json` (`dotnet tool restore`) | Dependabot |
 | GitHub Actions | `.github/workflows/*.yml`, pinned to a commit SHA with the version in a comment | Dependabot |
 | Pester, PSScriptAnalyzer | `tools.Tests/requirements.psd1` | By hand: Dependabot does not support the PowerShell Gallery |
