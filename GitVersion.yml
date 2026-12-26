@@ -1,12 +1,14 @@
 # Versions are calculated from git tags (e.g. v2.12) and Conventional Commit messages.
+# The structure of GitVersion 7: https://gitversion.net/docs/reference/configuration
 workflow: GitHubFlow/v1
-tag-prefix: '[vV]?'
-# Accept two-part tags such as v2.12.
-semantic-version-format: Loose
-commit-message-incrementing: Enabled
-# feat!: / fix!: or a "BREAKING CHANGE:" footer bumps the major version.
-major-version-bump-message: '^[a-z]+(\([\w\s,/-]*\))?!:|^BREAKING CHANGE:'
-# feat: bumps the minor version.
-minor-version-bump-message: '^feat(\([\w\s,/-]*\))?:'
-# fix: and perf: bump the patch version.
-patch-version-bump-message: '^(fix|perf)(\([\w\s,/-]*\))?:'
+calculation:
+  tag-prefix: '[vV]?'
+  # Accept two-part tags such as v2.12.
+  semantic-version-format: Loose
+  commit-message-incrementing: Enabled
+  # feat!: / fix!: or a "BREAKING CHANGE:" footer bumps the major version.
+  major-version-bump-message: '^[a-z]+(\([\w\s,/-]*\))?!:|^BREAKING CHANGE:'
+  # feat: bumps the minor version.
+  minor-version-bump-message: '^feat(\([\w\s,/-]*\))?:'
+  # fix: and perf: bump the patch version.
+  patch-version-bump-message: '^(fix|perf)(\([\w\s,/-]*\))?:'

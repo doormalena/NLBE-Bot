@@ -297,7 +297,7 @@ Every dependency has a fixed version, so a build only changes with a commit. [De
 | `dotnet-sonarscanner`, `dotnet-coverage` | `.config/dotnet-tools.json` (`dotnet tool restore`) | Dependabot |
 | GitHub Actions | `.github/workflows/*.yml`, pinned to a commit SHA with the version in a comment | Dependabot |
 | Pester, PSScriptAnalyzer | `tools.Tests/requirements.psd1` | By hand: Dependabot does not support the PowerShell Gallery |
-| GitVersion | `versionSpec` in `dotnet.yml` and `release.yml` (keep them the same) | By hand |
+| GitVersion | `versionSpec` in `dotnet.yml` and `release.yml` (keep them the same). Each major version of the `gittools/actions` only accepts [certain GitVersion versions](https://github.com/GitTools/actions/blob/main/docs/versions.md) | By hand |
 
 The .NET SDK is the exception: the workflows use the latest 11.0 patch. Check the versions that are updated by hand now and then, for example when you merge a Dependabot pull request (`Find-Module Pester, PSScriptAnalyzer` shows the latest modules).
 
