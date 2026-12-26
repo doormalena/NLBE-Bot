@@ -17,29 +17,27 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       with:
         fetch-depth: 0  # Fetches full history including all branches
 
     - name: "Install .NET"
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
       with:
         dotnet-version: 11.0.x
 
     - name: "Install GitVersion"
       uses: gittools/actions/gitversion/setup@220647997b450f3e9364b6cf6a357197f17d924b # v4.7.2
       with:
-        versionSpec: '6.8.x'
+        versionSpec: '6.8.2'
 
     - name: "Determine version"
       id: gitversion
       uses: gittools/actions/gitversion/execute@220647997b450f3e9364b6cf6a357197f17d924b # v4.7.2
 
-    - name: "Install SonarScanner"
-      run: dotnet tool install --global dotnet-sonarscanner
-
-    - name: "Install dotnet-coverage" 
-      run: dotnet tool install --global dotnet-coverage
+    - name: "Install SonarScanner and dotnet-coverage"
+      # The versions are in .config/dotnet-tools.json.
+      run: dotnet tool restore
 
     - name: "Configure SonarCloud"
       env:
@@ -61,11 +59,11 @@ jobs:
 
     - name: "Test"
       # A test that runs longer than 5 minutes is treated as hung: the run fails and a dump is written.
-      run: dotnet-coverage collect "dotnet test --no-build --blame-hang-timeout 5m" -f xml -o "coverage.xml"
+      run: dotnet dotnet-coverage collect "dotnet test --no-build --blame-hang-timeout 5m" -f xml -o "coverage.xml"
 
     - name: "Upload hang dumps"
       if: failure()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: hang-dumps
         path: "**/TestResults/**/*.dmp"
@@ -73,7 +71,7 @@ jobs:
 
     - name: "Upload SonarCloud state and .NET coverage"
       # Hidden files are needed for the .sonarqube folder.
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: sonar-dotnet
         path: |
@@ -83,7 +81,7 @@ jobs:
 
     - name: "Upload SonarCloud scanner engine"
       # The scanner engine that begin downloaded; end runs it again.
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: sonar-cache
         path: ~/.sonar/cache

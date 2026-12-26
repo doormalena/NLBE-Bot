@@ -270,21 +270,38 @@ Pull requests must pass the build, the tests and the [SonarCloud quality gate](h
 
 ### PowerShell
 
-The scripts live in `tools/`; their [Pester](https://pester.dev) tests live in `tools.Tests/`, mirroring `tools/` the way `NLBE-Bot.Tests` mirrors `NLBE-Bot` (`tools/deploy/Deploy-NlbeBot.ps1` is tested by `tools.Tests/deploy/Deploy-NlbeBot.Tests.ps1`). Install Pester 5 and [PSScriptAnalyzer](https://github.com/PowerShell/PSScriptAnalyzer) once (PowerShell 7):
+The scripts live in `tools/`; their [Pester](https://pester.dev) tests live in `tools.Tests/`, mirroring `tools/` the way `NLBE-Bot.Tests` mirrors `NLBE-Bot` (`tools/deploy/Deploy-NlbeBot.ps1` is tested by `tools.Tests/deploy/Deploy-NlbeBot.Tests.ps1`). Install Pester 5 and [PSScriptAnalyzer](https://github.com/PowerShell/PSScriptAnalyzer) in the versions of `tools.Tests/requirements.psd1`, once and again when that file changes (PowerShell 7, from the repository root):
 
 ```pwsh
-Install-Module Pester -RequiredVersion 5.9.2 -Scope CurrentUser -Force -SkipPublisherCheck
-Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
+$modules = Import-PowerShellDataFile tools.Tests/requirements.psd1
+$modules.Keys | ForEach-Object { Install-Module $_ -RequiredVersion $modules[$_] -Scope CurrentUser -Force -SkipPublisherCheck }
 ```
 
-Then run the tests from VS Code (the *Pester Tests* extension) or from the repository root:
+Then run the tests from VS Code (the *Pester Tests* extension) or from the repository root. The import matters when a newer Pester is installed too: PowerShell loads the newest, and Pester 6 fails some of the tests.
 
 ```pwsh
+Import-Module Pester -RequiredVersion (Import-PowerShellDataFile tools.Tests/requirements.psd1).Pester
 Invoke-Pester -Path tools.Tests -Output Detailed
 Invoke-ScriptAnalyzer -Path . -Recurse -Settings PSScriptAnalyzerSettings.psd1
 ```
 
 The **CI** workflow (`ci.yml`) runs three reusable workflows: `dotnet.yml` (build and test) and `powershell.yml` side by side, then `sonarcloud.yml`. `powershell.yml` installs the same modules, runs `Invoke-ScriptAnalyzer` (an error fails the build, warnings do not) and every `*.Tests.ps1` under `tools.Tests/` (none is fine) with code coverage of `tools/**/*.ps1`, and uploads the coverage. SonarCloud analyses the PowerShell files itself. Its analysis starts in `dotnet.yml` (`sonarscanner begin`) and ends in `sonarcloud.yml`, which waits for both; see the comments in the workflows.
+
+### Keeping dependencies up to date
+
+Every dependency has a fixed version, so a build only changes with a commit. [Dependabot](.github/dependabot.yml) checks weekly and opens one pull request per group for the minor and patch updates, and a separate one for each major update.
+
+| Dependency | Version is in | Updated by |
+| --- | --- | --- |
+| NuGet packages | `*.csproj` | Dependabot |
+| `dotnet-sonarscanner`, `dotnet-coverage` | `.config/dotnet-tools.json` (`dotnet tool restore`) | Dependabot |
+| GitHub Actions | `.github/workflows/*.yml`, pinned to a commit SHA with the version in a comment | Dependabot |
+| Pester, PSScriptAnalyzer | `tools.Tests/requirements.psd1` | By hand: Dependabot does not support the PowerShell Gallery |
+| GitVersion | `versionSpec` in `dotnet.yml` and `release.yml` (keep them the same) | By hand |
+
+The .NET SDK is the exception: the workflows use the latest 11.0 patch. Check the versions that are updated by hand now and then, for example when you merge a Dependabot pull request (`Find-Module Pester, PSScriptAnalyzer` shows the latest modules).
+
+GitHub does not give Dependabot's pull requests the repository's Actions secrets. The SonarCloud steps only work there when `SONAR_TOKEN` also exists as a [Dependabot secret](https://github.com/doormalena/NLBE-Bot/settings/secrets/dependabot).
 
 ## Releasing
 
