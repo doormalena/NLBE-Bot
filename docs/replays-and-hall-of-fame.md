@@ -205,7 +205,7 @@ flowchart TD
     restore --> summary["Summary: 'Hall Of Fame hersteld!'"]
 ```
 
-The preview (`Voorbeeld van nlbe migratehof: er is nog niets aangepast.`) shows how many tier messages are reposted (and how many of them are from another bot), the results that would be added (up to 10 listed, with player, tank, tier, damage and position), and the missed uploads that would be checked (up to 10 listed). The caller must answer `ja` (capitals do not matter) in the same channel, within 5 minutes; anything else cancels.
+The preview (`Voorbeeld van nlbe migratehof: er is nog niets aangepast.`) shows how many tier messages are reposted (and how many of them are from another bot), the results that would be added (up to 10 listed, with player, tank, tier, damage and position), and the missed uploads that would be checked (up to 10 listed, with the in-game name of the member, the date and the file). The caller must answer `ja` (capitals do not matter) in the same channel, within 5 minutes; anything else cancels.
 
 After the confirmation:
 

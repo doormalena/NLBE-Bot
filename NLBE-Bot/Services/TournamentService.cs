@@ -513,12 +513,20 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			{
 				TierNummer = tierEmoji,
 				Index = Emoj.GetIndex(tierEmoji),
-				Organisator = splitted[4].Replace("\\", string.Empty)
+				Organisator = ReadLoggedName(splitted[4])
 			};
 			tiers.Add(team);
 		}
 
-		team.AddDeelnemer(splitted[2], id);
+		team.AddDeelnemer(InGameName.Format(ReadLoggedName(splitted[2])), id);
+	}
+
+	/// <summary>
+	/// The in-game name in a log entry, which holds the escaped display name.
+	/// </summary>
+	private static string ReadLoggedName(string loggedName)
+	{
+		return InGameName.FromDisplayName(loggedName.Replace("\\", string.Empty).Replace("\u200B", string.Empty));
 	}
 
 	/// <summary>
@@ -543,7 +551,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 				foreach (IDiscordUser user in reaction.Value)
 				{
 					IDiscordMember? participant = await tournamentSignUpChannel.Guild.GetMemberAsync(user.Id);
-					aTeam.AddDeelnemer(participant?.DisplayName ?? user.Username, user.Id);
+					aTeam.AddDeelnemer(InGameName.Format(participant, user.Id), user.Id);
 				}
 				teams.Add(aTeam);
 			}
@@ -562,7 +570,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			IDiscordMember? author = await _userService.GetDiscordMember(guild, signUpMessage.Author.Id);
 			if (author != null)
 			{
-				return author.DisplayName;
+				return InGameName.Of(author);
 			}
 		}
 
@@ -697,7 +705,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 	}
 
 	/// <summary>
-	/// Mentions the member by ID, or else by display name; when neither is found, the name is shown with an @ in front of it.
+	/// Mentions the member by ID, or else by in-game name; when neither is found, the name is shown with an @ in front of it.
 	/// </summary>
 	private static async Task<string> GetMention(IDiscordGuild guild, ulong id, string name)
 	{
@@ -710,8 +718,9 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			}
 		}
 
+		string playerName = InGameName.FromDisplayName(name);
 		IReadOnlyCollection<IDiscordMember> usersList = await guild.GetAllMembersAsync();
-		IDiscordMember? memberWithName = usersList.FirstOrDefault(memberItem => memberItem.DisplayName != null && memberItem.DisplayName.ToLower().Equals(name.ToLower()));
+		IDiscordMember? memberWithName = usersList.FirstOrDefault(memberItem => string.Equals(InGameName.Of(memberItem), playerName, StringComparison.OrdinalIgnoreCase));
 		return !string.IsNullOrEmpty(memberWithName?.Mention) ? memberWithName.Mention : "@" + name;
 	}
 }

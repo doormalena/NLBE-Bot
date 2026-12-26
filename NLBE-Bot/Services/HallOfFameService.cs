@@ -867,7 +867,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 		string fileName = ReplayFile.CleanFileName(message.Attachments.First(ReplayFile.IsReplay).FileName);
 		result.UploadsProcessed++;
-		result.MissedUploads.Add(new HofMissedUpload(member.Username, message.CreationTimestamp, fileName));
+		result.MissedUploads.Add(new HofMissedUpload(InGameName.Of(member), message.CreationTimestamp, fileName));
 
 		if (snapshot.IsPreview)
 		{

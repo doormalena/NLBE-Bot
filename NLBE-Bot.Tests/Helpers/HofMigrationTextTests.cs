@@ -32,7 +32,7 @@ public class HofMigrationTextTests
 		// Arrange.
 		HofRestoreResult restore = new() { Restored = 1, AlreadyPresent = 2, NotGoodEnough = 3, Failed = 4, UploadsProcessed = 1, UploadsSkipped = 5 };
 		restore.RestoredEntries.Add(new HofRestoredEntry(new TankHof(ReplayLink, "MARABUNTA_J4F", "T34", 2242, 5), 1));
-		restore.MissedUploads.Add(new HofMissedUpload("uploader", new DateTimeOffset(2026, 12, 8, 20, 15, 0, TimeSpan.Zero), "battle.wotbreplay"));
+		restore.MissedUploads.Add(new HofMissedUpload("Player_One", new DateTimeOffset(2026, 12, 8, 20, 15, 0, TimeSpan.Zero), "battle.wotbreplay"));
 
 		// Act.
 		string result = HofMigrationText.Preview(new HofMigrationPreview(10, 10), restore, 5);
@@ -43,7 +43,7 @@ public class HofMigrationTextTests
 		Assert.Contains("**1 toevoegen**, 2 staan er al in, 3 niet meer goed genoeg, 4 onleesbaar.", result);
 		Assert.Contains("- MARABUNTA\\_J4F: T34 (tier 5), 2242 dmg → plaats 1", result);
 		Assert.Contains("**1 controleren**, 5 overslaan", result);
-		Assert.Contains("- uploader, 08-12-2026", result);
+		Assert.Contains("- Player\\_One, 08-12-2026", result);
 		Assert.Contains("battle.wotbreplay", result);
 		Assert.Contains("Gemiste replays worden opnieuw ingelezen", result);
 		Assert.EndsWith("Typ **ja** binnen 5 minuten om dit uit te voeren.", result);

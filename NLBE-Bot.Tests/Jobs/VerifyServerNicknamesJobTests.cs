@@ -310,7 +310,7 @@ public class VerifyServerNicknamesJobTests
 		member.IsBot.Returns(false);
 		member.Roles.Returns([memberRole]);
 		member.DisplayName.Returns("[NLBE] Player");
-		member.Username.Returns("Player");
+		member.Username.Returns("discord_user");
 		_guildMock!.GetAllMembersAsync().Returns([member]);
 
 		_userServiceMock!.GetWotbPlayerNameFromDisplayName(Arg.Any<string>()).Returns(new WotbPlayerNameInfo("[NLBE]", "Player"));
@@ -404,7 +404,7 @@ public class VerifyServerNicknamesJobTests
 		member.IsBot.Returns(false);
 		member.Roles.Returns([memberRole]);
 		member.DisplayName.Returns("[TAG] Player");
-		member.Username.Returns("Player");
+		member.Username.Returns("discord_user");
 
 		_guildMock.GetAllMembersAsync().Returns(Task.FromResult<IReadOnlyCollection<IDiscordMember>>(
 			[member]
@@ -420,7 +420,7 @@ public class VerifyServerNicknamesJobTests
 		await _messageServcieMock!.Received(1).SendPrivateMessage(
 			member,
 			_guildMock.Name,
-			Arg.Is<string>(s => s!.Contains("Voor iedere gebruiker in de NLBE discord server wordt gecontroleerd of de ingestelde bijnaam overeenkomt met je WoTB spelersnaam.\nHelaas is dit voor jou niet het geval.\nWil je dit aanpassen?"))
+			Arg.Is<string>(s => s!.StartsWith("Hallo Player,\n\n") && s.Contains("Voor iedere gebruiker in de NLBE discord server wordt gecontroleerd of de ingestelde bijnaam overeenkomt met je WoTB spelersnaam.\nHelaas is dit voor jou niet het geval.\nWil je dit aanpassen?"))
 		);
 		await _messageServcieMock!.Received(1).CreateEmbed(channelMock, Arg.Is<EmbedOptions>(embed => embed.Title == "Bijnamen zonder WoTB-speler (1)" &&
 			embed.Description.Contains("komen niet overeen met een WoTB-spelersnaam") &&
@@ -688,7 +688,7 @@ public class VerifyServerNicknamesJobTests
 		member.IsBot.Returns(false);
 		member.Roles.Returns([memberRole]);
 		member.DisplayName.Returns("Player");
-		member.Username.Returns("Player");
+		member.Username.Returns("discord_user");
 		_guildMock.GetAllMembersAsync().Returns(Task.FromResult<IReadOnlyCollection<IDiscordMember>>([member]));
 
 		_userServiceMock!.GetWotbPlayerNameFromDisplayName(Arg.Any<string>()).Returns(new WotbPlayerNameInfo("", "Player"));

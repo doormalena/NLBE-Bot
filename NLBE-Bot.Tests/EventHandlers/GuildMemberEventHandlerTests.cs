@@ -976,7 +976,7 @@ public class GuildMemberEventHandlerTests
 		IDiscordMember member = Substitute.For<IDiscordMember>();
 		member.Username.Returns("alex");
 		member.Discriminator.Returns("1234");
-		member.DisplayName.Returns("Alex");
+		member.DisplayName.Returns("[TAG] Alex_1");
 		member.Id.Returns(100ul);
 
 		IDiscordRole role = Substitute.For<IDiscordRole>();
@@ -998,10 +998,10 @@ public class GuildMemberEventHandlerTests
 
 		// Assert.
 		await _messageServiceMock!.Received(1).CreateEmbed(oldMembersChannel, Arg.Is<EmbedOptions>(embed =>
-			embed!.Title.Contains("heeft de server verlaten") &&
+			embed!.Title == @"Alex\_1 heeft de server verlaten" &&
 			embed.Fields.Any(f => f.Name == "Gebruiker:" && f.Value == "alex#1234") &&
 			embed.Fields.Any(f => f.Name == "GebruikersID:" && f.Value == 100ul.ToString()) &&
-			embed.Fields.Any(f => f.Name == "Bijnaam:" && f.Value == "Alex") &&
+			embed.Fields.Any(f => f.Name == "Bijnaam:" && f.Value == "[TAG] Alex_1") &&
 			embed.Fields.Any(f => f.Name == "Rollen:" && f.Value == "Contributor, Reader")
 		));
 	}
@@ -1248,6 +1248,7 @@ public class GuildMemberEventHandlerTests
 		// Arrange.
 		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, _) = ArrangeRegistration();
 		IDiscordChannel botTestChannel = ArrangeBotTestChannel(guild);
+		member.DisplayName.Returns("New Member");
 		member.JoinedAt.Returns(Now);
 		user.Id.Returns(1000UL);
 		_messageServiceMock!.AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromResult<string?>(null));
@@ -1260,7 +1261,7 @@ public class GuildMemberEventHandlerTests
 		// Assert.
 		_botStateMock!.Received(1).SetWaitingForModerator(member.Id, true);
 		_botStateMock!.Received(1).SetRegistrationStarted(member.Id, null);
-		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.StartsWith("<@&444444444> **Tester** (lid sinds 14-12-2026)") && s.Contains("Verwijder dit lid handmatig")));
+		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.StartsWith("<@&444444444> **New Member** (lid sinds 14-12-2026)") && s.Contains("Verwijder dit lid handmatig")));
 	}
 
 	[TestMethod]

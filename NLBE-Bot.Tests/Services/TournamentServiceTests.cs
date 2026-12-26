@@ -375,8 +375,8 @@ public class TournamentServiceTests
 		string tier8 = Emoj.GetName(8);
 		List<IDiscordMessage> logEntries =
 		[
-			CreateMessage(BotUserId, postedAt.AddMinutes(2), "01-05-2026 20:02|Teams|Bob|" + tier8 + "|Org|222"),
-			CreateMessage(BotUserId, postedAt.AddMinutes(1), "01-05-2026 20:01|Teams|Alice|" + tier8 + "|Org|111"),
+			CreateMessage(BotUserId, postedAt.AddMinutes(2), "01-05-2026 20:02|Teams|[TAG] Bob\\_1|" + tier8 + "|Org|222"),
+			CreateMessage(BotUserId, postedAt.AddMinutes(1), "01-05-2026 20:01|Teams|Alice|" + tier8 + "|[TAG] Org\\_1|111"),
 			CreateMessage(BotUserId, postedAt.AddMinutes(3), "01-05-2026 20:03|Teams|Carol|" + tier6 + "|Org|333"),
 			CreateMessage(BotUserId, postedAt.AddMinutes(4), "01-05-2026 20:04|Other|Dave|" + tier6 + "|Org|444"),
 		];
@@ -397,8 +397,8 @@ public class TournamentServiceTests
 		Assert.AreEqual(tier6, result[0].TierNummer);
 		Assert.AreEqual(6, result[0].Index);
 		Assert.AreEqual(tier8, result[1].TierNummer);
-		Assert.AreEqual("Org", result[1].Organisator);
-		CollectionAssert.AreEqual(new List<Tuple<ulong, string>> { new(111, "**Alice**"), new(222, "**Bob**") }, result[1].Deelnemers);
+		Assert.AreEqual("Org_1", result[1].Organisator);
+		CollectionAssert.AreEqual(new List<Tuple<ulong, string>> { new(111, "**Alice**"), new(222, @"**Bob\_1**") }, result[1].Deelnemers);
 	}
 
 	[TestMethod]
@@ -439,7 +439,7 @@ public class TournamentServiceTests
 			[otherEmoji] = [bob],
 		});
 		IDiscordMember aliceMember = Substitute.For<IDiscordMember>();
-		aliceMember.DisplayName.Returns("Alice");
+		aliceMember.DisplayName.Returns("[TAG] Alice_1");
 		_guildMock!.GetMemberAsync(11).Returns(aliceMember);
 		_guildMock.GetMemberAsync(12).Returns((IDiscordMember?) null);
 		_discordClientMock!.Guilds.Returns(new Dictionary<ulong, IDiscordGuild> { [ServerId] = _guildMock });
@@ -455,7 +455,7 @@ public class TournamentServiceTests
 		Assert.HasCount(1, result);
 		Assert.AreEqual(8, result[0].Index);
 		Assert.AreEqual("Organisator", result[0].Organisator);
-		CollectionAssert.AreEqual(new List<Tuple<ulong, string>> { new(11, "Alice"), new(12, "bob") }, result[0].Deelnemers);
+		CollectionAssert.AreEqual(new List<Tuple<ulong, string>> { new(11, @"Alice\_1"), new(12, @"Onbekend lid \(12\)") }, result[0].Deelnemers);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!, default);
 	}
 
@@ -552,7 +552,7 @@ public class TournamentServiceTests
 		byId.Mention.Returns("<@10>");
 		guild.GetMemberAsync(10).Returns(byId);
 		IDiscordMember byName = Substitute.For<IDiscordMember>();
-		byName.DisplayName.Returns("Bob");
+		byName.DisplayName.Returns("[TAG] Bob");
 		byName.Mention.Returns("<@20>");
 		IDiscordMember withoutMention = Substitute.For<IDiscordMember>();
 		withoutMention.DisplayName.Returns("Carol");
@@ -749,7 +749,15 @@ public class TournamentServiceTests
 			[tier9] = [alice, bob],
 			[tier7] = [alice],
 		});
-		_guildMock!.GetMemberAsync(Arg.Any<ulong>()).Returns((IDiscordMember?) null);
+		foreach (IDiscordUser user in new[] { alice, bob, carol })
+		{
+			ulong id = user.Id;
+			IDiscordMember member = Substitute.For<IDiscordMember>();
+			string username = user.Username;
+			member.DisplayName.Returns("[TAG] " + username);
+			_guildMock!.GetMemberAsync(id).Returns(member);
+		}
+
 		_discordClientMock!.Guilds.Returns(new Dictionary<ulong, IDiscordGuild> { [ServerId] = _guildMock! });
 
 		// Act.

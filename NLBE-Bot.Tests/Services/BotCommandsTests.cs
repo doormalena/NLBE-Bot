@@ -512,7 +512,7 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("Tournament", TournamentDirectorsRoleId);
 		IDiscordChannel signUpChannel = SetupChannel(501, (o, id) => o.TournamentSignUp = id);
-		_memberMock!.DisplayName.Returns("Organizer");
+		_memberMock!.DisplayName.Returns("[TAG] Organizer_1");
 		_tournamentServiceMock!.CheckIfAllWithinRange(Arg.Any<string[]>(), 1, 10).Returns(true);
 
 		// Act.
@@ -524,7 +524,7 @@ public class BotCommandsTests
 			o.Emojis.Count == 2 &&
 			o.Fields[0].Value == "Quick Tournament" &&
 			o.Fields[1].Value == "Morgen 20u" &&
-			o.Fields[2].Value == "Organizer"));
+			o.Fields[2].Value == @"Organizer\_1"));
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
@@ -609,11 +609,11 @@ public class BotCommandsTests
 		tier10.AddDeelnemer("Other", 2);
 		List<Tier> tiers = [tier8, tier10];
 		IDiscordMember participant = Substitute.For<IDiscordMember>();
-		participant.DisplayName.Returns("Display name");
+		participant.DisplayName.Returns("[TAG] Player_One");
 		_guildMock!.GetMemberAsync(1).Returns(participant);
 		_guildMock!.GetMemberAsync(2).Returns((IDiscordMember?) null);
 		_tournamentServiceMock!.ReadTeams(_channelMock!, _memberMock!, "TestGuild", Arg.Any<string[]>()).Returns(tiers);
-		_tournamentServiceMock!.GetIndividualParticipants(tiers, _guildMock).Returns([new(1, "Display name"), new(2, "Other")]);
+		_tournamentServiceMock!.GetIndividualParticipants(tiers, _guildMock).Returns([new(1, "Player_One"), new(2, "Other")]);
 
 		// Act.
 		await _commands!.HandleTeams(_ctxMock!);
@@ -623,9 +623,9 @@ public class BotCommandsTests
 			o.Title == "Teams" &&
 			o.Description == "Organisator: Organizer" &&
 			o.Fields.Count == 3 &&
-			o.Fields[0].Name == "Tier 8" && o.Fields[0].Value.Contains("1. Display name") &&
+			o.Fields[0].Name == "Tier 8" && o.Fields[0].Value.Contains(@"1. Player\_One") &&
 			o.Fields[1].Value.Contains("1. Other") &&
-			o.Fields[2].Name == "Alle deelnemers (2):"));
+			o.Fields[2].Name == "Alle deelnemers (2):" && o.Fields[2].Value.Contains(@"Player\_One")));
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
@@ -1040,13 +1040,14 @@ public class BotCommandsTests
 		SetCommand("Weekly", AdministratorRoleId);
 		SetupChannel(503, (o, id) => o.WeeklyEvent = id);
 		_memberMock!.Id.Returns(42UL);
+		_memberMock!.DisplayName.Returns("[TAG] Moderator");
 		DateTime before = DateTime.UtcNow;
 
 		// Act.
 		await _commands!.HandleWeekly(_ctxMock!);
 
 		// Assert.
-		await _memberMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("Welke tank")));
+		await _memberMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith("Hoi Moderator! Welke tank")));
 		_botStateMock!.Received(1).WeeklyEventWinner = Arg.Is<WeeklyEventWinner>(w => w.UserId == 42 && w.AskedByModerator && w.LastEventDate >= before && w.LastEventDate.Kind == DateTimeKind.Utc);
 		await _weeklyEventServiceMock!.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
@@ -1060,13 +1061,14 @@ public class BotCommandsTests
 		SetCommand("Weekly", AdministratorRoleId);
 		SetupChannel(503, (o, id) => o.WeeklyEvent = id);
 		_memberMock!.Id.Returns(42UL);
+		_memberMock!.DisplayName.Returns("[TAG] Moderator");
 		_botStateMock!.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 42, LastEventDate = DateTime.UtcNow.AddHours(-1) });
 
 		// Act.
 		await _commands!.HandleWeekly(_ctxMock!);
 
 		// Assert.
-		await _memberMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("Welke tank")));
+		await _memberMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith("Hoi Moderator! Welke tank")));
 		_botStateMock!.Received(1).WeeklyEventWinner = Arg.Is<WeeklyEventWinner>(w => w.UserId == 42);
 	}
 
@@ -1080,7 +1082,7 @@ public class BotCommandsTests
 		DateTime asked = DateTime.UtcNow.AddHours(-1);
 		_botStateMock!.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 7, LastEventDate = asked });
 		IDiscordMember chooser = Substitute.For<IDiscordMember>();
-		chooser.DisplayName.Returns("Winnaar");
+		chooser.DisplayName.Returns("[TAG] Winnaar");
 		_guildMock!.GetMemberAsync(7).Returns(chooser);
 		string deadline = WeeklyEventService.GetChoiceDeadline(asked).ToString("dddd HH:mm", System.Globalization.CultureInfo.GetCultureInfo("nl-NL"));
 
@@ -2794,7 +2796,7 @@ public class BotCommandsTests
 		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
 		_options!.Value.RoleIds.DeputyNlbe = 701;
 		SetupRole(701, "<@&701>");
-		_memberMock!.DisplayName.Returns("Moderator");
+		_memberMock!.DisplayName.Returns("[TAG] Moderator_1");
 		WotbAccountInfo account = new() { AccountId = 1, Nickname = "Ghost", LastBattleTime = new DateTime(2026, 3, 4) };
 		SetupConfirmedPlayer("Ghost", account, (false, "JA"));
 		_clansRepositoryMock!.GetAccountClanInfoAsync(1).Returns(new WotbAccountClanInfo { AccountId = 1, JoinedAt = new DateTime(2025, 12, 24), Clan = new WotbClanInfo { Tag = "NLBE" } });
@@ -2807,7 +2809,7 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o =>
 			o.Content == "<@&701>" &&
 			o.Title == "Poll" &&
-			o.Author.Name == "Moderator" &&
+			o.Author.Name == "Moderator_1" &&
 			o.Emojis.Count == 3 &&
 			o.Description.StartsWith("**Ghost** van **NLBE** heeft zijn laatste battle gespeeld op 4-3-2026 en heeft de laatste 90 dagen **12** battles gespeeld.") &&
 			o.Description.Contains("Deze speler sloot zich op 24-12-2025 aan in de clan.")));
