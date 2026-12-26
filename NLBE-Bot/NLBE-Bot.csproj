@@ -11,6 +11,10 @@
     <Description>Discord bot specifically made for the NLBE discord server.</Description>
     <UserSecretsId>a2a1dbc7-2786-42fe-9349-55d40d0b3123</UserSecretsId>
 	<Nullable>enable</Nullable>
+    <!-- The lock file (packages.lock.json) must cover the runtime of the release package too. -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <!-- Do not set RestoreLockedMode here: Dependabot would drop its updates. The workflows restore in locked mode. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
 </PropertyGroup>
 
   <ItemGroup>

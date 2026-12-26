@@ -54,9 +54,13 @@ jobs:
           exit 1
         fi
 
+    - name: "Restore dependencies"
+      # Fails when a packages.lock.json is out of date.
+      run: dotnet restore --locked-mode
+
     - name: "Test"
       # A test that runs longer than 5 minutes is treated as hung: the run fails and a dump is written.
-      run: dotnet test --blame-hang-timeout 5m
+      run: dotnet test --no-restore --blame-hang-timeout 5m
 
     - name: "Upload hang dumps"
       if: failure()
@@ -72,6 +76,7 @@ jobs:
       run: >-
         dotnet publish NLBE-Bot/NLBE-Bot.csproj
         -c Release -r win-x64 --self-contained false -o publish
+        -p:RestoreLockedMode=true
         -p:Version=$GitVersion_MajorMinorPatch
         -p:AssemblyVersion=$GitVersion_AssemblySemVer
         -p:FileVersion=$GitVersion_AssemblySemFileVer
