@@ -293,7 +293,7 @@ Every dependency has a fixed version, so a build only changes with a commit. [De
 
 | Dependency | Version is in | Updated by |
 | --- | --- | --- |
-| NuGet packages | `*.csproj` | Dependabot |
+| NuGet packages | `*.csproj`, and `packages.lock.json` for the released projects | Dependabot |
 | `dotnet-sonarscanner`, `dotnet-coverage` | `.config/dotnet-tools.json` (`dotnet tool restore`) | Dependabot |
 | GitHub Actions | `.github/workflows/*.yml`, pinned to a commit SHA with the version in a comment | Dependabot |
 | Pester, PSScriptAnalyzer | `tools.Tests/requirements.psd1` | By hand: Dependabot does not support the PowerShell Gallery |
