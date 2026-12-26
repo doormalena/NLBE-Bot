@@ -220,10 +220,10 @@ A disabled feature ignores its Discord events, and its commands disappear from `
 
 ## Logs and monitoring
 
-- **Log files:** `logs\nlbe-bot-yyyyMMdd.log` in the application folder, kept for 30 days.
+- **Log files:** `logs\nlbe-bot-yyyyMMdd.log` in the application folder, kept for 30 days. Every entry starts with a timestamp; its further lines (such as a stack trace) are indented.
 - **Windows Event Log:** warnings and errors. When the Event Log is not available (for example while Windows shuts down), its entries are dropped and the log file notes it once; the other logs are not affected.
 - **Discord alerts:** errors are posted in the Bot Test channel. Configure this under `NLBEBot:Alerts` (`Enabled`, `MinimumLevel`, `ChannelId`, `MaxAlertsPerMinute`, `DuplicateWindowInMinutes`, `OutageThresholdInSeconds`). Alerts raised while the connection to Discord is lost are kept (up to 50) and posted after the reconnect as one summary with the duration of the connection loss. A connection loss without alerts is only reported when it lasted at least `OutageThresholdInSeconds` (default 60).
-- **Daily log review:** [tools/log-review/Review-NlbeLogs.ps1](tools/log-review/Review-NlbeLogs.ps1) summarises the warnings and errors of the bot's logs and of the updater's `nlbe-deploy-*.log` files since its last run. Claude then opens an issue labelled `from-logs` for each new bug. It runs from a scheduled task on a machine that can read the log folder; the folders are parameters (see the script for how to install it).
+- **Daily log review:** [tools/log-review/Review-NlbeLogs.ps1](tools/log-review/Review-NlbeLogs.ps1) summarises the warnings and errors of the bot's logs and of the updater's `nlbe-deploy-*.log` files since its last run. Claude then proposes an issue for each new bug, which the script creates with the label `from-logs`. It runs from a scheduled task on a machine that can read the log folder; the folders are parameters (see the script for how to install it).
 
 Log levels are set under `Logging:LogLevel` and are picked up without a restart. Production logs at `Debug` (set in `appsettings.Production.json`, which is part of the package): heartbeats, job checks and API calls are in the log files; the Event Log and the Discord alerts keep their own levels. For example, `"NLBE_Bot.Services.HallOfFameService": "Debug"` shows details for the Hall of Fame only.
 

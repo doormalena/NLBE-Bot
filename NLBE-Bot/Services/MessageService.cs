@@ -31,7 +31,8 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	{
 		try
 		{
-			return await channel.SendMessageAsync(message);
+			// These are answers to a member, which can repeat what they typed; none of them has to notify anyone.
+			return await channel.SendMessageAsync(message.WithoutMentions());
 		}
 		catch (Exception ex)
 		{
