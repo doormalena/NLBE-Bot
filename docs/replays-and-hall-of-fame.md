@@ -9,6 +9,7 @@ This document describes what the bot does with replay files that members post, h
 | [The Hall of Fame](#the-hall-of-fame) | `HallOfFameService` |
 | [Hall of Fame commands](#hall-of-fame-commands) | `BotCommands` |
 | [Catching up on missed uploads](#catching-up-on-missed-uploads) | `MessageEventHandler.CatchUpUploads`, `HallOfFameService.ProcessMissedUploads` |
+| [Catching up on missed replay results](#catching-up-on-missed-replay-results) | `MessageEventHandler.CatchUpReplayResults` |
 | [Replacing the bot application](#replacing-the-bot-application) | `nlbe migratehof` |
 
 Like all events, a posted replay is dropped when `nlbe ignore events` is active or when it comes from another server than `NLBEBot:ServerId`.
@@ -238,6 +239,15 @@ flowchart TD
 - Uploads posted after the check started are handled as they come in, and an upload that is already being checked is not checked twice.
 - The moment of the check is saved only when it completed. Otherwise the same period is checked again on the next start or reconnect.
 - The check is skipped while `nlbe ignore events` is active.
+
+### Catching up on missed replay results
+
+`CatchUpReplayResults` does the same for the replays that do not go into the Hall of Fame, just before `CatchUpUploads`: all replays in the `ReplayResults` channel, and those in the `MasteryReplays` channel of members without the `Nlbe` or `Nlbe2` role. Each missed replay gets the normal result as a reply, and counts for the weekly event when it meets the conditions.
+
+- A replay was missed when it has none of the reactions ✅, ❌, 👍, 👎 or 🔁. One with only ⏳ counts too (the bot was stopped while reading it).
+- It reads the channels from the last check (`IBotState.LastMissedReplayResultsCheck`). The first time, it starts from the last check of the uploads; when there is none either, nothing older is read.
+- Replays posted after the check started are handled as they come in, and a replay that is already being read is not read twice. Replays of members who left the server are skipped.
+- The [limits for replays](#why-a-replay-is-refused) apply here too: a member who posted more than `MaxPerMemberPerMinute` replays while the bot was offline can get a refusal for the rest, with the request to post them again.
 
 ### Warning: tier messages posted by another bot
 

@@ -217,6 +217,20 @@ public class BotStateTests
 	}
 
 	[TestMethod]
+	public void LastMissedReplayResultsCheck_GetSet_Works()
+	{
+		// Arrange.
+		BotState state = new(_loggerMock, Path.GetTempFileName(), autoSave: false);
+		DateTimeOffset value = new(2026, 12, 13, 20, 0, 0, TimeSpan.Zero);
+
+		// Act.
+		state.LastMissedReplayResultsCheck = value;
+
+		// Assert.
+		Assert.AreEqual(value, state.LastMissedReplayResultsCheck);
+	}
+
+	[TestMethod]
 	public void LastReportedDeploymentId_GetSet_Works()
 	{
 		// Arrange.

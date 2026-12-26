@@ -368,6 +368,29 @@ public class BotEventHandlerTests
 	}
 
 	[TestMethod]
+	public async Task HandleHeartbeated_WaitsWithTheWeeklyWinner_WhileTheCatchUpIsRunning()
+	{
+		// Arrange.
+		DateTime now = DateTime.Now;
+		_catchUpServiceMock!.IsRunning.Returns(true, false);
+		await _handler!.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now); // First call (should skip).
+
+		// Act.
+		await _handler.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now);
+
+		// Assert.
+		await _announceWeeklyWinnerJobMock!.DidNotReceiveWithAnyArgs().Execute(default!, default);
+		await _verifyServerNicknamesJobMock!.Received(1).Execute(_guildMock!, now);
+		await _reportDeploymentJobMock!.Received(1).Execute(_guildMock!, now);
+
+		// Act: the catch-up has finished.
+		await _handler.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now);
+
+		// Assert.
+		await _announceWeeklyWinnerJobMock!.Received(1).Execute(_guildMock!, now);
+	}
+
+	[TestMethod]
 	public async Task HandleHeartbeated_SkipsJobs_WhenEventsAreIgnored()
 	{
 		// Arrange.

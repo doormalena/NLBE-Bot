@@ -49,6 +49,14 @@ internal interface IBotState
 	}
 
 	/// <summary>
+	/// When the replays outside the Hall of Fame were last checked for ones the bot missed; <c>null</c> when never (or in a state saved by older versions).
+	/// </summary>
+	public DateTimeOffset? LastMissedReplayResultsCheck
+	{
+		get; set;
+	}
+
+	/// <summary>
 	/// The members whose registration stopped after too many attempts; a moderator helps them, so the bot does not ask them again.
 	/// </summary>
 	/// <returns>A copy of the list, so it can be enumerated while it changes.</returns>

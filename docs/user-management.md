@@ -365,7 +365,9 @@ flowchart TD
     wait --> rules
     again --> rules
     report --> rules["Rules channel: :ok: reactions that are still there<br/>→ normal rules acceptance"]
-    rules --> uploads["Mastery replays: uploads without 👍, 👎 or ❌<br/>since the last check → normal Hall of Fame check"]
+    rules --> choice["Private messages of the weekly event winner<br/>after the last answer of the bot → normal tank choice"]
+    choice --> results["Replay results, and mastery replays of members outside the clan:<br/>replays without a result since the last check → normal replay result"]
+    results --> uploads["Mastery replays: uploads without 👍, 👎 or ❌<br/>since the last check → normal Hall of Fame check"]
     uploads --> signups["Tournament sign-up channel (Tournaments feature only):<br/>reactions on the latest announcements of the bot<br/>that are not in the log yet → written to the log"]
     signups --> done(["Information log per part"])
 ```
@@ -379,6 +381,7 @@ Notes:
 - When the bot cannot remove a member (no Kick Members permission, or the member's role is above the bot's), it asks a moderator (mentioning the `DiscordAdmin` role) in the BotTest channel and doesn't ask the member again.
 - The bot removes the `:ok:` reaction once it has handled it, so an `:ok:` that is still on a rules message was missed.
 - Missed uploads are read from `IBotState.LastMissedUploadsCheck` (the first time: since the bot joined the server), up to the moment the check started; later uploads are handled as they come in. The moment is only saved when the check succeeded. While the Hall of Fame still has tier messages of another bot, the check is skipped with a warning to run `nlbe migratehof` first, so the uploads are checked after the migration.
+- Missed replays outside the Hall of Fame are read from `IBotState.LastMissedReplayResultsCheck`; see [Catching up on missed replay results](replays-and-hall-of-fame.md#catching-up-on-missed-replay-results). A missed tank choice is described in [The weekly event](weekly-event.md#catching-up-when-the-bot-was-offline).
 - Uploads that are being checked right now, and registrations that are running, are not started a second time.
 - Missed tournament sign-ups are only caught up when the `Tournaments` feature is on; see [Signing up](tournaments-and-polls.md#signing-up).
 
