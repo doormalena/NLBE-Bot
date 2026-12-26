@@ -104,13 +104,12 @@ public class CommandEventHandlerTests
 		// Arrange.
 		IDiscordCommandContext contextMock = Substitute.For<IDiscordCommandContext>();
 		contextMock.GuildId.Returns(1000000UL);
-		contextMock.SendUnauthorizedMessageAsync().Returns(Task.CompletedTask);
 
 		// Act.
 		await _handler!.HandleCommandError(contextMock, null!, new Exception("Unauthorized access"));
 
 		// Assert.
-		await contextMock.Received(1).SendUnauthorizedMessageAsync();
+		await _messageServiceMock!.Received(1).SayBotNotAuthorized(Arg.Any<IDiscordChannel>());
 		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(v => v.ToString()!.Contains("the bot is not authorized to perform an action")), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 

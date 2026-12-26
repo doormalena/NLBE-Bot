@@ -264,7 +264,7 @@ public class VerifyServerNicknamesJobTests
 
 		// Assert.
 		await _messageServcieMock!.Received(1).CreateEmbed(channelMock, Arg.Is<EmbedOptions>(embed => embed.Title == "Clanrol wijkt af (1)" &&
-			embed.Color.Value == DiscordColor.Orange.Value &&
+			embed.Severity == MessageSeverity.Warning &&
 			embed.Fields.Select(field => field.Value).SequenceEqual(new[] { "<@1>", "NLBE / geen", "rol NLBE geven" })), null);
 		await _userServiceMock.DidNotReceive().ChangeMemberNickname(member, "[NLBE] Player");
 		await _userServiceMock.Received(nicknameChanges ? 1 : 0).ChangeMemberNickname(member, "[] Player");
@@ -377,7 +377,7 @@ public class VerifyServerNicknamesJobTests
 		await _userServiceMock.Received(1).ChangeMemberNickname(member1, "[NLBE] Player1");
 		await _userServiceMock.Received(1).ChangeMemberNickname(member2, "[TAG] Player2");
 		await _messageServcieMock!.Received(1).CreateEmbed(channelMock, Arg.Is<EmbedOptions>(embed => embed.Title == "Bijnamen aangepast (2)" &&
-			embed.Color.Value == DiscordColor.Gray.Value &&
+			embed.Severity == MessageSeverity.Information &&
 			embed.Fields[1].Value == $"{MemberReport.Text("Player1")}\n{MemberReport.Text("[NLBE2] Player2")}" &&
 			embed.Fields[2].Value == $"{MemberReport.Text("[NLBE] Player1")}\n{MemberReport.Text("[TAG] Player2")}"), null);
 		await _messageServcieMock!.Received(1).CreateEmbed(Arg.Any<IDiscordChannel>(), Arg.Any<EmbedOptions>(), Arg.Any<IDiscordMessage?>());

@@ -98,7 +98,7 @@ public class ReportDeploymentJobTests
 		await _job!.Execute(_guildMock!, Now);
 
 		// Assert.
-		await _channelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(Arg.Any<string>());
+		await _channelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(Arg.Any<IDiscordEmbed>());
 	}
 
 	[TestMethod]
@@ -112,7 +112,7 @@ public class ReportDeploymentJobTests
 		await _job!.Execute(_guildMock!, Now);
 
 		// Assert.
-		await _channelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(Arg.Any<string>());
+		await _channelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(Arg.Any<IDiscordEmbed>());
 	}
 
 	[TestMethod]
@@ -125,7 +125,7 @@ public class ReportDeploymentJobTests
 		await _job!.Execute(_guildMock!, Now);
 
 		// Assert.
-		await _channelMock!.Received(1).SendMessageAsync("\u2705 Bijgewerkt van v3.8.31 naar v3.8.32.\n<https://github.com/example/example/releases/tag/v3.8.32>");
+		await _channelMock!.Received(1).SendMessageAsync(EmbedArg.Is(MessageSeverity.Information, "\u2705 Bijgewerkt van v3.8.31 naar v3.8.32.\n<https://github.com/example/example/releases/tag/v3.8.32>"));
 		_botStateMock!.Received().LastReportedDeploymentId = "id-1";
 		VerifyLogged(LogLevel.Information, "Deployment reported: updated from 3.8.31 to 3.8.32");
 		_loggerMock!.DidNotReceive().Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
@@ -145,7 +145,7 @@ public class ReportDeploymentJobTests
 		await _job.Execute(_guildMock!, Now);
 
 		// Assert.
-		await _channelMock!.Received(1).SendMessageAsync("\u26A0\uFE0F De update naar v3.8.32 is mislukt (de nieuwe versie startte niet). Teruggezet naar v3.8.31.");
+		await _channelMock!.Received(1).SendMessageAsync(EmbedArg.Is(MessageSeverity.Error, "De update naar v3.8.32 is mislukt (de nieuwe versie startte niet). Teruggezet naar v3.8.31."));
 		_botStateMock!.Received().LastReportedDeploymentId = "id-1";
 		VerifyLogged(LogLevel.Error, "the update to 3.8.32 failed (not-ready); rolled back to 3.8.31");
 	}
@@ -164,7 +164,7 @@ public class ReportDeploymentJobTests
 		await _job.Execute(_guildMock!, Now);
 
 		// Assert.
-		await _channelMock!.Received(1).SendMessageAsync("\u26A0\uFE0F Update naar v3.8.32 niet ge\u00EFnstalleerd: de herkomst van het pakket kon niet worden gecontroleerd. v3.8.31 blijft draaien.");
+		await _channelMock!.Received(1).SendMessageAsync(EmbedArg.Is(MessageSeverity.Error, "Update naar v3.8.32 niet ge\u00EFnstalleerd: de herkomst van het pakket kon niet worden gecontroleerd. v3.8.31 blijft draaien."));
 		VerifyLogged(LogLevel.Error, "was not installed (attestation-failed); 3.8.31 keeps running");
 	}
 
@@ -183,7 +183,7 @@ public class ReportDeploymentJobTests
 
 		// Assert.
 		VerifyLogged(LogLevel.Warning, "says version 3.8.32 is running, but this is 3.8.30");
-		await _channelMock!.Received(1).SendMessageAsync(Arg.Any<string>());
+		await _channelMock!.Received(1).SendMessageAsync(Arg.Any<IDiscordEmbed>());
 		_botStateMock!.Received().LastReportedDeploymentId = "id-1";
 	}
 
@@ -193,14 +193,14 @@ public class ReportDeploymentJobTests
 		// Arrange.
 		_readerMock!.Read().Returns(Status(DeploymentStatus.Updated));
 		Exception ex = new InvalidOperationException("no network");
-		_channelMock!.SendMessageAsync(Arg.Any<string>()).ThrowsAsync(ex);
+		_channelMock!.SendMessageAsync(Arg.Any<IDiscordEmbed>()).ThrowsAsync(ex);
 
 		// Act.
 		await _job!.Execute(_guildMock!, Now);
 		await _job.Execute(_guildMock!, Now);
 
 		// Assert.
-		await _channelMock!.Received(2).SendMessageAsync(Arg.Any<string>());
+		await _channelMock!.Received(2).SendMessageAsync(Arg.Any<IDiscordEmbed>());
 		_botStateMock!.DidNotReceiveWithAnyArgs().LastReportedDeploymentId = default;
 		_loggerMock!.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString()!.Contains("not reported yet")), ex, Arg.Any<Func<object, Exception?, string>>());
 	}
@@ -210,7 +210,7 @@ public class ReportDeploymentJobTests
 	{
 		// Arrange.
 		_readerMock!.Read().Returns(Status(DeploymentStatus.Updated));
-		_channelMock!.SendMessageAsync(Arg.Any<string>()).Returns(Task.FromException<IDiscordMessage>(new InvalidOperationException()), Task.FromResult(Substitute.For<IDiscordMessage>()));
+		_channelMock!.SendMessageAsync(Arg.Any<IDiscordEmbed>()).Returns(Task.FromException<IDiscordMessage>(new InvalidOperationException()), Task.FromResult(Substitute.For<IDiscordMessage>()));
 
 		// Act.
 		await _job!.Execute(_guildMock!, Now);

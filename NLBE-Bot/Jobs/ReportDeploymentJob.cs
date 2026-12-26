@@ -3,6 +3,7 @@ namespace NLBE_Bot.Jobs;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
@@ -49,11 +50,12 @@ internal class ReportDeploymentJob(IDeploymentStatusReader reader,
 			return;
 		}
 
-		string message = BuildMessage(status);
+		MessageSeverity severity = status.Outcome == DeploymentStatus.Updated ? MessageSeverity.Information : MessageSeverity.Error;
+		IDiscordEmbed embed = MessageStyle.CreateEmbed(severity, BuildMessage(status));
 
 		try
 		{
-			await channel.SendMessageAsync(message);
+			await channel.SendMessageAsync(embed);
 		}
 		catch (Exception ex)
 		{
@@ -107,8 +109,8 @@ internal class ReportDeploymentJob(IDeploymentStatusReader reader,
 		return status.Outcome switch
 		{
 			DeploymentStatus.Updated => "\u2705 Bijgewerkt van v" + status.PreviousVersion + " naar v" + status.Version + "." + ReleaseLink(status.ReleaseUrl),
-			DeploymentStatus.RolledBack => "\u26A0\uFE0F De update naar v" + status.Version + " is mislukt (" + DutchReason(status.Reason) + "). Teruggezet naar v" + status.PreviousVersion + ".",
-			_ => "\u26A0\uFE0F Update naar v" + status.Version + " niet ge\u00EFnstalleerd: " + DutchReason(status.Reason) + ". v" + status.PreviousVersion + " blijft draaien.",
+			DeploymentStatus.RolledBack => "De update naar v" + status.Version + " is mislukt (" + DutchReason(status.Reason) + "). Teruggezet naar v" + status.PreviousVersion + ".",
+			_ => "Update naar v" + status.Version + " niet ge\u00EFnstalleerd: " + DutchReason(status.Reason) + ". v" + status.PreviousVersion + " blijft draaien.",
 		};
 	}
 

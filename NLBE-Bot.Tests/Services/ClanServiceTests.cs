@@ -169,7 +169,7 @@ public class ClanServiceTests
 
 		// Assert.
 		Assert.AreSame(expected, result);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!, default);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().WaitForReply(default!, default!, default!, default!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayBeMoreSpecific(default!);
 	}
@@ -185,7 +185,7 @@ public class ClanServiceTests
 
 		// Assert.
 		Assert.IsNull(result);
-		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, GuildName, "**Clan(NLB) is niet gevonden! (In een lijst van 2 clans)**");
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, GuildName, "**Clan(NLB) is niet gevonden! (In een lijst van 2 clans)**", MessageSeverity.Warning);
 		VerifyLogged("Clan search for NLB found no clan with that tag among 2 result(s).");
 	}
 
@@ -200,7 +200,7 @@ public class ClanServiceTests
 
 		// Assert.
 		Assert.IsNull(result);
-		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, GuildName, "**Clan(XYZ) is niet gevonden! (In een lijst van 0 clans)**");
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, GuildName, "**Clan(XYZ) is niet gevonden! (In een lijst van 0 clans)**", MessageSeverity.Warning);
 	}
 
 	[TestMethod]
@@ -238,7 +238,7 @@ public class ClanServiceTests
 
 		// Assert.
 		Assert.AreSame(clans[index], result);
-		await _messageServiceMock.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!, default);
 	}
 
 	[TestMethod]
@@ -253,7 +253,7 @@ public class ClanServiceTests
 
 		// Assert.
 		Assert.IsNull(result);
-		await _messageServiceMock.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!, default);
 		await _messageServiceMock.DidNotReceiveWithAnyArgs().SayBeMoreSpecific(default!);
 		VerifyLogged("Clan search for NLBE ended without a clan: no clan was chosen from 2 matching tags.");
 	}
@@ -289,7 +289,7 @@ public class ClanServiceTests
 		await _messageServiceMock!.Received(1).SayBeMoreSpecific(_channelMock!);
 		VerifyLogged("Clan search for NLBE ended without a clan: 9 matching tags are too many to choose from.");
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().WaitForReply(default!, default!, default!, default!);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!, default);
 	}
 
 	[TestMethod]
@@ -320,7 +320,7 @@ public class ClanServiceTests
 		// Act & Assert.
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
 			_clanService!.SearchForClan(_channelMock!, _memberMock!, GuildName, "NLBE", false, _userMock!));
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default!, default!, default!, default);
 	}
 
 	#endregion

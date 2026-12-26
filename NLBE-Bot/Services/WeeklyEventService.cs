@@ -80,14 +80,7 @@ internal class WeeklyEventService(IUserService userService,
 	/// </summary>
 	internal static IDiscordEmbed CreateReport(string title, string description, bool warning = false)
 	{
-		DiscordEmbedBuilder builder = new()
-		{
-			Title = title,
-			Description = description,
-			Color = warning ? MemberReport.WarningColor : MemberReport.InformationColor
-		};
-
-		return new DiscordEmbedWrapper(builder.Build());
+		return MessageStyle.CreateEmbed(warning ? MessageSeverity.Warning : MessageSeverity.Information, title, description);
 	}
 
 	private static async Task PostReportAsync(IDiscordChannel? botTestChannel, IDiscordEmbed report, ILogger logger)
@@ -153,8 +146,9 @@ internal class WeeklyEventService(IUserService userService,
 
 		try
 		{
-			await generalChannel.SendMessageAsync("🏆 **" + player + "** heeft het wekelijkse event met de **" + tank + "** gewonnen met maar liefst `" + weeklyEventItemMostDMG.Value + "` damage. Gefeliciteerd! 🎉" +
-												  (privateMessageSent ? "\n\nDe winnaar mag nu de tank voor volgende week kiezen. Spannend!" : string.Empty));
+			string announcement = "🏆 **" + player + "** heeft het wekelijkse event met de **" + tank + "** gewonnen met maar liefst `" + weeklyEventItemMostDMG.Value + "` damage. Gefeliciteerd! 🎉" +
+												  (privateMessageSent ? "\n\nDe winnaar mag nu de tank voor volgende week kiezen. Spannend!" : string.Empty);
+			await generalChannel.SendMessageAsync(new DiscordEmbedWrapper(new DiscordEmbedBuilder { Description = announcement, Color = Constants.WEEKLY_EVENT_COLOR }.Build()));
 		}
 		catch (Exception ex)
 		{

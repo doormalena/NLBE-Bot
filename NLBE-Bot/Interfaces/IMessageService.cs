@@ -9,11 +9,16 @@ using WorldOfTanksBlitzApi.Models;
 
 internal interface IMessageService
 {
-	public Task<IDiscordMessage?> SendMessage(IDiscordChannel channel, IDiscordMember? member, string guildName, string message);
+	/// <summary>
+	/// Answers in the channel with an embed in the colour of <paramref name="severity"/>. Mentions in the message notify nobody.
+	/// </summary>
+	public Task<IDiscordMessage?> SendMessage(IDiscordChannel channel, IDiscordMember? member, string guildName, string message, MessageSeverity severity);
 
 	public Task<IDiscordMessage?> SendPrivateMessage(IDiscordMember member, string guildName, string message);
 
 	public Task SayTheUserIsNotAllowed(IDiscordChannel channel);
+
+	public Task SayBotNotAuthorized(IDiscordChannel channel);
 
 	public Task SayNumberTooSmall(IDiscordChannel channel);
 
@@ -31,7 +36,7 @@ internal interface IMessageService
 
 	public Task SaySomethingWentWrong(IDiscordChannel channel, IDiscordMember member, string guildName);
 
-	public Task<IDiscordMessage?> SaySomethingWentWrong(IDiscordChannel channel, IDiscordMember member, string guildName, string text);
+	public Task<IDiscordMessage?> SaySomethingWentWrong(IDiscordChannel channel, IDiscordMember member, string guildName, string text, MessageSeverity severity);
 
 	public Task<IDiscordMessage?> SayCannotBePlayedAt(IDiscordChannel channel, IDiscordMember member, string guildName, string roomType);
 
@@ -50,8 +55,9 @@ internal interface IMessageService
 
 	/// <summary>
 	/// Asks the user a question in the channel and returns their answer, or <c>null</c> when they did not answer within <paramref name="timeout"/>.
+	/// The user is mentioned next to the question, so they are notified and <see cref="IChannelService"/> can clean it up.
 	/// </summary>
-	public Task<string?> AskQuestion(IDiscordChannel channel, IDiscordUser user, string question, TimeSpan timeout);
+	public Task<string?> AskQuestion(IDiscordChannel channel, IDiscordUser user, string question, TimeSpan timeout, MessageSeverity severity);
 
 	/// <summary>
 	/// Waits for the user's next message in the channel, without asking anything, for example after a restart when the question
