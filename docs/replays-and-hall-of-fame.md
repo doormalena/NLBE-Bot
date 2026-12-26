@@ -93,13 +93,15 @@ When the download or the upload to WotInspector takes longer than `DownloadTimeo
 
 ## The Hall of Fame
 
-The Hall of Fame (HOF) lists the best replays per tank. It lives in the `HallOfFame` channel as one embed message per tier, titled `Tier` followed by the tier as an emoji (messages are ordered from tier 10 at the top to tier 1 at the bottom). Every tank is a field, with a line per entry:
+The Hall of Fame (HOF) lists the best replays per tank. It lives in the `HallOfFame` channel as one embed message per tier, titled with the tier as a Roman numeral, `Tier I` to `Tier X` (messages are ordered from tier 10 at the top to tier 1 at the bottom). Every tank is a field, with a line per entry:
 
 ```text
 1. [PlayerName](link to the replay) `2345 dmg`
 ```
 
 A tier message holds at most 15 tanks; when a tier has more, the bot adds a second message for it. A tier without replays says `Nog geen replays aan deze tier toegevoegd.`. When a tier message is missing, the bot creates it and moves the lower tiers down. The bot reads the latest 100 messages of the channel.
+
+Older tier messages have the tier as a number emoji in the title (`Tier :nine:`). The bot still reads those, so nothing has to be migrated: such a message gets the Roman numeral the next time the bot changes it.
 
 ### When a replay gets a position
 
@@ -177,10 +179,10 @@ Both change the tier messages directly, without confirmation. The name must matc
 
 | Command | Answer per tier | When the name is not found |
 |---|---|---|
-| `removeplayerhof` | `**<name> werd verwijderd uit tier <emoji>**` | `**Persoon met `<name>` als naam komt niet voor in de HOF.**` |
-| `renameplayerhof` | `**<old name> werd veranderd naar <new name> in tier <emoji>**` | `**Persoon met `<old name>` als naam komt niet voor in de HOF.**` |
+| `removeplayerhof` | `**<name> werd verwijderd uit tier <Roman numeral>**` | `**Persoon met `<name>` als naam komt niet voor in de HOF.**` |
+| `renameplayerhof` | `**<old name> werd veranderd naar <new name> in tier <Roman numeral>**` | `**Persoon met `<old name>` als naam komt niet voor in de HOF.**` |
 
-After removing a player, the places in that tank move up (the remaining entries are numbered again). A tier message that loses its last entry keeps its title with the tier emoji. Use `renameplayerhof` when a player changed their in-game name, so their positions stay together. The commands answer `**Hall Of Fame kanaal kon niet gevonden worden!**` when the `HallOfFame` channel is missing. Like every edit of a tier message, they only work on messages that this bot posted (see [Replacing the bot application](#replacing-the-bot-application)).
+After removing a player, the places in that tank move up (the remaining entries are numbered again). A tier message that loses its last entry keeps its title. Use `renameplayerhof` when a player changed their in-game name, so their positions stay together. The commands answer `**Hall Of Fame kanaal kon niet gevonden worden!**` when the `HallOfFame` channel is missing. Like every edit of a tier message, they only work on messages that this bot posted (see [Replacing the bot application](#replacing-the-bot-application)).
 
 ### resethof
 

@@ -3,6 +3,7 @@ namespace NLBE_Bot.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
@@ -49,8 +50,6 @@ internal class TankCardService(IVehiclesRepository vehiclesRepository,
 		["heavyTank"] = "Heavy Tank",
 		["AT-SPG"] = "Tank Destroyer",
 	};
-
-	private static readonly string[] RomanTiers = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
 
 	/// <summary>
 	/// The name of the application emoji of a nation (e.g. <c>nation_china</c>) that the bot expects in the Discord Developer Portal.
@@ -111,7 +110,7 @@ internal class TankCardService(IVehiclesRepository vehiclesRepository,
 
 		if (vehicle.Tier is >= 1 and <= 10)
 		{
-			parts.Add("Tier " + RomanTiers[vehicle.Tier - 1]);
+			parts.Add(TierText.Format(vehicle.Tier));
 		}
 
 		string kind = "Tech tree";

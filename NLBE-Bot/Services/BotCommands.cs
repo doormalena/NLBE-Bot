@@ -215,7 +215,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 		int laagste = tournament.Stages.Min(stage => stage.MinTier);
 		int hoogste = tournament.Stages.Max(stage => stage.MaxTier);
-		return " -> Tier" + (hoogste != laagste ? "s" : "") + ": " + laagste + (laagste != hoogste ? " - " + hoogste : "");
+		return " -> Tier" + (hoogste != laagste ? "s" : "") + ": " + TierText.ToRoman(laagste) + (laagste != hoogste ? " - " + TierText.ToRoman(hoogste) : "");
 	}
 
 	[Command("Bonuscode")]
@@ -336,7 +336,8 @@ internal class BotCommands(IDiscordClient discordClient,
 			embedFields.Add(new EmbedField
 			{
 				Inline = true,
-				Name = "Tier " + aTier.TierNummer,
+				// The log and the reactions hold the tier as an emoji; one that is not a tier is shown as it is.
+				Name = aTier.Index > 0 ? TierText.Format(aTier.Index) : "Tier " + aTier.TierNummer,
 				Value = await ListTeamMembers(ctx.Guild, aTier)
 			});
 		}
@@ -1865,19 +1866,11 @@ internal class BotCommands(IDiscordClient discordClient,
 	}
 
 	/// <summary>
-	/// The tier whose emoji is in the title of one of the embeds, or 0 when the message is not a tier message.
+	/// The tier in the title of one of the embeds, or 0 when the message is not a tier message.
 	/// </summary>
 	private int GetHofTier(IDiscordMessage message)
 	{
-		for (int tier = 1; tier <= 10; tier++)
-		{
-			if (message.Embeds.Any(embed => embed.Title != null && embed.Title.Contains(GetRequiredEmoji(Emoj.GetName(tier)).ToString())))
-			{
-				return tier;
-			}
-		}
-
-		return 0;
+		return message.Embeds.Select(embed => TierText.ReadTitle(embed.Title, _discordMessageUtils)).FirstOrDefault(tier => tier > 0);
 	}
 
 	[Command("MigrateHOF")]
@@ -2032,7 +2025,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 				await _hallOfFameService.EditHOFMessage(message, remaining);
 				_logger.LogInformation("Removed {PlayerName} from the tier {Tier} Hall of Fame.", naam, tier);
-				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + naam + " werd verwijderd uit tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)) + "**");
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + naam + " werd verwijderd uit tier " + TierText.ToRoman(tier) + "**");
 				return true;
 			});
 
@@ -2126,7 +2119,7 @@ internal class BotCommands(IDiscordClient discordClient,
 				places.ForEach(place => place.Speler = niewe_naam);
 				await _hallOfFameService.EditHOFMessage(message, tupleList);
 				_logger.LogInformation("Renamed {OldName} to {NewName} in the tier {Tier} Hall of Fame.", oldName, niewe_naam, tier);
-				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + oldName + " werd veranderd naar " + niewe_naam + " in tier " + _discordMessageUtils.GetDiscordEmoji(Emoj.GetName(tier)) + "**");
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + oldName + " werd veranderd naar " + niewe_naam + " in tier " + TierText.ToRoman(tier) + "**");
 				return true;
 			});
 

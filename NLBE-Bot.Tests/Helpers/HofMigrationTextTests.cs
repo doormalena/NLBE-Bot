@@ -41,7 +41,7 @@ public class HofMigrationTextTests
 		Assert.StartsWith("**Voorbeeld van `nlbe migratehof`: er is nog niets aangepast.**", result);
 		Assert.Contains("10 tier-bericht(en) worden opnieuw geplaatst door deze bot (10 van een andere bot)", result);
 		Assert.Contains("**1 toevoegen**, 2 staan er al in, 3 niet meer goed genoeg, 4 onleesbaar.", result);
-		Assert.Contains("- MARABUNTA\\_J4F: T34 (tier 5), 2242 dmg → plaats 1", result);
+		Assert.Contains("- MARABUNTA\\_J4F: T34 (tier V), 2242 dmg → plaats 1", result);
 		Assert.Contains("**1 controleren**, 5 overslaan", result);
 		Assert.Contains("- Player\\_One, 08-12-2026", result);
 		Assert.Contains("battle.wotbreplay", result);

@@ -301,7 +301,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			return null;
 		}
 
-		return lowestTier == highestTier ? Emoj.GetName(lowestTier) : Emoj.GetName(lowestTier) + " tot " + Emoj.GetName(highestTier);
+		return lowestTier == highestTier ? TierText.ToRoman(lowestTier) : TierText.ToRoman(lowestTier) + " tot " + TierText.ToRoman(highestTier);
 	}
 
 	/// <summary>
