@@ -238,13 +238,13 @@ The check posts one embed per category in Bot Test (`ChannelIds:BotTest`), inste
 
 | Embed | Colour | Columns | When |
 |---|---|---|---|
-| Clanrol wijkt af | Orange | Lid · Clan: spel / rol · Actie | The clan in the game differs from the clan role. |
-| Bijnamen aangepast | Grey (nothing to do) | Lid · Oude bijnaam · Nieuwe bijnaam | The bot changed the nickname. |
-| Bijnamen niet aan te passen | Orange | Lid · Huidige bijnaam · Verwachte bijnaam | The member's role is above the bot's, or they own the server; they got a private message. |
-| Bijnamen zonder WoTB-speler | Orange | Lid · Bijnaam · Dag · laatst online · lid sinds | The nickname matches no WoTB player; the bot asked them by private message. |
-| Bijnamen zonder WoTB-speler, privébericht niet verstuurd | Orange | Lid · Bijnaam · Dag · laatst online · lid sinds | As above, but the private message could not be sent; ask them yourself. |
-| Voorstel: leden verwijderen | Orange | Lid · Bijnaam · Dag · laatst online · lid sinds | The nickname has matched no WoTB player for `DaysBeforeRemovalProposal` or more checks in a row; repeated every day. |
-| Registratie niet afgerond | Orange | Lid · Lid sinds · Dagen | [Catching up](#catching-up-after-downtime) found members who waited too long (footer "Inhaalcontrole"). |
+| Clanrol wijkt af | Orange, ⚠️ | Lid · Clan: spel / rol · Actie | The clan in the game differs from the clan role. |
+| Bijnamen aangepast | Blue (nothing to do) | Lid · Oude bijnaam · Nieuwe bijnaam | The bot changed the nickname. |
+| Bijnamen niet aan te passen | Orange, ⚠️ | Lid · Huidige bijnaam · Verwachte bijnaam | The member's role is above the bot's, or they own the server; they got a private message. |
+| Bijnamen zonder WoTB-speler | Orange, ⚠️ | Lid · Bijnaam · Dag · laatst online · lid sinds | The nickname matches no WoTB player; the bot asked them by private message. |
+| Bijnamen zonder WoTB-speler, privébericht niet verstuurd | Orange, ⚠️ | Lid · Bijnaam · Dag · laatst online · lid sinds | As above, but the private message could not be sent; ask them yourself. |
+| Voorstel: leden verwijderen | Orange, ⚠️ | Lid · Bijnaam · Dag · laatst online · lid sinds | The nickname has matched no WoTB player for `DaysBeforeRemovalProposal` or more checks in a row; repeated every day. |
+| Registratie niet afgerond | Orange, ⚠️ | Lid · Lid sinds · Dagen | [Catching up](#catching-up-after-downtime) found members who waited too long (footer "Inhaalcontrole"). |
 
 Discord shows at most three inline fields side by side and 1024 characters in a field, so a table has three columns, user text in a cell is cut at 40 characters, and a long table continues in a next embed with "(vervolg)" in its title; a row is never split. `Helpers/MemberReport` builds these embeds.
 

@@ -114,7 +114,7 @@ While the connection to Discord is lost, alerts cannot be posted. The bot keeps 
 
 - Title **Verbinding met Discord hersteld** with "Tijdens het verbindingsverlies van HH:mm:ss tot HH:mm:ss (duration): N melding(en)." and one line per distinct alert (time, level, class, message, the number of repeats as `(3×)`, event and correlation ID). Lines that do not fit are replaced by "N melding(en) niet getoond; zie het logbestand."
 - A connection loss **without** alerts is reported (same title, no lines) only when it lasted at least `OutageThresholdInSeconds` (default 60). Shorter blips stay silent.
-- The summary is red when one of the alerts is an error, otherwise orange.
+- The summary is red (❌) when one of the alerts is an error, otherwise orange (⚠️).
 - Alerts that could not be posted because Discord was unreachable (no network, Discord down) are handled the same way, under the title **Eerder niet geplaatste meldingen**, and retried every minute. An alert that posting again can never fix (no access to the channel, channel gone, rejected message) is dropped with a warning in the log: "Alert could not be posted in channel ... and is dropped."
 
 If the Bot Test channel itself is missing or the bot has no access, no alert can be posted. Check the log file for "Alert not posted" and "Alert could not be posted".
@@ -157,7 +157,7 @@ Alerts (errors) show up in Bot Test. Everything a moderator has to act on (a con
 A member who the bot cannot help any further is remembered in `botstate.json` and is not asked again, also not after a restart. Three cases need a moderator:
 
 1. **Registration failed after 5 attempts, or an empty answer.** The member keeps the Noob role and sees: "Het is niet gelukt om je WoTB-account te vinden. Een moderator helpt je zo snel mogelijk verder." Register them by hand: set the nickname to `[TAG] PlayerName` and swap the Noob role for the MustReadRules role.
-2. **No answer within `NewPlayerWaitTimeInDays` and the kick failed.** Bot Test gets a message that mentions the DiscordAdmin role (the name is the display name while the member has no in-game name yet): "**<name>** (lid sinds dd-MM-yyyy) heeft niet binnen N dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer het recht Kick Members en de positie van de rol van de bot). Verwijder dit lid handmatig." Remove the member, and fix the permission or the role position.
+2. **No answer within `NewPlayerWaitTimeInDays` and the kick failed.** Bot Test gets an orange message that mentions the DiscordAdmin role (the name is the display name while the member has no in-game name yet): "**<name>** (lid sinds dd-MM-yyyy) heeft niet binnen N dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer het recht Kick Members en de positie van de rol van de bot). Verwijder dit lid handmatig." Remove the member, and fix the permission or the role position.
 3. **Found while catching up after downtime.** In Bot Test, an orange embed "Registratie niet afgerond (N)": "Deze leden hebben de registratie niet afgerond en wachten al langer dan N dag(en). De bot vraagt ze niet opnieuw; overweeg ze van de server te verwijderen.", with a row per member (Lid · Lid sinds · Dagen). Remove them, or register them by hand.
 
 Once the member has a role other than Noob (or has left), the bot forgets them at the next catch-up. See [User management](user-management.md) for the flows.
@@ -166,15 +166,29 @@ Once the member has a role other than Noob (or has left), the bot forgets them a
 
 The daily nickname check asks a member whose nickname matches no WoTB player by private message, and reports them in Bot Test with the day count, when they were last online and since when they are a member (for example `3/5 · 18-12-2026 · 12-03-2024`). From `NLBEBot:NicknameCheck:DaysBeforeRemovalProposal` checks in a row on (default 5), the bot no longer sends a private message, and the report "Voorstel: leden verwijderen" proposes to remove them every day, until the nickname matches again. Remove the member, or fix the nickname by hand. "Laatst online" needs the Presence intent; see [Nicknames without a WoTB player](user-management.md#nicknames-without-a-wotb-player).
 
+### Colours of the messages
+
+Every message the bot posts in a channel is an embed whose colour says what it means:
+
+| Colour | Meaning | Examples |
+|---|---|---|
+| Blue | Information: it went normally. | Results, confirmations, questions, announcements, an installed update |
+| Orange, with ⚠️ | Warning: someone has to do or correct something. | A mistyped command, something not found, a refused replay, no permission, no answer in time |
+| Red, with ❌ | Error: the bot itself failed. | A service that cannot be reached, a failed update |
+| Gold | Weekly event | The event, the tank card, the winner |
+| Blurple | Hall of Fame | The tier messages |
+
+A problem with the weekly event or the Hall of Fame is orange or red. The lines in the tournament log channel stay plain text, because the bot reads them back. Private messages have no colour. A mention inside an embed notifies nobody, so the bot puts a mention that has to above it.
+
 ### Deployment messages
 
 After the updater installed (or refused) a new release, the bot posts the result once in Bot Test. The updater writes the result to `deploy-status.json` next to the bot; the bot only reads it and remembers the last reported deployment in `botstate.json` (`LastReportedDeploymentId`), so the message is posted once, also after a restart. It is posted on a heartbeat, so while events are ignored (`nlbe ignore events`) it waits until they are turned back on.
 
 | Message | Meaning | What to do |
 |---|---|---|
-| `✅ Bijgewerkt van v1.2.3 naar v1.2.4.` with a link to the release notes | The new version runs. | Nothing. |
-| `⚠️ De update naar v1.2.4 is mislukt (<reden>). Teruggezet naar v1.2.3.` (also an alert) | The new version was installed but did not become ready, so the previous version was restored. The bot runs v1.2.3. | Do not retry blindly: the same release fails again. Read the deploy log (`logs\nlbe-deploy-yyyyMMdd.log`) and the bot log of the failed start, fix the cause (usually a bug in the release or a missing setting) and merge a fix; the next release is installed automatically. |
-| `⚠️ Update naar v1.2.4 niet geïnstalleerd: <reden>. v1.2.3 blijft draaien.` (also an alert) | A new release was found but not installed; the running bot was not touched. | Depends on the reason: *de herkomst van het pakket kon niet worden gecontroleerd* (the package does not come from this repository's release build; check the release), *de server voldoet niet aan de eisen van de nieuwe versie* (for example a newer .NET runtime is needed; install it), *het pakket kon niet worden gedownload* (network or GitHub; usually fixes itself at the next check), *het pakket is onvolledig of ongeldig* (rebuild the release), *de installatie is mislukt* (see the deploy log). |
+| Blue: `✅ Bijgewerkt van v1.2.3 naar v1.2.4.` with a link to the release notes | The new version runs. | Nothing. |
+| Red: `❌ De update naar v1.2.4 is mislukt (<reden>). Teruggezet naar v1.2.3.` (also an alert) | The new version was installed but did not become ready, so the previous version was restored. The bot runs v1.2.3. | Do not retry blindly: the same release fails again. Read the deploy log (`logs\nlbe-deploy-yyyyMMdd.log`) and the bot log of the failed start, fix the cause (usually a bug in the release or a missing setting) and merge a fix; the next release is installed automatically. |
+| Red: `❌ Update naar v1.2.4 niet geïnstalleerd: <reden>. v1.2.3 blijft draaien.` (also an alert) | A new release was found but not installed; the running bot was not touched. | Depends on the reason: *de herkomst van het pakket kon niet worden gecontroleerd* (the package does not come from this repository's release build; check the release), *de server voldoet niet aan de eisen van de nieuwe versie* (for example a newer .NET runtime is needed; install it), *het pakket kon niet worden gedownload* (network or GitHub; usually fixes itself at the next check), *het pakket is onvolledig of ongeldig* (rebuild the release), *de installatie is mislukt* (see the deploy log). |
 
 Reasons the bot does not know are shown as *onbekende reden*; the reason code is in the alert and in `deploy-status.json`. If the running version differs from the one the message expects, the bot logs a warning ("says version ... is running, but this is ...") but still posts the message. A `deploy-status.json` that cannot be read (invalid JSON, unknown outcome) is logged once as a warning and nothing is posted.
 

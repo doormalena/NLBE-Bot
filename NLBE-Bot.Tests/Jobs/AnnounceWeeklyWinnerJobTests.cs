@@ -296,7 +296,7 @@ public class AnnounceWeeklyWinnerJobTests
 		await _job!.Execute(_guildMock, Reset.AddHours(3));
 
 		// Assert.
-		await channelMock.DidNotReceive().SendMessageAsync(Arg.Any<string>());
+		await channelMock.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
 		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().WeHaveAWinner(default!, default!, default!);
 		await _weeklyEventServiceMock.Received(1).StartRandomWeeklyEvent(_guildMock, RandomTankReason.NoRunningEvent);
 		VerifyLogged(LogLevel.Warning, "there is no weekly event in the weekly event channel; a new one is started with a random tank.");
@@ -319,7 +319,7 @@ public class AnnounceWeeklyWinnerJobTests
 		await _job!.Execute(_guildMock, monday15);
 
 		// Assert.
-		await channelMock.DidNotReceive().SendMessageAsync(Arg.Any<string>());
+		await channelMock.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
 		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().WeHaveAWinner(default!, default!, default!);
 		await _weeklyEventServiceMock.Received(1).StartRandomWeeklyEvent(_guildMock, RandomTankReason.NoRunningEvent);
 		_botStateMock.Received().LastWeeklyWinnerAnnouncement = monday15; // Not retried this week.
@@ -356,7 +356,7 @@ public class AnnounceWeeklyWinnerJobTests
 		await _job!.Execute(_guildMock, Reset.AddHours(3));
 
 		// Assert.
-		await channelMock.DidNotReceive().SendMessageAsync(Arg.Any<string>());
+		await channelMock.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
 		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().WeHaveAWinner(default!, default!, default!);
 		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().StartRandomWeeklyEvent(default!, default);
 		VerifyLogged(LogLevel.Information, "Weekly winner not announced: the weekly event (TestTank) started at the last weekly reset and is still running.");

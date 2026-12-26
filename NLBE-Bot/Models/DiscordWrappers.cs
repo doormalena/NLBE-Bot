@@ -458,11 +458,6 @@ internal class CommandContextWrapper(CommandContext context) : IDiscordCommandCo
 
 	public ICommandsNextExtension CommandsNext => new CommandsNextExtensionWrapper(_context.CommandsNext);
 
-	public Task SendUnauthorizedMessageAsync()
-	{
-		return _context.Channel.SendMessageAsync("**De bot heeft hier geen rechten voor!**");
-	}
-
 	public Task DeleteInProgressReactionAsync(IDiscordEmoji emoji)
 	{
 		return _context.Message.DeleteReactionsEmojiAsync(emoji.Inner);

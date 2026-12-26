@@ -1,6 +1,5 @@
 namespace NLBE_Bot.Helpers;
 
-using DSharpPlus.Entities;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
@@ -30,18 +29,13 @@ internal sealed class MemberReport(string title, string description, IReadOnlyLi
 	/// <summary>Takes the place of an empty cell: an empty line would shift the rows below it.</summary>
 	internal const string EmptyCell = "-";
 
-	/// <summary>Warning colour, as the alerts use it: the moderators have something to do.</summary>
-	internal static readonly DiscordColor WarningColor = DiscordColor.Orange;
-
-	/// <summary>Neutral colour, for a report that needs no action.</summary>
-	internal static readonly DiscordColor InformationColor = DiscordColor.Gray;
-
 	private readonly string _title = title ?? throw new ArgumentNullException(nameof(title));
 	private readonly string _description = description ?? throw new ArgumentNullException(nameof(description));
 	private readonly IReadOnlyList<string> _columns = columns is { Count: > 0 and <= MaxColumns } ? columns : throw new ArgumentException($"A report has 1 to {MaxColumns} columns.", nameof(columns));
 	private readonly List<string[]> _rows = [];
 
-	public DiscordColor Color { get; init; } = WarningColor;
+	/// <summary>A warning when the moderators have something to do, information for a report that needs no action.</summary>
+	public MessageSeverity Severity { get; init; } = MessageSeverity.Warning;
 
 	/// <summary>What ran and when, e.g. "Dagelijkse bijnaamcontrole · 20-12-2026 00:00".</summary>
 	public string Footer { get; init; } = string.Empty;
@@ -124,7 +118,7 @@ internal sealed class MemberReport(string title, string description, IReadOnlyLi
 		{
 			Title = first ? $"{_title} ({_rows.Count})" : $"{_title} ({_rows.Count}, vervolg)",
 			Description = first ? _description : string.Empty,
-			Color = Color,
+			Severity = Severity,
 			Footer = Footer,
 			Fields = [.. _columns.Select((column, i) => new EmbedField { Name = column, Value = cells[i].ToString(), Inline = true })]
 		};

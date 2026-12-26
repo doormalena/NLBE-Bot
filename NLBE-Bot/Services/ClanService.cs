@@ -127,7 +127,7 @@ internal class ClanService(IMessageService messageService,
 		else if (clanList.Count == 0)
 		{
 			_logger.LogInformation("Clan search for {SearchTerm} found no clan with that tag among {Count} result(s).", name, aantalClans);
-			await _messageService.SendMessage(channel, member, guildName, "**Clan(" + name + ") is niet gevonden! (In een lijst van " + aantalClans + " clans)**");
+			await _messageService.SendMessage(channel, member, guildName, "**Clan(" + name + ") is niet gevonden! (In een lijst van " + aantalClans + " clans)**", MessageSeverity.Warning);
 		}
 
 		return null;

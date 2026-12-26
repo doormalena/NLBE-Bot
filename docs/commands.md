@@ -42,6 +42,8 @@ flowchart TD
     role -->|yes| run["Run the command:<br/>hourglass, then check mark<br/>(or :x: when it failed)"]
 ```
 
+**Colours.** The answer is blue when all is well, orange (:warning:) when you have to correct something, and red (:x:) when the bot itself failed. See [Colours of the messages](moderation.md#colours-of-the-messages).
+
 **Not allowed.** When a member without one of the required roles uses a command, the bot answers with an embed titled `Geen toegang` and the text ":raised_back_of_hand: Je hebt onvoldoende rechten om dit commando uit te voeren!". Nothing else happens. A role that is not configured never matches, so it gives nobody access. `nlbe help` only lists the commands the member may use.
 
 **Ignoring commands.** A moderator can switch commands off with [`nlbe ignore`](#nlbe-ignore): the bot then ignores every command (without an answer) except `nlbe ignore` itself, so it can be switched on again. The setting is stored in `botstate.json`, so it survives a restart.
@@ -286,7 +288,7 @@ Shows the teams of a tournament sign-up: one column per tier with the players wh
 
 ### `nlbe tagteams`
 
-Mentions everyone who signed up for the most recent tournament. Use it in the channel where the message must appear: the bot deletes your command and posts the mentions itself, followed by your text.
+Mentions everyone who signed up for the most recent tournament. Use it in the channel where the message must appear: the bot deletes your command and posts the mentions itself, with your text in an embed below them (without a text: "Oproep voor de deelnemers van het toernooi."). Mentions in your text notify nobody.
 
 - **Needs feature:** `Tournaments`
 - **Aliases:** none

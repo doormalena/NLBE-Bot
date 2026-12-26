@@ -224,7 +224,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			"De bot heeft deze bijnamen aangepast aan de WoTB-spelersnaam en de clanrol. Er is niets te doen.",
 			["Lid", "Oude bijnaam", "Nieuwe bijnaam"])
 		{
-			Color = MemberReport.InformationColor,
+			Severity = MessageSeverity.Information,
 			Footer = footer
 		};
 		MemberReport notAllowedReport = new("Bijnamen niet aan te passen",

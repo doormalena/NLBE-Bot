@@ -326,8 +326,6 @@ internal interface IDiscordCommandContext
 		get;
 	}
 
-	public Task SendUnauthorizedMessageAsync();
-
 	public Task DeleteInProgressReactionAsync(IDiscordEmoji emoji);
 
 	public Task AddErrorReactionAsync(IDiscordEmoji emoji);

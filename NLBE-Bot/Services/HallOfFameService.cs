@@ -31,6 +31,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 {
 	private const int MaxFieldsPerEmbed = 15;
 	private const int HofMessageHistoryLimit = 100;
+	internal const string RejectedResult = "The replay was rejected; the reason was posted in the channel.";
 	internal const string RetryableResult = "The Hall of Fame could not be changed; the replay is checked again later.";
 	private const string HallOfFameChannelName = "Hall Of Fame channel";
 
@@ -68,14 +69,14 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		catch (ReplayRefusedException ex)
 		{
 			// Logged by the attachment service; the member is told why.
-			await _messageService.SendMessage(channel, member, guild.Name, ex.Message);
+			await _messageService.SendMessage(channel, member, guild.Name, ex.Message, MessageSeverity.Warning);
 			return new Tuple<string, IDiscordMessage?>(ex.Message, null);
 		}
 
 		if (replayInfo == null)
 		{
 			_logger.LogWarning("Replay {FileName} of {Username} could not be read; Hall of Fame check skipped.", ReplayFile.CleanFileName(attachment.FileName), member.Username);
-			await _messageService.SendMessage(channel, member, guild.Name, Constants.REPLAY_NOT_READ_MESSAGE);
+			await _messageService.SendMessage(channel, member, guild.Name, Constants.REPLAY_NOT_READ_MESSAGE, MessageSeverity.Error);
 			return new Tuple<string, IDiscordMessage?>("Replayobject was null.", null);
 		}
 
@@ -87,7 +88,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		if (battle.BattleType is not (0 or 1)) // 0 = encounter, 1 = supremacy
 		{
 			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: battle type {BattleType} is not a standard battle.", battle.Id, ReplayFile.CleanText(battle.PlayerName), battle.BattleType);
-			IDiscordMessage? rejection = await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Je mag enkel de standaardbattles gebruiken! (Geen speciale gamemodes)**");
+			IDiscordMessage? rejection = await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Je mag enkel de standaardbattles gebruiken! (Geen speciale gamemodes)**", MessageSeverity.Warning);
 			return await ShowReplayResult(guild, battle, channel, rejection);
 		}
 
@@ -115,12 +116,12 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		}
 		catch (Exception ex)
 		{
-			_ = await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Er ging iets mis bij het controleren van de HOF!**");
+			_ = await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Er ging iets mis bij het controleren van de HOF!**", MessageSeverity.Error);
 			_logger.LogError(ex, "Error while checking replay {BattleId} for the Hall of Fame.", battle.Id);
 		}
 
-		IDiscordMessage? specialReplayMessage = await _messageService.SendMessage(channel, member, guild.Name, "**Dit is een speciale replay waardoor de gegevens niet fatsoenlijk ingelezen konden worden!**");
-		return ToResult(specialReplayMessage);
+		IDiscordMessage? specialReplayMessage = await _messageService.SendMessage(channel, member, guild.Name, "**Dit is een speciale replay waardoor de gegevens niet fatsoenlijk ingelezen konden worden!**", MessageSeverity.Warning);
+		return ToRejectedResult(specialReplayMessage);
 	}
 
 	/// <summary>
@@ -136,7 +137,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		};
 
 		await _messageService.CreateEmbed(channel, embedOptions);
-		return ToResult(rejection);
+		return ToRejectedResult(rejection);
 	}
 
 	private async Task<Tuple<string, IDiscordMessage?>> ReplayHOF(IDiscordGuild guild, WotInspectorBattle battle, IDiscordChannel channel, IDiscordMember member, IDiscordMessage lastCreatedDiscordMessage)
@@ -147,7 +148,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		if (clanId == null || !_options.ClanIds.Contains(clanId.Value))
 		{
 			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: clan {ClanId} is not an NLBE clan.", battle.Id, ReplayFile.CleanText(battle.PlayerName), clanId);
-			return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Enkel replays van NLBE-clanleden mogen gebruikt worden!**"));
+			return ToRejectedResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Enkel replays van NLBE-clanleden mogen gebruikt worden!**", MessageSeverity.Warning));
 		}
 
 		WotbVehicle? vehicle = await _vehiclesRepository.GetByIdAsync(battle.VehicleDescr);
@@ -155,7 +156,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		if (vehicle == null)
 		{
 			_logger.LogWarning("The vehicle {VehicleId} could not be found in the vehicles repository.", battle.VehicleDescr);
-			return ToResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**De tank van de replay kon niet gevonden worden!**"));
+			return ToRejectedResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**De tank van de replay kon niet gevonden worden!**", MessageSeverity.Error));
 		}
 
 		HofEntryResult result = await AddEntry(guild, InitializeTankHof(battle, vehicle), battle.Id);
@@ -180,11 +181,11 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 			case HofEntryStatus.EditFailed:
 				// The reason was logged; the result must not report a position that is not in the Hall of Fame.
-				return ToRetryableResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, $"**De Hall Of Fame kon niet aangepast worden!{GetRetryNote(lastCreatedDiscordMessage)}**"));
+				return ToRetryableResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, $"**De Hall Of Fame kon niet aangepast worden!{GetRetryNote(lastCreatedDiscordMessage)}**", MessageSeverity.Error));
 
 			default:
 				_logger.LogWarning("No Hall of Fame message found or created for tier {Tier} ({VehicleName}); replay {BattleId} not added.", vehicle.Tier, vehicle.Name, battle.Id);
-				return ToRetryableResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, $"**Het bericht van de tier van de replay kon niet gevonden worden!{GetRetryNote(lastCreatedDiscordMessage)}**"));
+				return ToRetryableResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, $"**Het bericht van de tier van de replay kon niet gevonden worden!{GetRetryNote(lastCreatedDiscordMessage)}**", MessageSeverity.Error));
 		}
 	}
 
@@ -994,8 +995,19 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return new Tuple<string, IDiscordMessage?>(RetryableResult, message);
 	}
 
+	/// <summary>
+	/// The result of a replay that was rejected; <paramref name="message"/> tells the member why.
+	/// </summary>
+	private static Tuple<string, IDiscordMessage?> ToRejectedResult(IDiscordMessage? message)
+	{
+		return new Tuple<string, IDiscordMessage?>(RejectedResult, message);
+	}
+
+	/// <summary>
+	/// The result of a replay that was compared with the Hall of Fame; <paramref name="message"/> tells whether it was added.
+	/// </summary>
 	private static Tuple<string, IDiscordMessage?> ToResult(IDiscordMessage? message)
 	{
-		return new Tuple<string, IDiscordMessage?>(message?.Content ?? string.Empty, message);
+		return new Tuple<string, IDiscordMessage?>(string.Empty, message);
 	}
 }

@@ -299,7 +299,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			{
 				// Their answer may have come in while the bot was offline, and was then never read.
 				_logger.LogInformation("Resuming the registration of {Username}: they posted in the welcome channel while it was interrupted, so the question is asked again.", member.Username);
-				await welcomeChannel.SendMessageAsync($"{member.Mention} door een storing van de bot is je antwoord niet verwerkt. We proberen het opnieuw.");
+				await welcomeChannel.SendMessageAsync(member.Mention, MessageStyle.CreateEmbed(MessageSeverity.Warning, "Door een storing van de bot is je antwoord niet verwerkt. We proberen het opnieuw."));
 			}
 			else
 			{
@@ -314,7 +314,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			await member.GrantRoleAsync(noobRole);
 			_logger.LogDebug("Gave {Username} the Noob role.", member.Username);
 			_botState!.SetRegistrationStarted(member.Id, now);
-			await welcomeChannel.SendMessageAsync($"{member.Mention} welkom op de NLBE Discord-server! 👋\nBeantwoord eerst de vraag over je WoTB-spelersnaam en neem daarna even de tijd om de regels in {rulesChannel.Mention} goed door te lezen. Veel plezier!");
+			await welcomeChannel.SendMessageAsync(member.Mention, MessageStyle.CreateEmbed(MessageSeverity.Information, $"Welkom op de NLBE Discord-server! 👋\nBeantwoord eerst de vraag over je WoTB-spelersnaam en neem daarna even de tijd om de regels in {rulesChannel.Mention} goed door te lezen. Veel plezier!"));
 		}
 
 		IReadOnlyList<WotbAccountListItem>? searchResults = await FindMatchingAccountsAsync(welcomeChannel, user, guild, firstTimeout, askFirstQuestion);
@@ -510,11 +510,11 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		for (int attempt = 1; attempt <= MaxRegistrationAttempts; attempt++)
 		{
 			string question = attempt == 1
-				? $"{user.Mention} Wat is je WoTB-spelersnaam?"
-				: $"**We konden je opgegeven WoTB-spelersnaam niet vinden. Kun je het nog eens proberen?** \n{user.Mention} Wat is je WoTB-spelersnaam?";
+				? "Wat is je WoTB-spelersnaam?"
+				: "**We konden je opgegeven WoTB-spelersnaam niet vinden. Kun je het nog eens proberen?**\nWat is je WoTB-spelersnaam?";
 
 			string? playerName = attempt == 1 ? await AskOrWaitAsync(channel, user, question, firstTimeout, askFirstQuestion)
-											   : await _messageService.AskQuestion(channel, user, question, WaitTime);
+											   : await _messageService.AskQuestion(channel, user, question, WaitTime, MessageSeverity.Warning);
 
 			if (playerName == null)
 			{
@@ -553,7 +553,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	{
 		if (ask)
 		{
-			return await _messageService.AskQuestion(channel, user, question, timeout);
+			return await _messageService.AskQuestion(channel, user, question, timeout, MessageSeverity.Information);
 		}
 
 		return timeout > TimeSpan.Zero ? await _messageService.WaitForAnswer(channel, user, timeout) : null;
@@ -594,7 +594,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			return;
 		}
 
-		await botTestChannel.SendMessageAsync($"{DiscordAdminMention} **{InGameName.Format(member)}** (lid sinds {member.JoinedAt:dd-MM-yyyy}) heeft niet binnen {_options.NewPlayerWaitTimeInDays} dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer het recht Kick Members en de positie van de rol van de bot). Verwijder dit lid handmatig.");
+		await botTestChannel.SendMessageAsync(DiscordAdminMention, MessageStyle.CreateEmbed(MessageSeverity.Warning, $"**{InGameName.Format(member)}** (lid sinds {member.JoinedAt:dd-MM-yyyy}) heeft niet binnen {_options.NewPlayerWaitTimeInDays} dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer het recht Kick Members en de positie van de rol van de bot). Verwijder dit lid handmatig."));
 	}
 
 	/// <summary>
@@ -622,7 +622,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		_logger.LogError("Registration of {Username} stopped after {MaxAttempts} attempts: {Reason}. They keep the Noob role until a moderator helps them.", user.Username, MaxRegistrationAttempts, reason);
 		_botState!.SetWaitingForModerator(user.Id, true);
 		_botState.SetRegistrationStarted(user.Id, null);
-		await channel.SendMessageAsync($"{user.Mention} Het is niet gelukt om je WoTB-account te vinden. Een moderator helpt je zo snel mogelijk verder.");
+		await channel.SendMessageAsync(user.Mention, MessageStyle.CreateEmbed(MessageSeverity.Warning, "Het is niet gelukt om je WoTB-account te vinden. Een moderator helpt je zo snel mogelijk verder."));
 	}
 	private async Task<WotbAccountListItem?> SelectAccountAsync(IReadOnlyList<WotbAccountListItem> accounts, IDiscordChannel channel, IDiscordUser user)
 	{

@@ -309,7 +309,7 @@ public class TournamentServiceTests
 
 		// Assert.
 		Assert.IsNull(result);
-		await _messageServiceMock!.Received(1).SendMessage(channel, _memberMock!, "NLBE", expectedMessage);
+		await _messageServiceMock!.Received(1).SendMessage(channel, _memberMock!, "NLBE", expectedMessage, MessageSeverity.Warning);
 		await _signUpChannelMock!.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
 	}
 
@@ -326,7 +326,7 @@ public class TournamentServiceTests
 		// Assert.
 		Assert.IsNotNull(result);
 		Assert.IsEmpty(result);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default, default!, default!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SendMessage(default!, default, default!, default!, default);
 	}
 
 	[TestMethod]
@@ -342,7 +342,7 @@ public class TournamentServiceTests
 
 		// Assert.
 		Assert.IsNull(result);
-		await _messageServiceMock!.Received(1).SendMessage(channel, _memberMock!, "NLBE", "**Dit bericht kon niet gevonden worden!**");
+		await _messageServiceMock!.Received(1).SendMessage(channel, _memberMock!, "NLBE", "**Dit bericht kon niet gevonden worden!**", MessageSeverity.Warning);
 		_loggerMock!.Received(1).Log(LogLevel.Information, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString() == "Tournament sign-up message 3 not found in sign-up; no teams read."), null, Arg.Any<Func<object, Exception?, string>>());
 	}
 
@@ -359,7 +359,7 @@ public class TournamentServiceTests
 
 		// Assert.
 		Assert.IsNull(result);
-		await _messageServiceMock!.Received(1).SendMessage(channel, _memberMock!, "NLBE", "**Dit bericht kon niet gevonden worden!**");
+		await _messageServiceMock!.Received(1).SendMessage(channel, _memberMock!, "NLBE", "**Dit bericht kon niet gevonden worden!**", MessageSeverity.Warning);
 		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), exception, Arg.Any<Func<object, Exception?, string>>());
 	}
 

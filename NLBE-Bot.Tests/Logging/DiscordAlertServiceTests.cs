@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NLBE_Bot.Configuration;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Logging;
 using NLBE_Bot.Models;
@@ -322,7 +323,7 @@ public class DiscordAlertServiceTests
 
 		// Assert.
 		Assert.AreEqual(0, _service.KeptCount);
-		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e!.Title == "Verbinding met Discord hersteld"));
+		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e!.Title == "❌ Verbinding met Discord hersteld"));
 	}
 
 	[TestMethod]
@@ -342,7 +343,8 @@ public class DiscordAlertServiceTests
 		// Assert.
 		Assert.AreEqual(0, _service.KeptCount);
 		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e != null &&
-			e.Title == "Verbinding met Discord hersteld" &&
+			e.Title == "❌ Verbinding met Discord hersteld" &&
+			e.Inner.Color.Value.Value == MessageStyle.ErrorColor.Value &&
 			e.Description.StartsWith("Tijdens het verbindingsverlies van 12:00:00 tot 12:00:30 (30 s): 3 melding(en).") &&
 			e.Description.Contains("❌ Fout in HallOfFameService: Socket error. (HttpRequestException) (2×) — Heartbeated abcd1234") &&
 			e.Description.Contains("⚠️ Waarschuwing in HallOfFameService: Other failure.") &&
@@ -360,7 +362,7 @@ public class DiscordAlertServiceTests
 
 		// Assert.
 		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e != null &&
-			e.Title == "Eerder niet geplaatste meldingen" &&
+			e.Title == "❌ Eerder niet geplaatste meldingen" &&
 			e.Description.StartsWith("1 melding(en) konden eerder niet geplaatst worden.")));
 	}
 

@@ -3,6 +3,7 @@ namespace NLBE_Bot.Tests.Services;
 using DSharpPlus.Entities;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
@@ -48,7 +49,7 @@ public class MessageServiceTests
 	{
 		// Act & Assert.
 		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() =>
-			_service!.AskQuestion(null!, _userMock!, "Q", TimeSpan.FromMinutes(1)));
+			_service!.AskQuestion(null!, _userMock!, "Q", TimeSpan.FromMinutes(1), MessageSeverity.Information));
 	}
 
 	[TestMethod]
@@ -63,14 +64,15 @@ public class MessageServiceTests
 		resultMock.Result.Returns(discordMessage);
 
 		TimeSpan timeout = TimeSpan.FromDays(2);
+		_userMock!.Mention.Returns("<@1>");
 		_channelMock!.GetNextMessageAsync(_userMock!, timeout).Returns(Task.FromResult(resultMock));
 
 		// Act.
-		string? answer = await _service!.AskQuestion(_channelMock!, _userMock!, "Q", timeout);
+		string? answer = await _service!.AskQuestion(_channelMock!, _userMock!, "Q", timeout, MessageSeverity.Information);
 
 		// Assert.
 		Assert.AreEqual("Answer", answer);
-		await _channelMock.Received(1).SendMessageAsync("Q");
+		await _channelMock.Received(1).SendMessageAsync("<@1>", EmbedArg.Is(MessageSeverity.Information, "Q"));
 	}
 
 	[TestMethod]
@@ -84,7 +86,7 @@ public class MessageServiceTests
 		_userMock!.Username.Returns("Player");
 
 		// Act.
-		string? answer = await _service!.AskQuestion(_channelMock!, _userMock!, "Q", TimeSpan.FromDays(2));
+		string? answer = await _service!.AskQuestion(_channelMock!, _userMock!, "Q", TimeSpan.FromDays(2), MessageSeverity.Information);
 
 		// Assert.
 		Assert.IsNull(answer);
@@ -101,10 +103,10 @@ public class MessageServiceTests
 	{
 		// Arrange.
 		IDiscordMessage messageMock = Substitute.For<IDiscordMessage>();
-		_channelMock!.SendMessageAsync("hello").Returns(Task.FromResult(messageMock));
+		_channelMock!.SendMessageAsync(EmbedArg.Is(MessageSeverity.Information, "hello")).Returns(Task.FromResult(messageMock));
 
 		// Act.
-		IDiscordMessage? result = await _service!.SendMessage(_channelMock!, _memberMock!, "GuildName", "hello");
+		IDiscordMessage? result = await _service!.SendMessage(_channelMock!, _memberMock!, "GuildName", "hello", MessageSeverity.Information);
 
 		// Assert.
 		Assert.AreSame(messageMock, result);
@@ -114,21 +116,21 @@ public class MessageServiceTests
 	public async Task SendMessage_ShowsMentionsAsText_WhenMessageContainsThem()
 	{
 		// Act.
-		await _service!.SendMessage(_channelMock!, _memberMock!, "GuildName", "a <@&1> <#2> @b");
+		await _service!.SendMessage(_channelMock!, _memberMock!, "GuildName", "a <@&1> <#2> @b", MessageSeverity.Information);
 
 		// Assert.
-		await _channelMock!.Received(1).SendMessageAsync("a <@\u200B&1> <#2> @\u200Bb");
+		await _channelMock!.Received(1).SendMessageAsync(EmbedArg.Is(MessageSeverity.Information, "a <@\u200B&1> <#2> @\u200Bb"));
 	}
 
 	[TestMethod]
 	public async Task SendMessage_ShouldCallSayBotNotAuthorized_AndSendPrivateMessage_WhenUnauthorized()
 	{
 		// Arrange.
-		_channelMock!.SendMessageAsync("msg")
+		_channelMock!.SendMessageAsync(EmbedArg.Is(MessageSeverity.Information, "msg"))
 			   .Returns<Task<IDiscordMessage>>(_ => throw new Exception("unauthorized"));
 
 		// Act.
-		IDiscordMessage? result = await _service!.SendMessage(_channelMock!, _memberMock!, "GuildName", "msg");
+		IDiscordMessage? result = await _service!.SendMessage(_channelMock!, _memberMock!, "GuildName", "msg", MessageSeverity.Information);
 
 		// Assert.
 		Assert.IsNull(result);
@@ -147,11 +149,11 @@ public class MessageServiceTests
 	public async Task SendMessage_ShouldCallSayTooManyCharacters_AndSendPrivateMessage_WhenOtherException()
 	{
 		// Arrange.
-		_channelMock!.SendMessageAsync("msg")
+		_channelMock!.SendMessageAsync(EmbedArg.Is(MessageSeverity.Information, "msg"))
 			   .Returns<Task<IDiscordMessage>>(_ => throw new Exception("Some other error"));
 
 		// Act.
-		IDiscordMessage? result = await _service!.SendMessage(_channelMock!, _memberMock!, "GuildName", "msg");
+		IDiscordMessage? result = await _service!.SendMessage(_channelMock!, _memberMock!, "GuildName", "msg", MessageSeverity.Information);
 
 		// Assert.
 		Assert.IsNull(result);
@@ -223,7 +225,7 @@ public class MessageServiceTests
 		);
 
 		// Stub SendMessage so it doesn't run the real implementation
-		serviceSub.SendMessage(_channelMock!, _memberMock!, guildName, "**Er ging iets mis, probeer het opnieuw!**")
+		serviceSub.SendMessage(_channelMock!, _memberMock!, guildName, "**Er ging iets mis, probeer het opnieuw!**", MessageSeverity.Error)
 				  .Returns(Task.FromResult<IDiscordMessage?>(null));
 
 		// Act.
@@ -234,7 +236,7 @@ public class MessageServiceTests
 			_channelMock!,
 			_memberMock!,
 			guildName,
-			"**Er ging iets mis, probeer het opnieuw!**"
+			"**Er ging iets mis, probeer het opnieuw!**", MessageSeverity.Error
 		);
 	}
 
@@ -518,7 +520,7 @@ public class MessageServiceTests
 	{
 		// Arrange.
 		IDiscordMessage messageMock = Substitute.For<IDiscordMessage>();
-		_channelMock!.SendMessageAsync(expectedMessage).Returns(Task.FromResult(messageMock));
+		_channelMock!.SendMessageAsync(EmbedArg.Is(MessageSeverity.Warning, expectedMessage)).Returns(Task.FromResult(messageMock));
 
 		// Act.
 		IDiscordMessage? result = await _service!.SayCannotBePlayedAt(_channelMock!, _memberMock!, "TestGuild", roomType);
@@ -529,29 +531,17 @@ public class MessageServiceTests
 	}
 
 	[TestMethod]
-	public async Task SaySomethingWentWrong_WithText_ShouldCallSendMessage_AndReturnResult()
+	public async Task SaySomethingWentWrong_WithText_SendsTheTextInTheGivenSeverity_AndReturnsTheMessage()
 	{
 		// Arrange.
 		IDiscordMessage messageMock = Substitute.For<IDiscordMessage>();
-
-		// Create partial substitute so we can verify SendMessage was called
-		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
-			_discordClientMock!,
-			_loggerMock!,
-			_discordMessageUtilsMock!,
-			_mapServiceMock!
-		);
-
-		// Stub SendMessage to return our expected message
-		serviceSub.SendMessage(_channelMock!, _memberMock!, "TestGuild", "Test text")
-				  .Returns(Task.FromResult<IDiscordMessage?>(messageMock));
+		_channelMock!.SendMessageAsync(EmbedArg.Is(MessageSeverity.Error, "Test text")).Returns(Task.FromResult(messageMock));
 
 		// Act.
-		IDiscordMessage? result = await serviceSub.SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", "Test text");
+		IDiscordMessage? result = await _service!.SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", "Test text", MessageSeverity.Error);
 
 		// Assert.
 		Assert.AreSame(messageMock, result);
-		await serviceSub.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "Test text");
 	}
 
 	[TestMethod]
@@ -569,7 +559,7 @@ public class MessageServiceTests
 		);
 
 		// Stub SendMessage to return our expected message
-		serviceSub.SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geen bruikbare documenten in de bijlage gevonden!**")
+		serviceSub.SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geen bruikbare documenten in de bijlage gevonden!**", MessageSeverity.Warning)
 				  .Returns(Task.FromResult<IDiscordMessage?>(messageMock));
 
 		// Act.
@@ -580,7 +570,7 @@ public class MessageServiceTests
 			_channelMock!,
 			_memberMock!,
 			"TestGuild",
-			"**Geen bruikbare documenten in de bijlage gevonden!**"
+			"**Geen bruikbare documenten in de bijlage gevonden!**", MessageSeverity.Warning
 		);
 	}
 
@@ -599,7 +589,7 @@ public class MessageServiceTests
 		);
 
 		// Stub SendMessage to return our expected message
-		serviceSub.SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geen documenten in de bijlage gevonden!**")
+		serviceSub.SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geen documenten in de bijlage gevonden!**", MessageSeverity.Warning)
 				  .Returns(Task.FromResult<IDiscordMessage?>(messageMock));
 
 		// Act.
@@ -610,7 +600,7 @@ public class MessageServiceTests
 			_channelMock!,
 			_memberMock!,
 			"TestGuild",
-			"**Geen documenten in de bijlage gevonden!**"
+			"**Geen documenten in de bijlage gevonden!**", MessageSeverity.Warning
 		);
 	}
 
@@ -627,7 +617,7 @@ public class MessageServiceTests
 			_mapServiceMock!
 		);
 
-		serviceSub.SendMessage(_channelMock!, _memberMock!, "TestGuild", "`Time-out: Geen antwoord.`")
+		serviceSub.SendMessage(_channelMock!, _memberMock!, "TestGuild", "`Time-out: Geen antwoord.`", MessageSeverity.Warning)
 				  .Returns(Task.FromResult<IDiscordMessage?>(messageMock));
 
 		// Act.
@@ -638,7 +628,7 @@ public class MessageServiceTests
 			_channelMock!,
 			_memberMock!,
 			"TestGuild",
-			"`Time-out: Geen antwoord.`"
+			"`Time-out: Geen antwoord.`", MessageSeverity.Warning
 		);
 	}
 
@@ -647,14 +637,14 @@ public class MessageServiceTests
 	{
 		// Arrange.
 		IDiscordMessage messageMock = Substitute.For<IDiscordMessage>();
-		_channelMock!.SendMessageAsync("**Je moest een cijfer geven!**")
+		_channelMock!.SendMessageAsync(EmbedArg.Is(MessageSeverity.Warning, "**Je moest een cijfer geven!**"))
 					 .Returns(Task.FromResult(messageMock));
 
 		// Act.
 		await _service!.SayMustBeNumber(_channelMock!);
 
 		// Assert.
-		await _channelMock!.Received(1).SendMessageAsync("**Je moest een cijfer geven!**");
+		await _channelMock!.Received(1).SendMessageAsync(EmbedArg.Is(MessageSeverity.Warning, "**Je moest een cijfer geven!**"));
 	}
 
 	[TestMethod]
@@ -662,14 +652,14 @@ public class MessageServiceTests
 	{
 		// Arrange.
 		IDiscordMessage messageMock = Substitute.For<IDiscordMessage>();
-		_channelMock!.SendMessageAsync("**Dat cijfer was te klein!**")
+		_channelMock!.SendMessageAsync(EmbedArg.Is(MessageSeverity.Warning, "**Dat cijfer was te klein!**"))
 					 .Returns(Task.FromResult(messageMock));
 
 		// Act.
 		await _service!.SayNumberTooSmall(_channelMock!);
 
 		// Assert.
-		await _channelMock!.Received(1).SendMessageAsync("**Dat cijfer was te klein!**");
+		await _channelMock!.Received(1).SendMessageAsync(EmbedArg.Is(MessageSeverity.Warning, "**Dat cijfer was te klein!**"));
 	}
 
 	[TestMethod]
@@ -677,14 +667,14 @@ public class MessageServiceTests
 	{
 		// Arrange.
 		IDiscordMessage messageMock = Substitute.For<IDiscordMessage>();
-		_channelMock!.SendMessageAsync("**Dat cijfer was te groot!**")
+		_channelMock!.SendMessageAsync(EmbedArg.Is(MessageSeverity.Warning, "**Dat cijfer was te groot!**"))
 					 .Returns(Task.FromResult(messageMock));
 
 		// Act.
 		await _service!.SayNumberTooBig(_channelMock!);
 
 		// Assert.
-		await _channelMock!.Received(1).SendMessageAsync("**Dat cijfer was te groot!**");
+		await _channelMock!.Received(1).SendMessageAsync(EmbedArg.Is(MessageSeverity.Warning, "**Dat cijfer was te groot!**"));
 	}
 
 	[TestMethod]
@@ -717,7 +707,8 @@ public class MessageServiceTests
 			_channelMock!,
 			Arg.Is<EmbedOptions>(opts =>
 				opts!.Title == options.Title &&
-				opts.Description == options.Description
+				opts.Description == options.Description &&
+				opts.Severity == MessageSeverity.Warning
 			)
 		);
 	}
@@ -803,7 +794,6 @@ public class MessageServiceTests
 
 		EmbedOptions options = new()
 		{
-			Color = DiscordColor.Red,
 			Title = "MyTitle",
 			Description = "MyDescription",
 			Thumbnail = "http://thumb.url/",
@@ -813,14 +803,14 @@ public class MessageServiceTests
 			Footer = "Footer text",
 			IsForReplay = true,
 			Content = "Some content",
-			Emojis = [emoji],
-			NextMessage = "Follow-up"
+			Emojis = [emoji]
 		};
 
 		lastCreated.RespondAsync(options.Content, Arg.Do<IDiscordEmbed>(embed =>
 		{
 			DiscordEmbedWrapper wrapper = (DiscordEmbedWrapper) embed;
 			Assert.AreEqual("MyTitle", wrapper.Title);
+			Assert.AreEqual(MessageStyle.InformationColor.Value, wrapper.Inner.Color.Value.Value);
 			Assert.AreEqual("MyDescription", wrapper.Description);
 			Assert.AreEqual("http://thumb.url/", wrapper.Thumbnail.Url.ToString());
 			Assert.AreEqual("http://image.url/", wrapper.Image.Url.ToString());
@@ -835,7 +825,6 @@ public class MessageServiceTests
 		Assert.AreSame(expectedMessage, result);
 		await lastCreated.Received(1).RespondAsync(options.Content, Arg.Any<IDiscordEmbed>());
 		await expectedMessage.Received(1).CreateReactionAsync(emoji);
-		await _channelMock!.Received(1).SendMessageAsync("Follow-up");
 	}
 
 	[TestMethod]
@@ -1059,7 +1048,7 @@ public class MessageServiceTests
 			await serviceSub.Received(0).SayNumberTooSmall(_channelMock!);
 		}
 
-		await _channelMock!.Received(expectNotInList ? 1 : 0).SendMessageAsync("**Dat staat niet in de lijst!** " + MessageService.ChooseFromListInstruction);
+		await _channelMock!.Received(expectNotInList ? 1 : 0).SendMessageAsync(EmbedArg.Is(MessageSeverity.Warning, "**Dat staat niet in de lijst!** " + MessageService.ChooseFromListInstruction));
 	}
 
 	[TestMethod]
@@ -1118,7 +1107,7 @@ public class MessageServiceTests
 		if (expectedText != null)
 		{
 			IDiscordMessage message = Substitute.For<IDiscordMessage>();
-			_channelMock!.SendMessageAsync(expectedText).Returns(Task.FromResult(message));
+			_channelMock!.SendMessageAsync(EmbedArg.Is(MessageSeverity.Warning, expectedText)).Returns(Task.FromResult(message));
 		}
 
 		serviceSub.SayMultipleResults(_channelMock!, "desc").ReturnsForAnyArgs(Task.FromResult(discMessage));
@@ -1132,7 +1121,7 @@ public class MessageServiceTests
 
 		if (expectedText != null)
 		{
-			await _channelMock!.Received(1).SendMessageAsync(expectedText);
+			await _channelMock!.Received(1).SendMessageAsync(EmbedArg.Is(MessageSeverity.Warning, expectedText));
 		}
 
 		if (expectSayNoResponse)
