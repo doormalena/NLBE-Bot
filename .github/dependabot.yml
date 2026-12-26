@@ -1,11 +1,27 @@
-# To get started with Dependabot version updates, you'll need to specify which
-# package ecosystems to update and where the package manifests are located.
-# Please see the documentation for all configuration options:
-# https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+# Weekly version updates. Minor and patch updates come in one pull request per ecosystem, each major update in its own.
+# Not covered: the PowerShell modules (tools.Tests/requirements.psd1) and GitVersion (versionSpec in the workflows); see the README.
+# Options: https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 
 version: 2
 updates:
-  - package-ecosystem: "nuget" # See documentation for possible values
-    directory: "/" # Location of package manifests
+  # The packages in the project files and the .NET tools in .config/dotnet-tools.json.
+  - package-ecosystem: "nuget"
+    directory: "/"
     schedule:
       interval: "weekly"
+    commit-message:
+      prefix: "chore"
+    groups:
+      nuget-minor-and-patch:
+        update-types: [ "minor", "patch" ]
+
+  # The actions in .github/workflows, pinned to a commit SHA; Dependabot updates the version in the comment too.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+    groups:
+      actions-minor-and-patch:
+        update-types: [ "minor", "patch" ]
