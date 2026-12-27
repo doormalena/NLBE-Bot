@@ -51,15 +51,11 @@ internal class EmbedOptions
 		get; set;
 	} = new();
 
-	public DiscordColor Color { get; set; } = Constants.BOT_COLOR;
+	/// <summary>Decides the colour of the embed and the symbol in its title.</summary>
+	public MessageSeverity Severity { get; set; } = MessageSeverity.Information;
 
 	public bool IsForReplay
 	{
 		get; set;
 	}
-
-	public string NextMessage
-	{
-		get; set;
-	} = string.Empty;
 }

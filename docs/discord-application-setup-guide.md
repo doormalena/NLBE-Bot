@@ -108,7 +108,7 @@ Replace `<APPLICATION_ID>` with the application ID:
 |---|---|
 | View Channels | Seeing every configured channel (`NLBEBot:ChannelIds`). |
 | Send Messages | Welcome and goodbye messages, replay results, Hall of Fame messages, command replies, and error reports in the bot test channel. |
-| Embed Links | Almost every bot reply is an embed: replay results, Hall of Fame, help, player, clan and map info. Without it, embeds are not shown. |
+| Embed Links | Every message of the bot in a channel is an embed (see [Colours of the messages](moderation.md#colours-of-the-messages)), except the tournament log lines. Without it, they are not shown. |
 | Add Reactions | Marking commands and uploads as in progress, done or failed, and the reaction choices on bot messages. Only standard (Unicode) emojis are used, so Use External Emojis is not needed. |
 | Read Message History | Reading the Hall of Fame tier messages, map images in the maps channel, old messages in the welcome channel, and reactions on messages in the rules channel. |
 | Manage Messages | Removing the in-progress reaction from a member's command message, removing a member's `:ok:` reaction in the rules channel after processing it, and cleaning up a member's messages in the welcome channel. |
@@ -133,7 +133,7 @@ If channel permission overrides are used, make sure the bot keeps these permissi
 
 | Channel (`NLBEBot:ChannelIds`) | Bot needs |
 |---|---|
-| `Welcome` | View, Send, Read Message History, Manage Messages |
+| `Welcome` | View, Send, Embed Links, Read Message History, Manage Messages |
 | `Rules` | View, Read Message History, Manage Messages |
 | `General`, `OldMembers` | View, Send, Embed Links |
 | `ReplayResults` | View, Send, Embed Links, Add Reactions, Manage Messages |

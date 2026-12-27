@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
@@ -233,7 +234,7 @@ internal sealed class DiscordAlertService(AlertQueue queue,
 		{
 			Title = "Meldingen onderdrukt",
 			Description = $"{suppressed} melding(en) zijn niet geplaatst omdat ze herhaald werden of er te veel tegelijk waren. Zie de logbestanden voor de details.",
-			Color = DiscordColor.Gray,
+			Color = MessageStyle.GetColor(MessageSeverity.Information),
 			Timestamp = DateTimeOffset.Now
 		}.Build()));
 	}
@@ -306,6 +307,7 @@ internal sealed class DiscordAlertService(AlertQueue queue,
 		}
 
 		int notShown = hidden + overflow;
+		MessageSeverity severity = GetSeverity(kept.Count > 0 ? kept.Max(alert => alert.Level) : LogLevel.Warning);
 
 		if (notShown > 0)
 		{
@@ -314,9 +316,9 @@ internal sealed class DiscordAlertService(AlertQueue queue,
 
 		DiscordEmbedBuilder builder = new()
 		{
-			Title = outage != null ? "Verbinding met Discord hersteld" : "Eerder niet geplaatste meldingen",
+			Title = MessageStyle.AddSymbol(severity, outage != null ? "Verbinding met Discord hersteld" : "Eerder niet geplaatste meldingen"),
 			Description = description.ToString(),
-			Color = kept.Any(alert => alert.Level >= LogLevel.Error) ? DiscordColor.Red : DiscordColor.Orange,
+			Color = MessageStyle.GetColor(severity),
 			Timestamp = now
 		};
 		builder.AddField("Logbestand", $"logs\\nlbe-bot-{(outage?.From ?? (kept.Count > 0 ? kept[0].Timestamp : now)):yyyyMMdd}.log", true);
@@ -378,7 +380,7 @@ internal sealed class DiscordAlertService(AlertQueue queue,
 		{
 			Title = $"{GetLevelLabel(alert.Level)} in {GetShortCategory(alert.Category)}",
 			Description = description,
-			Color = alert.Level >= LogLevel.Error ? DiscordColor.Red : DiscordColor.Orange,
+			Color = MessageStyle.GetColor(GetSeverity(alert.Level)),
 			Timestamp = alert.Timestamp
 		};
 
@@ -403,6 +405,16 @@ internal sealed class DiscordAlertService(AlertQueue queue,
 		}
 
 		return new DiscordEmbedWrapper(builder.Build());
+	}
+
+	private static MessageSeverity GetSeverity(LogLevel level)
+	{
+		return level switch
+		{
+			>= LogLevel.Error => MessageSeverity.Error,
+			LogLevel.Warning => MessageSeverity.Warning,
+			_ => MessageSeverity.Information
+		};
 	}
 
 	private static string GetLevelLabel(LogLevel level)

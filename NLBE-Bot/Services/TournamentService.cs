@@ -399,7 +399,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		if (theMessage == null)
 		{
 			_logger.LogInformation("Tournament sign-up message {Number} not found in {ChannelName}; no teams read.", hoeveelste.Value + 1, tournamentSignUpChannel.Name);
-			await _messageService.SendMessage(channel, member, guildName, "**Dit bericht kon niet gevonden worden!**");
+			await _messageService.SendMessage(channel, member, guildName, "**Dit bericht kon niet gevonden worden!**", MessageSeverity.Warning);
 			return null;
 		}
 
@@ -438,7 +438,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 
 		if (error != null)
 		{
-			await _messageService.SendMessage(channel, member, guildName, error);
+			await _messageService.SendMessage(channel, member, guildName, error, MessageSeverity.Warning);
 			return null;
 		}
 

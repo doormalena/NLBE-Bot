@@ -267,13 +267,13 @@ internal class UserService(ILogger<UserService> logger,
 			embedFields.Add(InlineField("Laatst actief", account.LastBattleTime.Value.ConvertToDate()));
 		}
 		AddStatisticsFields(embedFields, account.Statistics);
+		embedFields.Add(InlineField("BlitzStars", account.BlitzStars)); // Without an ID there is no link, and an empty field is not shown.
 
 		return new EmbedOptions
 		{
 			Title = "Info over " + account.Nickname.AdaptToChat(),
 			Fields = embedFields,
-			Color = Constants.BOT_COLOR,
-			NextMessage = account.BlitzStars
+			ImageUrl = account.BlitzStars
 		};
 	}
 
@@ -561,13 +561,13 @@ internal class UserService(ILogger<UserService> logger,
 			{
 				// With more than one result, WaitForReply already logged that no valid choice was made.
 				_logger.LogInformation("Player search for {SearchTerm} ended without a player: {Count} result(s), chosen index {Choice}.", naam, searchResults.Count, index);
-				await _messageService.SendMessage(channel, member, guildName, "**Gebruiker (**`" + naam + "`**) kon niet gevonden worden!**");
+				await _messageService.SendMessage(channel, member, guildName, "**Gebruiker (**`" + naam + "`**) kon niet gevonden worden!**", MessageSeverity.Warning);
 			}
 		}
 		else
 		{
 			_logger.LogInformation("Player search for {SearchTerm} ended without a player: the search returned nothing.", naam);
-			await _messageService.SendMessage(channel, member, guildName, "**Gebruiker (**`" + naam.AdaptToChat() + "`**) kon niet gevonden worden!**");
+			await _messageService.SendMessage(channel, member, guildName, "**Gebruiker (**`" + naam.AdaptToChat() + "`**) kon niet gevonden worden!**", MessageSeverity.Warning);
 		}
 
 		return null;

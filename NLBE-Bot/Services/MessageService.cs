@@ -27,12 +27,12 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 
-	public async Task<IDiscordMessage?> SendMessage(IDiscordChannel channel, IDiscordMember? member, string guildName, string message)
+	public async Task<IDiscordMessage?> SendMessage(IDiscordChannel channel, IDiscordMember? member, string guildName, string message, MessageSeverity severity)
 	{
 		try
 		{
 			// These are answers to a member, which can repeat what they typed; none of them has to notify anyone.
-			return await channel.SendMessageAsync(message.WithoutMentions());
+			return await channel.SendMessageAsync(MessageStyle.CreateEmbed(severity, message.WithoutMentions()));
 		}
 		catch (Exception ex)
 		{
@@ -74,50 +74,50 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	{
 		// An unknown room type has no name (the Hall of Fame logs its number, so it can be added to WotInspectorBattle.RoomTypeAsString).
 		string room = roomType.Length == 0 ? "dit type room" : "een " + roomType + " room";
-		return await SendMessage(channel, member, guildName, "**De battle mag niet in " + room + " gespeeld zijn!**");
+		return await SendMessage(channel, member, guildName, "**De battle mag niet in " + room + " gespeeld zijn!**", MessageSeverity.Warning);
 	}
 
 	public async Task SaySomethingWentWrong(IDiscordChannel channel, IDiscordMember member, string guildName)
 	{
-		await SendMessage(channel, member, guildName, "**Er ging iets mis, probeer het opnieuw!**");
+		await SendMessage(channel, member, guildName, "**Er ging iets mis, probeer het opnieuw!**", MessageSeverity.Error);
 	}
 
-	public Task<IDiscordMessage?> SaySomethingWentWrong(IDiscordChannel channel, IDiscordMember member, string guildName, string text)
+	public Task<IDiscordMessage?> SaySomethingWentWrong(IDiscordChannel channel, IDiscordMember member, string guildName, string text, MessageSeverity severity)
 	{
-		return SendMessage(channel, member, guildName, text);
+		return SendMessage(channel, member, guildName, text, severity);
 	}
 
 	public async Task SayWrongAttachments(IDiscordChannel channel, IDiscordMember member, string guildName)
 	{
-		await SendMessage(channel, member, guildName, "**Geen bruikbare documenten in de bijlage gevonden!**");
+		await SendMessage(channel, member, guildName, "**Geen bruikbare documenten in de bijlage gevonden!**", MessageSeverity.Warning);
 	}
 
 	public async Task SayNoAttachments(IDiscordChannel channel, IDiscordMember member, string guildName)
 	{
-		await SendMessage(channel, member, guildName, "**Geen documenten in de bijlage gevonden!**");
+		await SendMessage(channel, member, guildName, "**Geen documenten in de bijlage gevonden!**", MessageSeverity.Warning);
 	}
 	public async Task SayNoResponse(IDiscordChannel channel)
 	{
-		await channel.SendMessageAsync("`Time-out: Geen antwoord.`");
+		await channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Warning, "`Time-out: Geen antwoord.`"));
 	}
 	public async Task SayNoResponse(IDiscordChannel channel, IDiscordMember member, string guildName)
 	{
-		await SendMessage(channel, member, guildName, "`Time-out: Geen antwoord.`");
+		await SendMessage(channel, member, guildName, "`Time-out: Geen antwoord.`", MessageSeverity.Warning);
 	}
 
 	public async Task SayMustBeNumber(IDiscordChannel channel)
 	{
-		await channel.SendMessageAsync("**Je moest een cijfer geven!**");
+		await channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Je moest een cijfer geven!**"));
 	}
 
 	public async Task SayNumberTooSmall(IDiscordChannel channel)
 	{
-		await channel.SendMessageAsync("**Dat cijfer was te klein!**");
+		await channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Dat cijfer was te klein!**"));
 	}
 
 	public async Task SayNumberTooBig(IDiscordChannel channel)
 	{
-		await channel.SendMessageAsync("**Dat cijfer was te groot!**");
+		await channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Dat cijfer was te groot!**"));
 	}
 
 	public async Task SayBeMoreSpecific(IDiscordChannel channel)
@@ -126,44 +126,44 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		{
 			Title = "Wees specifieker",
 			Description = "Er waren te veel resultaten, probeer iets specifieker te zijn!",
+			Severity = MessageSeverity.Warning,
 		};
 		await CreateEmbed(channel, embedOptions);
 	}
 
 	public Task<IDiscordMessage?> SayMultipleResults(IDiscordChannel channel, string description)
 	{
-		return SendStandardEmbedAsync(channel, "Meerdere resultaten gevonden", description.AdaptToChat());
+		return SendStandardEmbedAsync(channel, MessageSeverity.Information, "Meerdere resultaten gevonden", description.AdaptToChat());
 	}
 
 	public async Task SayNoResults(IDiscordChannel channel, string description)
 	{
-		await SendStandardEmbedAsync(channel, "Geen resultaten gevonden", description.Replace('_', '▁'));
+		await SendStandardEmbedAsync(channel, MessageSeverity.Warning, "Geen resultaten gevonden", description.Replace('_', '▁'));
 	}
 
 	public async Task SayTheUserIsNotAllowed(IDiscordChannel channel)
 	{
-		await SendStandardEmbedAsync(channel, "Geen toegang", ":raised_back_of_hand: Je hebt onvoldoende rechten om dit commando uit te voeren!");
+		await SendStandardEmbedAsync(channel, MessageSeverity.Warning, "Geen toegang", ":raised_back_of_hand: Je hebt onvoldoende rechten om dit commando uit te voeren!");
 	}
 
 	public async Task SayBotNotAuthorized(IDiscordChannel channel)
 	{
-		await SendStandardEmbedAsync(channel, "Onvoldoende rechten", ":raised_back_of_hand: De bot heeft onvoldoende rechten om dit uit te voeren!");
+		await SendStandardEmbedAsync(channel, MessageSeverity.Warning, "Onvoldoende rechten", ":raised_back_of_hand: De bot heeft onvoldoende rechten om dit uit te voeren!");
 	}
 
 	public async Task SayTooManyCharacters(IDiscordChannel channel)
 	{
-		await SendStandardEmbedAsync(channel, "Onvoldoende rechten", ":raised_back_of_hand: Er zaten te veel characters in het bericht dat de bot wilde verzenden!");
+		await SendStandardEmbedAsync(channel, MessageSeverity.Error, "Onvoldoende rechten", ":raised_back_of_hand: Er zaten te veel characters in het bericht dat de bot wilde verzenden!");
 	}
 
 	/// <summary>
-	/// Sends a red embed. A failure is logged with the title and the channel, so the Say* helpers can be told apart.
+	/// Sends an embed with a title. A failure is logged with the title and the channel, so the Say* helpers can be told apart.
 	/// </summary>
-	private async Task<IDiscordMessage?> SendStandardEmbedAsync(IDiscordChannel channel, string title, string description)
+	private async Task<IDiscordMessage?> SendStandardEmbedAsync(IDiscordChannel channel, MessageSeverity severity, string title, string description)
 	{
 		try
 		{
-			IDiscordEmbed embed = CreateStandardEmbed(title, description, DiscordColor.Red);
-			return await channel.SendMessageAsync(embed);
+			return await channel.SendMessageAsync(MessageStyle.CreateEmbed(severity, title, description));
 		}
 		catch (Exception ex)
 		{
@@ -234,7 +234,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 
 			if (index < 0)
 			{
-				await channel.SendMessageAsync("**Dat staat niet in de lijst!** " + ChooseFromListInstruction);
+				await channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Dat staat niet in de lijst!** " + ChooseFromListInstruction));
 			}
 
 			return index;
@@ -278,7 +278,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 
 		if (reacted.Count > 1)
 		{
-			await channel.SendMessageAsync("**Je mocht maar 1 reactie geven!**");
+			await channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Je mocht maar 1 reactie geven!**"));
 			return -1;
 		}
 
@@ -297,15 +297,15 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			return index - 1;
 		}
 
-		await channel.SendMessageAsync("**Dat was geen van de optionele emoji's!**");
+		await channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Dat was geen van de optionele emoji's!**"));
 		return -1;
 	}
 
-	public async Task<string?> AskQuestion(IDiscordChannel channel, IDiscordUser user, string question, TimeSpan timeout)
+	public async Task<string?> AskQuestion(IDiscordChannel channel, IDiscordUser user, string question, TimeSpan timeout, MessageSeverity severity)
 	{
 		channel = channel ?? throw new ArgumentNullException(nameof(channel));
 
-		await channel.SendMessageAsync(question);
+		await channel.SendMessageAsync(user.Mention, MessageStyle.CreateEmbed(severity, question));
 		return await WaitForAnswer(channel, user, timeout);
 	}
 
@@ -372,11 +372,6 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			}
 		}
 
-		if (!string.IsNullOrEmpty(options.NextMessage))
-		{
-			await channel.SendMessageAsync(options.NextMessage);
-		}
-
 		return theMessage;
 	}
 
@@ -384,8 +379,8 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	{
 		DiscordEmbedBuilder newDiscEmbedBuilder = new()
 		{
-			Color = options.Color,
-			Title = options.Title,
+			Color = MessageStyle.GetColor(options.Severity),
+			Title = MessageStyle.AddSymbol(options.Severity, options.Title),
 			Description = options.Description
 		};
 
@@ -423,7 +418,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	{
 		DiscordEmbedBuilder embedBuilder = new()
 		{
-			Color = DiscordColor.Red,
+			Color = MessageStyle.GetColor(MessageSeverity.Information),
 			Title = title,
 			Description = description
 		};
