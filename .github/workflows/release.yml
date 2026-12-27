@@ -6,7 +6,9 @@
 # (build provenance); the release verifies that before it publishes.
 #
 # There is no workflow-wide concurrency group: GitHub cancels a pending run
-# when a newer one queues, and that run's merge would then get no tag.
+# when a newer one queues, and that run's merge would then get no tag. Instead,
+# the cancel-older job cancels the older runs that still wait for approval once
+# a newer version is published; those are tagged already.
 
 name: Release
 permissions:
@@ -197,3 +199,28 @@ jobs:
           --title "v$VERSION" \
           --generate-notes \
           "${notes_start[@]}"
+
+  cancel-older:
+    # The published release contains the changes of every older version, so the older runs that still wait for approval
+    # are cancelled. A separate job, because it is the only one that may cancel runs (actions: write).
+    needs: [ package, release ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The release is published: a problem here must not make its run look failed. The script reports the runs it left.
+    continue-on-error: true
+    permissions:
+      actions: write
+      contents: read
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        sparse-checkout: tools/releasing
+
+    - name: "Cancel older releases that wait for approval"
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ needs.package.outputs.version }}
+      run: ./tools/releasing/Stop-OlderRelease.ps1 -Repository $env:GITHUB_REPOSITORY -PublishedVersion $env:VERSION -SummaryFile $env:GITHUB_STEP_SUMMARY
