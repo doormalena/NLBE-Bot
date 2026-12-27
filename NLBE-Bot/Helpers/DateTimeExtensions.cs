@@ -5,6 +5,23 @@ using System.Text;
 
 public static class DateTimeExtensions
 {
+	/// <summary>
+	/// Converts a time, such as the UTC times of the Wargaming API, to the local time zone of <paramref name="timeProvider"/>.
+	/// A time that is already local on this computer (<see cref="DateTimeKind.Local"/>) is not shifted twice.
+	/// </summary>
+	public static DateTime ToLocalTime(this DateTime dateTime, TimeProvider timeProvider)
+	{
+		return TimeZoneInfo.ConvertTime(dateTime, timeProvider.LocalTimeZone);
+	}
+
+	/// <summary>
+	/// Converts a time to the local time zone of <paramref name="timeProvider"/>.
+	/// </summary>
+	public static DateTimeOffset ToLocalTime(this DateTimeOffset date, TimeProvider timeProvider)
+	{
+		return TimeZoneInfo.ConvertTime(date, timeProvider.LocalTimeZone);
+	}
+
 	public static string ConvertToDate(this DateTimeOffset date)
 	{
 		string theDate = date.Day.ToString() + "-" + (date.Month < 10 ? "0" : "") + date.Month.ToString() + "-" + date.Year.ToString() + " " + date.Hour.ToString() + ":" + (date.Minute < 10 ? "0" : "") + date.Minute.ToString() + ":" + (date.Second < 10 ? "0" : "") + date.Second.ToString();

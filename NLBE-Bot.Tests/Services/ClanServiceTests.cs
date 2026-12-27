@@ -32,16 +32,17 @@ public class ClanServiceTests
 		_channelMock = Substitute.For<IDiscordChannel>();
 		_memberMock = Substitute.For<IDiscordMember>();
 		_userMock = Substitute.For<IDiscordUser>();
-		_clanService = new ClanService(_messageServiceMock, _clansRepositoryMock, _loggerMock);
+		_clanService = new ClanService(_messageServiceMock, _clansRepositoryMock, new FixedTimeProvider(DateTimeOffset.UnixEpoch), _loggerMock);
 	}
 
 	[TestMethod]
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsExactly<ArgumentNullException>(() => new ClanService(null!, _clansRepositoryMock!, _loggerMock!));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new ClanService(_messageServiceMock!, null!, _loggerMock!));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new ClanService(_messageServiceMock!, _clansRepositoryMock!, null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ClanService(null!, _clansRepositoryMock!, TimeProvider.System, _loggerMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ClanService(_messageServiceMock!, null!, TimeProvider.System, _loggerMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ClanService(_messageServiceMock!, _clansRepositoryMock!, null!, _loggerMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ClanService(_messageServiceMock!, _clansRepositoryMock!, TimeProvider.System, null!));
 	}
 
 	#region ShowClanInfo
@@ -56,7 +57,7 @@ public class ClanServiceTests
 			MembersCount = 42,
 			ClanId = 12345,
 			Tag = "NL_BE",
-			CreatedAt = new DateTime(2020, 3, 5, 14, 7, 9),
+			CreatedAt = new DateTime(2020, 3, 5, 22, 7, 9, DateTimeKind.Utc),
 			Motto = "Visit https://nlbe.eu now",
 			Description = "Line_one\nLine two"
 		};
@@ -75,8 +76,8 @@ public class ClanServiceTests
 		AssertField(captured.Fields[1], "Aantal leden", "42", true);
 		AssertField(captured.Fields[2], "ClanID", "12345", true);
 		AssertField(captured.Fields[3], "ClanTag", "NL\\_BE", true);
-		// Day is not zero-padded, month is.
-		AssertField(captured.Fields[4], "Gemaakt op", "5-03-2020 14:07:09", true);
+		// In local time (UTC+2 in the tests). Day is not zero-padded, month is.
+		AssertField(captured.Fields[4], "Gemaakt op", "6-03-2020 0:07:09", true);
 		// AdaptLink turns URLs into markdown links and always appends a trailing new line.
 		AssertField(captured.Fields[5], "Clan motto", "Visit [https://nlbe.eu](https://nlbe.eu) now" + Environment.NewLine, false);
 		AssertField(captured.Fields[6], "Clan beschrijving", "Line\\_one" + Environment.NewLine + "Line two" + Environment.NewLine, false);

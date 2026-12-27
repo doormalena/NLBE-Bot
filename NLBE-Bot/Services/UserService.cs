@@ -25,7 +25,8 @@ internal class UserService(ILogger<UserService> logger,
 						   IMessageService messageService,
 						   IAccountsRepository accountRepository,
 						   IClansRepository clanRepository,
-						   IOptions<BotOptions> options) : IUserService
+						   IOptions<BotOptions> options,
+						   TimeProvider timeProvider) : IUserService
 {
 	/// <summary>
 	/// The tags of the NLBE clans. Only members with the matching clan role may show them.
@@ -42,6 +43,7 @@ internal class UserService(ILogger<UserService> logger,
 	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
 	private readonly IAccountsRepository _accountRepository = accountRepository ?? throw new ArgumentNullException(nameof(accountRepository));
 	private readonly IClansRepository _clanRepository = clanRepository ?? throw new ArgumentNullException(nameof(clanRepository));
+	private readonly TimeProvider _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
 
 	public async Task<IDiscordMember?> GetDiscordMember(IDiscordGuild guild, ulong userID)
 	{
@@ -196,7 +198,7 @@ internal class UserService(ILogger<UserService> logger,
 		return new EmbedField { Name = name, Value = value, Inline = true };
 	}
 
-	private static EmbedOptions CreateMemberInfo(IDiscordMember discordMember)
+	private EmbedOptions CreateMemberInfo(IDiscordMember discordMember)
 	{
 		string roles = string.Join(", ", discordMember.Roles.Select(role => role.Name.Replace('_', '▁')));
 		List<EmbedField> embedFields =
@@ -205,7 +207,7 @@ internal class UserService(ILogger<UserService> logger,
 			InlineField("Bijnaam", discordMember.DisplayName.AdaptToChat()),
 			InlineField("GebruikersID", discordMember.Id.ToString()),
 			InlineField("Rol" + (discordMember.Roles.Count() > 1 ? "len" : string.Empty), (roles.Length > 0 ? roles : "`Had geen rol`").AdaptToChat()),
-			InlineField("Gejoined op", discordMember.JoinedAt.ConvertToDate())
+			InlineField("Gejoined op", discordMember.JoinedAt.ToLocalTime(_timeProvider).ConvertToDate())
 		];
 
 		if (discordMember.Presence != null)
@@ -260,11 +262,11 @@ internal class UserService(ILogger<UserService> logger,
 		embedFields.Add(InlineField("SpelerID", account.AccountId.ToString()));
 		if (account.CreatedAt.HasValue)
 		{
-			embedFields.Add(InlineField("Gestart op", account.CreatedAt.Value.ConvertToDate()));
+			embedFields.Add(InlineField("Gestart op", account.CreatedAt.Value.ToLocalTime(_timeProvider).ConvertToDate()));
 		}
 		if (account.LastBattleTime.HasValue)
 		{
-			embedFields.Add(InlineField("Laatst actief", account.LastBattleTime.Value.ConvertToDate()));
+			embedFields.Add(InlineField("Laatst actief", account.LastBattleTime.Value.ToLocalTime(_timeProvider).ConvertToDate()));
 		}
 		AddStatisticsFields(embedFields, account.Statistics);
 		embedFields.Add(InlineField("BlitzStars", account.BlitzStars)); // Without an ID there is no link, and an empty field is not shown.
@@ -277,7 +279,7 @@ internal class UserService(ILogger<UserService> logger,
 		};
 	}
 
-	private static void AddClanFields(List<EmbedField> embedFields, WotbAccountClanInfo? accountClanInfo)
+	private void AddClanFields(List<EmbedField> embedFields, WotbAccountClanInfo? accountClanInfo)
 	{
 		if (accountClanInfo == null || accountClanInfo.Clan.Tag == null)
 		{
@@ -288,7 +290,7 @@ internal class UserService(ILogger<UserService> logger,
 		embedFields.Add(InlineField("Rol", accountClanInfo.Role.ToString().AdaptToChat()));
 		if (accountClanInfo.JoinedAt.HasValue)
 		{
-			embedFields.Add(InlineField("Clan gejoined op", accountClanInfo.JoinedAt.Value.ConvertToDate()));
+			embedFields.Add(InlineField("Clan gejoined op", accountClanInfo.JoinedAt.Value.ToLocalTime(_timeProvider).ConvertToDate()));
 		}
 	}
 
@@ -320,13 +322,13 @@ internal class UserService(ILogger<UserService> logger,
 	/// Info about a Discord user who need not be a member of the server (<c>nlbe user -i &lt;id&gt;</c>). Email, language, premium
 	/// type and verification are left out: Discord only shares them with the user's own OAuth login, never with a bot.
 	/// </summary>
-	private static EmbedOptions CreateUserInfo(IDiscordUser discordUser)
+	private EmbedOptions CreateUserInfo(IDiscordUser discordUser)
 	{
 		List<EmbedField> embedFields =
 		[
 			InlineField("Gebruikersnaam", discordUser.Username.AdaptToChat()),
 			InlineField("GebruikersID", discordUser.Id.ToString()),
-			InlineField("Gecreëerd op", discordUser.CreationTimestamp.ConvertToDate())
+			InlineField("Gecreëerd op", discordUser.CreationTimestamp.ToLocalTime(_timeProvider).ConvertToDate())
 		];
 		if (discordUser.Flags is { } flags && flags != UserFlags.None)
 		{

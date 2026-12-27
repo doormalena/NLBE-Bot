@@ -15,10 +15,12 @@ using WorldOfTanksBlitzApi.Models;
 
 internal class ClanService(IMessageService messageService,
 						   IClansRepository clanRepository,
+						   TimeProvider timeProvider,
 						   ILogger<ClanService> logger) : IClanService
 {
 	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
 	private readonly IClansRepository _clanRepository = clanRepository ?? throw new ArgumentNullException(nameof(clanRepository));
+	private readonly TimeProvider _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
 	private readonly ILogger<ClanService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
 	public async Task ShowClanInfo(IDiscordChannel channel, WotbClanInfo clan)
@@ -58,7 +60,7 @@ internal class ClanService(IMessageService messageService,
 			{
 				Name = "Gemaakt op"
 			};
-			string[] splitted = clan.CreatedAt.Value.ConvertToDate().Split(' ');
+			string[] splitted = clan.CreatedAt.Value.ToLocalTime(_timeProvider).ConvertToDate().Split(' ');
 			field5.Value = splitted[0] + " " + splitted[1];
 			field5.Inline = true;
 			embedFields.Add(field5);

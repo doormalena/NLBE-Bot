@@ -15,21 +15,24 @@ public class BotDependenciesTests
 		// Arrange.
 		IBotState botState = Substitute.For<IBotState>();
 		ICatchUpService catchUp = Substitute.For<ICatchUpService>();
+		FixedTimeProvider time = new(DateTimeOffset.UnixEpoch);
 
 		// Act.
-		BotRuntime runtime = new(botState, catchUp);
+		BotRuntime runtime = new(botState, catchUp, time);
 
 		// Assert.
 		Assert.AreSame(botState, runtime.State);
 		Assert.AreSame(catchUp, runtime.CatchUp);
+		Assert.AreSame(time, runtime.Time);
 	}
 
 	[TestMethod]
 	public void BotRuntime_ThrowsArgumentNullException_WhenADependencyIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsExactly<ArgumentNullException>(() => new BotRuntime(null!, Substitute.For<ICatchUpService>()));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new BotRuntime(Substitute.For<IBotState>(), null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new BotRuntime(null!, Substitute.For<ICatchUpService>(), TimeProvider.System));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new BotRuntime(Substitute.For<IBotState>(), null!, TimeProvider.System));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new BotRuntime(Substitute.For<IBotState>(), Substitute.For<ICatchUpService>(), null!));
 	}
 
 	[TestMethod]
