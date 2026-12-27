@@ -60,11 +60,11 @@ To update:
 1. Verify the package before you use it, see [Verifying a package](#verifying-a-package). Stop when the verification fails.
 2. Stop the service: `sc.exe stop "NLBE-Bot"`.
 3. Back up the whole folder (for example copy it next to it with the date in the name). It holds `botstate.json` and the logs, which the package does not.
-4. Remove the files of the old version that the new one does not use. An older version can leave files behind, such as DLLs that moved into the .NET shared framework; they are not overwritten, and can make the bot fail to start or load the wrong version. The safe way is to extract the new release into an emptied folder, keeping only `botstate.json` and the `logs\` folder of the old one. Alternatively, compare the folder with the contents of the package and delete what is not in it.
+4. Remove the files of the old version that the new one does not use. An older version can leave files behind, such as DLLs that moved into the .NET shared framework; they are not overwritten, and can make the bot fail to start or load the wrong version. The safe way is to extract the new release into an emptied folder, keeping only `botstate.json`, `botstate.json.bak` and the `logs\` folder of the old one. Alternatively, compare the folder with the contents of the package and delete what is not in it.
 5. Extract the new release into the folder. The package contains `appsettings.json` and `appsettings.Production.json`, so **changes made to these files on the server are overwritten**. The production configuration is kept in the repository: `appsettings.Production.json` there is what is deployed, so make a change (an ID, a log level) in the repository and release it instead of on the server. If you must change something on the server temporarily (for example a log level), write it down and put it back after every update, or use an environment variable (see [Configuration](#configuration)), which is not overwritten.
 6. Start the service: `sc.exe start "NLBE-Bot"`, and check the log.
 
-Keep `botstate.json`: it holds the bot's runtime state, including whether commands or events are ignored. When the [automatic updates](#automatic-updates) are installed, these manual steps are only a fallback.
+Keep `botstate.json`: it holds the bot's runtime state, including whether commands or events are ignored. `botstate.json.bak` is the version before it, which the bot uses (with an error in the log) when `botstate.json` is incomplete. To start with an empty state, remove `botstate.json` while the service is stopped. When the [automatic updates](#automatic-updates) are installed, these manual steps are only a fallback.
 
 ### Automatic updates
 
@@ -73,7 +73,7 @@ A small updater on the server (`tools/deploy/Deploy-NlbeBot.ps1`) installs a new
 1. asks the public GitHub API for the latest release (no token) and stops when that version is installed, older, or failed before;
 2. downloads the package and installs it only when its build attestation (GitHub artifact attestation, [#87](https://github.com/doormalena/NLBE-Bot/issues/87)) verifies (`gh attestation verify`, signed by the release workflow on `main`);
 3. checks that the archive is complete and that the .NET runtime in `NLBE-Bot.runtimeconfig.json` is installed, before anything is stopped;
-4. stops the service, backs up the program folder (not `logs\`; the last 5 backups are kept), replaces the program files and removes the files that are not in the package. It never touches `botstate.json`, `deploy-status.json` or `logs\`;
+4. stops the service, backs up the program folder (not `logs\`; the last 5 backups are kept), replaces the program files and removes the files that are not in the package. It never touches `botstate.json` (and its `.bak` and `.tmp`), `deploy-status.json` or `logs\`;
 5. starts the service and waits for `Client (v<version>) is ready to process events` in the bot's log. When that does not appear within `-ReadyTimeoutSeconds` (default 180), it restores the backup and starts the previous version again;
 6. writes the outcome (`updated`, `rolled-back` or `refused`, with a reason code) to `deploy-status.json` in the program folder, which the bot reports in the Bot Test channel.
 

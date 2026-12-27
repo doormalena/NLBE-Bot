@@ -10,7 +10,8 @@
 
 # Files and folders of the program folder that belong to the bot's runtime and are never replaced, restored or removed.
 # The first segment of a relative path is compared, so 'logs\' covers everything below it.
-$script:ProtectedNames = @('botstate.json', 'deploy-status.json', 'logs')
+# botstate.json.bak is the bot's previous state and botstate.json.tmp the one it is writing.
+$script:ProtectedNames = @('botstate.json', 'botstate.json.bak', 'botstate.json.tmp', 'deploy-status.json', 'logs')
 
 # Files a package must contain to count as complete.
 $script:RequiredPackageFiles = @(

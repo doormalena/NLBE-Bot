@@ -41,6 +41,7 @@ public class BotStateTests
 		finally
 		{
 			File.Delete(tempFile);
+			File.Delete(tempFile + ".bak");
 		}
 	}
 
@@ -79,6 +80,7 @@ public class BotStateTests
 		finally
 		{
 			File.Delete(tempFile);
+			File.Delete(tempFile + ".bak");
 		}
 	}
 
@@ -130,6 +132,7 @@ public class BotStateTests
 		finally
 		{
 			File.Delete(tempFile);
+			File.Delete(tempFile + ".bak");
 		}
 	}
 
@@ -508,9 +511,9 @@ public class BotStateTests
 		{
 			await state.LoadAsync();
 		}
-		catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 		{
-			// Still being written.
+			// Being replaced right now.
 		}
 
 		return state;
@@ -526,9 +529,10 @@ public class BotStateTests
 			try
 			{
 				File.Delete(file);
+				File.Delete(file + ".bak");
 				return;
 			}
-			catch (IOException)
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 			{
 				await Task.Delay(20, TestContext.CancellationToken);
 			}
@@ -620,6 +624,7 @@ public class BotStateTests
 		finally
 		{
 			File.Delete(tempFile);
+			File.Delete(tempFile + ".bak");
 		}
 	}
 
@@ -665,6 +670,7 @@ public class BotStateTests
 		finally
 		{
 			File.Delete(tempFile);
+			File.Delete(tempFile + ".bak");
 		}
 	}
 
@@ -688,6 +694,7 @@ public class BotStateTests
 		finally
 		{
 			File.Delete(tempFile);
+			File.Delete(tempFile + ".bak");
 		}
 	}
 

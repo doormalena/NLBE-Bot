@@ -273,7 +273,7 @@ Describe 'Get-ReplacementPlan' {
 	}
 
 	It 'never touches botstate.json, deploy-status.json or the logs folder' {
-		$installed = 'NLBE-Bot.dll', 'botstate.json', 'deploy-status.json', 'logs\nlbe-bot-20261215.log', 'logs\sub\x.log', 'BotState.JSON'
+		$installed = 'NLBE-Bot.dll', 'botstate.json', 'botstate.json.bak', 'botstate.json.tmp', 'deploy-status.json', 'logs\nlbe-bot-20261215.log', 'logs\sub\x.log', 'BotState.JSON'
 		$plan = Get-ReplacementPlan -PackageFiles 'NLBE-Bot.dll' -InstalledFiles $installed
 		$plan.Remove | Should -BeNullOrEmpty
 		$plan.Copy | Should -Be @('NLBE-Bot.dll')
@@ -296,7 +296,8 @@ Describe 'Get-ReplacementPlan' {
 	}
 
 	It 'recognises protected paths' -ForEach @(
-		@{ path = 'botstate.json'; expected = $true }, @{ path = 'logs\a.log'; expected = $true }, @{ path = 'logs/a.log'; expected = $true },
+		@{ path = 'botstate.json'; expected = $true }, @{ path = 'botstate.json.bak'; expected = $true }, @{ path = 'botstate.json.tmp'; expected = $true },
+		@{ path = 'logs\a.log'; expected = $true }, @{ path = 'logs/a.log'; expected = $true },
 		@{ path = 'deploy-status.json'; expected = $true }, @{ path = 'appsettings.json'; expected = $false }, @{ path = 'sub\logs\a.log'; expected = $false }
 	) {
 		Test-ProtectedPath $path | Should -Be $expected
