@@ -158,6 +158,7 @@ The rules in short:
 - **Which battles:** standard battles only (encounter and supremacy), in a normal, tournament or rating room. Special game modes and training rooms are refused with the answers above. For these rejections, the bot still posts the replay card (without a Hall of Fame line) after its answer.
 - **Per tier and tank:** the entries are kept per tank, under the tier of the tank. A tank has at most 3 positions.
 - **Order:** by damage, highest first. With equal damage, the entry that was added last comes first. A player can hold more than one position in the same tank.
+- **Tank names:** as in the game (see [Weekly event](weekly-event.md#tank-names)). When a tank is still listed under its older name, such as `Object 140`, a new replay of it is added there, so the tank is not listed twice. [`nlbe updatehof`](#updatehof-and-restorehof) gives those tanks their current name (`Obj. 140`).
 - **Replacing a result:** when a tank has 3 entries, a new replay only gets in with more damage than the lowest entry (equal damage is not enough). It then replaces the lowest entry, whoever that belongs to. The entries below move up or down accordingly.
 - **Duplicates:** a replay is recognized by its WotInspector ID, so posting the same replay again changes nothing.
 - **At the same time:** changes are applied one at a time, also those of the commands below, so replays that come in together don't overwrite each other.
@@ -186,6 +187,8 @@ All commands start with `nlbe ` and show ⏳ while running and ✅ when done (�
 | `nlbe renameplayerhof <old name> <new name>` | `hernoemspelerhof` | `DiscordAdmin`, `Deputy` | Changes the name of a player in the Hall of Fame. |
 | `nlbe resethof` | | `Administrator`, `DiscordAdmin` | Empties the Hall of Fame. |
 | `nlbe migratehof` | `migreerhof` | `Administrator`, `DiscordAdmin` | Reposts the Hall of Fame as this bot and restores missed entries. |
+| `nlbe updatehof` | `bijwerkenhof` | `Administrator`, `DiscordAdmin` | Replaces old tank names and tier titles, after a backup. |
+| `nlbe restorehof` | `herstelhof` | `Administrator`, `DiscordAdmin` | Puts back a backup. |
 
 ### hof and hofplayer
 
@@ -197,7 +200,7 @@ Underscores in names are shown as a look-alike character in the Hall of Fame (ot
 
 ### removeplayerhof and renameplayerhof
 
-Both change the tier messages directly, without confirmation. The name must match the name in the Hall of Fame exactly, including capitals. The player is changed in every tier where they appear; the bot answers per tier:
+Both change the tier messages without confirmation, after saving a [backup](#updatehof-and-restorehof). The name must match the name in the Hall of Fame exactly, including capitals. The player is changed in every tier where they appear; the bot answers per tier:
 
 | Command | Answer per tier | When the name is not found |
 |---|---|---|
@@ -210,7 +213,7 @@ After removing a player, the places in that tank move up (the remaining entries 
 
 `nlbe resethof` removes all replays from the Hall of Fame: every tier message is reset to `Nog geen replays aan deze tier toegevoegd.`, missing tier messages are created and extra ones are deleted, so there is one message for each tier 1 to 10 afterwards. Pinned messages in the channel are left alone. When it is done, the bot answers `**De Hall Of Fame is gereset!**`.
 
-**The command asks for confirmation.** It first shows how many tier messages will be reset and waits for `ja` from the same user within 5 minutes; any other answer, or no answer, cancels it with `**Geannuleerd: er is niets aangepast.**`. It only runs for someone with the `Administrator` or `DiscordAdmin` role. The entries are not kept anywhere else, except in the old results in the replay channels, which `nlbe migratehof` can use to restore them (see below).
+**The command asks for confirmation.** It first shows how many tier messages will be reset and waits for `ja` from the same user within 5 minutes; any other answer, or no answer, cancels it with `**Geannuleerd: er is niets aangepast.**`. It only runs for someone with the `Administrator` or `DiscordAdmin` role. Before the reset, the bot saves a [backup](#updatehof-and-restorehof), which `nlbe restorehof` puts back.
 
 ### migratehof
 
@@ -231,7 +234,7 @@ flowchart TD
 
 The preview (`Voorbeeld van nlbe migratehof: er is nog niets aangepast.`) shows how many tier messages are reposted (and how many of them are from another bot), the results that would be added (up to 10 listed, with player, tank, tier, damage and position), and the missed uploads that would be checked (up to 10 listed, with the in-game name and clan tag of the member, the date and the file, or the replay ID of a link). The caller must answer `ja` (capitals do not matter) in the same channel, within 5 minutes; anything else cancels.
 
-After the confirmation:
+After the confirmation, the bot saves a [backup](#updatehof-and-restorehof). Then:
 
 1. **Repost.** Every tier message is posted again by this bot, in the same order, and only then are the old messages deleted, so a failure never loses entries. Answer: `**<n> Hall Of Fame bericht(en) opnieuw geplaatst!**` (or `**Alle Hall Of Fame berichten zijn al van deze bot.**`).
 2. **Restore.** The bot reads the `MasteryReplays` channel from the moment it joined the server and:
@@ -240,6 +243,20 @@ After the confirmation:
 3. The usual rules apply, so running the command again is safe: a replay that is in the Hall of Fame is skipped, and a tank with 3 entries only takes a replay with more damage than its lowest entry.
 
 The final answer is `**Hall Of Fame hersteld!**` with the number of results added, already present and no longer good enough, the number of missed uploads checked and skipped (the author is no longer an NLBE member) and the number of failures (`Mislukt: <n> (zie het log).`).
+
+### updatehof and restorehof
+
+`nlbe updatehof` replaces what is out of date in the tier messages: tanks under an older name get the name in the game, and titles with a number emoji (`Tier 9️⃣`) get a Roman numeral (`Tier IX`). The preview lists:
+
+- the number of messages and titles that change, and the tanks that are renamed (up to 10 listed);
+- the scores that are dropped, when a message has the tank under both names: the best 3 of both are kept;
+- the tanks that keep their old name, because another message of the tier already has the current name.
+
+A name of two tanks (`Chi-Ha`) and a name the bot does not know stay as they are. The command changes nothing when the tank list or the other names are not available, or when another bot posted some of the messages (run `nlbe migratehof` first).
+
+**Backup.** Every command that changes the Hall of Fame (`updatehof`, `restorehof`, `resethof`, `migratehof`, `removeplayerhof` and `renameplayerhof`) makes a backup before its first edit, after `ja` when it asks for it. The bot saves all tier messages as they are in Discord to `hof-backups\hof-<date>-<time>.json` in its own folder (UTC time). When that fails, nothing is changed: `**De back-up kon niet gemaakt worden, dus er is niets aangepast.** Zie het log.` There is no backup when the command has nothing to change. New replays are covered by a daily backup: the bot saves one at the start of every day, and when it starts, if the Hall of Fame differs from the newest backup (`BackUpHallOfFameJob`; a failure is tried again after an hour). Backups are never deleted by the bot, and the updater leaves the folder alone.
+
+**Restore.** `nlbe restorehof` puts back the newest backup that differs from the Hall of Fame as it is now, so a daily backup of after a mistake is skipped: titles, tank names and scores. Its preview lists the last 10 backups with their number, and `nlbe restorehof <number>` chooses another one. The preview also lists the scores that were added after the backup, because they disappear; `nlbe migratehof` can add them again from their results. It saves a backup of the current Hall of Fame first, so running it again undoes the restore. To put back a backup that is not among the last 10, move the newer files out of `hof-backups\` first.
 
 ## Catching up on missed uploads
 

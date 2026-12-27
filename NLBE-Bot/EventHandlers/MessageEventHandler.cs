@@ -811,24 +811,23 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 			return;
 		}
 
-		List<string> tanks = allVehicles.Select(v => v.Value.Name).ToList();
-		string? chosenTank = tanks.Find(tank => string.Equals(tank, lastMessage.Content.Trim(), StringComparison.OrdinalIgnoreCase));
+		IReadOnlyList<WotbVehicle> matches = TankNames.Match(allVehicles.Values, lastMessage.Content);
 
-		if (!string.IsNullOrEmpty(chosenTank))
+		if (matches.Count == 1)
 		{
 			//tank was chosen
-			await HandleChosenWeeklyEventTank(guild, channel, author, weeklyEventChannel, chosenTank);
+			await HandleChosenWeeklyEventTank(guild, channel, author, weeklyEventChannel, matches[0]);
 			return;
 		}
 
 		//specifieker vragen
-		IEnumerable<string> containsStringList = tanks.Where(tank => tank.Contains(lastMessage.Content, StringComparison.OrdinalIgnoreCase));
-		_logger.LogInformation("Weekly event winner searched for tank {SearchTerm}: {Count} match(es).", lastMessage.Content, containsStringList.Count());
-		if (containsStringList.Count() > 20)
+		IReadOnlyList<string> foundTanks = matches.Count > 1 ? [.. matches.Select(match => match.Name)] : TankNames.Search(allVehicles.Values, lastMessage.Content);
+		_logger.LogInformation("Weekly event winner searched for tank {SearchTerm}: {Count} match(es).", lastMessage.Content, foundTanks.Count);
+		if (foundTanks.Count > 20)
 		{
 			await channel.SendMessageAsync("Dat zijn te veel tanks! Kun je iets specifieker zijn?");
 		}
-		else if (!containsStringList.Any())
+		else if (foundTanks.Count == 0)
 		{
 			await channel.SendMessageAsync("Ik kan geen tank vinden met `" + lastMessage.Content + "`. Probeer een ander stukje van de naam!");
 		}
@@ -836,7 +835,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		{
 			StringBuilder sb = new("```");
 			sb.Append(Environment.NewLine);
-			foreach (string tank in containsStringList)
+			foreach (string tank in foundTanks)
 			{
 				sb.Append(tank + Environment.NewLine);
 			}
@@ -846,10 +845,11 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}
 	}
 
-	private async Task HandleChosenWeeklyEventTank(IDiscordGuild guild, IDiscordChannel channel, IDiscordUser author, IDiscordChannel weeklyEventChannel, string chosenTank)
+	private async Task HandleChosenWeeklyEventTank(IDiscordGuild guild, IDiscordChannel channel, IDiscordUser author, IDiscordChannel weeklyEventChannel, WotbVehicle vehicle)
 	{
+		string chosenTank = vehicle.Name;
 		_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}.", author.Username, chosenTank);
-		if (await _weeklyEventService.IsRecentWeeklyEventTankAsync(chosenTank, weeklyEventChannel))
+		if (await _weeklyEventService.IsRecentWeeklyEventTankAsync(vehicle, weeklyEventChannel))
 		{
 			_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}, which was one of the recent weekly events; asked for another tank.", author.Username, chosenTank);
 			await channel.SendMessageAsync("De **" + chosenTank + "** was de afgelopen weken al aan de beurt. Kies je een andere tank? \uD83D\uDE42");

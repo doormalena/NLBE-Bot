@@ -48,6 +48,7 @@ public class HallOfFameServiceTests
 	private IMessageService _messageServiceMock = null!;
 	private IReplayService _replayServiceMock = null!;
 	private IVehiclesRepository _vehiclesRepositoryMock = null!;
+	private IHofBackupStore _backupStoreMock = null!;
 	private IDiscordGuild _guildMock = null!;
 	private IDiscordChannel _hallOfFameChannelMock = null!;
 	private IDiscordChannel _masteryReplaysChannelMock = null!;
@@ -88,6 +89,9 @@ public class HallOfFameServiceTests
 		_replayServiceMock = Substitute.For<IReplayService>();
 		_vehiclesRepositoryMock = Substitute.For<IVehiclesRepository>();
 
+		_backupStoreMock = Substitute.For<IHofBackupStore>();
+		_backupStoreMock.SaveAsync(Arg.Any<HofBackup>()).Returns(true);
+
 		_hallOfFameChannelMock = CreateChannel(HallOfFameChannelId);
 		_masteryReplaysChannelMock = CreateChannel(MasteryReplaysChannelId);
 		_botTestChannelMock = CreateChannel(BotTestChannelId);
@@ -114,7 +118,7 @@ public class HallOfFameServiceTests
 			CreateEmbed(call.ArgAt<string>(0), call.ArgAt<string>(1)));
 
 		_service = new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock,
-										 _replayServiceMock, _vehiclesRepositoryMock);
+										 _replayServiceMock, _vehiclesRepositoryMock, _backupStoreMock);
 	}
 
 	[TestCleanup]
@@ -456,6 +460,26 @@ public class HallOfFameServiceTests
 		Assert.AreEqual("Tiger II", hof.Single().Item1);
 		string[] expectedPlayers = ["Alice", "Bob"];
 		CollectionAssert.AreEqual(expectedPlayers, hof.Single().Item2.Select(h => h.Speler).ToArray());
+	}
+
+	[TestMethod]
+	public async Task Handle_AddsToTheTankUnderItsOldName_WhenTheHallOfFameHasThatName()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500, player: "Bob"));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Panther II", [Entry("Carol", "c", 1000)]), ("Object 140", [Entry("Alice", "a", 3000)]));
+		ArrangeHallOfFame(tierMessage);
+		_vehiclesRepositoryMock.GetByIdAsync(VehicleId).Returns(new WotbVehicle { TankId = VehicleId, Name = "Obj. 140", Tier = 8, Aliases = ["Object 140"] });
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
+		string[] expectedTanks = ["Panther II", "Object 140"];
+		string[] expectedPlayers = ["Alice", "Bob"];
+		CollectionAssert.AreEqual(expectedTanks, hof.Select(tank => tank.Item1).ToArray());
+		CollectionAssert.AreEqual(expectedPlayers, hof[1].Item2.Select(entry => entry.Speler).ToArray());
 	}
 
 	[TestMethod]
@@ -1065,12 +1089,13 @@ public class HallOfFameServiceTests
 	[TestMethod]
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
-		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(null!, _options, _discordMessageUtils, _messageServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, null!, _discordMessageUtils, _messageServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, null!, _messageServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, null!, _replayServiceMock, _vehiclesRepositoryMock));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, null!, _vehiclesRepositoryMock));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, _replayServiceMock, null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(null!, _options, _discordMessageUtils, _messageServiceMock, _replayServiceMock, _vehiclesRepositoryMock, _backupStoreMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, null!, _discordMessageUtils, _messageServiceMock, _replayServiceMock, _vehiclesRepositoryMock, _backupStoreMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, null!, _messageServiceMock, _replayServiceMock, _vehiclesRepositoryMock, _backupStoreMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, null!, _replayServiceMock, _vehiclesRepositoryMock, _backupStoreMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, null!, _vehiclesRepositoryMock, _backupStoreMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, _replayServiceMock, null!, _backupStoreMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, _replayServiceMock, _vehiclesRepositoryMock, null!));
 	}
 
 	#region Handle: editing fails / ProcessUpload
@@ -1182,7 +1207,520 @@ public class HallOfFameServiceTests
 
 	#endregion
 
+	#region Backup before a change
+
+	[TestMethod]
+	[DataRow("nlbe resethof")]
+	[DataRow("nlbe migratehof")]
+	[DataRow("nlbe removeplayerhof")]
+	[DataRow("nlbe renameplayerhof")]
+	[DataRow("nlbe updatehof")]
+	[DataRow("nlbe restorehof")]
+	public async Task Commands_SaveOneBackupOfEveryTierMessage_BeforeTheFirstChange(string command)
+	{
+		// Arrange.
+		List<string> calls = [];
+		ArrangeHallOfFameToChange(command, calls);
+		HofBackup? backup = null;
+		_backupStoreMock.SaveAsync(Arg.Any<HofBackup>()).Returns(call =>
+		{
+			backup = call.Arg<HofBackup>();
+			calls.Add("backup");
+			return true;
+		});
+
+		// Act.
+		await ChangeHallOfFameAsync(command);
+
+		// Assert.
+		Assert.AreEqual("backup", calls[0]);
+		Assert.AreEqual(1, calls.Count(call => call == "backup"));
+		Assert.IsGreaterThan(1, calls.Count, "Nothing was changed.");
+		Assert.AreEqual(command, backup!.Reason);
+		string[] expectedTanks = ["Object 140", "Tiger II"];
+		CollectionAssert.AreEqual(expectedTanks, backup.Messages.SelectMany(message => message.Fields).Select(field => field.Name).ToArray());
+	}
+
+	[TestMethod]
+	[DataRow("nlbe resethof")]
+	[DataRow("nlbe migratehof")]
+	[DataRow("nlbe removeplayerhof")]
+	[DataRow("nlbe renameplayerhof")]
+	[DataRow("nlbe updatehof")]
+	[DataRow("nlbe restorehof")]
+	public async Task Commands_ChangeNothing_WhenTheBackupFails(string command)
+	{
+		// Arrange.
+		List<string> calls = [];
+		ArrangeHallOfFameToChange(command, calls);
+		_backupStoreMock.SaveAsync(Arg.Any<HofBackup>()).Returns(false);
+
+		// Act.
+		Func<Task> act = () => ChangeHallOfFameAsync(command);
+
+		// Assert.
+		await Assert.ThrowsExactlyAsync<HofBackupFailedException>(act);
+		Assert.IsEmpty(calls);
+	}
+
+	[TestMethod]
+	public async Task RemovePlayerAndRenamePlayer_MakeNoBackup_WhenThePlayerHasNoEntries()
+	{
+		// Arrange.
+		ArrangeHallOfFame(CreateTierMessage(10, 1, ("Object 140", [Entry("Alice", "a", 4000)])));
+
+		// Act.
+		await _service.RemovePlayer(_hallOfFameChannelMock, "Bob");
+		await _service.RenamePlayer(_hallOfFameChannelMock, "Bob", "Eve");
+
+		// Assert.
+		await _backupStoreMock.DidNotReceiveWithAnyArgs().SaveAsync(default!);
+	}
+
+	[TestMethod]
+	public async Task CreateOrCleanHOFMessages_MakesNoBackup_WhenThereAreNoTierMessages()
+	{
+		// Arrange: an empty backup would become the latest one, and hide the one to put back.
+		ArrangeHallOfFame();
+
+		// Act.
+		await _service.CreateOrCleanHOFMessages(_hallOfFameChannelMock);
+
+		// Assert.
+		await _backupStoreMock.DidNotReceiveWithAnyArgs().SaveAsync(default!);
+	}
+
+	/// <summary>
+	/// Two tier messages that every command changes. Every change is added to <paramref name="calls"/>.
+	/// </summary>
+	private void ArrangeHallOfFameToChange(string command, List<string> calls)
+	{
+		ArrangeKnownTanks();
+		IDiscordMessage tier10 = CreateTierMessage(10, 1, ("Object 140", [Entry("Alice", "a", 4000)]));
+		IDiscordMessage tier8 = CreateTierMessage(8, 2, ("Tiger II", [Entry("Alice", "b", 3000)]));
+		ArrangeHallOfFame(tier8, tier10);
+
+		if (command == "nlbe migratehof")
+		{
+			SetAuthor(tier10, OtherBotUserId);
+		}
+
+		foreach (IDiscordMessage message in new[] { tier10, tier8 })
+		{
+			message.When(m => m.ModifyAsync(Arg.Any<IDiscordEmbed>())).Do(_ => calls.Add("edit"));
+			message.When(m => m.DeleteAsync()).Do(_ => calls.Add("delete"));
+		}
+
+		_hallOfFameChannelMock.When(channel => channel.SendMessageAsync(Arg.Any<string>(), Arg.Any<IDiscordEmbed>())).Do(_ => calls.Add("post"));
+	}
+
+	private Task ChangeHallOfFameAsync(string command)
+	{
+		return command switch
+		{
+			"nlbe resethof" => _service.CreateOrCleanHOFMessages(_hallOfFameChannelMock),
+			"nlbe migratehof" => _service.MigrateHOFMessages(_guildMock),
+			"nlbe removeplayerhof" => _service.RemovePlayer(_hallOfFameChannelMock, "Alice"),
+			"nlbe renameplayerhof" => _service.RenamePlayer(_hallOfFameChannelMock, "Alice", "Eve"),
+			"nlbe updatehof" => _service.UpdateTanksAndTitles(_guildMock),
+			_ => _service.RestoreBackup(_guildMock, new HofBackup(BotJoinedAt, "test", []))
+		};
+	}
+
+	#endregion
+
 	#region RestoreMissingEntries
+
+	[TestMethod]
+	public async Task UpdateTanksAndTitles_SavesABackup_AndThenRenamesTanksAndTitles()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		IDiscordMessage tier10 = CreateTierMessage(OldTierTitle(10), 1, ("Object 140", [Entry("Alice", "a", 4000), Entry("Bob", "b", 3000)]), ("Unknown tank", [Entry("Carol", "c", 2000)]));
+		IDiscordMessage tier8 = CreateTierMessage(8, 2, ("M26 Pershing", [Entry("Dave", "d", 1000)]));
+		IDiscordMessage tier3 = CreateTierMessage(3, 3, ("Chi-Ha", [Entry("Erin", "e", 100)]));
+		ArrangeHallOfFame(tier3, tier8, tier10);
+
+		string oldTitle = OldTierTitle(10);
+
+		// Act.
+		HofUpdateResult result = await _service.UpdateTanksAndTitles(_guildMock);
+
+		// Assert.
+		Received.InOrder(() =>
+		{
+			_backupStoreMock.SaveAsync(Arg.Is<HofBackup>(backup => backup!.Messages.Count == 3 && backup.Messages[0].Title == oldTitle && backup.Messages[0].Fields[0].Name == "Object 140"));
+			tier10.ModifyAsync(Arg.Any<IDiscordEmbed>());
+			tier8.ModifyAsync(Arg.Any<IDiscordEmbed>());
+		});
+		List<Tuple<string, List<TankHof>>> tanks = ReadModifiedHallOfFame(tier10, 10);
+		string[] expectedTanks = ["Obj. 140", "Unknown tank"];
+		string[] expectedPlayers = ["Alice", "Bob"];
+		CollectionAssert.AreEqual(expectedTanks, tanks.Select(tank => tank.Item1).ToArray());
+		CollectionAssert.AreEqual(expectedPlayers, tanks[0].Item2.Select(entry => entry.Speler).ToArray());
+		Assert.AreEqual("Tier X", GetModifiedEmbed(tier10).Title);
+		Assert.AreEqual("Pershing", ReadModifiedHallOfFame(tier8, 8).Single().Item1);
+		await tier3.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+		Assert.AreEqual(HofUpdateProblem.None, result.Problem);
+		Assert.AreEqual(2, result.Messages);
+		Assert.AreEqual(1, result.Titles);
+		HofTankRename[] expectedRenames = [new(10, "Object 140", "Obj. 140", false), new(8, "M26 Pershing", "Pershing", false)];
+		CollectionAssert.AreEqual(expectedRenames, result.Renames);
+	}
+
+	[TestMethod]
+	public async Task UpdateTanksAndTitles_KeepsTheTextOfAnEmptyTier_WhenOnlyTheTitleIsOld()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		IDiscordMessage tierMessage = CreateTierMessage(OldTierTitle(9), 1);
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await _service.UpdateTanksAndTitles(_guildMock);
+
+		// Assert.
+		Assert.AreEqual("Tier IX", GetModifiedEmbed(tierMessage).Title);
+		Assert.AreEqual("Nog geen replays aan deze tier toegevoegd.", GetModifiedEmbed(tierMessage).Description);
+	}
+
+	[TestMethod]
+	public async Task UpdateTanksAndTitles_EditsNothingAndMakesNoBackup_InThePreview()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		IDiscordMessage tierMessage = CreateTierMessage(OldTierTitle(10), 1, ("Object 140", [Entry("Alice", "a", 4000)]));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		HofUpdateResult result = await _service.UpdateTanksAndTitles(_guildMock, preview: true);
+
+		// Assert.
+		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+		await _backupStoreMock.DidNotReceiveWithAnyArgs().SaveAsync(default!);
+		Assert.AreEqual(1, result.Messages);
+	}
+
+	[TestMethod]
+	public async Task UpdateTanksAndTitles_MakesNoBackup_WhenEverythingIsCurrent()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		ArrangeHallOfFame(CreateTierMessage(10, 1, ("Obj. 140", [Entry("Alice", "a", 4000)])));
+
+		// Act.
+		HofUpdateResult result = await _service.UpdateTanksAndTitles(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(0, result.Messages);
+		await _backupStoreMock.DidNotReceiveWithAnyArgs().SaveAsync(default!);
+	}
+
+	[TestMethod]
+	public async Task UpdateTanksAndTitles_KeepsTheBestEntriesOfBoth_AndReportsTheRest_WhenTheTankIsListedUnderBothNames()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		IDiscordMessage tierMessage = CreateTierMessage(10, 1,
+			("Object 140", [Entry("Alice", "a", 4000), Entry("Bob", "b", 2000)]),
+			("Obj. 140", [Entry("Carol", "c", 5000), Entry("Alice", "a", 4000), Entry("Dave", "d", 3000)]));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		HofUpdateResult result = await _service.UpdateTanksAndTitles(_guildMock);
+
+		// Assert.
+		Tuple<string, List<TankHof>> tank = ReadModifiedHallOfFame(tierMessage, 10).Single();
+		string[] expectedPlayers = ["Carol", "Alice", "Dave"];
+		Assert.AreEqual("Obj. 140", tank.Item1);
+		CollectionAssert.AreEqual(expectedPlayers, tank.Item2.Select(entry => entry.Speler).ToArray());
+		Assert.IsTrue(result.Renames.Single().IsMerged);
+		Assert.AreEqual("Bob", result.DroppedEntries.Single().Speler);
+	}
+
+	[TestMethod]
+	public async Task UpdateTanksAndTitles_KeepsTheOldName_WhenAnotherMessageOfTheTierHasTheCurrentName()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		IDiscordMessage first = CreateTierMessage(10, 1, ("Object 140", [Entry("Alice", "a", 4000)]));
+		IDiscordMessage second = CreateTierMessage(10, 2, ("Obj. 140", [Entry("Bob", "b", 5000)]));
+		ArrangeHallOfFame(second, first);
+
+		// Act.
+		HofUpdateResult result = await _service.UpdateTanksAndTitles(_guildMock);
+
+		// Assert.
+		await first.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+		Assert.AreEqual("Object 140", result.NotRenamed.Single().OldName);
+	}
+
+	[TestMethod]
+	public async Task UpdateTanksAndTitles_ContinuesAndCountsOnlyWhatChanged_WhenMessagesFail()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		IDiscordMessage unreadable = CreateTierMessage(9, 1, ("Some tank", ["no entry"]));
+		IDiscordMessage notEditable = CreateTierMessage(8, 2, ("M26 Pershing", [Entry("Dave", "d", 1000)]));
+		notEditable.ModifyAsync(Arg.Any<IDiscordEmbed>()).ThrowsAsync(new InvalidOperationException("boom"));
+		IDiscordMessage tierMessage = CreateTierMessage(10, 3, ("Object 140", [Entry("Alice", "a", 4000)]));
+		ArrangeHallOfFame(tierMessage, notEditable, unreadable);
+
+		// Act.
+		HofUpdateResult result = await _service.UpdateTanksAndTitles(_guildMock);
+
+		// Assert.
+		Assert.AreEqual("Obj. 140", ReadModifiedHallOfFame(tierMessage, 10).Single().Item1);
+		Assert.AreEqual(1, result.Messages);
+		Assert.AreEqual(2, result.Failed);
+		Assert.AreEqual("Obj. 140", result.Renames.Single().NewName);
+	}
+
+	[TestMethod]
+	[DataRow(HofUpdateProblem.ChannelMissing)]
+	[DataRow(HofUpdateProblem.ForeignMessages)]
+	[DataRow(HofUpdateProblem.TanksUnknown)]
+	public async Task UpdateTanksAndTitles_ChangesNothing_WhenItCannotStart(object problemValue)
+	{
+		// Arrange.
+		HofUpdateProblem problem = (HofUpdateProblem) problemValue;
+		ArrangeKnownTanks();
+		IDiscordMessage tierMessage = CreateTierMessage(OldTierTitle(10), 1, ("Object 140", [Entry("Alice", "a", 4000)]));
+		ArrangeHallOfFame(tierMessage);
+
+		if (problem == HofUpdateProblem.ChannelMissing)
+		{
+			_guildMock.GetChannel(HallOfFameChannelId).Returns((IDiscordChannel?) null);
+		}
+		else if (problem == HofUpdateProblem.ForeignMessages)
+		{
+			SetAuthor(tierMessage, 999);
+		}
+		else
+		{
+			// Without BlitzKit there are no other names.
+			_vehiclesRepositoryMock.GetAllAsync().Returns(new Dictionary<string, WotbVehicle> { { "16897", new WotbVehicle { TankId = 16897, Name = "Object 140", Tier = 10 } } });
+		}
+
+		// Act.
+		HofUpdateResult result = await _service.UpdateTanksAndTitles(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(problem, result.Problem);
+		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+		await _backupStoreMock.DidNotReceiveWithAnyArgs().SaveAsync(default!);
+	}
+
+	[TestMethod]
+	public async Task RestoreBackup_PutsBackExactlyWhatTheUpdateChanged()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		IDiscordMessage before = CreateTierMessage(OldTierTitle(10), 1, ("Object 140", [Entry("Alice", "a", 4000)]));
+		IDiscordMessage untouched = CreateTierMessage(9, 2);
+		ArrangeHallOfFame(untouched, before);
+		HofBackup? backup = null;
+		await _backupStoreMock.SaveAsync(Arg.Do<HofBackup>(saved => backup ??= saved));
+		await _service.UpdateTanksAndTitles(_guildMock);
+		IDiscordMessage after = CreateTierMessage(10, 1, ("Obj. 140", [Entry("Bob", "b", 5000), Entry("Alice", "a", 4000)]));
+		ArrangeHallOfFame(untouched, after);
+
+		// Act.
+		HofBackupResult result = await _service.RestoreBackup(_guildMock, backup!);
+
+		// Assert.
+		IDiscordEmbed restored = GetModifiedEmbed(after);
+		Assert.AreEqual(OldTierTitle(10), restored.Title);
+		Assert.AreEqual("Object 140", restored.Fields.Single().Name);
+		Assert.AreEqual(before.Embeds[0].Fields[0].Value, restored.Fields.Single().Value);
+		await untouched.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+		Assert.AreEqual(1, result.Messages);
+		Assert.AreEqual("Bob", result.LostEntries.Single().Speler);
+		await _backupStoreMock.Received(1).SaveAsync(Arg.Is<HofBackup>(saved => saved!.Reason == "nlbe restorehof" && saved.Messages[0].Fields[0].Name == "Obj. 140"));
+	}
+
+	[TestMethod]
+	public async Task RestoreBackup_PostsMissingMessages_AndDeletesExtraOnes()
+	{
+		// Arrange.
+		HofBackupMessage tier10 = new(1, "Tier X", string.Empty, [new HofBackupField("Obj. 140", "1. " + Entry("Alice", "a", 4000), false)]);
+		HofBackupMessage tier9 = new(2, "Tier IX", "Nog geen replays aan deze tier toegevoegd.", []);
+		IDiscordMessage first = CreateTierMessage(10, 1, ("Obj. 140", [Entry("Alice", "a", 4000)]));
+		IDiscordMessage extra = CreateTierMessage(9, 2);
+
+		// Act.
+		ArrangeHallOfFame(first);
+		await _service.RestoreBackup(_guildMock, new HofBackup(BotJoinedAt, "test", [tier10, tier9]));
+		ArrangeHallOfFame(extra, first);
+		await _service.RestoreBackup(_guildMock, new HofBackup(BotJoinedAt, "test", [tier10]));
+
+		// Assert.
+		await _hallOfFameChannelMock.Received(1).SendMessageAsync(Arg.Any<string>(), Arg.Is<IDiscordEmbed>(embed => embed!.Title == "Tier IX"));
+		await extra.Received(1).DeleteAsync();
+		await first.DidNotReceive().DeleteAsync();
+		await first.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	public async Task RestoreBackup_CountsTheFailure_WhenAMessageCannotBeEdited()
+	{
+		// Arrange.
+		IDiscordMessage tierMessage = CreateTierMessage(10, 1);
+		tierMessage.ModifyAsync(Arg.Any<IDiscordEmbed>()).ThrowsAsync(new InvalidOperationException("boom"));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		HofBackupResult result = await _service.RestoreBackup(_guildMock, CreateBackupOfTier10());
+
+		// Assert.
+		Assert.AreEqual(0, result.Messages);
+		Assert.AreEqual(1, result.Failed);
+	}
+
+	[TestMethod]
+	[DataRow(HofUpdateProblem.ChannelMissing)]
+	[DataRow(HofUpdateProblem.ForeignMessages)]
+	public async Task RestoreBackup_ChangesNothing_WhenItCannotStart(object problemValue)
+	{
+		// Arrange.
+		HofUpdateProblem problem = (HofUpdateProblem) problemValue;
+		IDiscordMessage tierMessage = CreateTierMessage(10, 1);
+		ArrangeHallOfFame(tierMessage);
+		SetAuthor(tierMessage, problem == HofUpdateProblem.ForeignMessages ? 999UL : _options.Value.BotUserId);
+
+		if (problem == HofUpdateProblem.ChannelMissing)
+		{
+			_guildMock.GetChannel(HallOfFameChannelId).Returns((IDiscordChannel?) null);
+		}
+
+		// Act.
+		HofBackupResult result = await _service.RestoreBackup(_guildMock, CreateBackupOfTier10());
+
+		// Assert.
+		Assert.AreEqual(problem, result.Problem);
+		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	public async Task PreviewBackup_ChangesNothing_AndCountsWhatWouldChange()
+	{
+		// Arrange.
+		HofBackup backup = CreateBackupOfTier10();
+		_backupStoreMock.ReadRecentAsync().Returns([backup]);
+		IDiscordMessage tierMessage = CreateTierMessage(10, 1);
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		HofBackupResult result = await _service.PreviewBackup(_guildMock);
+
+		// Assert.
+		Assert.AreSame(backup, result.Backup);
+		Assert.AreEqual(1, result.Messages);
+		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+		await _backupStoreMock.DidNotReceiveWithAnyArgs().SaveAsync(default!);
+	}
+
+	[TestMethod]
+	public async Task PreviewBackup_SaysThereIsNone_WithoutABackup()
+	{
+		// Arrange.
+		_backupStoreMock.ReadRecentAsync().Returns([]);
+
+		// Act.
+		HofBackupResult result = await _service.PreviewBackup(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(HofUpdateProblem.NoBackup, result.Problem);
+	}
+
+	[TestMethod]
+	public async Task RestoreBackup_StillRestores_WhenTheCurrentEntriesCannotBeCompared()
+	{
+		// Arrange.
+		IDiscordMessage tierMessage = CreateTierMessage(10, 1, ("Obj. 140", ["no entry"]));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		HofBackupResult result = await _service.RestoreBackup(_guildMock, CreateBackupOfTier10());
+
+		// Assert.
+		Assert.AreEqual(1, result.Messages);
+		Assert.IsEmpty(result.LostEntries);
+	}
+
+	[TestMethod]
+	public async Task BackUpWhenChanged_SavesABackup_OnlyWhenTheHallOfFameDiffersFromTheNewestOne()
+	{
+		// Arrange.
+		List<HofBackup> saved = [];
+		_backupStoreMock.SaveAsync(Arg.Do<HofBackup>(saved.Add)).Returns(true);
+		_backupStoreMock.ReadRecentAsync().Returns(_ => [.. saved.AsEnumerable().Reverse()]);
+		ArrangeHallOfFame(CreateTierMessage(10, 1, ("Obj. 140", [Entry("Alice", "a", 4000)])));
+
+		// Act: twice the same, and then with a new score.
+		await _service.BackUpWhenChanged(_guildMock);
+		await _service.BackUpWhenChanged(_guildMock);
+		ArrangeHallOfFame(CreateTierMessage(10, 1, ("Obj. 140", [Entry("Bob", "b", 5000), Entry("Alice", "a", 4000)])));
+		await _service.BackUpWhenChanged(_guildMock);
+
+		// Assert.
+		Assert.HasCount(2, saved);
+		Assert.AreEqual(HofBackup.DailyReason, saved[0].Reason);
+	}
+
+	[TestMethod]
+	public async Task BackUpWhenChanged_SavesNothing_WhenTheChannelIsMissing()
+	{
+		// Arrange.
+		_guildMock.GetChannel(HallOfFameChannelId).Returns((IDiscordChannel?) null);
+
+		// Act.
+		await _service.BackUpWhenChanged(_guildMock);
+
+		// Assert.
+		await _backupStoreMock.DidNotReceiveWithAnyArgs().SaveAsync(default!);
+	}
+
+	[TestMethod]
+	[DataRow(0, 2, DisplayName = "Without a number: the newest backup that differs, not the daily one of after the mistake")]
+	[DataRow(1, 1)]
+	[DataRow(3, 3)]
+	public async Task PreviewBackup_ChoosesTheBackup(int number, int expected)
+	{
+		// Arrange.
+		IDiscordMessage tierMessage = CreateTierMessage(10, 1);
+		ArrangeHallOfFame(tierMessage);
+		HofBackup same = new(BotJoinedAt.AddDays(3), HofBackup.DailyReason, [new HofBackupMessage(1, "Tier X", tierMessage.Embeds[0].Description, [])]);
+		List<HofBackup> backups = [same, CreateBackupOfTier10(), CreateBackupOfTier10()];
+		_backupStoreMock.ReadRecentAsync().Returns(backups);
+
+		// Act.
+		HofBackupResult result = await _service.PreviewBackup(_guildMock, number);
+
+		// Assert.
+		Assert.AreSame(backups[expected - 1], result.Backup);
+		Assert.HasCount(3, result.RecentBackups);
+	}
+
+	[TestMethod]
+	[DataRow(-1)]
+	[DataRow(2)]
+	public async Task PreviewBackup_SaysTheNumberIsUnknown_WhenThereIsNoSuchBackup(int number)
+	{
+		// Arrange.
+		_backupStoreMock.ReadRecentAsync().Returns([CreateBackupOfTier10()]);
+
+		// Act.
+		HofBackupResult result = await _service.PreviewBackup(_guildMock, number);
+
+		// Assert.
+		Assert.AreEqual(HofUpdateProblem.UnknownBackup, result.Problem);
+	}
+
+	private static HofBackup CreateBackupOfTier10()
+	{
+		return new HofBackup(BotJoinedAt, "nlbe updatehof", [new HofBackupMessage(1, "Tier X", string.Empty, [new HofBackupField("Obj. 140", "1. " + Entry("Alice", "a", 4000), false)])]);
+	}
 
 	[TestMethod]
 	public async Task RestoreMissingEntries_ReturnsNull_WhenTheMasteryReplaysChannelIsMissing()
@@ -1283,6 +1821,49 @@ public class HallOfFameServiceTests
 		Assert.AreEqual(1, result!.AlreadyPresent);
 		Assert.AreEqual(0, result.Restored);
 		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	[DataRow("Tiger II", DisplayName = "The Hall of Fame has the old name too")]
+	[DataRow("Tiger 2", DisplayName = "The Hall of Fame has the new name")]
+	public async Task RestoreMissingEntries_AddsToTheSameTank_WhenTheResultHasItsOldName(string nameInHallOfFame)
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, (nameInHallOfFame, [Entry("Alice", "a", 4000)]));
+		ArrangeHallOfFame(tierMessage);
+		ArrangeMasteryReplays(CreateResult(ResultDescription("r1", 5000, 1), BotJoinedAt.AddDays(1)));
+		_vehiclesRepositoryMock.GetAllAsync().Returns(new Dictionary<string, WotbVehicle>
+		{
+			{ "1", new WotbVehicle { TankId = 1, Name = "Tiger 2", Tier = 8, Aliases = ["Tiger II"] } }
+		});
+
+		// Act.
+		await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Tuple<string, List<TankHof>> tank = ReadModifiedHallOfFame(tierMessage, 8).Single();
+		Assert.AreEqual(nameInHallOfFame, tank.Item1);
+		CollectionAssert.AreEqual(CarolAlice, tank.Item2.Select(entry => entry.Speler).ToArray());
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_UsesTheNameOfTheResultAndLogsWarning_WhenTheTanksCannotBeLoaded()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 4000)]));
+		ArrangeHallOfFame(tierMessage);
+		ArrangeMasteryReplays(CreateResult(ResultDescription("r1", 5000, 1), BotJoinedAt.AddDays(1)));
+		_vehiclesRepositoryMock.GetAllAsync().ThrowsAsync(new HttpRequestException("Unavailable"));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, result!.Restored);
+		Assert.AreEqual("Tiger II", ReadModifiedHallOfFame(tierMessage, 8).Single().Item1);
+		_loggerMock.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("list of tanks could not be loaded")), Arg.Any<HttpRequestException>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -1684,6 +2265,22 @@ public class HallOfFameServiceTests
 	#endregion
 
 	#region Helpers
+
+	private void ArrangeKnownTanks()
+	{
+		_vehiclesRepositoryMock.GetAllAsync().Returns(new Dictionary<string, WotbVehicle>
+		{
+			{ "16897", new WotbVehicle { TankId = 16897, Name = "Obj. 140", Tier = 10, Aliases = ["Object 140"] } },
+			{ "5921", new WotbVehicle { TankId = 5921, Name = "Pershing", Tier = 8, Aliases = ["M26 Pershing"] } },
+			{ "2145", new WotbVehicle { TankId = 2145, Name = "Type 97 Chi-Ha", Tier = 3, Aliases = ["Chi-Ha"] } },
+			{ "4401", new WotbVehicle { TankId = 4401, Name = "Type 2597 Chi-Ha", Tier = 3, Aliases = ["Chi-Ha"] } }
+		});
+	}
+
+	private void VerifyRenameLogged(LogLevel level, string text)
+	{
+		_loggerMock.Received(1).Log(level, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains(text)), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
+	}
 
 	private void ArrangeBotMember()
 	{

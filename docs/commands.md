@@ -68,6 +68,8 @@ flowchart TD
 | [`nlbe renameplayerhof`](#nlbe-renameplayerhof) | | `DiscordAdmin`, `Deputy` | Renames a player in the Hall of Fame. |
 | [`nlbe resethof`](#nlbe-resethof) | | `Administrator`, `DiscordAdmin` | Empties the Hall of Fame. |
 | [`nlbe migratehof`](#nlbe-migratehof) | | `Administrator`, `DiscordAdmin` | Moves the Hall of Fame messages to this bot and restores missing entries. |
+| [`nlbe updatehof`](#nlbe-updatehof) | | `Administrator`, `DiscordAdmin` | Replaces old tank names and tier titles in the Hall of Fame, after a backup. |
+| [`nlbe restorehof`](#nlbe-restorehof) | | `Administrator`, `DiscordAdmin` | Puts back a backup of the Hall of Fame. |
 | [`nlbe weekly`](#nlbe-weekly) | `WeeklyEvent` | `Administrator`, `DiscordAdmin` | Sets the tank of the next weekly event. |
 | [`nlbe tournament`](#nlbe-tournament) | `Tournaments` | `TournamentDirectors` | Posts a tournament sign-up. |
 | [`nlbe tournaments`](#nlbe-tournaments) | `Tournaments` | `TournamentDirectors` | Shows the Wargaming tournaments. |
@@ -218,7 +220,7 @@ Changes a player name in the Hall of Fame, in every tier.
 
 ### `nlbe resethof`
 
-Removes all stored replays from the Hall of Fame and posts empty tier messages. The bot first shows how many tier messages will be reset and waits for `ja` from the same user within 5 minutes; any other answer, or no answer, cancels it without changing anything.
+Removes all stored replays from the Hall of Fame and posts empty tier messages. The bot first shows how many tier messages will be reset and waits for `ja` from the same user within 5 minutes; any other answer, or no answer, cancels it without changing anything. It saves a backup first, which [`nlbe restorehof`](#nlbe-restorehof) puts back.
 
 - **Arguments:** none
 - **Who:** `Administrator`, `DiscordAdmin`
@@ -235,6 +237,24 @@ The bot first shows a preview of what it would change, and changes nothing until
 - **Who:** `Administrator`, `DiscordAdmin`
 - **Example:** `nlbe migratehof`, then `ja`
 
+### `nlbe updatehof`
+
+Gives tanks that are listed under an older name (`Object 140`) the name in the game (`Obj. 140`), and writes the tier in the titles as a Roman numeral (`Tier X`). The bot first shows a preview, and changes nothing until you reply `ja` within 5 minutes. It then saves a backup of the Hall of Fame on disk before it edits anything; without a backup it changes nothing. See [Replays and Hall of Fame](replays-and-hall-of-fame.md#updatehof-and-restorehof).
+
+- **Aliases:** `bijwerkenhof`
+- **Arguments:** none
+- **Who:** `Administrator`, `DiscordAdmin`
+- **Example:** `nlbe updatehof`, then `ja`
+
+### `nlbe restorehof`
+
+Puts back a backup of the Hall of Fame: without a number the newest one that differs from the Hall of Fame as it is now. The bot makes one every day, and every command that changes the Hall of Fame makes one first (`removeplayerhof`, `renameplayerhof`, `resethof`, `migratehof`, `updatehof` and this one). The preview shows the last 10 backups with their number, the chosen one, and the scores that are not in it, which disappear. Nothing changes until you reply `ja` within 5 minutes. The bot first saves a backup of the current Hall of Fame, so running the command again undoes it.
+
+- **Aliases:** `herstelhof`
+- **Arguments:** `[number]`: the number of a backup in the preview, 1 for the newest
+- **Who:** `Administrator`, `DiscordAdmin`
+- **Example:** `nlbe restorehof` or `nlbe restorehof 3`, then `ja`
+
 ## Weekly event
 
 ### `nlbe weekly`
@@ -244,7 +264,7 @@ Sets the tank of the next weekly event, normally done by the winner of the previ
 - **Needs feature:** `WeeklyEvent`
 - **Aliases:** none
 - **Arguments:**
-  - `<tank name>`: starts a new event with that tank (name checked against the WoTB vehicle list, case ignored) in the weekly event channel at once, and clears a winner who was still choosing. An unknown name, or a failed post, is answered and not marked as done.
+  - `<tank name>`: starts a new event with that tank (its name or another name for it, see [Tank names](weekly-event.md#tank-names)) in the weekly event channel at once, and clears a winner who was still choosing. An unknown name, a name of more than one tank, or a failed post, is answered and not marked as done.
   - none: the bot asks you by private message ("Hoi [NLBE] PlayerName! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank.") and registers you as the one who chooses; your answer starts the event. Refused, naming the member and the deadline, while another member is still choosing.
 - **Who:** `Administrator`, `DiscordAdmin`
 - **Example:** `nlbe weekly Tiger II`
