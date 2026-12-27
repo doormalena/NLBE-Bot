@@ -79,5 +79,6 @@ Diagrams of this architecture are in [docs/architecture.md](docs/architecture.md
 
 - `.editorconfig` is strict and many IDE rules are set to `error`: tabs for indentation (spaces for md/yml), LF line endings, explicit accessibility modifiers, no `this.` qualification, predefined type keywords, readonly fields, file-scoped namespaces with `using` directives placed *inside/after* the namespace declaration.
 - Constructors use primary-constructor syntax with `?? throw new ArgumentNullException(nameof(x))` guards assigned to `_camelCase` readonly fields; nullable reference types are enabled.
+- Work test-first: write a failing test, make the smallest change that makes it pass, then clean up. For a bug, the test reproduces the bug; show the failing run in the pull request. When a test passes right away (e.g. a corrected assertion), break the code temporarily to prove that the test can fail. A change without behavior (documentation, configuration) needs no new test.
 - Tests follow `Method_ExpectedBehavior_WhenCondition` naming with `// Arrange.` / `// Act.` / `// Assert.` comments, and verify logging through NSubstitute logger mocks.
 - Commit messages use Conventional Commit prefixes (`feat:`, `fix:`, `test:`, `refactor:`, `chore:`, `docs:`).
