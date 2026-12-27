@@ -3,6 +3,7 @@ namespace NLBE_Bot.Tests;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -148,6 +149,33 @@ public class ProgramTests
 		{
 			Environment.SetEnvironmentVariable(variable, null);
 		}
+	}
+
+	[TestMethod]
+	[DataRow(nameof(IWotbConnection))]
+	[DataRow(nameof(IWotInspectorConnection))]
+	[DataRow(nameof(IBlitzstarsConnection))]
+	[DataRow(nameof(IBlitzKitConnection))]
+	[DataRow(nameof(IPublicIpAddress))]
+	[DataRow(nameof(IAttachmentService))]
+	public void CreateHostBuilder_RefreshesTheConnectionsOfEveryHttpClient(string clientName)
+	{
+		// Arrange.
+		using IHost host = Program.CreateHostBuilder([]).Build();
+
+		// Act.
+		HttpMessageHandler handler = host.Services.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(clientName);
+		while (handler is DelegatingHandler { InnerHandler: { } innerHandler })
+		{
+			handler = innerHandler;
+		}
+
+		TimeSpan handlerLifetime = host.Services.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>().Get(clientName).HandlerLifetime;
+
+		// Assert.
+		Assert.IsInstanceOfType(handler, out SocketsHttpHandler socketsHandler);
+		Assert.AreEqual(Program.HttpConnectionLifetime, socketsHandler.PooledConnectionLifetime);
+		Assert.AreEqual(Timeout.InfiniteTimeSpan, handlerLifetime, "Singletons keep their client, so the factory must not rotate its handlers.");
 	}
 
 	[TestMethod]

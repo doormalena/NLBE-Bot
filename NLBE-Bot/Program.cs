@@ -26,6 +26,7 @@ using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Runtime.Versioning;
+using System.Threading;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi;
 using WorldOfTanksBlitzApi.Interfaces;
@@ -35,6 +36,8 @@ using WorldOfTanksBlitzApi.Tools;
 public static class Program
 {
 	internal const string LogDirectory = "logs";
+
+	internal static readonly TimeSpan HttpConnectionLifetime = TimeSpan.FromMinutes(2);
 
 	[ExcludeFromCodeCoverage(Justification = "Entry point; Run is tested.")]
 	public static int Main(string[] args)
@@ -126,6 +129,11 @@ public static class Program
 				{
 					return CreateDiscordClient(provider) as IDiscordClient;
 				});
+				// Singletons keep their HTTP client as long as the bot runs, so the connections are refreshed (to notice a changed
+				// server address) by the handler itself instead of by the factory replacing the handler.
+				services.ConfigureHttpClientDefaults(builder => builder
+					.UseSocketsHttpHandler((handler, _) => handler.PooledConnectionLifetime = HttpConnectionLifetime)
+					.SetHandlerLifetime(Timeout.InfiniteTimeSpan));
 				services.AddHttpClient<IWotbConnection, WotbConnection>((client, provider) =>
 				{
 					return CreateWotbConnection(provider, client);
