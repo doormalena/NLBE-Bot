@@ -15,7 +15,7 @@ internal class MapImagesOptions
 	} = string.Empty;
 
 	/// <summary>
-	/// The site with a page about each map; the key of the map (<c>rudniki_01</c>) is added to it. Replay cards link the map name to it, or show only the name when this is empty.
+	/// The site with a page about each map; the key of the map (<c>rudniki_01</c>) is added to it. Replay cards and <c>nlbe map</c> link the map name to it, or show only the name when this is empty.
 	/// </summary>
 	public string PageBaseUri
 	{

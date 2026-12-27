@@ -285,7 +285,7 @@ public class BotCommandsTests
 
 		Dictionary<string, MapInfo> maps = new()
 		{
-			{ "Canyon", new MapInfo { Name = "Canyon", ImageUrl = "https://example.com/canyon.png" } }
+			{ "Canyon", new MapInfo { Name = "Canyon", ImageUrl = "https://example.com/canyon.png", PageUrl = "https://maps.example/canyon/" } }
 		};
 		_mapServiceMock!.GetAllMaps().Returns(maps);
 
@@ -295,9 +295,31 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received().CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(e =>
 			e!.Title == "Canyon" &&
-			e.ImageUrl == "https://example.com/canyon.png"));
+			e.Url == "https://maps.example/canyon/" &&
+			e.Description == "[Bekijk de map in 3D op BlitzInfo](https://maps.example/canyon/)" &&
+			e.Thumbnail == "https://example.com/canyon.png"));
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
+	}
+
+	[TestMethod]
+	public async Task HandleMapLoader_ShowsThePictureWithoutALink_WhenTheMapHasNoPage()
+	{
+		// Arrange.
+		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
+		commandMock.Name.Returns("Map");
+		_ctxMock!.Command.Returns(commandMock);
+		_mapServiceMock!.GetAllMaps().Returns(new Dictionary<string, MapInfo>
+		{
+			["Canyon"] = new MapInfo { Name = "Canyon", ImageUrl = "https://example.com/canyon.png" }
+		});
+
+		// Act.
+		await _commands!.HandleMapLoader(_ctxMock, "Canyon");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(e =>
+			e!.Url.Length == 0 && e.Description.Length == 0 && e.Thumbnail == "https://example.com/canyon.png"));
 	}
 
 	[TestMethod]

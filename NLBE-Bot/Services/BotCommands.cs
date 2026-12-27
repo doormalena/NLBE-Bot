@@ -734,7 +734,9 @@ internal class BotCommands(IDiscordClient discordClient,
 		return new()
 		{
 			Title = mapInfo.Name,
-			ImageUrl = mapInfo.ImageUrl
+			Url = mapInfo.PageUrl,
+			Description = mapInfo.PageUrl.Length > 0 ? "[Bekijk de map in 3D op BlitzInfo](" + mapInfo.PageUrl + ")" : string.Empty,
+			Thumbnail = mapInfo.ImageUrl
 		};
 	}
 

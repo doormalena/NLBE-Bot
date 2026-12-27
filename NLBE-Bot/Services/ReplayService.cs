@@ -102,7 +102,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	}
 
 	/// <summary>
-	/// The player, the damage and the link to the replay on WotInspector.
+	/// The player (linking to their statistics on Blitzstars), the damage and the link to the replay on WotInspector.
 	/// </summary>
 	private async Task<string> GetScoreLine(WotInspectorBattle battle)
 	{
@@ -117,7 +117,9 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		string? clanTag = accountClanInfo?.Clan?.Tag;
 		string player = string.IsNullOrWhiteSpace(battle.PlayerName) ? UnknownPlayer : battle.PlayerName;
 		string name = InGameName.Format(string.IsNullOrEmpty(clanTag) ? player : "[" + clanTag + "] " + player);
-		return name + " `" + battle.DamageMade + "` damage" + Separator + "[" + ReplayLinkText + "](" + battle.DetailsUrl + ")";
+		string playerPage = BlitzstarsLink.OfPlayer(battle.PlayerName);
+		string linkedName = playerPage.Length > 0 ? "[" + name + "](" + playerPage + ")" : name;
+		return linkedName + " `" + battle.DamageMade + "` damage" + Separator + "[" + ReplayLinkText + "](" + battle.DetailsUrl + ")";
 	}
 
 	private async Task<List<EmbedField>> GetFields(WotInspectorBattle battle)

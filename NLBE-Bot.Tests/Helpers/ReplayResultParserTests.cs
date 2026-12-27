@@ -82,6 +82,8 @@ public class ReplayResultParserTests
 	[TestMethod]
 	[DataRow("\\[NLBE\\] Bob\\_1", DisplayName = "With a clan tag")]
 	[DataRow("Bob\\_1", DisplayName = "Without a clan")]
+	[DataRow("[\\[NLBE\\] Bob\\_1](https://www.blitzstars.com/player/eu/Bob_1)", DisplayName = "With a clan tag and a link")]
+	[DataRow("[Bob\\_1](https://www.blitzstars.com/player/eu/Bob_1)", DisplayName = "With a link, without a clan")]
 	public void Parse_ReadsTheEntry_OfAReplayCard(string player)
 	{
 		// Act.

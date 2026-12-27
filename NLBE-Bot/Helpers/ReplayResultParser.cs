@@ -21,7 +21,7 @@ internal sealed record ParsedReplayResult(int Position, TankHof? Entry);
 internal static class ReplayResultParser
 {
 	private static readonly Regex LinkRegex = new(@"\]\((?<url>https?://[^)\s]+)\)", RegexOptions.NonBacktracking);
-	private static readonly Regex ScoreLineRegex = new(@"^(\[[^\]]+\] )?(?<player>[^\[\]]+) `(?<damage>\d{1,9})` damage \u00B7 \[[^\]]+\]\((?<url>https?://[^)\s]+)\)$", RegexOptions.NonBacktracking | RegexOptions.ExplicitCapture);
+	private static readonly Regex ScoreLineRegex = new(@"^\[?(\[[^\]]+\] )?(?<player>[^\[\]]+)(\]\([^)\s]+\))? `(?<damage>\d{1,9})` damage \u00B7 \[[^\]]+\]\((?<url>https?://[^)\s]+)\)$", RegexOptions.NonBacktracking | RegexOptions.ExplicitCapture);
 	private static readonly string[] LinkKeys = ["Link"];
 	private static readonly string[] PlayerKeys = ["Player", "Speler"];
 	private static readonly string[] TankKeys = ["Vehicle", "Tank"];

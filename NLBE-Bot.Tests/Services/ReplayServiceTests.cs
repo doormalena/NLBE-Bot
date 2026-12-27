@@ -117,7 +117,7 @@ public class ReplayServiceTests
 		Assert.AreEqual("WZ-120", card.Title);
 		Assert.AreEqual("https://tank.example/wz-120", card.Url);
 		Assert.AreEqual("https://tank.example/1841.webp", card.Thumbnail);
-		Assert.AreEqual(TankDetails + "\n" + HofResultText.Added(1) + "\n\\[CLAN\\] Bob\\_1 `1500` damage \u00B7 [Bekijk de replay op WotInspector](http://example.com/replay.wotbreplay)", card.Description);
+		Assert.AreEqual(TankDetails + "\n" + HofResultText.Added(1) + "\n[\\[CLAN\\] Bob\\_1](https://www.blitzstars.com/player/eu/Bob_1) `1500` damage \u00B7 [Bekijk de replay op WotInspector](http://example.com/replay.wotbreplay)", card.Description);
 		Assert.HasCount(3, card.Fields);
 		Assert.IsFalse(card.Fields.Exists(field => field.Inline));
 		Assert.EndsWith(" Scores", card.Fields[0].Name);
@@ -166,7 +166,7 @@ public class ReplayServiceTests
 
 		// Assert.
 		await _weeklyEventServiceMock.Received(1).GetStringForWeeklyEvent(_guildMock!, _battle!);
-		Assert.Contains("\nWeekly Event Info\n\\[CLAN\\] ", card.Description);
+		Assert.Contains("\nWeekly Event Info\n[\\[CLAN\\] ", card.Description);
 	}
 
 	[TestMethod]
@@ -195,7 +195,7 @@ public class ReplayServiceTests
 
 		// Assert.
 		Assert.AreEqual("Onbekende tank", card.Title);
-		Assert.StartsWith("\\[CLAN\\] Bob\\_1 `", card.Description);
+		Assert.StartsWith("[\\[CLAN\\] Bob\\_1](", card.Description);
 		VerifyWarning("Vehicle 12345 of replay ", null);
 	}
 
@@ -216,10 +216,10 @@ public class ReplayServiceTests
 	}
 
 	[TestMethod]
-	[DataRow("Bob_1", "Bob\\_1 `1500`", DisplayName = "No clan")]
+	[DataRow("Bob_1", "[Bob\\_1](https://www.blitzstars.com/player/eu/Bob_1) `1500`", DisplayName = "No clan")]
 	[DataRow("", "Onbekende speler `1500`", DisplayName = "No clan and no player name")]
 	[DataRow("@everyone](x)", "@\u200Beveryone\\]\\(x\\) `1500`", DisplayName = "Name that is not a player name")]
-	public async Task GetReplayCard_ShowsThePlayerWithoutATag_WhenThePlayerIsNotInAClan(string playerName, string expected)
+	public async Task GetReplayCard_LinksOnlyAValidPlayerNameToBlitzstars_WhenThePlayerIsNotInAClan(string playerName, string expected)
 	{
 		// Arrange.
 		_battle!.PlayerName = playerName;
