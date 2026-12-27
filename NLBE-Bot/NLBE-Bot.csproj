@@ -7,7 +7,6 @@
     <Authors>doormalena</Authors>
     <Company>doormalena</Company>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageIcon>Logo_NLBE.jpg</PackageIcon>
     <Description>Discord bot specifically made for the NLBE discord server.</Description>
     <UserSecretsId>a2a1dbc7-2786-42fe-9349-55d40d0b3123</UserSecretsId>
 	<Nullable>enable</Nullable>
@@ -26,13 +25,6 @@
     <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" Version="11.0.1" />
     <PackageReference Include="Serilog.Extensions.Logging" Version="11.0.1" />
     <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="..\..\..\..\Pictures\Logo_NLBE.jpg">
-      <Pack>True</Pack>
-      <PackagePath></PackagePath>
-    </None>
   </ItemGroup>
 
   <ItemGroup>

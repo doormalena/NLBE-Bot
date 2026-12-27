@@ -13,7 +13,7 @@ Every nickname follows the format `[CLAN] PlayerName`, where `CLAN` is the playe
 | [Daily nickname check](#daily-nickname-check) | Discord heartbeat, once a day | `VerifyServerNicknamesJob.Execute` |
 | [Catching up after downtime](#catching-up-after-downtime) | Discord `GuildAvailable` (startup, reconnect) | `BotEventHandler.HandleGuildAvailable` |
 
-All of these are dropped when `IBotState.IgnoreEvents` is set (`nlbe ignore events`) or when the event comes from a server other than `NLBEBot:ServerId`. The daily check is the exception: jobs run on every heartbeat, regardless of `IgnoreEvents`.
+All of these are dropped when `IBotState.IgnoreEvents` is set (`nlbe ignore events`) or when the event comes from a server other than `NLBEBot:ServerId`. The daily check is not an event, but it stops too: while `IgnoreEvents` is set, every heartbeat skips the jobs. They run again from the next heartbeat after events are turned back on.
 
 ## Member lifecycle
 
@@ -260,7 +260,7 @@ A member whose nickname matches no WoTB player is not simply asked again every d
 
 A WoTB API error for one member (for example `INVALID_SEARCH` for a nickname with spaces or brackets in the player name) skips only that member, with a warning that names the nickname. When the check fails as a whole, it waits an hour (`VerifyServerNicknamesJob.RetryDelay`) before it tries again.
 
-The job starts on Discord heartbeats (about every 40 seconds). `BotEventHandler` skips the first heartbeat after startup, loads the guild and runs each job in its own logging scope. The job decides for itself whether it is time to run: once per calendar day, compared with `IBotState.LasTimeServerNicknamesWereVerified`.
+The job starts on Discord heartbeats (about every 40 seconds). `BotEventHandler` skips the first heartbeat after startup and every heartbeat while events are ignored (`IgnoreEvents`). Otherwise it loads the guild and runs each job in its own logging scope. The job decides for itself whether it is time to run: once per calendar day, compared with `IBotState.LasTimeServerNicknamesWereVerified`.
 
 ```mermaid
 sequenceDiagram
@@ -274,7 +274,7 @@ sequenceDiagram
     participant MS as MessageService
 
     D->>B: Heartbeated
-    alt first heartbeat
+    alt first heartbeat, or events are ignored
         B->>B: Skip
     else
         B->>D: GetGuildAsync(ServerId)
