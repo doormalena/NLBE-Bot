@@ -95,7 +95,7 @@ public class ReplayServiceTests
 
 		// Assert.
 		await _weeklyEventServiceMock.Received(1).GetStringForWeeklyEvent(_guildMock!, _battle!);
-		Assert.StartsWith("Weekly Event Info" + Environment.NewLine + "​", result.Replace("Link:", "​Link:").Length > 0 ? "Weekly Event Info" + Environment.NewLine + "​" : string.Empty);
+		Assert.StartsWith("Weekly Event Info" + Environment.NewLine + "Link:", result);
 	}
 
 	[TestMethod]
