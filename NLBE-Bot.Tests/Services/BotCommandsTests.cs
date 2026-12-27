@@ -90,7 +90,7 @@ public class BotCommandsTests
 			_loggerMock,
 			_options,
 			_discordMessageUtilsMock,
-			new BotRuntime(_botStateMock, _catchUpServiceMock),
+			new BotRuntime(_botStateMock, _catchUpServiceMock, new FixedTimeProvider(DateTimeOffset.UnixEpoch)),
 			new BotServices(_messageServiceMock, _userServiceMock, _clanServiceMock, _mapServiceMock, _tournamentServiceMock, _hallOfFameServiceMock, _weeklyEventServiceMock),
 			new WotbLookups(_accountsRepositoryMock, _clansRepositoryMock, _blitzstarsServiceMock, _vehiclesRepositoryMock)
 		);
@@ -2999,14 +2999,14 @@ public class BotCommandsTests
 	[TestMethod]
 	public async Task HandleDeputyPoll_PostsPollWithTheStatsOfThePlayer_WhenTheSubjectIsInactive()
 	{
-		// Arrange.
+		// Arrange. Both dates are a day later in local time (UTC+2 in the tests) than in UTC.
 		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
 		_options!.Value.RoleIds.DeputyNlbe = 701;
 		SetupRole(701, "<@&701>");
 		_memberMock!.DisplayName.Returns("[TAG] Moderator_1");
-		WotbAccountInfo account = new() { AccountId = 1, Nickname = "Ghost", LastBattleTime = new DateTime(2026, 3, 4) };
+		WotbAccountInfo account = new() { AccountId = 1, Nickname = "Ghost", LastBattleTime = new DateTime(2026, 3, 3, 22, 30, 0, DateTimeKind.Utc) };
 		SetupConfirmedPlayer("Ghost", account, (false, "JA"));
-		_clansRepositoryMock!.GetAccountClanInfoAsync(1).Returns(new WotbAccountClanInfo { AccountId = 1, JoinedAt = new DateTime(2025, 12, 24), Clan = new WotbClanInfo { Tag = "NLBE" } });
+		_clansRepositoryMock!.GetAccountClanInfoAsync(1).Returns(new WotbAccountClanInfo { AccountId = 1, JoinedAt = new DateTime(2025, 12, 31, 23, 0, 0, DateTimeKind.Utc), Clan = new WotbClanInfo { Tag = "NLBE" } });
 		_blitzstarsServiceMock!.Get90DayBattles(1).Returns(12);
 
 		// Act.
@@ -3019,7 +3019,7 @@ public class BotCommandsTests
 			o.Author.Name == "[TAG] Moderator_1" &&
 			o.Emojis.Count == 3 &&
 			o.Description.StartsWith("**Ghost** van **NLBE** heeft zijn laatste battle gespeeld op 4-3-2026 en heeft de laatste 90 dagen **12** battles gespeeld.") &&
-			o.Description.Contains("Deze speler sloot zich op 24-12-2025 aan in de clan.")));
+			o.Description.Contains("Deze speler sloot zich op 1-1-2026 aan in de clan.")));
 		VerifyLogged(LogLevel.Information, "Deputy poll (inactief) about Ghost posted in");
 	}
 

@@ -56,6 +56,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	private readonly IUserService _userService = services.Users;
 	private readonly IClanService _clanService = services.Clans;
 	private readonly ICatchUpService _catchUpService = runtime.CatchUp;
+	private readonly TimeProvider _timeProvider = runtime.Time;
 
 	[Command("Tournament")]
 	[RequireBotRoles(BotRole.TournamentDirectors)]
@@ -659,14 +660,14 @@ internal class BotCommands(IDiscordClient discordClient,
 		_logger.LogInformation("Deputy poll ({Subject}) about {PlayerName} posted in {ChannelName}.", request.Subject, account.Nickname, deputiesPollsChannel.Name);
 	}
 
-	private static string FillDeputyPollPlaceholders(string template, WotbAccountInfo account, WotbAccountClanInfo? accountClanInfo, int amountOfBattles90)
+	private string FillDeputyPollPlaceholders(string template, WotbAccountInfo account, WotbAccountClanInfo? accountClanInfo, int amountOfBattles90)
 	{
 		string link = "www.blitzstars.com/player/eu/" + account.Nickname;
 		string subject = template.Replace("<|>", "**" + account.Nickname.AdaptToChat() + "**");
 		subject = subject.Replace("<link>", "[" + link + "](https://" + link + ")");
 
-		subject = subject.Replace("<dd-mm-jjjj>", account.LastBattleTime.HasValue ? FormatDayMonthYear(account.LastBattleTime.Value) : UnknownDate);
-		subject = subject.Replace("<dd-mm-yyyy>", accountClanInfo != null && accountClanInfo.JoinedAt.HasValue ? FormatDayMonthYear(accountClanInfo.JoinedAt.Value) : UnknownDate);
+		subject = subject.Replace("<dd-mm-jjjj>", account.LastBattleTime.HasValue ? FormatDayMonthYear(account.LastBattleTime.Value.ToLocalTime(_timeProvider)) : UnknownDate);
+		subject = subject.Replace("<dd-mm-yyyy>", accountClanInfo != null && accountClanInfo.JoinedAt.HasValue ? FormatDayMonthYear(accountClanInfo.JoinedAt.Value.ToLocalTime(_timeProvider)) : UnknownDate);
 
 		return subject.Replace("<90>", amountOfBattles90.ToString());
 	}

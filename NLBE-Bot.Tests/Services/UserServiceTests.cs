@@ -51,7 +51,8 @@ public class UserServiceTests
 		_memberMock = Substitute.For<IDiscordMember>();
 		_channelMock = Substitute.For<IDiscordChannel>();
 		_userService = new UserService(_loggerMock, _messageServiceMock, _accountsRepositoryMock, _clansRepositoryMock,
-									   Options.Create(new BotOptions { RoleIds = new() { Nlbe = 1001, Nlbe2 = 1002 } }));
+									   Options.Create(new BotOptions { RoleIds = new() { Nlbe = 1001, Nlbe2 = 1002 } }),
+									   new FixedTimeProvider(DateTimeOffset.UnixEpoch));
 	}
 
 	#region GetWotbPlayerNameFromDisplayName Tests
@@ -384,7 +385,7 @@ public class UserServiceTests
 		Assert.AreEqual(@"some\_user", fields["Gebruikersnaam"]);
 		Assert.AreEqual("42", fields["GebruikersID"]);
 		Assert.AreEqual("HouseBravery", fields["Discord Medailles"]);
-		Assert.IsTrue(fields.ContainsKey("Gecreëerd op"));
+		Assert.AreEqual("17-05-2020 2:00:00", fields["Gecreëerd op"]); // In local time (UTC+2 in the tests).
 	}
 
 	[TestMethod]
@@ -502,6 +503,37 @@ public class UserServiceTests
 	}
 
 	[TestMethod]
+	public async Task ShowMemberInfo_ShowsTheDatesOfThePlayerInLocalTime()
+	{
+		// Arrange. The Wargaming API returns UTC; the local time zone of the tests is UTC+2, whatever the time zone of this computer is.
+		WotbAccountInfo accountInfo = new()
+		{
+			AccountId = 12345,
+			Nickname = "TestPlayer",
+			CreatedAt = new DateTime(2015, 12, 31, 22, 30, 0, DateTimeKind.Utc),
+			LastBattleTime = new DateTime(2026, 7, 8, 9, 40, 45, DateTimeKind.Utc)
+		};
+		_clansRepositoryMock!.GetAccountClanInfoAsync(12345).Returns(new WotbAccountClanInfo
+		{
+			Clan = new WotbClanInfo { Tag = "NLBE" },
+			Role = "private",
+			JoinedAt = new DateTime(2024, 6, 7, 8, 9, 10, DateTimeKind.Utc)
+		});
+		EmbedOptions? embed = null;
+		await _messageServiceMock!.CreateEmbed(_channelMock!, Arg.Do<EmbedOptions>(o => embed = o));
+
+		// Act.
+		await _userService!.ShowMemberInfo(_channelMock!, accountInfo);
+
+		// Assert.
+		Assert.IsNotNull(embed);
+		Dictionary<string, string> fields = embed.Fields!.ToDictionary(f => f.Name, f => f.Value);
+		Assert.AreEqual("1-01-2016 0:30:00", fields["Gestart op"]);
+		Assert.AreEqual("8-07-2026 11:40:45", fields["Laatst actief"]);
+		Assert.AreEqual("7-06-2024 10:09:10", fields["Clan gejoined op"]);
+	}
+
+	[TestMethod]
 	public async Task ShowMemberInfo_ShowsRolesAndUnverifiedWarning_WhenMemberHasRolesAndIsNotVerified()
 	{
 		// Arrange.
@@ -524,7 +556,7 @@ public class UserServiceTests
 		await _messageServiceMock!.Received(1).CreateEmbed(_channelMock!, Arg.Is<EmbedOptions>(options =>
 			options.Title == "Info over Tester [BOT]" &&
 			options.Fields.Any(field => field.Name == "Rollen" && field.Value == "Leden, Clan▁X") &&
-			options.Fields.Any(field => field.Name == "Gejoined op" && field.Value == "2-01-2025 3:04:05") &&
+			options.Fields.Any(field => field.Name == "Gejoined op" && field.Value == "2-01-2025 5:04:05") &&
 			options.Fields.Any(field => field.Name == "Niet bevestigd!")));
 	}
 

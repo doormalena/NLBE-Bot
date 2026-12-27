@@ -40,6 +40,7 @@ public class BotCommandsRegistrationTests
 			.AddSingleton(Substitute.For<IHallOfFameService>())
 			.AddSingleton(Substitute.For<IWeeklyEventService>())
 			.AddSingleton(Substitute.For<ICatchUpService>())
+			.AddSingleton(TimeProvider.System)
 			.AddSingleton<BotServices>()
 			.AddSingleton<BotRuntime>()
 			.AddSingleton<WotbLookups>()

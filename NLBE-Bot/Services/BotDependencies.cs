@@ -40,13 +40,14 @@ internal sealed class WotbLookups(IAccountsRepository accountsRepository,
 }
 
 /// <summary>
-/// The runtime state of the bot and the catch-up that runs when events are turned back on. Kept apart from
-/// <see cref="BotServices"/>: the catch-up depends on the message event handler, which uses <see cref="BotServices"/>.
+/// The runtime state of the bot, the catch-up that runs when events are turned back on and the clock with the
+/// local time zone. Kept apart from <see cref="BotServices"/>: the catch-up depends on the message event handler, which uses <see cref="BotServices"/>.
 /// </summary>
-internal sealed class BotRuntime(IBotState botState, ICatchUpService catchUpService)
+internal sealed class BotRuntime(IBotState botState, ICatchUpService catchUpService, TimeProvider timeProvider)
 {
 	public IBotState State { get; } = botState ?? throw new ArgumentNullException(nameof(botState));
 	public ICatchUpService CatchUp { get; } = catchUpService ?? throw new ArgumentNullException(nameof(catchUpService));
+	public TimeProvider Time { get; } = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
 }
 
 /// <summary>
