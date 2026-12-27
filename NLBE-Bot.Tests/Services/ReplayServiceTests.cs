@@ -43,8 +43,7 @@ public class ReplayServiceTests
 			_vehiclesRepositoryMock,
 			_clansRepositoryMock,
 			_mapServiceMock,
-			_discordAttachmentServiceMock,
-			new FixedTimeProvider(DateTimeOffset.UnixEpoch)
+			_discordAttachmentServiceMock
 		);
 		int vehicleId = 12345;
 		_battle = new()
@@ -89,16 +88,27 @@ public class ReplayServiceTests
 	[TestMethod]
 	[DataRow("2025-09-17T12:00:05Z", "17-09-2025 14:00:05", DisplayName = "Same day")]
 	[DataRow("2025-12-31T22:30:00Z", "01-01-2026 00:30:00", DisplayName = "Next day in local time")]
-	public async Task GetDescriptionForReplay_ShowsTheStartTimeInLocalTime_WhenItIsInUtc(string startTimeUtc, string expected)
+	public void FormatStartTime_ConvertsToTheTimeZone_WhenTheStartTimeIsInUtc(string startTimeUtc, string expected)
 	{
-		// Arrange. The local time zone of the test clock is UTC+2, whatever the time zone of this computer is.
-		_battle!.BattleStartTime = DateTimeOffset.Parse(startTimeUtc, CultureInfo.InvariantCulture).UtcDateTime;
+		// Arrange. A fixed time zone (UTC+2), whatever the time zone of this computer is.
+		DateTime startTime = DateTimeOffset.Parse(startTimeUtc, CultureInfo.InvariantCulture).UtcDateTime;
+		TimeZoneInfo timeZone = new FixedTimeProvider(DateTimeOffset.UnixEpoch).LocalTimeZone;
 
 		// Act.
-		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle, 1);
+		string result = ReplayService.FormatStartTime(startTime, timeZone);
 
 		// Assert.
-		Assert.Contains(expected, result);
+		Assert.AreEqual(expected, result);
+	}
+
+	[TestMethod]
+	public async Task GetDescriptionForReplay_ShowsTheStartTimeInLocalTime()
+	{
+		// Act.
+		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 1);
+
+		// Assert.
+		Assert.Contains("Start Time: **" + ReplayService.FormatStartTime(_battle!.BattleStartTime, TimeZoneInfo.Local) + "**", result);
 	}
 
 	[TestMethod]

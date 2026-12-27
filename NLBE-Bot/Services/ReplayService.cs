@@ -18,8 +18,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 							 IVehiclesRepository vehiclesRepository,
 							 IClansRepository clanRepository,
 							 IMapService mapService,
-							 IAttachmentService attachmentService,
-							 TimeProvider timeProvider) : IReplayService
+							 IAttachmentService attachmentService) : IReplayService
 {
 	internal const string DefaultLinkText = "Bekijk de replay op WotInspector";
 
@@ -30,7 +29,6 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	private readonly IClansRepository _clanRepository = clanRepository ?? throw new ArgumentNullException(nameof(clanRepository));
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 	private readonly IAttachmentService _attachmentService = attachmentService ?? throw new ArgumentNullException(nameof(attachmentService));
-	private readonly TimeProvider _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
 
 	// The achievements do not change while the bot runs, so they are loaded once (again when loading failed).
 	private Dictionary<string, WotbAchievement>? _achievements;
@@ -105,7 +103,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		sb.AppendLine(GetInfoInFormat("Type", battle.BattleTypeAsString));
 		sb.AppendLine(GetInfoInFormat("Mode", battle.RoomTypeAsString));
 		sb.AppendLine(GetInfoInFormat("Result", battle.BattleResultAsString));
-		sb.AppendLine(GetInfoInFormat("Start Time", TimeZoneInfo.ConvertTime(battle.BattleStartTime, _timeProvider.LocalTimeZone).ToString("dd-MM-yyyy HH:mm:ss")));
+		sb.AppendLine(GetInfoInFormat("Start Time", FormatStartTime(battle.BattleStartTime, TimeZoneInfo.Local)));
 
 		if (position > 0)
 		{
@@ -114,6 +112,14 @@ internal class ReplayService(ILogger<ReplayService> logger,
 
 		await AppendAchievements(sb, protagonistPlayerData.Achievements);
 		return sb.ToString();
+	}
+
+	/// <summary>
+	/// The start time of a battle, which WotInspector returns in UTC, in <paramref name="timeZone"/>.
+	/// </summary>
+	internal static string FormatStartTime(DateTime startTime, TimeZoneInfo timeZone)
+	{
+		return TimeZoneInfo.ConvertTime(startTime, timeZone).ToString("dd-MM-yyyy HH:mm:ss");
 	}
 
 	private async Task AppendAchievements(StringBuilder sb, Dictionary<string, int>? achievements)
