@@ -16,41 +16,44 @@ internal class ReplayService(ILogger<ReplayService> logger,
 						 	 IWeeklyEventService weeklyEventHandler,
 							 IAchievementsRepository achievementsRepository,
 							 IVehiclesRepository vehiclesRepository,
-							 IClansRepository clanRepository,
 							 IMapService mapService,
-							 IAttachmentService attachmentService) : IReplayService
+							 IAttachmentService attachmentService,
+							 ITankCardService tankCardService) : IReplayService
 {
-	internal const string DefaultLinkText = "Bekijk de replay op WotInspector";
+	private const string UnknownTank = "Onbekende tank";
+	private const string Separator = TankCard.DetailsSeparator;
+	private const int MaxFieldValueLength = 1024; // The limit of Discord.
+	private const string ScoresFieldName = "\uD83C\uDF96\uFE0F Scores";
+	private const string BattleFieldName = "\u2694\uFE0F Battle";
+	private const string AchievementsFieldName = "\uD83C\uDFC5 Achievements";
+	private const string UnknownPlayer = "Onbekende speler";
+	private const string ReplayLinkText = "Bekijk de replay op WotInspector";
 
 	private readonly ILogger<ReplayService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IWeeklyEventService _weeklyEventHandler = weeklyEventHandler ?? throw new ArgumentNullException(nameof(weeklyEventHandler));
 	private readonly IAchievementsRepository _achievementsRepository = achievementsRepository ?? throw new ArgumentNullException(nameof(achievementsRepository));
 	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
-	private readonly IClansRepository _clanRepository = clanRepository ?? throw new ArgumentNullException(nameof(clanRepository));
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 	private readonly IAttachmentService _attachmentService = attachmentService ?? throw new ArgumentNullException(nameof(attachmentService));
+	private readonly ITankCardService _tankCardService = tankCardService ?? throw new ArgumentNullException(nameof(tankCardService));
 
 	// The achievements do not change while the bot runs, so they are loaded once (again when loading failed).
 	private Dictionary<string, WotbAchievement>? _achievements;
 
-	public async Task<string> GetDescriptionForReplay(IDiscordGuild guild, WotInspectorBattle battle, int position, string preDescription = "")
+	public async Task<EmbedOptions> GetReplayCard(IDiscordGuild guild, WotInspectorBattle battle, string result = "")
 	{
-		StringBuilder sb = new(preDescription);
+		TankCard tank = await GetTankCard(battle);
+		// ReplayResultParser reads the tier from the first line and the player and damage from the last one to restore the Hall of Fame.
+		string[] lines = [tank.Details, result, await GetWeeklyEventText(guild, battle), GetScoreLine(battle)];
 
-		try
+		return new EmbedOptions
 		{
-			// The weekly event description already ends with a new line.
-			sb.Append(await _weeklyEventHandler.GetStringForWeeklyEvent(guild, battle));
-		}
-		catch (Exception ex)
-		{
-			// The replay is still shown without its weekly event score, so this is not an error.
-			_logger.LogWarning(ex, "Could not check replay {BattleId} of {PlayerName} for the weekly event; it is shown without its weekly event score.", battle.Id, ReplayFile.CleanText(battle.PlayerName));
-		}
-
-		string replayInfo = await GetSomeReplayInfoAsText(battle, position);
-		sb.Append(replayInfo.Replace(Constants.REPLACEABLE_UNDERSCORE_CHAR, '_'));
-		return sb.ToString();
+			Title = tank.Name.Replace("\\", string.Empty),
+			Url = tank.Url,
+			Thumbnail = tank.ImageUrl,
+			Description = string.Join('\n', lines.Where(line => line.Length > 0)),
+			Fields = await GetFields(battle)
+		};
 	}
 
 	public async Task<WotInspectorBattle?> GetReplayInfo(string title, IDiscordAttachment attachment, IDiscordMember member)
@@ -58,60 +61,117 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		return await _attachmentService.ReadReplayAsync(attachment, member, title);
 	}
 
-	private async Task<string> GetSomeReplayInfoAsText(WotInspectorBattle battle, int position)
+	private async Task<string> GetWeeklyEventText(IDiscordGuild guild, WotInspectorBattle battle)
 	{
-		StringBuilder sb = new();
-
-		if (Guard.ReturnIfNull(battle, _logger, "battle data of the replay", out battle) ||
-			Guard.ReturnIfNull(battle.ProtagonistPlayerData, _logger, "protagonist's player data", out WotInspectorPlayerData protagonistPlayerData))
+		try
 		{
+			return (await _weeklyEventHandler.GetStringForWeeklyEvent(guild, battle)).Trim();
+		}
+		catch (Exception ex)
+		{
+			// The replay is still shown without its weekly event score, so this is not an error.
+			_logger.LogWarning(ex, "Could not check replay {BattleId} of {PlayerName} for the weekly event; it is shown without its weekly event score.", battle.Id, ReplayFile.CleanText(battle.PlayerName));
 			return string.Empty;
 		}
+	}
 
+	/// <summary>
+	/// The tank card of the replay, with what is known of the tank: the replay is always shown.
+	/// </summary>
+	private async Task<TankCard> GetTankCard(WotInspectorBattle battle)
+	{
 		WotbVehicle? vehicle = await _vehiclesRepository.GetByIdAsync(battle.VehicleDescr);
 
 		if (vehicle == null)
 		{
-			_logger.LogWarning("Vehicle {VehicleId} of replay {BattleId} of {PlayerName} not found; the replay details are not shown.", battle.VehicleDescr, battle.Id, ReplayFile.CleanText(battle.PlayerName));
-			return string.Empty;
+			_logger.LogWarning("Vehicle {VehicleId} of replay {BattleId} of {PlayerName} not found; the replay is shown without its tank.", battle.VehicleDescr, battle.Id, ReplayFile.CleanText(battle.PlayerName));
+			return TankCard.Unknown(UnknownTank);
 		}
 
-		WotbAccountClanInfo? accountClanInfo = await _clanRepository.GetAccountClanInfoAsync(battle.Protagonist);
-
-		if (accountClanInfo == null)
+		try
 		{
-			// The WotB API returns no clan information for a player who never joined a clan.
-			_logger.LogDebug("No clan information for account {AccountId} ({PlayerName}) of replay {BattleId}; shown without a clan.", battle.Protagonist, ReplayFile.CleanText(battle.PlayerName), battle.Id);
+			return await _tankCardService.GetCardAsync(vehicle);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "The tank card of {TankName} could not be built; the replay only shows the name and the tier.", vehicle.Name);
+			return TankCard.Unknown(vehicle.Name) with { Details = TierText.Format(vehicle.Tier) };
+		}
+	}
+
+	/// <summary>
+	/// The player with the clan tag in the replay (linking to their statistics on Blitzstars), the damage and the link to the replay on WotInspector.
+	/// </summary>
+	private static string GetScoreLine(WotInspectorBattle battle)
+	{
+		string player = string.IsNullOrWhiteSpace(battle.PlayerName) ? UnknownPlayer : battle.PlayerName;
+		string clanTag = InGameName.ValidClanTag(battle.ProtagonistPlayerData?.ClanTag);
+		string playerPage = BlitzstarsLink.OfPlayer(battle.PlayerName);
+		// Discord shows the backslashes of an escaped text inside a link. A name with a page is a valid player name, so it needs no escaping.
+		string name = playerPage.Length > 0 ? "[" + InGameName.WithClanTag(clanTag, player) + "](" + playerPage + ")" : InGameName.Format(clanTag, player);
+		return name + " `" + battle.DamageMade + "` damage" + Separator + "[" + ReplayLinkText + "](" + battle.DetailsUrl + ")";
+	}
+
+	private async Task<List<EmbedField>> GetFields(WotInspectorBattle battle)
+	{
+		List<EmbedField> fields = [];
+
+		if (!Guard.ReturnIfNull(battle.ProtagonistPlayerData, _logger, "protagonist's player data", out WotInspectorPlayerData player))
+		{
+			fields.Add(new EmbedField { Name = ScoresFieldName, Value = GetScores(battle, player) });
 		}
 
+		fields.Add(new EmbedField { Name = BattleFieldName, Value = await GetBattleInfo(battle) });
+		string achievements = await GetAchievements(battle.ProtagonistPlayerData?.Achievements);
+
+		if (achievements.Length > 0)
+		{
+			fields.Add(new EmbedField { Name = AchievementsFieldName, Value = achievements });
+		}
+
+		return fields;
+	}
+
+	private static string GetScores(WotInspectorBattle battle, WotInspectorPlayerData player)
+	{
+		(WeeklyEventType Type, int Value)[] scores =
+		[
+			(WeeklyEventType.Most_exp, battle.ExpBase),
+			(WeeklyEventType.Most_assist_damage, player.DamageAssistedCombined),
+			(WeeklyEventType.Most_damage_bounced, player.DamageBlocked),
+			(WeeklyEventType.Most_destroyed, player.EnemiesDestroyed),
+			(WeeklyEventType.Most_hits, player.ShotsPen)
+		];
+		return string.Join(Separator, scores.Select(score => WeeklyEventItem.GetRecordLabel(score.Type) + ": `" + score.Value + "`"));
+	}
+
+	private async Task<string> GetBattleInfo(WotInspectorBattle battle)
+	{
 		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
 		maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map);
 
-		string linkText = GetLinkText(battle, vehicle, map).AdaptToChat().Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
-		sb.AppendLine(GetInfoInFormat("Link", "[" + linkText + "](" + battle.DetailsUrl + ")", false));
-		sb.AppendLine(GetInfoInFormat("Player", battle.PlayerName.EscapeUserText().AdaptToChat()));
-		sb.AppendLine(GetInfoInFormat("Clan", accountClanInfo?.Clan?.Tag ?? string.Empty));
-		sb.AppendLine(GetInfoInFormat("Vehicle", vehicle.Name));
-		sb.AppendLine(GetInfoInFormat("Tier", Emoj.GetName(vehicle.Tier), false));
-		sb.AppendLine(GetInfoInFormat("Damage", battle.DamageMade.ToString()));
-		sb.AppendLine(GetInfoInFormat("Damage assisted (total)", protagonistPlayerData.DamageAssistedCombined.ToString()));
-		sb.AppendLine(GetInfoInFormat("Damage blocked", protagonistPlayerData.DamageBlocked.ToString()));
-		sb.AppendLine(GetInfoInFormat("Exp. base", battle.ExpBase.ToString()));
-		sb.AppendLine(GetInfoInFormat("Shots penned", protagonistPlayerData.ShotsPen.ToString()));
-		sb.AppendLine(GetInfoInFormat("Enemies destroyed", protagonistPlayerData.EnemiesDestroyed.ToString()));
-		sb.AppendLine(GetInfoInFormat("Map", map?.Name ?? string.Empty));
-		sb.AppendLine(GetInfoInFormat("Type", battle.BattleTypeAsString));
-		sb.AppendLine(GetInfoInFormat("Mode", battle.RoomTypeAsString));
-		sb.AppendLine(GetInfoInFormat("Result", battle.BattleResultAsString));
-		sb.AppendLine(GetInfoInFormat("Start Time", FormatStartTime(battle.BattleStartTime, TimeZoneInfo.Local)));
+		(string Label, string Value)[] info =
+		[
+			("Map", FormatMap(map)),
+			("Type", battle.BattleTypeAsString),
+			("Mode", battle.RoomTypeAsString),
+			("Resultaat", battle.BattleResultAsString),
+			("Gestart", FormatStartTime(battle.BattleStartTime, TimeZoneInfo.Local))
+		];
+		return string.Join(Separator, info.Where(item => item.Value.Length > 0).Select(item => item.Label + ": " + item.Value));
+	}
 
-		if (position > 0)
+	/// <summary>
+	/// The map name, linking to the page about the map.
+	/// </summary>
+	private string FormatMap(MapInfo? map)
+	{
+		if (map == null || map.PageUrl.Length == 0)
 		{
-			sb.AppendLine(GetInfoInFormat("Hall of Fame position", position.ToString()));
+			return map?.Name ?? string.Empty;
 		}
 
-		await AppendAchievements(sb, protagonistPlayerData.Achievements);
-		return sb.ToString();
+		return "[" + map.Name + "](" + map.PageUrl + ")";
 	}
 
 	/// <summary>
@@ -119,37 +179,45 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	/// </summary>
 	internal static string FormatStartTime(DateTime startTime, TimeZoneInfo timeZone)
 	{
-		return TimeZoneInfo.ConvertTime(startTime, timeZone).ToString("dd-MM-yyyy HH:mm:ss");
+		return TimeZoneInfo.ConvertTime(startTime, timeZone).ToString("dd-MM-yyyy HH:mm");
 	}
 
-	private async Task AppendAchievements(StringBuilder sb, Dictionary<string, int>? achievements)
+	private async Task<string> GetAchievements(Dictionary<string, int>? achievements)
 	{
-		if (achievements == null || achievements.Count == 0)
-		{
-			return;
-		}
+		List<WotbAchievement> known = [];
 
-		List<WotbAchievement> achievementList = [];
-		foreach (string key in achievements.Keys)
+		foreach (string key in achievements?.Keys ?? Enumerable.Empty<string>())
 		{
 			if (int.TryParse(key, out int achievementId) && await GetAchievement(achievementId) is WotbAchievement achievement)
 			{
-				achievementList.Add(achievement);
+				known.Add(achievement);
 			}
 		}
 
-		if (achievementList.Count == 0)
+		StringBuilder sb = new();
+		int shown = 0;
+
+		foreach (string name in known.OrderBy(achievement => achievement.Order).Select(FormatAchievement))
 		{
-			return;
+			string separator = shown > 0 ? Separator : string.Empty;
+			string rest = Separator + "en " + (known.Count - shown) + " meer";
+
+			// Always leaves room for the text that says how many are left out.
+			if (sb.Length + separator.Length + name.Length + rest.Length > MaxFieldValueLength)
+			{
+				return sb.Append(rest).ToString();
+			}
+
+			sb.Append(separator).Append(name);
+			shown++;
 		}
 
-		sb.AppendLine("Achievements:");
-		sb.Append("```");
-		foreach (WotbAchievement achievement in achievementList.OrderBy(x => x.Order))
-		{
-			sb.AppendLine(achievement.Name.Replace("\n", string.Empty).Replace("(" + achievement.AchievementId + ")", string.Empty));
-		}
-		sb.Append("```");
+		return sb.ToString();
+	}
+
+	private static string FormatAchievement(WotbAchievement achievement)
+	{
+		return achievement.Name.Replace("\n", string.Empty).Replace("(" + achievement.AchievementId + ")", string.Empty).Trim();
 	}
 
 	private async Task<WotbAchievement?> GetAchievement(int id)
@@ -157,30 +225,5 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		return Guard.ReturnIfNull(_achievements ??= await _achievementsRepository.GetAllAsync(), _logger, "achievements", out Dictionary<string, WotbAchievement> achievements)
 			? null
 			: achievements.FirstOrDefault(x => x.Value.WotInspectorId == id).Value;
-	}
-
-	/// <summary>
-	/// The title of the replay, or "tank, map" (e.g. "M47 Chevalier, Himmelsdorf") like WotInspector used to make
-	/// it: the bot uploads replays without a title, and WotInspector no longer makes one up.
-	/// </summary>
-	private static string GetLinkText(WotInspectorBattle battle, WotbVehicle vehicle, MapInfo? map)
-	{
-		if (!string.IsNullOrWhiteSpace(battle.Title))
-		{
-			return battle.Title.EscapeUserText();
-		}
-
-		string text = string.Join(", ", new[] { vehicle.Name, map?.Name }.Where(part => !string.IsNullOrWhiteSpace(part)));
-		return text.Length > 0 ? text : DefaultLinkText;
-	}
-
-	private static string GetInfoInFormat(string key, string value, bool bold = true)
-	{
-		if (!string.IsNullOrEmpty(value) && bold)
-		{
-			value = $"**{value}**";
-		}
-
-		return $"{key}: {value}";
 	}
 }

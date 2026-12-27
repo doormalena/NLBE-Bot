@@ -2,6 +2,8 @@ namespace NLBE_Bot.Helpers;
 
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Services;
+using System;
+using System.Text.RegularExpressions;
 
 /// <summary>
 /// Names a member in the messages of the bot: by their in-game (WoTB) player name with their clan tag in front of it, never by
@@ -9,6 +11,10 @@ using NLBE_Bot.Services;
 /// </summary>
 internal static class InGameName
 {
+	// Wargaming allows 2 to 5 letters, digits, hyphens and underscores.
+	public const string ClanTagExpression = "[A-Za-z0-9_-]{1,5}";
+	private static readonly Regex ClanTagPattern = new("^" + ClanTagExpression + @"\z", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+
 	/// <summary>
 	/// The player name in a server display name, with the clan tag in front of it when there is one (<c>[NLBE] Player</c>);
 	/// the display name itself when it holds no player name. Not escaped: use it where Discord shows no markdown (the author of
@@ -42,6 +48,14 @@ internal static class InGameName
 	public static string ClanTagOf(string displayName)
 	{
 		return UserService.ParseDisplayName(displayName).ClanTag.Trim('[', ']', ' ');
+	}
+
+	/// <summary>
+	/// The clan tag in a replay, or empty when it is not a clan tag: a replay is untrusted.
+	/// </summary>
+	public static string ValidClanTag(string? clanTag)
+	{
+		return clanTag != null && ClanTagPattern.IsMatch(clanTag) ? clanTag : string.Empty;
 	}
 
 	/// <summary>

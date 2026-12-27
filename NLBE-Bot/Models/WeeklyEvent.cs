@@ -22,7 +22,7 @@ internal class WeeklyEvent
 	private const string TopFieldName = TopFieldPrefix + " meeste damage";
 	private const string TopContinuationFieldName = TopFieldPrefix + " (vervolg)";
 	private const string RecordsFieldPrefix = "\uD83C\uDF96\uFE0F Records";
-	private const string RecordsFieldName = RecordsFieldPrefix + " (voor de eer)";
+	internal const string RecordsFieldName = RecordsFieldPrefix + " (voor de eer)";
 
 	// A zero width space: Discord wants a name for every field, and shows this one as no heading.
 	private const string NoFieldName = "\u200B";

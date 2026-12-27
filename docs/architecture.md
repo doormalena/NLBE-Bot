@@ -25,7 +25,7 @@ flowchart LR
     bot -->|upload replays| wi
     bot -->|statistics| bs
     bot -->|tank definitions| bk
-    discord -.->|map thumbnail URLs| gh
+    discord -.->|map image URLs| gh
     bot <--> state
     bot --> logs
 ```

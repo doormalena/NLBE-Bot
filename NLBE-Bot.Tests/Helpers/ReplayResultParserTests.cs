@@ -24,9 +24,9 @@ public class ReplayResultParserTests
 		"```Mastery badge: Ace Tanker```";
 
 	/// <summary>
-	/// The format of the current bot (see ReplayService.GetDescriptionForReplay).
+	/// The format before the replay card, with a line per value.
 	/// </summary>
-	private const string CurrentFormat =
+	private const string LineFormat =
 		"Link: [Tiger II, Himmelsdorf](" + Link + ")\r\n" +
 		"Player: **Bob**\r\n" +
 		"Clan: **NLBE**\r\n" +
@@ -41,7 +41,7 @@ public class ReplayResultParserTests
 	public void Parse_ReadsTheEntry_InTheReleasedFormat()
 	{
 		// Act.
-		ParsedReplayResult? result = ReplayResultParser.Parse(ReleasedFormat, emoji => emoji == ":keycap_ten:" ? 10 : 0);
+		ParsedReplayResult? result = ReplayResultParser.Parse("Resultaat", ReleasedFormat, emoji => emoji == ":keycap_ten:" ? 10 : 0);
 
 		// Assert.
 		Assert.IsNotNull(result);
@@ -55,10 +55,10 @@ public class ReplayResultParserTests
 	}
 
 	[TestMethod]
-	public void Parse_ReadsTheEntry_InTheCurrentFormat()
+	public void Parse_ReadsTheEntry_InTheLineFormat()
 	{
 		// Act.
-		ParsedReplayResult? result = ReplayResultParser.Parse(CurrentFormat, _ => 0);
+		ParsedReplayResult? result = ReplayResultParser.Parse("Hoera! :trophy:", LineFormat, _ => 0);
 
 		// Assert.
 		Assert.IsNotNull(result);
@@ -70,6 +70,61 @@ public class ReplayResultParserTests
 		Assert.AreEqual(3500, result.Entry.Damage);
 	}
 
+	/// <summary>
+	/// The description of a replay card (see ReplayService.GetReplayCard); the tank is the title.
+	/// </summary>
+	private const string CardFormat =
+		"<:nation_germany:12345> Germany \u00B7 Heavy Tank \u00B7 Tier VIII \u00B7 Tech tree\n" +
+		"Hoera! Je replay staat op **plaats 2** in de Hall Of Fame. \uD83C\uDFC6\n" +
+		"\uD83C\uDF89 Gefeliciteerd, je hebt nu de beste score voor **meeste damage** in het wekelijkse event!\n" +
+		"\\[NLBE\\] Bob\\_1 `3500` damage \u00B7 [Bekijk de replay op WotInspector](" + Link + "?battle_type=0&map_id=2)";
+
+	[TestMethod]
+	[DataRow("\\[NLBE\\] Bob\\_1", DisplayName = "With a clan tag")]
+	[DataRow("Bob\\_1", DisplayName = "Without a clan")]
+	[DataRow("[[NLBE] Bob_1](https://www.blitzstars.com/player/eu/Bob_1)", DisplayName = "With a clan tag and a link")]
+	[DataRow("[Bob_1](https://www.blitzstars.com/player/eu/Bob_1)", DisplayName = "With a link, without a clan")]
+	public void Parse_ReadsTheEntry_OfAReplayCard(string player)
+	{
+		// Act.
+		ParsedReplayResult? result = ReplayResultParser.Parse("Tiger II", CardFormat.Replace("\\[NLBE\\] Bob\\_1", player), tier => tier == "VIII" ? 8 : 0);
+
+		// Assert.
+		Assert.IsNotNull(result?.Entry);
+		Assert.AreEqual(2, result.Position);
+		Assert.AreEqual(Link + "?battle_type=0&map_id=2", result.Entry.Link);
+		Assert.AreEqual("Bob_1", result.Entry.Speler);
+		Assert.AreEqual("Tiger II", result.Entry.Tank);
+		Assert.AreEqual(8, result.Entry.Tier);
+		Assert.AreEqual(3500, result.Entry.Damage);
+	}
+
+	[TestMethod]
+	[DataRow("Tier VIII", "Tier ?", DisplayName = "No tier")]
+	[DataRow("`3500` damage", "", DisplayName = "No damage")]
+	public void Parse_ReturnsThePositionWithoutEntry_WhenAReplayCardIsIncomplete(string text, string replacement)
+	{
+		// Act.
+		ParsedReplayResult? result = ReplayResultParser.Parse("Tiger II", CardFormat.Replace(text, replacement), tier => tier == "VIII" ? 8 : 0);
+
+		// Assert.
+		Assert.IsNotNull(result);
+		Assert.AreEqual(2, result.Position);
+		Assert.IsNull(result.Entry);
+	}
+
+	[TestMethod]
+	[DataRow("Helaas... Deze replay staat al in de Hall Of Fame.")]
+	[DataRow("")]
+	public void Parse_ReturnsNull_WhenAReplayCardHasNoPosition(string resultLine)
+	{
+		// Act.
+		ParsedReplayResult? result = ReplayResultParser.Parse("Tiger II", CardFormat.Replace("Hoera! Je replay staat op **plaats 2** in de Hall Of Fame. \uD83C\uDFC6", resultLine), _ => 8);
+
+		// Assert.
+		Assert.IsNull(result);
+	}
+
 	[TestMethod]
 	[DataRow(null)]
 	[DataRow("")]
@@ -79,7 +134,7 @@ public class ReplayResultParserTests
 	public void Parse_ReturnsNull_WhenTheResultReportsNoPosition(string? description)
 	{
 		// Act.
-		ParsedReplayResult? result = ReplayResultParser.Parse(description, _ => 0);
+		ParsedReplayResult? result = ReplayResultParser.Parse("Resultaat", description, _ => 0);
 
 		// Assert.
 		Assert.IsNull(result);
@@ -98,7 +153,7 @@ public class ReplayResultParserTests
 		string description = ReleasedFormat.Replace(line, replacement);
 
 		// Act.
-		ParsedReplayResult? result = ReplayResultParser.Parse(description, emoji => emoji == ":keycap_ten:" ? 10 : 0);
+		ParsedReplayResult? result = ReplayResultParser.Parse("Resultaat", description, emoji => emoji == ":keycap_ten:" ? 10 : 0);
 
 		// Assert.
 		Assert.IsNotNull(result);

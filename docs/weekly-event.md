@@ -125,19 +125,15 @@ For each category, a score replaces the current best only when it is strictly hi
 
 The top 10 for most damage works per player (the name in the replay, case ignored): a replay puts the player in the top 10 when its damage is higher than their own place in it, or, for a player who is not in it yet, higher than the number 10 (or when there are fewer than 10 players). The player then takes the place of their earlier score. A replay with the same damage as another player goes behind that player. A replay with no damage is never listed.
 
-The result message of a replay that sets a record starts with a congratulation. For one category:
+The replay card says what the replay did in the event. Only the damage decides the place in the top 10, and so the winner:
 
-> 🎉 Gefeliciteerd, je hebt nu de beste score voor **meeste damage** in het wekelijkse event!
+> 🎉 Gefeliciteerd, je staat nu op **plek 1** in de top 10 van het wekelijkse event!
 
-For several categories:
+From place 2, the line has no congratulation: `Je staat nu op **plek 3** in de top 10 van het wekelijkse event!`. The other best scores the replay beat are on a line of their own, because they are for the honour:
 
-> 🎉 Gefeliciteerd, je hebt nu de beste score voor meerdere onderdelen van het wekelijkse event:
-> • Meeste damage
-> • Meeste XP
+> 🎖️ Records (voor de eer): XP · Assist
 
-A replay that gets into the top 10 at place 2 or lower says so, after the congratulation if there is one (place 1 is the record for most damage, which the congratulation already tells):
-
-> Je staat nu op plek 3 voor de meeste damage!
+A replay that did neither gets no line.
 
 A replay of another tank, an old replay or a replay from an excluded mode is shown as usual, without a weekly event line. If the replay has no player details, only damage, XP and credits are checked. If the weekly event cannot be checked, the replay result is still shown; the problem is logged.
 

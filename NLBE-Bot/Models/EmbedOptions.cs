@@ -21,6 +21,12 @@ internal class EmbedOptions
 		get; set;
 	} = string.Empty;
 
+	/// <summary>The page the title links to, or empty for a title without a link.</summary>
+	public string Url
+	{
+		get; set;
+	} = string.Empty;
+
 	public string Description
 	{
 		get; set;

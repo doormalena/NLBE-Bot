@@ -13,13 +13,15 @@ using System.Text.RegularExpressions;
 internal sealed record ParsedReplayResult(int Position, TankHof? Entry);
 
 /// <summary>
-/// Reads the Hall of Fame entry from the description of a replay result (see <c>ReplayService.GetDescriptionForReplay</c>).
-/// Both the released format (<c>Speler</c>, <c>Tank</c>, <c>Positie in HOF</c>) and the current one (<c>Player</c>,
-/// <c>Vehicle</c>, <c>Hall of Fame position</c>) are read. Every line is <c>Key: value</c>, with the value in bold.
+/// Reads the Hall of Fame entry from a replay card (see <c>ReplayService.GetReplayCard</c>): the title is the tank, the first line has
+/// the tier, and the last line the player, the damage and the link. Results of older versions, with a line per value, are read too:
+/// both the first format (<c>Speler</c>, <c>Tank</c>, <c>Positie in HOF</c>) and the one after it (<c>Player</c>,
+/// <c>Vehicle</c>, <c>Hall of Fame position</c>) are read. There every line is <c>Key: value</c>, with the value in bold.
 /// </summary>
 internal static class ReplayResultParser
 {
 	private static readonly Regex LinkRegex = new(@"\]\((?<url>https?://[^)\s]+)\)", RegexOptions.NonBacktracking);
+	private static readonly Regex ScoreLineRegex = new(@"^\[?(\[[^\]]+\] )?(?<player>[^\[\]]+)(\]\([^)\s]+\))? `(?<damage>\d{1,9})` damage \u00B7 \[[^\]]+\]\((?<url>https?://[^)\s]+)\)$", RegexOptions.NonBacktracking | RegexOptions.ExplicitCapture);
 	private static readonly string[] LinkKeys = ["Link"];
 	private static readonly string[] PlayerKeys = ["Player", "Speler"];
 	private static readonly string[] TankKeys = ["Vehicle", "Tank"];
@@ -27,13 +29,21 @@ internal static class ReplayResultParser
 	private static readonly string[] DamageKeys = ["Damage"];
 	private static readonly string[] PositionKeys = ["Hall of Fame position", "Positie in HOF"];
 
+	/// <param name="title">The title of the result; for a replay card, the tank.</param>
 	/// <param name="tierFromText">Converts the tier as written in the result (a number emoji or a Roman numeral) to the tier number, or 0.</param>
 	/// <returns>The result, or <c>null</c> when the description reports no Hall of Fame position.</returns>
-	public static ParsedReplayResult? Parse(string? description, Func<string, int> tierFromText)
+	public static ParsedReplayResult? Parse(string? title, string? description, Func<string, int> tierFromText)
 	{
 		if (string.IsNullOrEmpty(description))
 		{
 			return null;
+		}
+
+		int cardPosition = HofResultText.ReadPosition(description);
+
+		if (cardPosition > 0)
+		{
+			return new ParsedReplayResult(cardPosition, ReadCard(title, description, tierFromText));
 		}
 
 		Dictionary<string, string> values = ReadValues(description);
@@ -55,6 +65,21 @@ internal static class ReplayResultParser
 		}
 
 		return new ParsedReplayResult(position, new TankHof(link, player, tank, damage, tier));
+	}
+
+	private static TankHof? ReadCard(string? title, string description, Func<string, int> tierFromText)
+	{
+		string[] lines = description.Split('\n', StringSplitOptions.TrimEntries);
+		int tier = tierFromText(TierText.FindInDetails(lines[0]));
+		// The player name is escaped for markdown.
+		Match score = ScoreLineRegex.Match(lines[^1].Replace("\\", string.Empty));
+
+		if (string.IsNullOrEmpty(title) || tier <= 0 || !score.Success)
+		{
+			return null;
+		}
+
+		return new TankHof(score.Groups["url"].Value, score.Groups["player"].Value, title, int.Parse(score.Groups["damage"].Value), tier);
 	}
 
 	private static Dictionary<string, string> ReadValues(string description)

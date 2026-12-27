@@ -21,7 +21,6 @@ internal class TankCardService(IVehiclesRepository vehiclesRepository,
 							   IOptions<BotOptions> options,
 							   ILogger<TankCardService> logger) : ITankCardService
 {
-	private const string Separator = " · ";
 	private const char UrlSeparator = '/';
 
 	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
@@ -81,7 +80,7 @@ internal class TankCardService(IVehiclesRepository vehiclesRepository,
 
 		if (blitzKitVehicle == null)
 		{
-			_logger.LogWarning("Tank {TankName} ({TankId}) not found in the BlitzKit tank definitions; its weekly event card has no link and is not checked for being a collector tank.", vehicle.Name, vehicle.TankId);
+			_logger.LogWarning("Tank {TankName} ({TankId}) not found in the BlitzKit tank definitions; its tank card has no link and is not checked for being a collector tank.", vehicle.Name, vehicle.TankId);
 		}
 
 		string imageBase = _options.BlitzKitApi.BaseUri.TrimEnd('/');
@@ -125,7 +124,7 @@ internal class TankCardService(IVehiclesRepository vehiclesRepository,
 		}
 
 		parts.Add(kind);
-		return string.Join(Separator, parts);
+		return string.Join(TankCard.DetailsSeparator, parts);
 	}
 
 	/// <summary>

@@ -46,7 +46,6 @@ public class HallOfFameServiceTests
 	private ILogger<HallOfFameService> _loggerMock = null!;
 	private IOptions<BotOptions> _options = null!;
 	private IMessageService _messageServiceMock = null!;
-	private IMapService _mapServiceMock = null!;
 	private IReplayService _replayServiceMock = null!;
 	private IVehiclesRepository _vehiclesRepositoryMock = null!;
 	private IDiscordGuild _guildMock = null!;
@@ -86,7 +85,6 @@ public class HallOfFameServiceTests
 
 		_loggerMock = Substitute.For<ILogger<HallOfFameService>>();
 		_messageServiceMock = Substitute.For<IMessageService>();
-		_mapServiceMock = Substitute.For<IMapService>();
 		_replayServiceMock = Substitute.For<IReplayService>();
 		_vehiclesRepositoryMock = Substitute.For<IVehiclesRepository>();
 
@@ -107,10 +105,7 @@ public class HallOfFameServiceTests
 		_replyMessageMock = Substitute.For<IDiscordMessage>();
 		_replyMessageMock.Content.Returns("reply");
 
-		_mapServiceMock.GetAllMaps().Returns([]);
-		_replayServiceMock.GetDescriptionForReplay(Arg.Any<IDiscordGuild>(), Arg.Any<WotInspectorBattle>(), Arg.Any<int>(), Arg.Any<string>()).Returns("description");
-		_messageServiceMock.SayReplayIsWorthy(default!, default!, default!, default, default!, default!).ReturnsForAnyArgs(_replyMessageMock);
-		_messageServiceMock.SayReplayNotWorthy(default!, default!, default!, default!).ReturnsForAnyArgs(_replyMessageMock);
+		_replayServiceMock.GetReplayCard(default!, default!).ReturnsForAnyArgs(call => new EmbedOptions { Title = "Tiger II", Description = call.ArgAt<string>(2) });
 		_messageServiceMock.SaySomethingWentWrong(default!, default!, default!, default(string)!, default).ReturnsForAnyArgs(_replyMessageMock);
 		_messageServiceMock.SayCannotBePlayedAt(default!, default!, default!, default!).ReturnsForAnyArgs(_replyMessageMock);
 		_messageServiceMock.SendMessage(default!, default, default!, default!, default).ReturnsForAnyArgs(_replyMessageMock);
@@ -119,7 +114,7 @@ public class HallOfFameServiceTests
 			CreateEmbed(call.ArgAt<string>(0), call.ArgAt<string>(1)));
 
 		_service = new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock,
-										 _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock);
+										 _replayServiceMock, _vehiclesRepositoryMock);
 	}
 
 	[TestCleanup]
@@ -219,7 +214,7 @@ public class HallOfFameServiceTests
 		// Assert.
 		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
 			Arg.Is<string>(s => s!.Contains("standaardbattles")), MessageSeverity.Warning);
-		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Title == "Resultaat"));
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description.Length == 0));
 		Assert.AreSame(_replyMessageMock, result.Item2);
 		AssertHallOfFameUnchanged();
 	}
@@ -335,8 +330,7 @@ public class HallOfFameServiceTests
 		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
 		string[] expectedPlayers = ["Alice", "Bob", "Carol"];
 		CollectionAssert.AreEqual(expectedPlayers, hof.Single().Item2.Select(h => h.Speler).ToArray());
-		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 2, Arg.Any<string>(), _uploadMessageMock);
-		await _replayServiceMock.Received(1).GetDescriptionForReplay(_guildMock, Arg.Any<WotInspectorBattle>(), 2);
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == HofResultText.Added(2) && e.IsForReplay), _uploadMessageMock);
 		Assert.AreSame(_replyMessageMock, result.Item2);
 	}
 
@@ -356,7 +350,7 @@ public class HallOfFameServiceTests
 		Assert.AreEqual("Tiger II", hof.Single().Item1);
 		Assert.AreEqual("Bob", hof.Single().Item2.Single().Speler);
 		Assert.AreEqual(2500, hof.Single().Item2.Single().Damage);
-		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 1, "Tiger II", _uploadMessageMock);
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == HofResultText.Added(1) && e.IsForReplay), _uploadMessageMock);
 	}
 
 	[TestMethod]
@@ -374,7 +368,7 @@ public class HallOfFameServiceTests
 		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
 		string[] expectedPlayers = ["Alice", "Bob", "Carol"];
 		CollectionAssert.AreEqual(expectedPlayers, hof.Single().Item2.Select(h => h.Speler).ToArray());
-		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 2, Arg.Any<string>(), _uploadMessageMock);
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == HofResultText.Added(2) && e.IsForReplay), _uploadMessageMock);
 	}
 
 	[TestMethod]
@@ -390,7 +384,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
-		await _messageServiceMock.Received(1).SayReplayNotWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", _uploadMessageMock);
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == HofResultText.NotGoodEnough && e.IsForReplay), _uploadMessageMock);
 	}
 
 	[TestMethod]
@@ -406,7 +400,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
-		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Title.Contains("staat er al in")));
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == HofResultText.AlreadyPresent));
 		Assert.AreEqual(string.Empty, result.Item1);
 	}
 
@@ -427,7 +421,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
-		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Title.Contains("staat er al in")));
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == HofResultText.AlreadyPresent));
 	}
 
 	[TestMethod]
@@ -480,7 +474,7 @@ public class HallOfFameServiceTests
 		string[] expectedTanks = ["Panther II", "Tiger II"];
 		CollectionAssert.AreEqual(expectedTanks, hof.Select(t => t.Item1).ToArray());
 		Assert.AreEqual("Bob", hof[1].Item2.Single().Speler);
-		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), "description", 1, Arg.Any<string>(), _uploadMessageMock);
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == HofResultText.Added(1) && e.IsForReplay), _uploadMessageMock);
 		Assert.AreSame(_replyMessageMock, result.Item2);
 	}
 
@@ -1034,11 +1028,13 @@ public class HallOfFameServiceTests
 	}
 
 	[TestMethod]
-	public async Task HofAfterUpload_ReactsThumbsUpAndKeepsTheResult_WhenReplayIsInHallOfFame()
+	[DataRow("Hoera! :trophy:", "Je replay staat op **plaats 2** in de Hall Of Fame van de Leo!\n\nline 1", DisplayName = "Result of an older version")]
+	[DataRow("Leo", "Germany \u00B7 Tier X\nHoera! Je replay staat op **plaats 2** in de Hall Of Fame. \uD83C\uDFC6\nBob `4342` damage \u00B7 [Bekijk de replay op WotInspector](https://replay.example/1)", DisplayName = "Replay card")]
+	public async Task HofAfterUpload_ReactsThumbsUpAndKeepsTheResult_WhenReplayIsInHallOfFame(string title, string description)
 	{
 		// Arrange.
 		IDiscordMessage resultMessage = Substitute.For<IDiscordMessage>();
-		resultMessage.Embeds.Returns([CreateEmbed("Hoera! :trophy:", "Je replay staat op **plaats 2** in de Hall Of Fame van de Leo!\n\nline 1")]);
+		resultMessage.Embeds.Returns([CreateEmbed(title, description)]);
 
 		// Act.
 		await _service.HofAfterUpload(new(string.Empty, resultMessage), _uploadMessageMock);
@@ -1069,13 +1065,12 @@ public class HallOfFameServiceTests
 	[TestMethod]
 	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
 	{
-		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(null!, _options, _discordMessageUtils, _messageServiceMock, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, null!, _discordMessageUtils, _messageServiceMock, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, null!, _messageServiceMock, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, null!, _mapServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, null!, _replayServiceMock, _vehiclesRepositoryMock));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, _mapServiceMock, null!, _vehiclesRepositoryMock));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, _mapServiceMock, _replayServiceMock, null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(null!, _options, _discordMessageUtils, _messageServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, null!, _discordMessageUtils, _messageServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, null!, _messageServiceMock, _replayServiceMock, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, null!, _replayServiceMock, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, null!, _vehiclesRepositoryMock));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameService(_loggerMock, _options, _discordMessageUtils, _messageServiceMock, _replayServiceMock, null!));
 	}
 
 	#region Handle: editing fails / ProcessUpload
@@ -1094,7 +1089,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", Arg.Is<string>(s => s!.Contains("kon niet aangepast worden")), MessageSeverity.Error);
-		await _messageServiceMock.DidNotReceiveWithAnyArgs().SayReplayIsWorthy(default!, default!, default!, default, default!, default!);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!, default);
 	}
 
 	[TestMethod]
@@ -1181,7 +1176,7 @@ public class HallOfFameServiceTests
 		// Assert.
 		Assert.IsTrue(processed);
 		await _messageServiceMock.Received(1).ConfirmCommandExecuting(_uploadMessageMock);
-		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), Arg.Any<string>(), 1, Arg.Any<string>(), _uploadMessageMock);
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == HofResultText.Added(1) && e.IsForReplay), _uploadMessageMock);
 		await _uploadMessageMock.Received().CreateReactionAsync(Arg.Any<IDiscordEmoji>());
 	}
 
@@ -1508,7 +1503,7 @@ public class HallOfFameServiceTests
 		// Assert.
 		Assert.AreEqual(1, result!.UploadsProcessed);
 		await _messageServiceMock.Received(1).ConfirmCommandExecuting(upload);
-		await _messageServiceMock.Received(1).SayReplayIsWorthy(_masteryReplaysChannelMock, Arg.Any<WotInspectorBattle>(), Arg.Any<string>(), 1, Arg.Any<string>(), upload);
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == HofResultText.Added(1) && e.IsForReplay), upload);
 		await _replayServiceMock.Received(1).GetReplayInfo(Arg.Any<string>(), _attachmentMock, Arg.Any<IDiscordMember>());
 	}
 

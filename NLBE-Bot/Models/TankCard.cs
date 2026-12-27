@@ -4,7 +4,7 @@ using DSharpPlus.Entities;
 using NLBE_Bot.Interfaces;
 
 /// <summary>
-/// What members see of a tank in the weekly event messages: its name (linking to its BlitzKit page), a picture and a line
+/// What members see of a tank in the weekly event messages and on the replay cards: its name (linking to its BlitzKit page), a picture and a line
 /// with the nation, class, tier and type.
 /// </summary>
 /// <param name="Name">The name of the tank.</param>
@@ -13,6 +13,9 @@ using NLBE_Bot.Interfaces;
 /// <param name="Details">E.g. <c>nation icon China · Medium Tank · Tier IX · Tech tree</c>, or empty when the tank is not known.</param>
 internal sealed record TankCard(string Name, string Url, string ImageUrl, string Details)
 {
+	/// <summary>Between the parts of <see cref="Details"/>.</summary>
+	internal const string DetailsSeparator = " · ";
+
 	/// <summary>
 	/// A card for a tank that is not known: it only has a name.
 	/// </summary>

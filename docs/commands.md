@@ -160,7 +160,7 @@ Lists the members of a clan in three columns.
 
 ### `nlbe map`
 
-Shows the picture of a map, or lists all maps.
+Shows a card of a map, or lists all maps. The card has the picture of the map (with the bases and spawns) on the right and links to the page of the map on [BlitzInfo](https://blitzinfo.app/en/wg/maps/), a 3D view.
 
 - **Aliases:** `maps`
 - **Arguments:** `[map name]` (optional): the exact name of the map, case insensitive. Without a name, or with `list`, the bot lists the map names. An unknown name answers "De map `...` kon niet gevonden worden.".
