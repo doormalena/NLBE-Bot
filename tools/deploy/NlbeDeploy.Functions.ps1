@@ -11,8 +11,9 @@
 # Files and folders of the program folder that belong to the bot's runtime and are never replaced, restored or removed.
 # The first segment of a relative path is compared, so 'logs\' covers everything below it.
 # botstate.json.bak is the bot's previous state and botstate.json.tmp the one it is writing. blitzkit-tanks.pb is the
-# bot's copy of the BlitzKit tank definitions, so a restart after an update does not depend on BlitzKit.
-$script:ProtectedNames = @('botstate.json', 'botstate.json.bak', 'botstate.json.tmp', 'deploy-status.json', 'blitzkit-tanks.pb', 'blitzkit-tanks.pb.tmp', 'logs')
+# bot's copy of the BlitzKit tank definitions, so a restart after an update does not depend on BlitzKit. hof-backups\ has
+# the backups of the Hall of Fame for nlbe restorehof.
+$script:ProtectedNames = @('botstate.json', 'botstate.json.bak', 'botstate.json.tmp', 'deploy-status.json', 'blitzkit-tanks.pb', 'blitzkit-tanks.pb.tmp', 'hof-backups', 'logs')
 
 # Files a package must contain to count as complete.
 $script:RequiredPackageFiles = @(

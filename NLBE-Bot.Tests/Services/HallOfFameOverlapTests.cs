@@ -77,7 +77,7 @@ public class HallOfFameOverlapTests
 			}
 		};
 		_service = new HallOfFameService(Substitute.For<ILogger<HallOfFameService>>(), Options.Create(options), new DiscordMessageUtils(discordClientMock),
-										 messageServiceMock, _replayServiceMock, vehiclesRepositoryMock);
+										 messageServiceMock, _replayServiceMock, vehiclesRepositoryMock, Substitute.For<IHofBackupStore>());
 	}
 
 	[TestCleanup]

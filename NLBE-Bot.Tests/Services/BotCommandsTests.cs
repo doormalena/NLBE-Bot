@@ -1542,6 +1542,114 @@ public class BotCommandsTests
 		await _hallOfFameServiceMock!.DidNotReceive().RestoreMissingEntries(_guildMock!, false);
 	}
 
+	[TestMethod]
+	[DataRow(0)]
+	[DataRow(1)]
+	public async Task HandleUpdateHof_ShowsThePreview_AndUpdatesAfterTheConfirmation(int failed)
+	{
+		// Arrange.
+		MessageSeverity severity = failed == 0 ? MessageSeverity.Information : MessageSeverity.Warning;
+		SetCommand("UpdateHOF", DiscordAdminRoleId);
+		_hallOfFameServiceMock!.UpdateTanksAndTitles(_guildMock!, true).Returns(new HofUpdateResult { Messages = 2 });
+		_hallOfFameServiceMock!.UpdateTanksAndTitles(_guildMock!, false).Returns(new HofUpdateResult { Messages = 2, Failed = failed });
+		ArrangeConfirmation("ja");
+
+		// Act.
+		await _commands!.HandleUpdateHof(_ctxMock!);
+
+		// Assert.
+		Received.InOrder(() =>
+		{
+			_hallOfFameServiceMock!.UpdateTanksAndTitles(_guildMock!, true);
+			_messageServiceMock!.SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("Voorbeeld van `nlbe updatehof`")), MessageSeverity.Information);
+			_channelMock!.GetNextMessageAsync(_ctxMock!.User, TimeSpan.FromMinutes(5));
+			_hallOfFameServiceMock!.UpdateTanksAndTitles(_guildMock!, false);
+			_messageServiceMock!.SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("Hall Of Fame bijgewerkt!")), severity);
+		});
+		await _messageServiceMock!.Received(failed == 0 ? 1 : 0).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.Received(failed == 0 ? 0 : 1).ConfirmCommandFailed(_messageMock!);
+	}
+
+	[TestMethod]
+	[DataRow("nee", 2)]
+	[DataRow("ja", 0)]
+	public async Task HandleUpdateHof_ChangesNothing_WhenNotConfirmedOrNothingToDo(string reply, int messages)
+	{
+		// Arrange.
+		SetCommand("UpdateHOF", DiscordAdminRoleId);
+		_hallOfFameServiceMock!.UpdateTanksAndTitles(_guildMock!, true).Returns(new HofUpdateResult { Messages = messages });
+		ArrangeConfirmation(reply);
+
+		// Act.
+		await _commands!.HandleUpdateHof(_ctxMock!);
+
+		// Assert.
+		await _hallOfFameServiceMock!.DidNotReceive().UpdateTanksAndTitles(_guildMock!, false);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains(messages == 0 ? "niets aan te passen" : "Geannuleerd")), MessageSeverity.Information);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+	}
+
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	public async Task HandleUpdateHof_SaysWhatIsWrong_WhenItCannotUpdate(bool inThePreview)
+	{
+		// Arrange.
+		SetCommand("UpdateHOF", DiscordAdminRoleId);
+		_hallOfFameServiceMock!.UpdateTanksAndTitles(_guildMock!, true).Returns(new HofUpdateResult { Messages = 1, Problem = inThePreview ? HofUpdateProblem.BackupFailed : HofUpdateProblem.None });
+		_hallOfFameServiceMock!.UpdateTanksAndTitles(_guildMock!, false).Returns(new HofUpdateResult { Problem = HofUpdateProblem.BackupFailed });
+		ArrangeConfirmation("ja");
+
+		// Act.
+		await _commands!.HandleUpdateHof(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", HofUpdateText.Problem(HofUpdateProblem.BackupFailed), MessageSeverity.Warning);
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+	}
+
+	[TestMethod]
+	[DataRow("ja", 2, true)]
+	[DataRow("nee", 2, false)]
+	[DataRow("ja", 0, false)]
+	public async Task HandleRestoreHof_PutsBackThePreviewedBackup_OnlyWhenConfirmed(string reply, int messages, bool restored)
+	{
+		// Arrange.
+		SetCommand("RestoreHOF", DiscordAdminRoleId);
+		HofBackup backup = new(DateTimeOffset.UtcNow, "nlbe updatehof", []);
+		_hallOfFameServiceMock!.PreviewBackup(_guildMock!).Returns(new HofBackupResult { Backup = backup, Messages = messages });
+		_hallOfFameServiceMock!.RestoreBackup(_guildMock!, backup).Returns(new HofBackupResult { Backup = backup, Messages = messages });
+		ArrangeConfirmation(reply);
+
+		// Act.
+		await _commands!.HandleRestoreHof(_ctxMock!);
+
+		// Assert.
+		await _hallOfFameServiceMock!.Received(restored ? 1 : 0).RestoreBackup(_guildMock!, backup);
+		await _messageServiceMock!.Received(restored ? 1 : 0).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("teruggezet!")), MessageSeverity.Information);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+	}
+
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	public async Task HandleRestoreHof_SaysWhatIsWrong_WhenItCannotRestore(bool inThePreview)
+	{
+		// Arrange.
+		SetCommand("RestoreHOF", DiscordAdminRoleId);
+		HofBackup backup = new(DateTimeOffset.UtcNow, "nlbe updatehof", []);
+		_hallOfFameServiceMock!.PreviewBackup(_guildMock!).Returns(new HofBackupResult { Backup = backup, Messages = 1, Problem = inThePreview ? HofUpdateProblem.NoBackup : HofUpdateProblem.None });
+		_hallOfFameServiceMock!.RestoreBackup(_guildMock!, backup).Returns(new HofBackupResult { Problem = HofUpdateProblem.NoBackup });
+		ArrangeConfirmation("ja");
+
+		// Act.
+		await _commands!.HandleRestoreHof(_ctxMock!);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", HofUpdateText.Problem(HofUpdateProblem.NoBackup), MessageSeverity.Warning);
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+	}
+
 	private void ArrangeHofMigrationPreview(int foreignMessages, int restored, int uploads)
 	{
 		_hallOfFameServiceMock!.PreviewMigration(_guildMock!).Returns(new HofMigrationPreview(4, foreignMessages));

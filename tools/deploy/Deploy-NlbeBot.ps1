@@ -16,7 +16,8 @@
 	    workflow release.yml on main). Without a verified attestation nothing is installed.
 	 3. Checks that the archive is complete and that the .NET runtime the package needs is installed.
 	 4. Stops the service, backs up the program folder (not logs\), replaces the program files and removes the files
-	    that are not in the package. botstate.json, deploy-status.json, blitzkit-tanks.pb and logs\ are never touched.
+	    that are not in the package. botstate.json, deploy-status.json, blitzkit-tanks.pb,
+	    hof-backups\ and logs\ are never touched.
 	 5. Starts the service and waits for the bot's ready line of the new version in its log. When it does not appear in
 	    time, restores the backup and starts the previous version again.
 	 6. Writes the outcome to deploy-status.json in the program folder; the bot reports it in Bot Test.

@@ -366,8 +366,7 @@ flowchart TD
     again --> rules
     report --> rules["Rules channel: :ok: reactions that are still there<br/>→ normal rules acceptance"]
     rules --> choice["Private messages of the weekly event winner<br/>after the last answer of the bot → normal tank choice"]
-    choice --> hof["Hall of Fame: tanks under an old name<br/>get their current name"]
-    hof --> results["Replay results, and mastery replays of members outside the clan:<br/>replays without a result since the last check → normal replay result"]
+    choice --> results["Replay results, and mastery replays of members outside the clan:<br/>replays without a result since the last check → normal replay result"]
     results --> uploads["Mastery replays: uploads without 👍, 👎 or ❌<br/>since the last check → normal Hall of Fame check"]
     uploads --> signups["Tournament sign-up channel (Tournaments feature only):<br/>reactions on the latest announcements of the bot<br/>that are not in the log yet → written to the log"]
     signups --> done(["Information log per part"])

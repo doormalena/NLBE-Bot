@@ -171,6 +171,12 @@ public static class Program
 				services.AddSingleton<IMessageService, MessageService>();
 				services.AddSingleton<IMapService, MapService>();
 				services.AddSingleton<IReplayService, ReplayService>();
+				services.AddSingleton<IHofBackupStore>(provider =>
+				{
+					// The updater keeps this folder (see tools/deploy).
+					string backupFolder = Path.Combine(hostContext.HostingEnvironment.ContentRootPath, "hof-backups");
+					return new HofBackupStore(backupFolder, provider.GetRequiredService<ILogger<HofBackupStore>>());
+				});
 				services.AddSingleton<IHallOfFameService, HallOfFameService>();
 				services.AddSingleton<ITournamentService, TournamentService>();
 				services.AddSingleton<IBlitzstarsService, BlitzstarsService>();

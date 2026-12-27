@@ -272,8 +272,8 @@ Describe 'Get-ReplacementPlan' {
 		$plan.Remove | Should -Be @('stale.dll', 'sub\old.dll')
 	}
 
-	It 'never touches botstate.json, deploy-status.json, blitzkit-tanks.pb or the logs folder' {
-		$installed = 'NLBE-Bot.dll', 'botstate.json', 'botstate.json.bak', 'botstate.json.tmp', 'deploy-status.json', 'blitzkit-tanks.pb', 'blitzkit-tanks.pb.tmp', 'logs\nlbe-bot-20261215.log', 'logs\sub\x.log', 'BotState.JSON'
+	It 'never touches botstate.json, deploy-status.json, blitzkit-tanks.pb, the Hall of Fame backups or the logs folder' {
+		$installed = 'NLBE-Bot.dll', 'botstate.json', 'botstate.json.bak', 'botstate.json.tmp', 'deploy-status.json', 'blitzkit-tanks.pb', 'blitzkit-tanks.pb.tmp', 'hof-backups\hof-20261227-153000-000.json', 'logs\nlbe-bot-20261215.log', 'logs\sub\x.log', 'BotState.JSON'
 		$plan = Get-ReplacementPlan -PackageFiles 'NLBE-Bot.dll' -InstalledFiles $installed
 		$plan.Remove | Should -BeNullOrEmpty
 		$plan.Copy | Should -Be @('NLBE-Bot.dll')

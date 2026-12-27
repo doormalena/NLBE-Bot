@@ -33,9 +33,20 @@ internal interface IHallOfFameService
 
 	/// <summary>
 	/// Gives every tank in the Hall of Fame that is listed under one of its other names (<c>Object 140</c>) its current name
-	/// (<c>Obj. 140</c>). Logs its own errors.
+	/// (<c>Obj. 140</c>), and every tier message the current title (<c>Tier X</c>). Saves a backup first, and changes nothing without it.
 	/// </summary>
-	public Task RenameTanks(IDiscordGuild guild);
+	/// <param name="preview">When <c>true</c>, only works out what would change.</param>
+	public Task<HofUpdateResult> UpdateTanksAndTitles(IDiscordGuild guild, bool preview = false);
+
+	/// <summary>
+	/// Works out what putting back the latest backup would change, without changing anything.
+	/// </summary>
+	public Task<HofBackupResult> PreviewBackup(IDiscordGuild guild);
+
+	/// <summary>
+	/// Puts the tier messages back as they are in the backup, after saving a backup of how they are now.
+	/// </summary>
+	public Task<HofBackupResult> RestoreBackup(IDiscordGuild guild, HofBackup backup);
 
 	public Task<List<Tuple<string, List<TankHof>>>> GetTankHofsPerPlayer(IDiscordGuild guild);
 

@@ -14,7 +14,6 @@ public class CatchUpServiceTests
 {
 	private IGuildMemberEventHandler? _guildMemberHandlerMock;
 	private IMessageEventHandler? _messageHandlerMock;
-	private IHallOfFameService? _hallOfFameServiceMock;
 	private ILogger<CatchUpService>? _loggerMock;
 	private IDiscordClient? _discordClientMock;
 	private IDiscordGuild? _guildMock;
@@ -27,12 +26,11 @@ public class CatchUpServiceTests
 		options.Value.Returns(new BotOptions { ServerId = 1000000 });
 		_guildMemberHandlerMock = Substitute.For<IGuildMemberEventHandler>();
 		_messageHandlerMock = Substitute.For<IMessageEventHandler>();
-		_hallOfFameServiceMock = Substitute.For<IHallOfFameService>();
 		_loggerMock = Substitute.For<ILogger<CatchUpService>>();
 		_discordClientMock = Substitute.For<IDiscordClient>();
 		_guildMock = Substitute.For<IDiscordGuild>();
 		_guildMock.Id.Returns(1000000UL); // The configured server.
-		_service = new CatchUpService(_guildMemberHandlerMock, _messageHandlerMock, _hallOfFameServiceMock, _loggerMock, options);
+		_service = new CatchUpService(_guildMemberHandlerMock, _messageHandlerMock, _loggerMock, options);
 	}
 
 	[TestMethod]
@@ -50,7 +48,6 @@ public class CatchUpServiceTests
 			_guildMemberHandlerMock!.CatchUpRegistrations(_discordClientMock!, _guildMock!);
 			_messageHandlerMock!.CatchUpRulesAcceptances(_guildMock!);
 			_messageHandlerMock!.CatchUpWeeklyEventChoice(_guildMock!, now);
-			_hallOfFameServiceMock!.RenameTanks(_guildMock!);
 			_messageHandlerMock!.CatchUpReplayResults(_guildMock!, now);
 			_messageHandlerMock!.CatchUpUploads(_guildMock!, now);
 			_messageHandlerMock!.CatchUpTournamentSignUps(_guildMock!);
@@ -136,10 +133,9 @@ public class CatchUpServiceTests
 		options.Value.Returns(new BotOptions());
 
 		// Act & Assert.
-		Assert.ThrowsExactly<ArgumentNullException>(() => new CatchUpService(null!, _messageHandlerMock!, _hallOfFameServiceMock!, _loggerMock!, options));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new CatchUpService(_guildMemberHandlerMock!, null!, _hallOfFameServiceMock!, _loggerMock!, options));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new CatchUpService(_guildMemberHandlerMock!, _messageHandlerMock!, null!, _loggerMock!, options));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new CatchUpService(_guildMemberHandlerMock!, _messageHandlerMock!, _hallOfFameServiceMock!, null!, options));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new CatchUpService(_guildMemberHandlerMock!, _messageHandlerMock!, _hallOfFameServiceMock!, _loggerMock!, null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new CatchUpService(null!, _messageHandlerMock!, _loggerMock!, options));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new CatchUpService(_guildMemberHandlerMock!, null!, _loggerMock!, options));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new CatchUpService(_guildMemberHandlerMock!, _messageHandlerMock!, null!, options));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new CatchUpService(_guildMemberHandlerMock!, _messageHandlerMock!, _loggerMock!, null!));
 	}
 }

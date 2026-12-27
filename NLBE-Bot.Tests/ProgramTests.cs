@@ -97,6 +97,7 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<IMapService>());
 		Assert.IsNotNull(services.GetService<IReplayService>());
 		Assert.IsNotNull(services.GetService<IHallOfFameService>());
+		Assert.IsInstanceOfType<HofBackupStore>(services.GetService<IHofBackupStore>());
 		Assert.IsNotNull(services.GetService<ITournamentService>());
 		Assert.IsNotNull(services.GetService<IBlitzstarsService>());
 		Assert.AreSame(TimeProvider.System, services.GetService<TimeProvider>());
