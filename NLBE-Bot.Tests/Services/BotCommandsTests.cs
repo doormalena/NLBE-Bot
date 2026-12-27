@@ -524,7 +524,7 @@ public class BotCommandsTests
 			o.Emojis.Count == 2 &&
 			o.Fields[0].Value == "Quick Tournament" &&
 			o.Fields[1].Value == "Morgen 20u" &&
-			o.Fields[2].Value == @"Organizer\_1"));
+			o.Fields[2].Value == @"\[TAG\] Organizer\_1"));
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
@@ -614,7 +614,7 @@ public class BotCommandsTests
 		_guildMock!.GetMemberAsync(1).Returns(participant);
 		_guildMock!.GetMemberAsync(2).Returns((IDiscordMember?) null);
 		_tournamentServiceMock!.ReadTeams(_channelMock!, _memberMock!, "TestGuild", Arg.Any<string[]>()).Returns(tiers);
-		_tournamentServiceMock!.GetIndividualParticipants(tiers, _guildMock).Returns([new(1, "Player_One"), new(2, "Other")]);
+		_tournamentServiceMock!.GetIndividualParticipants(tiers, _guildMock).Returns([new(1, "[TAG] Player_One"), new(2, "Other")]);
 
 		// Act.
 		await _commands!.HandleTeams(_ctxMock!);
@@ -624,9 +624,9 @@ public class BotCommandsTests
 			o.Title == "Teams" &&
 			o.Description == "Organisator: Organizer" &&
 			o.Fields.Count == 3 &&
-			o.Fields[0].Name == "Tier VIII" && o.Fields[0].Value.Contains(@"1. Player\_One") &&
+			o.Fields[0].Name == "Tier VIII" && o.Fields[0].Value.Contains(@"1. \[TAG\] Player\_One") &&
 			o.Fields[1].Name == "Tier :unknown:" && o.Fields[1].Value.Contains("1. Other") &&
-			o.Fields[2].Name == "Alle deelnemers (2):" && o.Fields[2].Value.Contains(@"Player\_One")));
+			o.Fields[2].Name == "Alle deelnemers (2):" && o.Fields[2].Value.Contains(@"\[TAG\] Player\_One")));
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
 	}
@@ -1048,7 +1048,7 @@ public class BotCommandsTests
 		await _commands!.HandleWeekly(_ctxMock!);
 
 		// Assert.
-		await _memberMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith("Hoi Moderator! Welke tank")));
+		await _memberMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith(@"Hoi \[TAG\] Moderator! Welke tank")));
 		_botStateMock!.Received(1).WeeklyEventWinner = Arg.Is<WeeklyEventWinner>(w => w.UserId == 42 && w.AskedByModerator && w.LastEventDate >= before && w.LastEventDate.Kind == DateTimeKind.Utc);
 		await _weeklyEventServiceMock!.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
@@ -1069,7 +1069,7 @@ public class BotCommandsTests
 		await _commands!.HandleWeekly(_ctxMock!);
 
 		// Assert.
-		await _memberMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith("Hoi Moderator! Welke tank")));
+		await _memberMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith(@"Hoi \[TAG\] Moderator! Welke tank")));
 		_botStateMock!.Received(1).WeeklyEventWinner = Arg.Is<WeeklyEventWinner>(w => w.UserId == 42);
 	}
 
@@ -1091,7 +1091,7 @@ public class BotCommandsTests
 		await _commands!.HandleWeekly(_ctxMock!);
 
 		// Assert.
-		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s.Contains("**Winnaar** is nog bezig") && s.Contains(deadline)), MessageSeverity.Warning);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s.Contains(@"**\[TAG\] Winnaar** is nog bezig") && s.Contains(deadline)), MessageSeverity.Warning);
 		await _memberMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default!);
 		_botStateMock!.DidNotReceive().WeeklyEventWinner = Arg.Any<WeeklyEventWinner?>();
 		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuted(_messageMock!);
@@ -2555,6 +2555,40 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
+	public async Task HandleTeams_ContinuesInANextField_WhenTheNamesDoNotFitInOneField()
+	{
+		// Arrange.
+		SetCommand("Teams", NlbeRoleId);
+		Tier tier8 = new() { TierNummer = ":eight:", Index = 8, Organisator = "Organizer" };
+		Tier tier9 = new() { TierNummer = ":nine:", Index = 9, Organisator = "Organizer" };
+		List<Tuple<ulong, string>> participants = [];
+
+		for (ulong id = 1; id <= 60; id++)
+		{
+			string name = "[NLBE2] " + "Player".PadRight(22, 'x') + id.ToString("D2");
+			tier8.AddDeelnemer(InGameName.Format(name), id);
+			participants.Add(new(id, name));
+		}
+
+		tier9.AddDeelnemer("Other", 61);
+		List<Tier> tiers = [tier8, tier9];
+		_guildMock!.GetMemberAsync(Arg.Any<ulong>()).Returns((IDiscordMember?) null);
+		_tournamentServiceMock!.ReadTeams(_channelMock!, _memberMock!, "TestGuild", Arg.Any<string[]>()).Returns(tiers);
+		_tournamentServiceMock!.GetIndividualParticipants(tiers, _guildMock).Returns(participants);
+
+		// Act.
+		await _commands!.HandleTeams(_ctxMock!);
+
+		// Assert.
+		EmbedOptions options = (EmbedOptions) _messageServiceMock!.ReceivedCalls().Single(call => call.GetMethodInfo().Name == nameof(IMessageService.CreateEmbed)).GetArguments()[1]!;
+		Assert.IsTrue(options.Fields.All(field => field.Value.Length <= 1024));
+		Assert.AreEqual("Tier VIII", options.Fields[0].Name);
+		Assert.AreEqual("Tier VIII (vervolg)", options.Fields[1].Name);
+		string all = string.Concat(options.Fields.Select(field => field.Value));
+		Assert.IsTrue(participants.All(participant => all.Split(InGameName.Format(participant.Item2)).Length == 3), "Everyone is listed in the tier and in the list of all participants.");
+	}
+
+	[TestMethod]
 	public async Task HandleTeams_LogsThatThereAreNoParticipants_WhenNoTierHasTeams()
 	{
 		// Arrange.
@@ -2773,7 +2807,7 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o =>
 			o.Content == "<@&701>" &&
 			o.Title == "Poll" &&
-			o.Author.Name == "Moderator_1" &&
+			o.Author.Name == "[TAG] Moderator_1" &&
 			o.Emojis.Count == 3 &&
 			o.Description.StartsWith("**Ghost** van **NLBE** heeft zijn laatste battle gespeeld op 4-3-2026 en heeft de laatste 90 dagen **12** battles gespeeld.") &&
 			o.Description.Contains("Deze speler sloot zich op 24-12-2025 aan in de clan.")));

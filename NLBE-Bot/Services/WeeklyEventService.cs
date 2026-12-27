@@ -141,8 +141,10 @@ internal class WeeklyEventService(IUserService userService,
 
 		_logger.LogInformation("Weekly event winner {PlayerName} matched to server member {Username}.", weeklyEventItemMostDMG.Player, winner.Username);
 		DateTime now = DateTime.UtcNow;
-		string player = InGameName.Format(weeklyEventItemMostDMG.Player);
-		bool privateMessageSent = await AskWinnerToChooseAsync(winner, weeklyEventItemMostDMG, tank, now);
+		// The tag of the nickname: it is current, and the score has none when it was read from a message of an older version.
+		string clanTag = InGameName.ClanTagOf(winner.DisplayName);
+		string player = InGameName.Format(clanTag, weeklyEventItemMostDMG.Player);
+		bool privateMessageSent = await AskWinnerToChooseAsync(winner, weeklyEventItemMostDMG, clanTag, tank, now);
 
 		try
 		{
@@ -187,16 +189,16 @@ internal class WeeklyEventService(IUserService userService,
 		return playerName.Replace("\\", string.Empty).Replace(Constants.UNDERSCORE_REPLACEMENT_CHAR, '_').ToLower();
 	}
 
-	private async Task<bool> AskWinnerToChooseAsync(IDiscordMember winner, WeeklyEventItem weeklyEventItemMostDMG, string tank, DateTime now)
+	private async Task<bool> AskWinnerToChooseAsync(IDiscordMember winner, WeeklyEventItem weeklyEventItemMostDMG, string clanTag, string tank, DateTime now)
 	{
 		try
 		{
-			await winner.SendMessageAsync("Hoi " + InGameName.Format(weeklyEventItemMostDMG.Player) + "! 🎉\n\n" +
+			await winner.SendMessageAsync("Hoi " + InGameName.Format(clanTag, weeklyEventItemMostDMG.Player) + "! 🎉\n\n" +
 										  "Gefeliciteerd, je hebt het wekelijkse event met de **" + tank + "** gewonnen met maar liefst **" + weeklyEventItemMostDMG.Value + "** damage!\n" +
 										  "Als winnaar mag jij de tank voor het volgende wekelijkse event kiezen. Stuur me gewoon de naam van de tank. Kan ik hem niet vinden, dan help ik je op weg.\n" +
 										  "Kies wel een tank die de afgelopen weken nog niet aan de beurt was.\n\n" +
 										  "Je hebt tot " + GetChoiceDeadline(now).ToString("dddd HH:mm", Dutch) + " de tijd; daarna kies ik zelf een willekeurige tier VIII-, IX- of X-tank. Succes met kiezen!");
-			_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = winner.Id, LastEventDate = now, PlayerName = weeklyEventItemMostDMG.Player };
+			_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = winner.Id, LastEventDate = now, PlayerName = weeklyEventItemMostDMG.Player, ClanTag = clanTag };
 			return true;
 		}
 		catch (Exception ex)
@@ -255,11 +257,12 @@ internal class WeeklyEventService(IUserService userService,
 	/// <summary>
 	/// Announces a new weekly event whose tank was chosen by the winner or by a moderator in the General channel. A choice of
 	/// the winner is also reported in the Bot Test channel. <paramref name="playerName"/> is the winner's in-game name; null
-	/// when unknown (a winner asked by an older version), and then the winner is not named.
+	/// when unknown (a winner asked by an older version), and then the winner is not named. <paramref name="clanTag"/> is shown in
+	/// front of it when there is one.
 	/// </summary>
-	public async Task AnnounceNewWeeklyEventAsync(IDiscordGuild guild, string tank, WeeklyEventChoice choice, string? playerName = null)
+	public async Task AnnounceNewWeeklyEventAsync(IDiscordGuild guild, string tank, WeeklyEventChoice choice, string? playerName = null, string? clanTag = null)
 	{
-		string chooser = choice == WeeklyEventChoice.Winner && !string.IsNullOrEmpty(playerName) ? "**" + InGameName.Format(playerName) + "**" : string.Empty;
+		string chooser = choice == WeeklyEventChoice.Winner && !string.IsNullOrEmpty(playerName) ? "**" + InGameName.Format(clanTag, playerName) + "**" : string.Empty;
 
 		if (!Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.General), _logger, "General channel", out IDiscordChannel generalChannel))
 		{
@@ -453,7 +456,7 @@ internal class WeeklyEventService(IUserService userService,
 			UpdateBestScore(weeklyEventTypes, 5, WeeklyEventType.Most_destroyed, protagonistPlayerData?.EnemiesDestroyed, battle);
 			UpdateBestScore(weeklyEventTypes, 6, WeeklyEventType.Most_hits, protagonistPlayerData?.ShotsPen, battle);
 
-			int? place = WeeklyEvent.UpdateTopDamage(battle.DamageMade, battle.PlayerName, battle.DetailsUrl);
+			int? place = WeeklyEvent.UpdateTopDamage(battle.DamageMade, battle.PlayerName, battle.DetailsUrl, GetClanTag(battle));
 
 			if (place.HasValue)
 			{
@@ -501,8 +504,16 @@ internal class WeeklyEventService(IUserService userService,
 		if (value.HasValue && WeeklyEvent!.WeeklyEventItems[index].Value < value.Value)
 		{
 			weeklyEventTypes.Add(type);
-			WeeklyEvent.WeeklyEventItems[index] = new WeeklyEventItem(value.Value, battle.PlayerName, battle.DetailsUrl, type);
+			WeeklyEvent.WeeklyEventItems[index] = new WeeklyEventItem(value.Value, battle.PlayerName, battle.DetailsUrl, type, GetClanTag(battle));
 		}
+	}
+
+	/// <summary>
+	/// The clan tag of the player in the replay; empty without a clan or without player data.
+	/// </summary>
+	private static string GetClanTag(WotInspectorBattle battle)
+	{
+		return battle.ProtagonistPlayerData?.ClanTag ?? string.Empty;
 	}
 
 	public async Task<string> GetStringForWeeklyEvent(IDiscordGuild guild, WotInspectorBattle battle)

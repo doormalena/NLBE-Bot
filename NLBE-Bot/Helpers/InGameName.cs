@@ -4,24 +4,60 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Services;
 
 /// <summary>
-/// Names a member in the messages of the bot: by their in-game (WoTB) player name, never by their Discord username.
+/// Names a member in the messages of the bot: by their in-game (WoTB) player name with their clan tag in front of it, never by
+/// their Discord username. The clan tag is only shown: players are always matched by <see cref="PlayerNameOf"/>.
 /// </summary>
 internal static class InGameName
 {
 	/// <summary>
-	/// The player name in a server display name, without the clan tag; the display name itself when it holds no player name.
-	/// Not escaped: use it where Discord shows no markdown (the author of an embed), and <c>Format</c> everywhere else.
+	/// The player name in a server display name, with the clan tag in front of it when there is one (<c>[NLBE] Player</c>);
+	/// the display name itself when it holds no player name. Not escaped: use it where Discord shows no markdown (the author of
+	/// an embed), and <c>Format</c> everywhere else.
 	/// </summary>
 	public static string FromDisplayName(string displayName)
 	{
 		string playerName = UserService.ParseDisplayName(displayName).PlayerName;
-		return playerName.Length > 0 ? playerName : displayName;
+		return playerName.Length > 0 ? WithClanTag(ClanTagOf(displayName), playerName) : displayName;
 	}
 
 	/// <inheritdoc cref="FromDisplayName"/>
 	public static string Of(IDiscordMember member)
 	{
 		return FromDisplayName(member.DisplayName);
+	}
+
+	/// <summary>
+	/// The player name in a server display name without the clan tag, to recognise a player: a player can change clans. The
+	/// display name itself when it holds no player name.
+	/// </summary>
+	public static string PlayerNameOf(string displayName)
+	{
+		string playerName = UserService.ParseDisplayName(displayName).PlayerName;
+		return playerName.Length > 0 ? playerName : displayName;
+	}
+
+	/// <summary>
+	/// The clan tag in a server display name, without brackets; empty when there is none.
+	/// </summary>
+	public static string ClanTagOf(string displayName)
+	{
+		return UserService.ParseDisplayName(displayName).ClanTag.Trim('[', ']', ' ');
+	}
+
+	/// <summary>
+	/// The clan tag and the player name, without brackets when there is no clan tag. Not escaped.
+	/// </summary>
+	public static string WithClanTag(string? clanTag, string playerName)
+	{
+		return string.IsNullOrWhiteSpace(clanTag) ? playerName : $"[{clanTag}] {playerName}";
+	}
+
+	/// <summary>
+	/// A player name with the clan tag in front of it when there is one, ready to show in a message.
+	/// </summary>
+	public static string Format(string? clanTag, string playerName)
+	{
+		return Format(WithClanTag(clanTag, playerName));
 	}
 
 	/// <summary>

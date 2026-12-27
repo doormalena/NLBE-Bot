@@ -235,26 +235,30 @@ public class WeeklyEventTests
 	[TestMethod]
 	public void GenerateEmbed_FitsInTheFields_WhenEveryPlaceAndRecordIsTakenWithRealLinks()
 	{
-		// Arrange: links as WotInspector returns them and the longest player name the game allows.
+		// Arrange: links as WotInspector returns them and the longest player name and clan tag the game allows.
 		WeeklyEvent original = new("AMX 50 B", AllItems());
 
 		for (int i = 0; i < WeeklyEvent.TopSize; i++)
 		{
-			original.UpdateTopDamage(4242 + i, LongPlayer(i), RealLink(i));
+			original.UpdateTopDamage(99990 + i, LongPlayer(i), RealLink(i), "NLBE2");
 		}
 
 		SetAllRecords(original, RealLink);
 
 		// Act.
-		WeeklyEvent read = new(MessageOf(original.GenerateEmbed()));
+		IDiscordEmbed embed = original.GenerateEmbed();
+		WeeklyEvent read = new(MessageOf(embed));
 
 		// Assert: nothing is lost when the message is read back.
+		Assert.IsTrue(embed.Fields.All(field => field.Value.Length <= 1024));
 		Assert.HasCount(WeeklyEvent.TopSize, read.TopDamage);
+		Assert.IsTrue(read.TopDamage.All(item => item.ClanTag == "NLBE2" && item.Player.Length == 24));
 
 		foreach (WeeklyEventType type in RecordTypes)
 		{
 			Assert.AreEqual(100000 + (int) type, read.WeeklyEventItems[(int) type].Value, type.ToString());
 			Assert.AreEqual(LongPlayer((int) type), read.WeeklyEventItems[(int) type].Player, type.ToString());
+			Assert.AreEqual("NLBE2", read.WeeklyEventItems[(int) type].ClanTag, type.ToString());
 		}
 	}
 
@@ -330,6 +334,48 @@ public class WeeklyEventTests
 		}
 	}
 
+	[TestMethod]
+	public void UpdateTopDamage_KeepsOnePlacePerPlayer_WhenThePlayerChangesClan()
+	{
+		// Arrange.
+		WeeklyEvent original = new("Leo", AllItems());
+		original.UpdateTopDamage(2000, "Player1", "https://replay/1", "NLBE");
+		original.UpdateTopDamage(1500, "Player2", "https://replay/2");
+		WeeklyEvent read = new(MessageOf(original.GenerateEmbed()));
+
+		// Act.
+		int? lower = read.UpdateTopDamage(1900, "Player1", "https://replay/3", "NLBE2");
+		int? higher = read.UpdateTopDamage(2500, "Player1", "https://replay/4", "NLBE2");
+
+		// Assert.
+		Assert.IsNull(lower);
+		Assert.AreEqual(1, higher);
+		Assert.HasCount(2, read.TopDamage);
+		Assert.AreEqual("NLBE2", read.TopDamage[0].ClanTag);
+		WeeklyEventItem winner = read.WeeklyEventItems[(int) WeeklyEventType.Most_damage];
+		Assert.AreEqual("Player1", winner.Player);
+		Assert.AreEqual("NLBE2", winner.ClanTag);
+	}
+
+	[TestMethod]
+	public void UpdateTopDamage_ReplacesTheScoreWithoutATag_WhenTheEventStartedBeforeTheTagsWereShown()
+	{
+		// Arrange: a message of the version before the clan tags.
+		DiscordEmbedBuilder builder = new() { Title = "Leo", Description = "Van maandag 21 december 13:00 tot maandag 28 december 13:00." };
+		builder.AddField("\uD83C\uDFC6 Top 10 meeste damage", "1. [Player1](https://replay/1) `2000` damage\n2. [Player2](https://replay/2) `1500` damage");
+		builder.AddField("\uD83C\uDF96\uFE0F Records (voor de eer)", "XP: [Player2](https://replay/2) `900`");
+		WeeklyEvent read = new(MessageOf(new DiscordEmbedWrapper(builder.Build())));
+
+		// Act.
+		int? place = read.UpdateTopDamage(2500, "Player2", "https://replay/3", "NLBE");
+		IDiscordEmbed embed = read.GenerateEmbed();
+
+		// Assert.
+		Assert.AreEqual(1, place);
+		Assert.AreEqual("1. [[NLBE] Player2](https://replay/3) `2500` damage\n2. [Player1](https://replay/1) `2000` damage", embed.Fields[0].Value);
+		Assert.AreEqual("XP: [Player2](https://replay/2) `900`", embed.Fields[1].Value);
+	}
+
 	private static readonly string[] ExpectedOrder = ["Player2", "Player1", "Player3"];
 
 	private static IEnumerable<WeeklyEventType> RecordTypes => Enum.GetValues<WeeklyEventType>().Where(WeeklyEventItem.IsRecordType);
@@ -338,7 +384,7 @@ public class WeeklyEventTests
 	{
 		foreach (WeeklyEventType type in RecordTypes)
 		{
-			weeklyEvent.WeeklyEventItems[(int) type] = new WeeklyEventItem(100000 + (int) type, LongPlayer((int) type), link((int) type), type);
+			weeklyEvent.WeeklyEventItems[(int) type] = new WeeklyEventItem(100000 + (int) type, LongPlayer((int) type), link((int) type), type, "NLBE2");
 		}
 	}
 

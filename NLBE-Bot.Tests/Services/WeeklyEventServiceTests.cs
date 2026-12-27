@@ -459,7 +459,7 @@ public class WeeklyEventServiceTests
 
 		// Assert.
 		Assert.IsTrue(started);
-		await winner.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith("Hoi Winner! ") && s.Contains("niet op tijd een tank gekozen") && s.Contains("**Tiger II**")));
+		await winner.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith(@"Hoi \[TAG\] Winner! ") && s.Contains("niet op tijd een tank gekozen") && s.Contains("**Tiger II**")));
 		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains("niet op tijd een tank gekozen")));
 	}
 
@@ -1056,6 +1056,67 @@ public class WeeklyEventServiceTests
 		// Assert.
 		Assert.AreEqual(string.Empty, result);
 		VerifyLogged(LogLevel.Warning, "Vehicle 5 of replay battle not found");
+	}
+
+	[TestMethod]
+	[DataRow("NLBE", "NLBE", DisplayName = "NLBE")]
+	[DataRow("NLBE2", "NLBE2", DisplayName = "NLBE2")]
+	[DataRow("", "", DisplayName = "No clan")]
+	[DataRow(null, "", DisplayName = "No player data in the replay")]
+	public async Task GetStringForWeeklyEvent_KeepsTheClanTagOfTheReplayWithTheScores(string? clanTag, string expected)
+	{
+		// Arrange.
+		WotInspectorBattle battle = await SetupCountingBattle(damage: 2500, exp: 900);
+
+		if (clanTag != null)
+		{
+			battle.Protagonist = 7;
+			battle.PlayersData = [new WotInspectorPlayerData { DbId = 7, ClanTag = clanTag }];
+		}
+
+		// Act.
+		await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
+
+		// Assert.
+		WeeklyEvent weeklyEvent = _service.WeeklyEvent!;
+		Assert.AreEqual("Winner", weeklyEvent.TopDamage[0].Player);
+		Assert.AreEqual(expected, weeklyEvent.TopDamage[0].ClanTag);
+		Assert.AreEqual(expected, weeklyEvent.WeeklyEventItems[(int) WeeklyEventType.Most_damage].ClanTag);
+		Assert.AreEqual(expected, weeklyEvent.WeeklyEventItems[(int) WeeklyEventType.Most_exp].ClanTag);
+	}
+
+	[TestMethod]
+	[DataRow("[NLBE2] Winner", "NLBE", "NLBE2", @"\[NLBE2\] Winner", DisplayName = "Changed clan since the replay")]
+	[DataRow("[NLBE] Winner", "", "NLBE", @"\[NLBE\] Winner", DisplayName = "Score without a tag")]
+	[DataRow("[] Winner", "NLBE", "", "Winner", DisplayName = "Left the clan")]
+	public async Task WeHaveAWinner_FindsTheWinnerByNameAndShowsTheirCurrentClanTag(string displayName, string scoreTag, string expectedTag, string expectedName)
+	{
+		// Arrange.
+		_userServiceMock!.GetWotbPlayerNameFromDisplayName(displayName).Returns(UserService.ParseDisplayName(displayName));
+		IDiscordMember winner = Member(10, displayName);
+		_guildMock!.GetAllMembersAsync().Returns([winner]);
+		WeeklyEventItem item = new(1500, "Winner", "https://replay", WeeklyEventType.Most_damage, scoreTag);
+
+		// Act.
+		bool asked = await _service!.WeHaveAWinner(_guildMock, item, "Tiger I");
+
+		// Assert.
+		Assert.IsTrue(asked);
+		await winner.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith("Hoi " + expectedName + "! ")));
+		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains("**" + expectedName + "**")));
+		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.StartsWith("Winnaar: **" + expectedName + "**")));
+		_botStateMock!.Received(1).WeeklyEventWinner = Arg.Is<WeeklyEventWinner>(w => w.PlayerName == "Winner" && w.ClanTag == expectedTag);
+	}
+
+	[TestMethod]
+	public async Task AnnounceNewWeeklyEventAsync_ShowsTheClanTagOfTheWinner_WhenItIsKnown()
+	{
+		// Act.
+		await _service!.AnnounceNewWeeklyEventAsync(_guildMock!, "WZ-120", WeeklyEventChoice.Winner, "Player_one", "NLBE2");
+
+		// Assert.
+		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains(@"**\[NLBE2\] Player\_one** heeft deze tank gekozen")));
+		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.StartsWith(@"**\[NLBE2\] Player\_one** heeft de **WZ-120** gekozen.")));
 	}
 
 	private async Task<WotInspectorBattle> SetupCountingBattle(int damage, int exp, int roomType = 1, int existingDamage = 0)

@@ -335,13 +335,8 @@ internal class BotCommands(IDiscordClient discordClient,
 
 		foreach (Tier aTier in tiers)
 		{
-			embedFields.Add(new EmbedField
-			{
-				Inline = true,
-				// The log and the reactions hold the tier as an emoji; one that is not a tier is shown as it is.
-				Name = aTier.Index > 0 ? TierText.Format(aTier.Index) : "Tier " + aTier.TierNummer,
-				Value = await ListTeamMembers(ctx.Guild, aTier)
-			});
+			// The log and the reactions hold the tier as an emoji; one that is not a tier is shown as it is.
+			AddListFields(embedFields, aTier.Index > 0 ? TierText.Format(aTier.Index) : "Tier " + aTier.TierNummer, await ListTeamMembers(ctx.Guild, aTier));
 		}
 
 		List<Tuple<ulong, string>> tempParticipants = await _tournamentService.GetIndividualParticipants(tiers, ctx.Guild);
@@ -351,19 +346,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		{
 			participants.Sort();
 			participants.Reverse();
-			StringBuilder sb = new();
-
-			foreach (Tuple<ulong, string> participant in participants)
-			{
-				sb.AppendLine(InGameName.Format(participant.Item2));
-			}
-
-			embedFields.Add(new EmbedField
-			{
-				Inline = true,
-				Name = "Alle deelnemers (" + participants.Count + "):",
-				Value = sb.ToString()
-			});
+			AddListFields(embedFields, "Alle deelnemers (" + participants.Count + "):", [.. participants.Select(participant => InGameName.Format(participant.Item2))]);
 		}
 
 		EmbedOptions embedOptions = new()
@@ -377,18 +360,39 @@ internal class BotCommands(IDiscordClient discordClient,
 		_logger.LogInformation("Teams shown: {TierCount} tier(s), {ParticipantCount} participant(s).", tiers.Count, participants.Count);
 	}
 
-	private async Task<string> ListTeamMembers(IDiscordGuild guild, Tier tier)
+	/// <summary>
+	/// Adds the lines as a field, and continues in a next field when they do not fit in one.
+	/// </summary>
+	private static void AddListFields(List<EmbedField> embedFields, string name, List<string> lines)
 	{
 		StringBuilder sb = new();
-		int counter = 1;
+		string fieldName = name;
+
+		foreach (string line in lines)
+		{
+			if (sb.Length > 0 && sb.Length + line.Length + Environment.NewLine.Length > MemberReport.MaxFieldLength)
+			{
+				embedFields.Add(new EmbedField { Inline = true, Name = fieldName, Value = sb.ToString() });
+				fieldName = name + " (vervolg)";
+				sb.Clear();
+			}
+
+			sb.AppendLine(line);
+		}
+
+		embedFields.Add(new EmbedField { Inline = true, Name = fieldName, Value = sb.ToString() });
+	}
+
+	private async Task<List<string>> ListTeamMembers(IDiscordGuild guild, Tier tier)
+	{
+		List<string> lines = [];
 
 		foreach (Tuple<ulong, string> user in tier.Deelnemers)
 		{
-			sb.AppendLine(counter + ". " + await GetParticipantName(guild, tier, user));
-			counter++;
+			lines.Add(lines.Count + 1 + ". " + await GetParticipantName(guild, tier, user));
 		}
 
-		return sb.ToString();
+		return lines;
 	}
 
 	/// <summary>

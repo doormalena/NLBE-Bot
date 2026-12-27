@@ -60,7 +60,7 @@ internal sealed class HofRestoreResult
 /// <param name="Position">The position of the entry for its tank when it was added.</param>
 internal sealed record HofRestoredEntry(TankHof Entry, int Position);
 
-/// <param name="PlayerName">The in-game name of the member who posted the upload.</param>
+/// <param name="PlayerName">The in-game name (with the clan tag) of the member who posted the upload.</param>
 internal sealed record HofMissedUpload(string PlayerName, DateTimeOffset Posted, string FileName);
 
 /// <param name="TierMessages">The tier messages in the Hall of Fame channel.</param>

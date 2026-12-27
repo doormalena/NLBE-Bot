@@ -1,6 +1,7 @@
 namespace NLBE_Bot.Models;
 
 using DSharpPlus.Entities;
+using NLBE_Bot.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -33,10 +34,15 @@ public class WeeklyEventItem
 		[WeeklyEventType.Most_hits] = "Penetraties",
 	};
 
-	// [player](url) `value`, as shown in the top 10 and in the records.
+	// [player](url) `value`, as shown in the top 10 and in the records. The player can have a clan tag: [[NLBE] player](url) `value`.
 	private const string ScoreExpression = @"\[(?<player>.+?)\]\((?<url>[^)]*)\) `(?<value>\d+)`";
 	private static readonly Regex ScorePattern = new(ScoreExpression, RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 	private static readonly Regex TopLinePattern = new(@"^\d+\. " + ScoreExpression, RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+
+	// Wargaming allows 2 to 5 letters, digits, hyphens and underscores.
+	private const string ClanTagExpression = "[A-Za-z0-9_-]{1,5}";
+	private static readonly Regex ClanTagPattern = new("^" + ClanTagExpression + @"\z", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+	private static readonly Regex TaggedPlayerPattern = new(@"^\[(?<tag>" + ClanTagExpression + @")\] (?<player>.+)$", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
 	public int Value
 	{
@@ -46,6 +52,17 @@ public class WeeklyEventItem
 	public string Player
 	{
 		get; set;
+	} = string.Empty;
+
+	/// <summary>
+	/// The clan tag of the player when the replay was played, without brackets; empty without a clan. Only shown: a score belongs to
+	/// <see cref="Player"/>, whatever the tag. Text that is not a clan tag is left out: a replay is untrusted, and the event is read
+	/// back from its message.
+	/// </summary>
+	public string ClanTag
+	{
+		get;
+		set => field = value != null && ClanTagPattern.IsMatch(value) ? value : string.Empty;
 	} = string.Empty;
 
 	// Without the query, also for the links read back from a message of an older version.
@@ -66,12 +83,13 @@ public class WeeklyEventItem
 		this.WeeklyEventType = WeeklyEventType;
 	}
 
-	public WeeklyEventItem(int value, string player, string url, WeeklyEventType weeklyEventType)
+	public WeeklyEventItem(int value, string player, string url, WeeklyEventType weeklyEventType, string clanTag = "")
 	{
 		Value = value;
 		Player = player;
 		Url = url;
 		WeeklyEventType = weeklyEventType;
+		ClanTag = clanTag;
 	}
 
 	/// <summary>
@@ -117,7 +135,7 @@ public class WeeklyEventItem
 	/// </summary>
 	internal string GenerateTopLine(int place)
 	{
-		return place + ". [" + Player + "](" + Url + ") `" + Value + "` " + Texts[WeeklyEventType.Most_damage].Unit;
+		return place + ". [" + InGameName.WithClanTag(ClanTag, Player) + "](" + Url + ") `" + Value + "` " + Texts[WeeklyEventType.Most_damage].Unit;
 	}
 
 	/// <summary>
@@ -125,7 +143,7 @@ public class WeeklyEventItem
 	/// </summary>
 	internal string GenerateRecordText()
 	{
-		return RecordLabels[WeeklyEventType] + ": [" + Player + "](" + Url + ") `" + Value + "`";
+		return RecordLabels[WeeklyEventType] + ": [" + InGameName.WithClanTag(ClanTag, Player) + "](" + Url + ") `" + Value + "`";
 	}
 
 	/// <summary>
@@ -149,7 +167,7 @@ public class WeeklyEventItem
 			return false;
 		}
 
-		item = new WeeklyEventItem(int.Parse(match.Groups["value"].Value, CultureInfo.InvariantCulture), match.Groups["player"].Value, match.Groups["url"].Value, WeeklyEventType.Most_damage);
+		item = FromMatch(match, WeeklyEventType.Most_damage);
 		return true;
 	}
 
@@ -174,11 +192,26 @@ public class WeeklyEventItem
 				return false;
 			}
 
-			item = new WeeklyEventItem(int.Parse(match.Groups["value"].Value, CultureInfo.InvariantCulture), match.Groups["player"].Value, match.Groups["url"].Value, type);
+			item = FromMatch(match, type);
 			return true;
 		}
 
 		return false;
+	}
+
+	private static WeeklyEventItem FromMatch(Match match, WeeklyEventType type)
+	{
+		string player = match.Groups["player"].Value;
+		string clanTag = string.Empty;
+		Match tagged = TaggedPlayerPattern.Match(player);
+
+		if (tagged.Success)
+		{
+			player = tagged.Groups["player"].Value;
+			clanTag = tagged.Groups["tag"].Value;
+		}
+
+		return new WeeklyEventItem(int.Parse(match.Groups["value"].Value, CultureInfo.InvariantCulture), player, match.Groups["url"].Value, type, clanTag);
 	}
 
 	/// <summary>
@@ -193,6 +226,7 @@ public class WeeklyEventItem
 	{
 		Value = 0;
 		Player = string.Empty;
+		ClanTag = string.Empty;
 		Url = string.Empty;
 	}
 }

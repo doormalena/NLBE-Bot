@@ -138,6 +138,47 @@ public class WeeklyEventItemTests
 		Assert.IsTrue(WeeklyEventItem.IsRecordType(WeeklyEventType.Most_exp));
 	}
 
+	[TestMethod]
+	[DataRow("NLBE", "[[NLBE] Player_1](https://replay) `1520`", DisplayName = "NLBE")]
+	[DataRow("NLBE2", "[[NLBE2] Player_1](https://replay) `1520`", DisplayName = "NLBE2")]
+	[DataRow("A-_9", "[[A-_9] Player_1](https://replay) `1520`", DisplayName = "Every kind of character")]
+	[DataRow("", "[Player_1](https://replay) `1520`", DisplayName = "No clan: no brackets")]
+	public void TryParse_SeparatesTheClanTagFromThePlayer_WhenGeneratedByTheBot(string clanTag, string expected)
+	{
+		// Arrange.
+		string line = new WeeklyEventItem(1520, "Player_1", "https://replay", WeeklyEventType.Most_damage, clanTag).GenerateTopLine(10);
+		string record = new WeeklyEventItem(1520, "Player_1", "https://replay", WeeklyEventType.Most_exp, clanTag).GenerateRecordText();
+
+		// Act.
+		bool lineParsed = WeeklyEventItem.TryParseTopLine(line, out WeeklyEventItem top);
+		bool recordParsed = WeeklyEventItem.TryParseRecord(record, out WeeklyEventItem best);
+
+		// Assert.
+		Assert.AreEqual("10. " + expected + " damage", line);
+		Assert.AreEqual("XP: " + expected, record);
+		Assert.IsTrue(lineParsed);
+		Assert.IsTrue(recordParsed);
+		Assert.AreEqual("Player_1", top.Player);
+		Assert.AreEqual(clanTag, top.ClanTag);
+		Assert.AreEqual("Player_1", best.Player);
+		Assert.AreEqual(clanTag, best.ClanTag);
+	}
+
+	[TestMethod]
+	[DataRow("](https://evil) [x")]
+	[DataRow("TOOLONG")]
+	[DataRow("@you")]
+	[DataRow(null)]
+	public void ClanTag_IsLeftOut_WhenAReplayHoldsSomethingElse(string? clanTag)
+	{
+		// Act.
+		WeeklyEventItem item = new(1520, "Player_1", "https://replay", WeeklyEventType.Most_damage, clanTag!);
+
+		// Assert.
+		Assert.AreEqual(string.Empty, item.ClanTag);
+		Assert.AreEqual("1. [Player_1](https://replay) `1520` damage", item.GenerateTopLine(1));
+	}
+
 	private static DiscordEmbedField Field(string name, string value)
 	{
 		return new DiscordEmbedBuilder().AddField(name, value).Build().Fields[0];
