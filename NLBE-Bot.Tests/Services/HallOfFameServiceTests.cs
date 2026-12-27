@@ -1205,6 +1205,146 @@ public class HallOfFameServiceTests
 	#region RestoreMissingEntries
 
 	[TestMethod]
+	public async Task RenameTanks_GivesTanksTheirCurrentName_InEveryTierMessage()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		IDiscordMessage tier10 = CreateTierMessage(10, 1, ("Object 140", [Entry("Alice", "a", 4000), Entry("Bob", "b", 3000)]), ("Unknown tank", [Entry("Carol", "c", 2000)]));
+		IDiscordMessage tier8 = CreateTierMessage(8, 2, ("M26 Pershing", [Entry("Dave", "d", 1000)]));
+		ArrangeHallOfFame(tier8, tier10);
+
+		// Act.
+		await _service.RenameTanks(_guildMock);
+
+		// Assert.
+		List<Tuple<string, List<TankHof>>> tanks = ReadModifiedHallOfFame(tier10, 10);
+		string[] expectedTanks = ["Obj. 140", "Unknown tank"];
+		string[] expectedPlayers = ["Alice", "Bob"];
+		CollectionAssert.AreEqual(expectedTanks, tanks.Select(tank => tank.Item1).ToArray());
+		CollectionAssert.AreEqual(expectedPlayers, tanks[0].Item2.Select(entry => entry.Speler).ToArray());
+		Assert.AreEqual("Pershing", ReadModifiedHallOfFame(tier8, 8).Single().Item1);
+	}
+
+	[TestMethod]
+	public async Task RenameTanks_ChangesNoMessage_WhenEveryTankHasItsCurrentName()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		IDiscordMessage tierMessage = CreateTierMessage(10, 1, ("Obj. 140", [Entry("Alice", "a", 4000)]), ("Chi-Ha", [Entry("Bob", "b", 100)]));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await _service.RenameTanks(_guildMock);
+
+		// Assert.
+		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	public async Task RenameTanks_KeepsTheBestEntriesOfBoth_WhenTheTankIsListedUnderBothNames()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		IDiscordMessage tierMessage = CreateTierMessage(10, 1,
+			("Object 140", [Entry("Alice", "a", 4000), Entry("Bob", "b", 2000)]),
+			("Obj. 140", [Entry("Carol", "c", 5000), Entry("Alice", "a", 4000), Entry("Dave", "d", 3000)]));
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await _service.RenameTanks(_guildMock);
+
+		// Assert.
+		Tuple<string, List<TankHof>> tank = ReadModifiedHallOfFame(tierMessage, 10).Single();
+		string[] expectedPlayers = ["Carol", "Alice", "Dave"];
+		Assert.AreEqual("Obj. 140", tank.Item1);
+		CollectionAssert.AreEqual(expectedPlayers, tank.Item2.Select(entry => entry.Speler).ToArray());
+	}
+
+	[TestMethod]
+	public async Task RenameTanks_KeepsTheOldNameAndLogsWarning_WhenAnotherMessageOfTheTierHasTheCurrentName()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		IDiscordMessage first = CreateTierMessage(10, 1, ("Object 140", [Entry("Alice", "a", 4000)]));
+		IDiscordMessage second = CreateTierMessage(10, 2, ("Obj. 140", [Entry("Bob", "b", 5000)]));
+		ArrangeHallOfFame(second, first);
+
+		// Act.
+		await _service.RenameTanks(_guildMock);
+
+		// Assert.
+		await first.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+		VerifyRenameLogged(LogLevel.Warning, "Object 140");
+	}
+
+	[TestMethod]
+	public async Task RenameTanks_ChangesNoMessage_WhenAnotherBotPostedIt()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		IDiscordMessage tierMessage = CreateTierMessage(10, 1, ("Object 140", [Entry("Alice", "a", 4000)]));
+		ArrangeHallOfFame(tierMessage);
+		SetAuthor(tierMessage, 999);
+
+		// Act.
+		await _service.RenameTanks(_guildMock);
+
+		// Assert.
+		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+		await tierMessage.DidNotReceiveWithAnyArgs().CreateReactionAsync(default!);
+	}
+
+	[TestMethod]
+	public async Task RenameTanks_ContinuesWithTheNextMessage_WhenAMessageCannotBeRead()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		IDiscordMessage unreadable = CreateTierMessage(8, 1, ("M26 Pershing", ["no entry"]));
+		IDiscordMessage tierMessage = CreateTierMessage(10, 2, ("Object 140", [Entry("Alice", "a", 4000)]));
+		ArrangeHallOfFame(unreadable, tierMessage);
+
+		// Act.
+		await _service.RenameTanks(_guildMock);
+
+		// Assert.
+		Assert.AreEqual("Obj. 140", ReadModifiedHallOfFame(tierMessage, 10).Single().Item1);
+		VerifyRenameLogged(LogLevel.Error, "tier 8");
+	}
+
+	[TestMethod]
+	[DataRow(false, DisplayName = "The tanks cannot be loaded")]
+	[DataRow(true, DisplayName = "BlitzKit is not available, so there are no other names")]
+	public async Task RenameTanks_ChangesNoMessage_WhenTheOtherNamesAreNotKnown(bool wargamingAvailable)
+	{
+		// Arrange.
+		IDiscordMessage tierMessage = CreateTierMessage(10, 1, ("Obj. 140", [Entry("Alice", "a", 4000)]));
+		ArrangeHallOfFame(tierMessage);
+		_vehiclesRepositoryMock.GetAllAsync().Returns(wargamingAvailable
+			? new Dictionary<string, WotbVehicle> { { "16897", new WotbVehicle { TankId = 16897, Name = "Object 140", Tier = 10 } } }
+			: null);
+
+		// Act.
+		await _service.RenameTanks(_guildMock);
+
+		// Assert.
+		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	public async Task RenameTanks_LogsError_WhenTheMessagesCannotBeRead()
+	{
+		// Arrange.
+		ArrangeKnownTanks();
+		_hallOfFameChannelMock.GetMessagesAsync(Arg.Any<int>()).ThrowsAsync(new InvalidOperationException("No access"));
+
+		// Act.
+		await _service.RenameTanks(_guildMock);
+
+		// Assert.
+		VerifyRenameLogged(LogLevel.Error, "Hall of Fame");
+	}
+
+	[TestMethod]
 	public async Task RestoreMissingEntries_ReturnsNull_WhenTheMasteryReplaysChannelIsMissing()
 	{
 		// Arrange.
@@ -1747,6 +1887,22 @@ public class HallOfFameServiceTests
 	#endregion
 
 	#region Helpers
+
+	private void ArrangeKnownTanks()
+	{
+		_vehiclesRepositoryMock.GetAllAsync().Returns(new Dictionary<string, WotbVehicle>
+		{
+			{ "16897", new WotbVehicle { TankId = 16897, Name = "Obj. 140", Tier = 10, Aliases = ["Object 140"] } },
+			{ "5921", new WotbVehicle { TankId = 5921, Name = "Pershing", Tier = 8, Aliases = ["M26 Pershing"] } },
+			{ "2145", new WotbVehicle { TankId = 2145, Name = "Type 97 Chi-Ha", Tier = 3, Aliases = ["Chi-Ha"] } },
+			{ "4401", new WotbVehicle { TankId = 4401, Name = "Type 2597 Chi-Ha", Tier = 3, Aliases = ["Chi-Ha"] } }
+		});
+	}
+
+	private void VerifyRenameLogged(LogLevel level, string text)
+	{
+		_loggerMock.Received(1).Log(level, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains(text)), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
+	}
 
 	private void ArrangeBotMember()
 	{

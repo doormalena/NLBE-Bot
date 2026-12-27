@@ -31,6 +31,12 @@ internal interface IHallOfFameService
 	/// <returns>The tier of every changed message; empty when the player has no entries.</returns>
 	public Task<List<int>> RenamePlayer(IDiscordChannel hallOfFameChannel, string oldName, string newName);
 
+	/// <summary>
+	/// Gives every tank in the Hall of Fame that is listed under one of its other names (<c>Object 140</c>) its current name
+	/// (<c>Obj. 140</c>). Logs its own errors.
+	/// </summary>
+	public Task RenameTanks(IDiscordGuild guild);
+
 	public Task<List<Tuple<string, List<TankHof>>>> GetTankHofsPerPlayer(IDiscordGuild guild);
 
 	/// <summary>

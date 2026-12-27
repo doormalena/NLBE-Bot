@@ -21,6 +21,17 @@ internal static class TankNames
 	}
 
 	/// <summary>
+	/// The tank that has <paramref name="name"/>, read from a message of the bot, as its name or as one of its other names, or null
+	/// when there is none or more than one. Unlike <see cref="Match"/> it does not accept another spelling: without the other names
+	/// (no BlitzKit), "Obj. 140" would find the Object 140, and its messages would go back to the old name.
+	/// </summary>
+	public static WotbVehicle? FindByName(IReadOnlyCollection<WotbVehicle> vehicles, string name)
+	{
+		return vehicles.FirstOrDefault(vehicle => string.Equals(vehicle.Name, name, StringComparison.OrdinalIgnoreCase))
+			?? (vehicles.Where(vehicle => IsNameOf(vehicle, name)).Take(2).ToList() is [WotbVehicle match] ? match : null);
+	}
+
+	/// <summary>
 	/// The tanks with exactly this name. Capitals, accents, spaces and punctuation only count when they are needed to tell
 	/// tanks apart (the T-34 and the T34). More than one tank means that the name is ambiguous.
 	/// </summary>

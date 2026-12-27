@@ -48,6 +48,21 @@ public class TankNamesTests
 	}
 
 	[TestMethod]
+	[DataRow("object 140", "Object 140", DisplayName = "Its name")]
+	[DataRow("Obj. 140", "Object 140", DisplayName = "Its other name")]
+	[DataRow("Obj. 244", null, DisplayName = "Another spelling")]
+	[DataRow("Chi-Ha", null, DisplayName = "The other name of two tanks")]
+	[DataRow("Unknown", null, DisplayName = "No tank")]
+	public void FindByName_ReturnsTheTank_WhenItHasExactlyThisName(string name, string? expected)
+	{
+		// Act.
+		WotbVehicle? vehicle = TankNames.FindByName(Vehicles, name);
+
+		// Assert.
+		Assert.AreEqual(expected, vehicle?.Name);
+	}
+
+	[TestMethod]
 	[DataRow("Chi-Ha", "Type 97 Chi-Ha", "Type 2597 Chi-Ha", DisplayName = "A shared alias")]
 	[DataRow("T 34", "T-34", "T34", DisplayName = "A spelling of two tanks")]
 	public void Match_ReturnsEveryTank_WhenTheNameIsAmbiguous(string text, string first, string second)

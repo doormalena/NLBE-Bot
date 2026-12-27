@@ -10,11 +10,13 @@ using System.Threading.Tasks;
 
 internal class CatchUpService(IGuildMemberEventHandler guildMemberHandler,
 							  IMessageEventHandler messageHandler,
+							  IHallOfFameService hallOfFameService,
 							  ILogger<CatchUpService> logger,
 							  IOptions<BotOptions> options) : ICatchUpService
 {
 	private readonly IGuildMemberEventHandler _guildMemberHandler = guildMemberHandler ?? throw new ArgumentNullException(nameof(guildMemberHandler));
 	private readonly IMessageEventHandler _messageHandler = messageHandler ?? throw new ArgumentNullException(nameof(messageHandler));
+	private readonly IHallOfFameService _hallOfFameService = hallOfFameService ?? throw new ArgumentNullException(nameof(hallOfFameService));
 	private readonly ILogger<CatchUpService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 
@@ -43,6 +45,8 @@ internal class CatchUpService(IGuildMemberEventHandler guildMemberHandler,
 			await _messageHandler.CatchUpRulesAcceptances(guild);
 			// Before the replays: a missed tank choice starts the event that the replays may count for.
 			await _messageHandler.CatchUpWeeklyEventChoice(guild, now);
+			// Before the uploads, which add to the tanks in the Hall of Fame.
+			await _hallOfFameService.RenameTanks(guild);
 			// Before the uploads: the first time, it starts from the last check of the uploads.
 			await _messageHandler.CatchUpReplayResults(guild, now);
 			await _messageHandler.CatchUpUploads(guild, now);
