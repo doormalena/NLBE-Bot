@@ -41,6 +41,7 @@ public class BotStateTests
 		finally
 		{
 			File.Delete(tempFile);
+			File.Delete(tempFile + ".bak");
 		}
 	}
 
@@ -79,6 +80,7 @@ public class BotStateTests
 		finally
 		{
 			File.Delete(tempFile);
+			File.Delete(tempFile + ".bak");
 		}
 	}
 
@@ -130,6 +132,7 @@ public class BotStateTests
 		finally
 		{
 			File.Delete(tempFile);
+			File.Delete(tempFile + ".bak");
 		}
 	}
 
@@ -620,6 +623,7 @@ public class BotStateTests
 		finally
 		{
 			File.Delete(tempFile);
+			File.Delete(tempFile + ".bak");
 		}
 	}
 
@@ -665,6 +669,7 @@ public class BotStateTests
 		finally
 		{
 			File.Delete(tempFile);
+			File.Delete(tempFile + ".bak");
 		}
 	}
 
@@ -688,6 +693,7 @@ public class BotStateTests
 		finally
 		{
 			File.Delete(tempFile);
+			File.Delete(tempFile + ".bak");
 		}
 	}
 

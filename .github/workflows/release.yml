@@ -83,9 +83,10 @@ jobs:
         -p:InformationalVersion=$GitVersion_MajorMinorPatch+Sha.$GitVersion_ShortSha
         -p:IncludeSourceRevisionInInformationalVersion=false
 
-    - name: "Check the package has no deployment status"
+    - name: "Check the package has no runtime files"
       # deploy-status.json is written by the updater on the server only; a copy in the package would be reported as a deployment.
-      run: test -z "$(find publish -iname 'deploy-status*.json')"
+      # botstate.json and its previous version (.bak) are the bot's own state; a copy would replace it in a manual update.
+      run: test -z "$(find publish -iname 'deploy-status*.json' -o -iname 'botstate.json*')"
 
     - name: "Create package"
       run: cd publish && zip -r "../NLBE-Bot-$GitVersion_MajorMinorPatch-win-x64.zip" .

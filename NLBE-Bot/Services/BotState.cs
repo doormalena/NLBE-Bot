@@ -6,6 +6,7 @@ using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,6 +16,15 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 	private readonly ILogger<BotState> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly string _stateFile = stateFile ?? throw new ArgumentNullException(nameof(stateFile));
 	private readonly bool _autoSave = autoSave;
+
+	// The updater (tools/deploy) leaves these files alone by name, like the state file itself.
+	private readonly string _temporaryFile = stateFile + ".tmp";
+	private readonly string _previousFile = stateFile + ".bak";
+
+	/// <summary>
+	/// Whether the state file could not be read, so it must not become the previous version. Only used while saving, after loading.
+	/// </summary>
+	private bool _stateFileIsCorrupt;
 	private readonly Lock _lock = new();
 	private readonly SemaphoreSlim _saveLock = new(1, 1);
 	private BotStateData _data = new();
@@ -376,12 +386,34 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 				json = JsonSerializer.Serialize(_data);
 			}
 
-			await File.WriteAllTextAsync(_stateFile, json);
+			await ReplaceStateFileAsync(json);
 		}
 		finally
 		{
 			_saveLock.Release();
 		}
+	}
+
+	/// <summary>
+	/// Replaces the state file in one step, so it is complete at any moment, also when the bot or the server stops halfway.
+	/// The version before it is kept.
+	/// </summary>
+	private async Task ReplaceStateFileAsync(string json)
+	{
+		await using (FileStream stream = new(_temporaryFile, FileMode.Create, FileAccess.Write, FileShare.None))
+		{
+			await stream.WriteAsync(Encoding.UTF8.GetBytes(json));
+			stream.Flush(flushToDisk: true); // Otherwise the file can be empty after a power cut, although it was renamed.
+		}
+
+		if (File.Exists(_stateFile) && !_stateFileIsCorrupt)
+		{
+			// A copy, so there is a state file at any moment.
+			File.Copy(_stateFile, _previousFile, overwrite: true);
+		}
+
+		File.Move(_temporaryFile, _stateFile, overwrite: true);
+		_stateFileIsCorrupt = false;
 	}
 
 	public async Task LoadAsync()
@@ -392,29 +424,48 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 			return;
 		}
 
-		using FileStream stream = new(_stateFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-		using StreamReader reader = new(stream);
-		string json = await reader.ReadToEndAsync();
-		BotStateData? data;
-
-		try
-		{
-			data = string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<BotStateData>(json);
-		}
-		catch (JsonException ex)
-		{
-			// Startup fails on this; Program.Run writes it to the log file.
-			throw new InvalidDataException($"Bot state file {_stateFile} is corrupt; fix or remove it before starting the bot.", ex);
-		}
+		(BotStateData? data, JsonException? error) = await ReadAsync(_stateFile);
 
 		if (data == null)
 		{
-			_logger.LogInformation("Bot state file {StateFile} is empty; starting with the default state.", _stateFile);
-			return;
+			data = File.Exists(_previousFile) ? (await ReadAsync(_previousFile)).Data : null;
+
+			if (data != null)
+			{
+				_stateFileIsCorrupt = true;
+				_logger.LogError(error, "Bot state file {StateFile} is corrupt or empty; using the previous version {PreviousFile}. The last change before the bot stopped may be lost.", _stateFile, _previousFile);
+			}
+			else if (error != null)
+			{
+				// Startup fails on this; Program.Run writes it to the log file.
+				throw new InvalidDataException($"Bot state file {_stateFile} is corrupt; fix or remove it before starting the bot.", error);
+			}
+			else
+			{
+				_logger.LogInformation("Bot state file {StateFile} is empty; starting with the default state.", _stateFile);
+				return;
+			}
 		}
 
 		_data = data;
 		_logger.LogInformation("Bot state loaded from {StateFile}: IgnoreEvents={IgnoreEvents}, IgnoreCommands={IgnoreCommands}, members waiting for a moderator: {WaitingCount}, registrations running: {RegisteringCount}, nickname problems: {NicknameProblemCount}, members seen online: {LastOnlineCount}.",
-			_stateFile, data.IgnoreEvents, data.IgnoreCommands, data.MembersWaitingForModerator.Count, data.RegistrationsStarted.Count, data.NicknameProblems.Count, data.LastOnline.Count);
+			_stateFileIsCorrupt ? _previousFile : _stateFile, data.IgnoreEvents, data.IgnoreCommands, data.MembersWaitingForModerator.Count, data.RegistrationsStarted.Count, data.NicknameProblems.Count, data.LastOnline.Count);
+	}
+
+	/// <returns>The state in the file, or <c>null</c> when the file is empty or, with the error, when it is corrupt.</returns>
+	private static async Task<(BotStateData? Data, JsonException? Error)> ReadAsync(string file)
+	{
+		using FileStream stream = new(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+		using StreamReader reader = new(stream);
+		string json = await reader.ReadToEndAsync();
+
+		try
+		{
+			return (string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<BotStateData>(json), null);
+		}
+		catch (JsonException ex)
+		{
+			return (null, ex);
+		}
 	}
 }
