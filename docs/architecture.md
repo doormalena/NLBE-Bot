@@ -16,7 +16,7 @@ flowchart LR
     bs["Blitzstars<br/>(player statistics)"]
     bk["BlitzKit<br/>(tank definitions)"]
     gh["GitHub<br/>(map images)"]
-    state[("botstate.json")]
+    state[("botstate.json,<br/>blitzkit-tanks.pb")]
     logs[("Log files<br/>+ Windows Event Log")]
 
     members <--> discord
@@ -56,6 +56,7 @@ flowchart TB
     subgraph host["Host (Program)"]
         botSvc["Bot<br/>(BackgroundService)"]
         alertSvc["DiscordAlertService<br/>(hosted service)"]
+        refreshSvc["BlitzKitRefreshService<br/>(BackgroundService)"]
     end
 
     subgraph entry["Entry points"]
@@ -71,6 +72,7 @@ flowchart TB
         nickJob["VerifyServerNicknamesJob"]
         weeklyJob["AnnounceWeeklyWinnerJob"]
         deployJob["ReportDeploymentJob"]
+        hofJob["BackUpHallOfFameJob"]
     end
 
     subgraph services["Services"]
@@ -102,7 +104,7 @@ flowchart TB
     botSvc -->|Register| root
     root --> cmdH & memberH & msgH
     cmdH & memberH & msgH -. derive from .-> base
-    root -->|heartbeat| nickJob & weeklyJob & deployJob
+    root -->|heartbeat| nickJob & weeklyJob & deployJob & hofJob
 
     cmds --> services
     memberH & msgH --> services
@@ -113,6 +115,7 @@ flowchart TB
     entry --> ifaces
     ifaces --- wrappers --> dsp
 
+    refreshSvc -->|refresh the tank definitions| repos
     repos --> conns --> http
 
     entry -.-> state & opts
@@ -147,6 +150,7 @@ sequenceDiagram
     Host->>Host: Load IBotState from botstate.json (content root)
     Host->>Bot: ExecuteAsync
     Host->>Host: Start DiscordAlertService (waits until connected)
+    Host->>Host: Start BlitzKitRefreshService (does not wait for Discord)
     Bot->>CN: RegisterCommands<BotCommands>()
     Bot->>CN: UnregisterDisabledCommands (Polls, ReactionTools,<br/>Tournaments, WeeklyEvent)
     Bot->>EH: Register(client, botState)
@@ -155,7 +159,7 @@ sequenceDiagram
     D-->>EH: GuildDownloadCompleted (check channels, roles, permissions)
     loop every heartbeat
         D-->>EH: Heartbeated (the first one, and all while events are ignored, is skipped)
-        EH->>EH: RunJobAsync(VerifyServerNicknames, AnnounceWeeklyWinner, ReportDeployment)
+        EH->>EH: RunJobAsync(VerifyServerNicknames, AnnounceWeeklyWinner, ReportDeployment, BackUpHallOfFame)
     end
 ```
 
@@ -176,6 +180,47 @@ flowchart LR
 ```
 
 Commands use CommandsNext check attributes (`Commands/CommandChecks.cs`) for the server, `IgnoreCommands` and the required roles; a failed check is handled by `CommandEventHandler`, and `BotCommands.RunCommandAsync` opens the scope for a command that may run. Jobs get their scope from `BotEventHandler.RunJobAsync`, so a failing job doesn't stop the other jobs.
+
+## Tank list
+
+The tank list comes from two sources. The Wargaming API is the base, but it lacks about 200 tanks, such as the IS-7. BlitzKit completes it. `VehiclesRepository` combines the two, so the rest of the bot sees one list. How a name that a member types is matched to a tank is described in [Weekly event](weekly-event.md#tank-names).
+
+```mermaid
+flowchart LR
+    callers["Weekly event,<br/>nlbe weekly, tank card,<br/>replays, Hall of Fame"]
+    vehicles["VehiclesRepository<br/>combines both sources"]
+    wg["Wargaming WotB API"]
+    refresh["BlitzKitRefreshService<br/>(every hour)"]
+    subgraph bkRepo["BlitzKitRepository"]
+        memory["Copy in memory"]
+    end
+    cache["BlitzKitFileCache"]
+    file[("blitzkit-tanks.pb<br/>(content root)")]
+    bk["BlitzKit<br/>definitions/tanks.pb"]
+
+    callers --> vehicles
+    vehicles -->|"every lookup"| wg
+    vehicles -->|"every tank, or one that<br/>Wargaming does not know"| memory
+    refresh -->|"RefreshAsync: download when<br/>the copy is a day old"| bkRepo
+    bkRepo -->|"1. no copy in memory:<br/>read the file"| cache
+    bkRepo -->|"2. no usable file, or<br/>a day old: download"| bk
+    bkRepo -->|"save after a download"| cache
+    cache <--> file
+```
+
+- **Wargaming** is asked on every lookup; its answer is not cached. When it fails, there is no list, also not from BlitzKit alone.
+- **BlitzKit** is one file with all tanks. The bot keeps it in memory and on disk, so a lookup only waits for a download when there is no copy at all: on the first start, or when the file is missing or invalid.
+- **Combining** (`GetAllAsync`) goes by tank ID. A tank that both know has the data of Wargaming and the short name of BlitzKit, which is the name in the game (`Obj. 140`). Its other names (Wargaming's `Object 140` and BlitzKit's full name) become aliases. When BlitzKit gives two tanks the same name (`Chi-Ha`), they keep Wargaming's names. Of the tanks only BlitzKit knows, test tanks and removed tanks are left out. A lookup by ID (`GetByIdAsync`) gives a tank the same names, and uses BlitzKit's data only when Wargaming does not know the tank.
+- **Refreshing** happens in the background, at startup and then every hour, and downloads only when the copy is at least a day old. Lookups keep using the old copy in the meantime. The age survives a restart, because it is the time the file was written.
+- **Saving** writes `blitzkit-tanks.pb.tmp` and renames it, so a crash never leaves half a file. The updater leaves both files alone.
+
+| Problem | What the bot does |
+|---|---|
+| BlitzKit is down and there is a copy | Keeps using the copy, however old, and tries again every hour; one warning per outage |
+| BlitzKit is down and there is no copy | Works with the Wargaming list and its names alone and logs a warning; the next lookup tries the download again |
+| The download is invalid or has no tanks | Handles it like BlitzKit being down; the copy is not overwritten |
+| The saved file is invalid | Logs a warning and downloads a new one |
+| The file cannot be written | Logs a warning; the copy in memory still works until a restart |
 
 ## Feature switches
 

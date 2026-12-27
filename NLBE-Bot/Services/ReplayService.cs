@@ -56,9 +56,9 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		};
 	}
 
-	public async Task<WotInspectorBattle?> GetReplayInfo(string title, IDiscordAttachment attachment, IDiscordMember member)
+	public async Task<WotInspectorBattle?> GetReplayInfo(string title, ReplaySource replay, IDiscordMember member)
 	{
-		return await _attachmentService.ReadReplayAsync(attachment, member, title);
+		return await _attachmentService.ReadReplayAsync(replay, member, title);
 	}
 
 	private async Task<string> GetWeeklyEventText(IDiscordGuild guild, WotInspectorBattle battle)

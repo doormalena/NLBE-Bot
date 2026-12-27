@@ -1,5 +1,6 @@
 namespace WorldOfTanksBlitzApi.Interfaces;
 
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Models;
 
@@ -18,4 +19,16 @@ public interface IBlitzKitRepository
 	/// </summary>
 	/// <returns>The tank, or <c>null</c> when BlitzKit doesn't know it or can't be reached.</returns>
 	public Task<WotbVehicle?> FindVehicleAsync(long tankId);
+
+	/// <summary>
+	/// Gets every tank of the BlitzKit tank definitions by its ID, including test tanks and tanks removed from the game.
+	/// </summary>
+	/// <returns>The tanks, or <c>null</c> when BlitzKit can't be reached and there is no earlier copy.</returns>
+	public Task<IReadOnlyDictionary<long, WotbVehicle>?> GetAllVehiclesAsync();
+
+	/// <summary>
+	/// Downloads the tank definitions again when the last copy is a day old. Lookups keep using that copy in the meantime, and
+	/// also when the download fails.
+	/// </summary>
+	public Task RefreshAsync();
 }

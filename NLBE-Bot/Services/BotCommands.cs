@@ -1796,7 +1796,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleResetHof(IDiscordCommandContext ctx)
 	{
-		await RunCommandAsync(ctx, async caller =>
+		await RunHofChangeAsync(ctx, async caller =>
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
 			{
@@ -1814,7 +1814,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			{
 				string preview = "**Voorbeeld van `nlbe resethof`: er is nog niets aangepast.**\n" +
 					$"Alle opgeslagen replays worden uit de Hall Of Fame verwijderd: {tiersFound.Count} bestaand(e) tier-bericht(en) worden leeggemaakt, ontbrekende tier-berichten worden aangemaakt en overtollige worden verwijderd. " +
-					"Daarna zijn ze alleen te herstellen met `nlbe migratehof`, uit de oude resultaten in de replaykanalen." +
+					"Eerst wordt een back-up gemaakt; met `nlbe restorehof` zet je die terug." +
 					HofMigrationText.ConfirmationLine(HofConfirmationTimeoutInMinutes);
 
 				if (!await AskHofConfirmation(ctx, caller, preview, "reset"))
@@ -1876,7 +1876,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleMigrateHof(IDiscordCommandContext ctx)
 	{
-		await RunCommandAsync(ctx, async caller =>
+		await RunHofChangeAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
@@ -1926,7 +1926,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	/// <summary>
 	/// Posts a preview and waits for the caller to answer <c>ja</c> within <see cref="HofConfirmationTimeoutInMinutes"/> minutes.
-	/// Anything else, or no answer, cancels. Shared by <c>nlbe migratehof</c> and <c>nlbe resethof</c>.
+	/// Anything else, or no answer, cancels. Shared by the commands that change the whole Hall of Fame.
 	/// </summary>
 	private async Task<bool> AskHofConfirmation(IDiscordCommandContext ctx, IDiscordMember caller, string preview, string action)
 	{
@@ -1973,6 +1973,138 @@ internal class BotCommands(IDiscordClient discordClient,
 		return true;
 	}
 
+	[Command("UpdateHOF")]
+	[RequireBotRoles(BotRole.Administrator, BotRole.DiscordAdmin)]
+	[Aliases("bijwerkenhof")]
+	[Description("Geeft tanks met een oude naam in de Hall Of Fame de naam uit het spel, en zet de tier in de titels in Romeinse cijfers. " +
+				 "Toont eerst een voorbeeld; pas na het antwoord 'ja' wordt er een back-up gemaakt en iets aangepast.")]
+	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
+	public Task UpdateHof(CommandContext ctx)
+	{
+		return HandleUpdateHof(new CommandContextWrapper(ctx));
+	}
+
+	internal async Task HandleUpdateHof(IDiscordCommandContext ctx)
+	{
+		await RunHofChangeAsync(ctx, async caller =>
+		{
+			await _messageService.ConfirmCommandExecuting(ctx.Message);
+			await ConfirmOutcome(ctx, await UpdateHof(ctx, caller));
+		});
+	}
+
+	/// <returns><c>false</c> when something went wrong; not when there was nothing to do or it was not confirmed.</returns>
+	private async Task<bool> UpdateHof(IDiscordCommandContext ctx, IDiscordMember caller)
+	{
+		HofUpdateResult preview = await _hallOfFameService.UpdateTanksAndTitles(ctx.Guild, preview: true);
+
+		if (preview.Problem != HofUpdateProblem.None)
+		{
+			return await SayHofProblem(ctx, caller, preview.Problem);
+		}
+
+		if (!HofUpdateText.HasChanges(preview))
+		{
+			_logger.LogInformation("Hall of Fame update not needed: {FailedCount} message(s) could not be read, {NotRenamedCount} tank(s) keep an old name.", preview.Failed, preview.NotRenamed.Count);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, HofUpdateText.NothingToUpdate(preview), preview.Failed == 0 ? MessageSeverity.Information : MessageSeverity.Warning);
+			return preview.Failed == 0;
+		}
+
+		if (!await AskHofConfirmation(ctx, caller, HofUpdateText.UpdatePreview(preview, HofConfirmationTimeoutInMinutes), "update"))
+		{
+			return true;
+		}
+
+		HofUpdateResult result = await _hallOfFameService.UpdateTanksAndTitles(ctx.Guild);
+
+		if (result.Problem != HofUpdateProblem.None)
+		{
+			return await SayHofProblem(ctx, caller, result.Problem);
+		}
+
+		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, HofUpdateText.UpdateSummary(result), result.Failed == 0 ? MessageSeverity.Information : MessageSeverity.Warning);
+		return result.Failed == 0;
+	}
+
+	/// <summary>
+	/// Runs a command that changes the Hall of Fame. These save a backup first; when that fails, the caller hears that nothing was changed.
+	/// </summary>
+	private Task RunHofChangeAsync(IDiscordCommandContext ctx, Func<IDiscordMember, Task> action)
+	{
+		return RunCommandAsync(ctx, async caller =>
+		{
+			try
+			{
+				await action(caller);
+			}
+			catch (HofBackupFailedException ex)
+			{
+				_logger.LogWarning(ex, "The Hall of Fame was not changed, because it could not be backed up.");
+				await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofUpdateText.BackupFailed, MessageSeverity.Error);
+				await _messageService.ConfirmCommandFailed(ctx.Message);
+			}
+		});
+	}
+
+	private async Task<bool> SayHofProblem(IDiscordCommandContext ctx, IDiscordMember caller, HofUpdateProblem problem)
+	{
+		_logger.LogWarning("The Hall of Fame was not changed: {Problem}.", problem);
+		await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, HofUpdateText.Problem(problem), MessageSeverity.Warning);
+		return false;
+	}
+
+	[Command("RestoreHOF")]
+	[RequireBotRoles(BotRole.Administrator, BotRole.DiscordAdmin)]
+	[Aliases("herstelhof")]
+	[Description("Zet een back-up van de Hall Of Fame terug: de laatste die anders is dan nu, of die met het opgegeven nummer. Toont eerst een voorbeeld; pas na het antwoord 'ja' wordt er iets aangepast.")]
+	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
+	public Task RestoreHof(CommandContext ctx, int nummer = 0)
+	{
+		return HandleRestoreHof(new CommandContextWrapper(ctx), nummer);
+	}
+
+	internal async Task HandleRestoreHof(IDiscordCommandContext ctx, int number = 0)
+	{
+		await RunHofChangeAsync(ctx, async caller =>
+		{
+			await _messageService.ConfirmCommandExecuting(ctx.Message);
+			await ConfirmOutcome(ctx, await RestoreHof(ctx, caller, number));
+		});
+	}
+
+	/// <returns><c>false</c> when something went wrong; not when there was nothing to do or it was not confirmed.</returns>
+	private async Task<bool> RestoreHof(IDiscordCommandContext ctx, IDiscordMember caller, int number)
+	{
+		HofBackupResult preview = await _hallOfFameService.PreviewBackup(ctx.Guild, number);
+
+		if (preview.Problem != HofUpdateProblem.None)
+		{
+			return await SayHofProblem(ctx, caller, preview.Problem);
+		}
+
+		if (preview.Messages == 0)
+		{
+			_logger.LogInformation("Hall of Fame backup not put back: the Hall of Fame is the same.");
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**De Hall Of Fame is al gelijk aan de back-up.**", MessageSeverity.Information);
+			return true;
+		}
+
+		if (!await AskHofConfirmation(ctx, caller, HofUpdateText.RestorePreview(preview, HofConfirmationTimeoutInMinutes), "restore"))
+		{
+			return true;
+		}
+
+		HofBackupResult result = await _hallOfFameService.RestoreBackup(ctx.Guild, preview.Backup!);
+
+		if (result.Problem != HofUpdateProblem.None)
+		{
+			return await SayHofProblem(ctx, caller, result.Problem);
+		}
+
+		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, HofUpdateText.RestoreSummary(result), result.Failed == 0 ? MessageSeverity.Information : MessageSeverity.Warning);
+		return result.Failed == 0;
+	}
+
 	[Command("RemovePlayerHOF")]
 	[RequireBotRoles(BotRole.DiscordAdmin, BotRole.Deputy)]
 	[Aliases("verwijderspelerhof")]
@@ -1985,7 +2117,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleRemovePlayerFromHOF(IDiscordCommandContext ctx, string naam)
 	{
-		await RunCommandAsync(ctx, async caller =>
+		await RunHofChangeAsync(ctx, async caller =>
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
 			{
@@ -2028,7 +2160,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 	internal async Task HandleRenamePlayerHOF(IDiscordCommandContext ctx, string oldName, string niewe_naam)
 	{
-		await RunCommandAsync(ctx, async caller =>
+		await RunHofChangeAsync(ctx, async caller =>
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, "Hall Of Fame channel", out IDiscordChannel hallOfFameChannel))
 			{
@@ -2258,15 +2390,24 @@ internal class BotCommands(IDiscordClient discordClient,
 			return false;
 		}
 
-		string? chosenTank = allVehicles.Values.Select(v => v.Name).FirstOrDefault(name => string.Equals(name, tankName, StringComparison.OrdinalIgnoreCase));
+		IReadOnlyList<WotbVehicle> matches = TankNames.Match(allVehicles.Values, tankName);
 
-		if (string.IsNullOrEmpty(chosenTank))
+		if (matches.Count > 1)
+		{
+			string names = string.Join(", ", matches.Select(match => "`" + match.Name + "`"));
+			_logger.LogInformation("Weekly event not started: {Count} tanks are named {TankName}.", matches.Count, tankName);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "Er zijn meer tanks met de naam `" + tankName + "`: " + names + ". Gebruik de volledige naam en probeer het opnieuw.", MessageSeverity.Warning);
+			return false;
+		}
+
+		if (matches.Count == 0)
 		{
 			_logger.LogInformation("Weekly event not started: no tank named {TankName}.", tankName);
 			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "Ik ken geen tank met de naam `" + tankName + "`. Controleer de naam en probeer het opnieuw.", MessageSeverity.Warning);
 			return false;
 		}
 
+		string chosenTank = matches[0].Name;
 		_logger.LogInformation("Starting a new weekly event with tank {TankName}.", chosenTank);
 
 		if (!await _weeklyEventHandler.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel))

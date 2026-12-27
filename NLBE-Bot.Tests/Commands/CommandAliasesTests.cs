@@ -26,6 +26,8 @@ public class CommandAliasesTests
 	[TestMethod]
 	[DataRow("ResetHOF")]
 	[DataRow("MigrateHOF")]
+	[DataRow("UpdateHOF")]
+	[DataRow("RestoreHOF")]
 	[DataRow("RemovePlayerHOF")]
 	[DataRow("RenamePlayerHOF")]
 	[DataRow("RemoveReaction")]

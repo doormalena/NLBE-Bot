@@ -24,7 +24,7 @@ A Discord bot for the NLBE World of Tanks Blitz community server. It runs as a W
 
 - **Member management:** welcomes new members, links their Discord account to their in-game player, gives them the member role after they accept the rules, and checks every day that nicknames still match their World of Tanks Blitz player.
 - **Catching up after downtime:** on startup and after a reconnect, the bot registers members who joined while it was offline and resumes interrupted registrations without asking again, lists members who waited too long in the Bot Test channel, accepts the rules for members who reacted meanwhile, handles the tank the weekly event winner chose meanwhile, and reads the replays it missed (see [Catching up after downtime](docs/user-management.md#catching-up-after-downtime)).
-- **Replays and Hall of Fame:** posts the results of uploaded `.wotbreplay` files and keeps the Hall of Fame per tier up to date (see [Replays and the Hall of Fame](docs/replays-and-hall-of-fame.md)).
+- **Replays and Hall of Fame:** posts the results of uploaded `.wotbreplay` files and WotInspector links and keeps the Hall of Fame per tier up to date (see [Replays and the Hall of Fame](docs/replays-and-hall-of-fame.md)).
 - **Player and clan info:** `nlbe user`, `nlbe userlist`, `nlbe playerinfo`, `nlbe clan`, `nlbe clanmembers` (see the [command reference](docs/commands.md)).
 - **Other commands:** `nlbe map`, `nlbe bonuscode`. Run `nlbe help` in Discord, or see the [command reference](docs/commands.md), for the full list.
 - **Moderation:** `nlbe ignore` stops the bot's commands or events, and the Bot Test channel shows its errors (see the [moderator guide](docs/moderation.md)).
@@ -60,11 +60,11 @@ To update:
 1. Verify the package before you use it, see [Verifying a package](#verifying-a-package). Stop when the verification fails.
 2. Stop the service: `sc.exe stop "NLBE-Bot"`.
 3. Back up the whole folder (for example copy it next to it with the date in the name). It holds `botstate.json` and the logs, which the package does not.
-4. Remove the files of the old version that the new one does not use. An older version can leave files behind, such as DLLs that moved into the .NET shared framework; they are not overwritten, and can make the bot fail to start or load the wrong version. The safe way is to extract the new release into an emptied folder, keeping only `botstate.json`, `botstate.json.bak` and the `logs\` folder of the old one. Alternatively, compare the folder with the contents of the package and delete what is not in it.
+4. Remove the files of the old version that the new one does not use. An older version can leave files behind, such as DLLs that moved into the .NET shared framework; they are not overwritten, and can make the bot fail to start or load the wrong version. The safe way is to extract the new release into an emptied folder, keeping only `botstate.json`, `botstate.json.bak` and the `hof-backups\` and `logs\` folders of the old one. Alternatively, compare the folder with the contents of the package and delete what is not in it.
 5. Extract the new release into the folder. The package contains `appsettings.json` and `appsettings.Production.json`, so **changes made to these files on the server are overwritten**. The production configuration is kept in the repository: `appsettings.Production.json` there is what is deployed, so make a change (an ID, a log level) in the repository and release it instead of on the server. If you must change something on the server temporarily (for example a log level), write it down and put it back after every update, or use an environment variable (see [Configuration](#configuration)), which is not overwritten.
 6. Start the service: `sc.exe start "NLBE-Bot"`, and check the log.
 
-Keep `botstate.json`: it holds the bot's runtime state, including whether commands or events are ignored. `botstate.json.bak` is the version before it, which the bot uses (with an error in the log) when `botstate.json` is incomplete. To start with an empty state, remove `botstate.json` while the service is stopped. When the [automatic updates](#automatic-updates) are installed, these manual steps are only a fallback.
+Keep `botstate.json`: it holds the bot's runtime state, including whether commands or events are ignored. `botstate.json.bak` is the version before it, which the bot uses (with an error in the log) when `botstate.json` is incomplete. To start with an empty state, remove `botstate.json` while the service is stopped. `blitzkit-tanks.pb` is a copy of BlitzKit's tank list that the bot refreshes itself; without it, the bot downloads it again. `hof-backups\` holds the backups of the Hall of Fame that the bot makes every day, and before a command changes the Hall of Fame; `nlbe restorehof` puts one back. When the [automatic updates](#automatic-updates) are installed, these manual steps are only a fallback.
 
 ### Automatic updates
 
@@ -73,7 +73,7 @@ A small updater on the server (`tools/deploy/Deploy-NlbeBot.ps1`) installs a new
 1. asks the public GitHub API for the latest release (no token) and stops when that version is installed, older, or failed before;
 2. downloads the package and installs it only when its build attestation (GitHub artifact attestation, [#87](https://github.com/doormalena/NLBE-Bot/issues/87)) verifies (`gh attestation verify`, signed by the release workflow on `main`);
 3. checks that the archive is complete and that the .NET runtime in `NLBE-Bot.runtimeconfig.json` is installed, before anything is stopped;
-4. stops the service, backs up the program folder (not `logs\`; the last 5 backups are kept), replaces the program files and removes the files that are not in the package. It never touches `botstate.json` (and its `.bak` and `.tmp`), `deploy-status.json` or `logs\`;
+4. stops the service, backs up the program folder (not `logs\`; the last 5 backups are kept), replaces the program files and removes the files that are not in the package. It never touches `botstate.json` (and its `.bak` and `.tmp`), `deploy-status.json`, `blitzkit-tanks.pb`, `hof-backups\` or `logs\`;
 5. starts the service and waits for `Client (v<version>) is ready to process events` in the bot's log. When that does not appear within `-ReadyTimeoutSeconds` (default 180), it restores the backup and starts the previous version again;
 6. writes the outcome (`updated`, `rolled-back` or `refused`, with a reason code) to `deploy-status.json` in the program folder, which the bot reports in the Bot Test channel.
 
@@ -214,7 +214,7 @@ A disabled feature ignores its Discord events, and its commands disappear from `
 | `NLBEBot:Replays:MaxSizeInBytes` | `5242880` (5 MB) | The largest attachment read as a replay. Larger ones are refused before they are downloaded. |
 | `NLBEBot:Replays:MaxConcurrentReads` | `2` | How many replays are read at the same time; others wait their turn (up to 2 minutes). |
 | `NLBEBot:Replays:MaxPerMemberPerMinute` | `5` | How many replays one member can have read per minute. |
-| `NLBEBot:Replays:DownloadTimeoutInSeconds`, `NLBEBot:Replays:UploadTimeoutInSeconds` | `30`, `60` | Timeouts of the download from Discord and the upload to WotInspector. |
+| `NLBEBot:Replays:DownloadTimeoutInSeconds`, `NLBEBot:Replays:UploadTimeoutInSeconds` | `30`, `60` | Timeouts of the download from Discord and the request to WotInspector (an upload, or getting a linked replay). |
 | `NLBEBot:Alerts:*` | | Errors posted in Discord, see [Logs and monitoring](#logs-and-monitoring). |
 | `NLBEBot:WotbApi:BaseUri`, `NLBEBot:WotInspectorApi:BaseUri` | EU endpoints | API addresses. |
 

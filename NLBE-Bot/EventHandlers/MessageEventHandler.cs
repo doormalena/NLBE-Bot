@@ -202,23 +202,23 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	/// </summary>
 	private async Task ProcessReplayResult(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member)
 	{
-		// Only the first replay of a message is read: every replay is downloaded and uploaded to WotInspector.
-		IDiscordAttachment? attachment = message.Attachments.FirstOrDefault(ReplayFile.IsReplay);
+		// Only the first replay of a message is read: every replay is read by WotInspector.
+		ReplaySource? replay = ReplaySource.Find(message);
 
-		if (attachment == null)
+		if (replay == null)
 		{
 			return;
 		}
 
 		if (!_replaysInProgress.TryAdd(message.Id, 0))
 		{
-			_logger.LogDebug("Replay {FileName} from {Username} is already being read; not read again.", ReplayFile.CleanFileName(attachment.FileName), member.Username);
+			_logger.LogDebug("Replay {FileName} from {Username} is already being read; not read again.", replay.Name, member.Username);
 			return;
 		}
 
 		try
 		{
-			await ReadReplayResultAsync(guild, channel, message, member, attachment);
+			await ReadReplayResultAsync(guild, channel, message, member, replay);
 		}
 		finally
 		{
@@ -226,15 +226,15 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}
 	}
 
-	private async Task ReadReplayResultAsync(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member, IDiscordAttachment attachment)
+	private async Task ReadReplayResultAsync(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member, ReplaySource replay)
 	{
-		_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; reading the result.", ReplayFile.CleanFileName(attachment.FileName), member.Username, channel.Name);
+		_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; reading the result.", replay.Name, member.Username, channel.Name);
 		await _messageService.ConfirmCommandExecuting(message);
 		WotInspectorBattle? battle;
 
 		try
 		{
-			battle = await _replayService.GetReplayInfo(string.Empty, attachment, member);
+			battle = await _replayService.GetReplayInfo(string.Empty, replay, member);
 		}
 		catch (ReplayRefusedException ex)
 		{
@@ -811,24 +811,23 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 			return;
 		}
 
-		List<string> tanks = allVehicles.Select(v => v.Value.Name).ToList();
-		string? chosenTank = tanks.Find(tank => string.Equals(tank, lastMessage.Content.Trim(), StringComparison.OrdinalIgnoreCase));
+		IReadOnlyList<WotbVehicle> matches = TankNames.Match(allVehicles.Values, lastMessage.Content);
 
-		if (!string.IsNullOrEmpty(chosenTank))
+		if (matches.Count == 1)
 		{
 			//tank was chosen
-			await HandleChosenWeeklyEventTank(guild, channel, author, weeklyEventChannel, chosenTank);
+			await HandleChosenWeeklyEventTank(guild, channel, author, weeklyEventChannel, matches[0]);
 			return;
 		}
 
 		//specifieker vragen
-		IEnumerable<string> containsStringList = tanks.Where(tank => tank.Contains(lastMessage.Content, StringComparison.OrdinalIgnoreCase));
-		_logger.LogInformation("Weekly event winner searched for tank {SearchTerm}: {Count} match(es).", lastMessage.Content, containsStringList.Count());
-		if (containsStringList.Count() > 20)
+		IReadOnlyList<string> foundTanks = matches.Count > 1 ? [.. matches.Select(match => match.Name)] : TankNames.Search(allVehicles.Values, lastMessage.Content);
+		_logger.LogInformation("Weekly event winner searched for tank {SearchTerm}: {Count} match(es).", lastMessage.Content, foundTanks.Count);
+		if (foundTanks.Count > 20)
 		{
 			await channel.SendMessageAsync("Dat zijn te veel tanks! Kun je iets specifieker zijn?");
 		}
-		else if (!containsStringList.Any())
+		else if (foundTanks.Count == 0)
 		{
 			await channel.SendMessageAsync("Ik kan geen tank vinden met `" + lastMessage.Content + "`. Probeer een ander stukje van de naam!");
 		}
@@ -836,7 +835,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		{
 			StringBuilder sb = new("```");
 			sb.Append(Environment.NewLine);
-			foreach (string tank in containsStringList)
+			foreach (string tank in foundTanks)
 			{
 				sb.Append(tank + Environment.NewLine);
 			}
@@ -846,10 +845,11 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}
 	}
 
-	private async Task HandleChosenWeeklyEventTank(IDiscordGuild guild, IDiscordChannel channel, IDiscordUser author, IDiscordChannel weeklyEventChannel, string chosenTank)
+	private async Task HandleChosenWeeklyEventTank(IDiscordGuild guild, IDiscordChannel channel, IDiscordUser author, IDiscordChannel weeklyEventChannel, WotbVehicle vehicle)
 	{
+		string chosenTank = vehicle.Name;
 		_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}.", author.Username, chosenTank);
-		if (await _weeklyEventService.IsRecentWeeklyEventTankAsync(chosenTank, weeklyEventChannel))
+		if (await _weeklyEventService.IsRecentWeeklyEventTankAsync(vehicle, weeklyEventChannel))
 		{
 			_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}, which was one of the recent weekly events; asked for another tank.", author.Username, chosenTank);
 			await channel.SendMessageAsync("De **" + chosenTank + "** was de afgelopen weken al aan de beurt. Kies je een andere tank? \uD83D\uDE42");

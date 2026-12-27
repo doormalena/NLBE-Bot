@@ -9,16 +9,24 @@ using WorldOfTanksBlitzApi.Models;
 
 public class BattleRepository(IWotInspectorConnection connection) : IBattleRepository
 {
+	private const string ReplaysUrl = "/v2/blitz/replays/";
 	private const string PlayersDataProperty = "players_data";
 
 	private readonly IWotInspectorConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
 
 	public async Task<WotInspectorBattle?> GetBattleAsync(string fileName, byte[] fileContent, string title)
 	{
-		const string relativeUrl = "/v2/blitz/replays/";
+		string json = await _connection.UploadReplayAsync(ReplaysUrl, fileName, fileContent, title);
+		return ReadBattle(json);
+	}
 
-		string json = await _connection.UploadReplayAsync(relativeUrl, fileName, fileContent, title);
+	public async Task<WotInspectorBattle?> GetBattleByIdAsync(string replayId)
+	{
+		return ReadBattle(await _connection.GetReplayAsync(ReplaysUrl + replayId + "/", replayId));
+	}
 
+	private static WotInspectorBattle? ReadBattle(string json)
+	{
 		// The API returns: { "id": "833df4545fg45246b4e31038f539f5", "map_id": 23, ..., "battle": { "players_data": [ ... ] } }
 		if (JsonNode.Parse(json) is not JsonObject root)
 		{
