@@ -12,6 +12,15 @@ using WorldOfTanksBlitzApi.Models;
 internal static class TankNames
 {
 	/// <summary>
+	/// Whether <paramref name="name"/>, read from a message of the bot, is the name of this tank or one of its other names. Older
+	/// messages have the names of Wargaming ("Object 140"), newer ones the names in the game ("Obj. 140").
+	/// </summary>
+	public static bool IsNameOf(WotbVehicle vehicle, string name)
+	{
+		return NamesOf(vehicle).Contains(name, StringComparer.OrdinalIgnoreCase);
+	}
+
+	/// <summary>
 	/// The tanks with exactly this name. Capitals, accents, spaces and punctuation only count when they are needed to tell
 	/// tanks apart (the T-34 and the T34). More than one tank means that the name is ambiguous.
 	/// </summary>

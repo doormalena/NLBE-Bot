@@ -75,7 +75,7 @@ public class WotbVehicle
 	}
 
 	/// <summary>
-	/// Other names of this tank (e.g. <c>Obj. 140</c> for <c>Object 140</c>), to recognise it by. Only filled in by the full list of tanks.
+	/// Other names of this tank (e.g. <c>Object 140</c> for <c>Obj. 140</c>), to recognise it by, also in older messages of the bot.
 	/// </summary>
 	[JsonIgnore]
 	public IReadOnlyList<string> Aliases { get; internal set; } = [];

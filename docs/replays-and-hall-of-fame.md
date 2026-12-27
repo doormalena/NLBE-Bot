@@ -151,6 +151,7 @@ The rules in short:
 - **Which battles:** standard battles only (encounter and supremacy), in a normal, tournament or rating room. Special game modes and training rooms are refused with the answers above. For these rejections, the bot still posts the replay card (without a Hall of Fame line) after its answer.
 - **Per tier and tank:** the entries are kept per tank, under the tier of the tank. A tank has at most 3 positions.
 - **Order:** by damage, highest first. With equal damage, the entry that was added last comes first. A player can hold more than one position in the same tank.
+- **Tank names:** as in the game (see [Weekly event](weekly-event.md#tank-names)). A tank that is still listed under its older name, such as `Object 140`, gets its current name (`Obj. 140`) when the next replay is added to it; its entries stay.
 - **Replacing a result:** when a tank has 3 entries, a new replay only gets in with more damage than the lowest entry (equal damage is not enough). It then replaces the lowest entry, whoever that belongs to. The entries below move up or down accordingly.
 - **Duplicates:** a replay is recognized by its WotInspector ID, so posting the same replay again changes nothing.
 - **At the same time:** changes are applied one at a time, also those of the commands below, so replays that come in together don't overwrite each other.

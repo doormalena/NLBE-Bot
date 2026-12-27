@@ -459,6 +459,26 @@ public class HallOfFameServiceTests
 	}
 
 	[TestMethod]
+	public async Task Handle_AddsToTheTankAndRenamesIt_WhenTheHallOfFameHasItsOldName()
+	{
+		// Arrange.
+		ArrangeReplay(CreateBattle("new", damage: 2500, player: "Bob"));
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Panther II", [Entry("Carol", "c", 1000)]), ("Object 140", [Entry("Alice", "a", 3000)]));
+		ArrangeHallOfFame(tierMessage);
+		_vehiclesRepositoryMock.GetByIdAsync(VehicleId).Returns(new WotbVehicle { TankId = VehicleId, Name = "Obj. 140", Tier = 8, Aliases = ["Object 140"] });
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		List<Tuple<string, List<TankHof>>> hof = ReadModifiedHallOfFame(tierMessage, 8);
+		string[] expectedTanks = ["Panther II", "Obj. 140"];
+		string[] expectedPlayers = ["Alice", "Bob"];
+		CollectionAssert.AreEqual(expectedTanks, hof.Select(tank => tank.Item1).ToArray());
+		CollectionAssert.AreEqual(expectedPlayers, hof[1].Item2.Select(entry => entry.Speler).ToArray());
+	}
+
+	[TestMethod]
 	public async Task Handle_AddsNewTank_WhenTierAlreadyContainsOtherTanks()
 	{
 		// Arrange.
@@ -1283,6 +1303,49 @@ public class HallOfFameServiceTests
 		Assert.AreEqual(1, result!.AlreadyPresent);
 		Assert.AreEqual(0, result.Restored);
 		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	[DataRow("Tiger II", DisplayName = "The Hall of Fame has the old name too")]
+	[DataRow("Tiger 2", DisplayName = "The Hall of Fame has the new name")]
+	public async Task RestoreMissingEntries_AddsToTheSameTank_WhenTheResultHasItsOldName(string nameInHallOfFame)
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, (nameInHallOfFame, [Entry("Alice", "a", 4000)]));
+		ArrangeHallOfFame(tierMessage);
+		ArrangeMasteryReplays(CreateResult(ResultDescription("r1", 5000, 1), BotJoinedAt.AddDays(1)));
+		_vehiclesRepositoryMock.GetAllAsync().Returns(new Dictionary<string, WotbVehicle>
+		{
+			{ "1", new WotbVehicle { TankId = 1, Name = "Tiger 2", Tier = 8, Aliases = ["Tiger II"] } }
+		});
+
+		// Act.
+		await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Tuple<string, List<TankHof>> tank = ReadModifiedHallOfFame(tierMessage, 8).Single();
+		Assert.AreEqual("Tiger 2", tank.Item1);
+		CollectionAssert.AreEqual(CarolAlice, tank.Item2.Select(entry => entry.Speler).ToArray());
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_UsesTheNameOfTheResultAndLogsWarning_WhenTheTanksCannotBeLoaded()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1, ("Tiger II", [Entry("Alice", "a", 4000)]));
+		ArrangeHallOfFame(tierMessage);
+		ArrangeMasteryReplays(CreateResult(ResultDescription("r1", 5000, 1), BotJoinedAt.AddDays(1)));
+		_vehiclesRepositoryMock.GetAllAsync().ThrowsAsync(new HttpRequestException("Unavailable"));
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, result!.Restored);
+		Assert.AreEqual("Tiger II", ReadModifiedHallOfFame(tierMessage, 8).Single().Item1);
+		_loggerMock.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("list of tanks could not be loaded")), Arg.Any<HttpRequestException>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]

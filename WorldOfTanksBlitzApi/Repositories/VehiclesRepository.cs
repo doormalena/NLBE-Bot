@@ -18,7 +18,8 @@ public class VehiclesRepository(IWotbConnection connection, IBlitzKitRepository 
 
 	/// <summary>
 	/// Gets every playable tank: those of the Wargaming encyclopedia, completed with the tanks only BlitzKit knows (e.g. the
-	/// IS-7). A tank both know has the data and the name of Wargaming, and the names of BlitzKit as aliases.
+	/// IS-7). A tank both know has the data of Wargaming and the name of BlitzKit, which is the name in the game, and its other
+	/// names as aliases.
 	/// </summary>
 	public async Task<Dictionary<string, WotbVehicle>?> GetAllAsync()
 	{
@@ -34,24 +35,25 @@ public class VehiclesRepository(IWotbConnection connection, IBlitzKitRepository 
 			? JsonSerializer.Deserialize<Dictionary<string, WotbVehicle>>(dataNode.ToJsonString())
 			: null;
 
-		// Not BlitzKit alone: it names many tanks differently, so replays would not match the tank of the weekly event.
 		if (vehicles != null && await _blitzKitRepository.GetAllVehiclesAsync() is { } blitzKitVehicles)
 		{
-			AddBlitzKitVehicles(vehicles, blitzKitVehicles.Values);
+			AddBlitzKitVehicles(vehicles, blitzKitVehicles);
 		}
 
 		return vehicles;
 	}
 
-	private static void AddBlitzKitVehicles(Dictionary<string, WotbVehicle> vehicles, IEnumerable<WotbVehicle> blitzKitVehicles)
+	private static void AddBlitzKitVehicles(Dictionary<string, WotbVehicle> vehicles, IReadOnlyDictionary<long, WotbVehicle> blitzKitVehicles)
 	{
-		foreach (WotbVehicle blitzKitVehicle in blitzKitVehicles)
+		HashSet<string> sharedNames = GetSharedNames(blitzKitVehicles.Values);
+
+		foreach (WotbVehicle blitzKitVehicle in blitzKitVehicles.Values)
 		{
 			string key = blitzKitVehicle.TankId.ToString(CultureInfo.InvariantCulture);
 
 			if (!vehicles.TryGetValue(key, out WotbVehicle? vehicle))
 			{
-				if (blitzKitVehicle.IsTesting || blitzKitVehicle.IsDeprecated)
+				if (!IsPlayable(blitzKitVehicle))
 				{
 					continue;
 				}
@@ -60,19 +62,59 @@ public class VehiclesRepository(IWotbConnection connection, IBlitzKitRepository 
 				vehicles.Add(key, vehicle);
 			}
 
-			vehicle.Aliases = new[] { blitzKitVehicle.Name, blitzKitVehicle.FullName }
-				.Where(name => name.Length > 0 && name != vehicle.Name)
-				.Distinct()
-				.ToList();
+			SetNames(vehicle, blitzKitVehicle, sharedNames);
 		}
 	}
 
+	private static bool IsPlayable(WotbVehicle blitzKitVehicle)
+	{
+		return !blitzKitVehicle.IsTesting && !blitzKitVehicle.IsDeprecated;
+	}
+
 	/// <summary>
-	/// Gets a tank from the Wargaming encyclopedia, or from BlitzKit when the encyclopedia doesn't know it.
+	/// The names BlitzKit gives to more than one tank (the two Chi-Ha tanks).
+	/// </summary>
+	private static HashSet<string> GetSharedNames(IEnumerable<WotbVehicle> blitzKitVehicles)
+	{
+		return blitzKitVehicles
+			.Where(IsPlayable)
+			.GroupBy(vehicle => vehicle.Name, StringComparer.OrdinalIgnoreCase)
+			.Where(group => group.Count() > 1)
+			.Select(group => group.Key)
+			.ToHashSet(StringComparer.OrdinalIgnoreCase);
+	}
+
+	/// <summary>
+	/// Gives the tank the name of BlitzKit, unless that does not tell it apart from another tank. All its other names become aliases.
+	/// </summary>
+	private static void SetNames(WotbVehicle vehicle, WotbVehicle blitzKitVehicle, HashSet<string> sharedNames)
+	{
+		string[] names = [blitzKitVehicle.Name, vehicle.Name, blitzKitVehicle.FullName];
+
+		if (blitzKitVehicle.Name.Length > 0 && !sharedNames.Contains(blitzKitVehicle.Name))
+		{
+			vehicle.Name = blitzKitVehicle.Name;
+		}
+
+		vehicle.Aliases = [.. names.Where(name => name.Length > 0 && name != vehicle.Name).Distinct()];
+	}
+
+	/// <summary>
+	/// Gets a tank from the Wargaming encyclopedia, or from BlitzKit when the encyclopedia doesn't know it. It has the same names as
+	/// in <see cref="GetAllAsync"/>.
 	/// </summary>
 	public async Task<WotbVehicle?> GetByIdAsync(long tankId)
 	{
-		return await GetFromEncyclopediaAsync(tankId) ?? await _blitzKitRepository.GetVehicleAsync(tankId);
+		WotbVehicle? vehicle = await GetFromEncyclopediaAsync(tankId) ?? await _blitzKitRepository.GetVehicleAsync(tankId);
+
+		if (vehicle != null &&
+			await _blitzKitRepository.GetAllVehiclesAsync() is { } blitzKitVehicles &&
+			blitzKitVehicles.TryGetValue(tankId, out WotbVehicle? blitzKitVehicle))
+		{
+			SetNames(vehicle, blitzKitVehicle, GetSharedNames(blitzKitVehicles.Values));
+		}
+
+		return vehicle;
 	}
 
 	private async Task<WotbVehicle?> GetFromEncyclopediaAsync(long tankId)

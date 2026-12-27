@@ -338,7 +338,7 @@ internal class WeeklyEventService(IUserService userService,
 
 		HashSet<string> recentTanks = await GetRecentTanksAsync(weeklyEventChannel);
 		List<string> candidates = vehicles.Values
-			.Where(vehicle => vehicle.Tier is >= 8 and <= 10 && !vehicle.IsPremium && !vehicle.IsCollector && !string.IsNullOrEmpty(vehicle.Name) && !recentTanks.Contains(vehicle.Name))
+			.Where(vehicle => vehicle.Tier is >= 8 and <= 10 && !vehicle.IsPremium && !vehicle.IsCollector && !string.IsNullOrEmpty(vehicle.Name) && !IsRecent(vehicle, recentTanks))
 			.Select(vehicle => vehicle.Name)
 			.Distinct()
 			.ToList();
@@ -355,9 +355,14 @@ internal class WeeklyEventService(IUserService userService,
 	/// <summary>
 	/// Whether <paramref name="tank"/> was one of the last weekly events.
 	/// </summary>
-	public async Task<bool> IsRecentWeeklyEventTankAsync(string tank, IDiscordChannel weeklyEventChannel)
+	public async Task<bool> IsRecentWeeklyEventTankAsync(WotbVehicle tank, IDiscordChannel weeklyEventChannel)
 	{
-		return (await GetRecentTanksAsync(weeklyEventChannel)).Contains(tank);
+		return IsRecent(tank, await GetRecentTanksAsync(weeklyEventChannel));
+	}
+
+	private static bool IsRecent(WotbVehicle vehicle, HashSet<string> recentTanks)
+	{
+		return recentTanks.Any(recentTank => TankNames.IsNameOf(vehicle, recentTank));
 	}
 
 	private async Task<HashSet<string>> GetRecentTanksAsync(IDiscordChannel weeklyEventChannel)
@@ -438,7 +443,7 @@ internal class WeeklyEventService(IUserService userService,
 			return new WeeklyScore(weeklyEventTypes, null);
 		}
 
-		if (string.Equals(WeeklyEvent.Tank, vehicle.Name, StringComparison.OrdinalIgnoreCase))
+		if (TankNames.IsNameOf(vehicle, WeeklyEvent.Tank))
 		{
 			WotInspectorPlayerData? protagonistPlayerData = battle.ProtagonistPlayerData;
 
@@ -550,7 +555,7 @@ internal class WeeklyEventService(IUserService userService,
 	{
 		return WeeklyEvent != null &&
 			   DiscordMessage != null &&
-			   string.Equals(WeeklyEvent.Tank, vehicle.Name, StringComparison.OrdinalIgnoreCase) &&
+			   TankNames.IsNameOf(vehicle, WeeklyEvent.Tank) &&
 			   battle.RoomType is 1 or 5 or 7 or 4 &&
 			   WeeklyEvent.StartDate < battle.BattleStartTime &&
 			   WeeklyEvent.StartDate.AddDays(7) > battle.BattleStartTime;

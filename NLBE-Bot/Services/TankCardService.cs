@@ -61,7 +61,7 @@ internal class TankCardService(IVehiclesRepository vehiclesRepository,
 	public async Task<TankCard> GetCardAsync(string tankName)
 	{
 		Dictionary<string, WotbVehicle>? vehicles = await _vehiclesRepository.GetAllAsync();
-		WotbVehicle? vehicle = vehicles?.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, tankName, StringComparison.OrdinalIgnoreCase));
+		WotbVehicle? vehicle = vehicles != null && TankNames.Match(vehicles.Values, tankName) is [WotbVehicle match] ? match : null;
 
 		if (vehicle == null)
 		{

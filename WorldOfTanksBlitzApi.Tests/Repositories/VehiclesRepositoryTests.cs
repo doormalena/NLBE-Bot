@@ -92,6 +92,23 @@ public class VehiclesRepositoryTests
 	}
 
 	[TestMethod]
+	public async Task GetByIdAsync_ReturnsTheSameNameAsTheList_WhenBothKnowTheTank()
+	{
+		// Arrange
+		SetupObject140FromWargaming();
+		SetupBlitzKit(new WotbVehicle { TankId = 16897, Name = "Obj. 140", FullName = "Object 140" });
+
+		// Act
+		WotbVehicle? vehicle = await _repository!.GetByIdAsync(16897);
+
+		// Assert
+		Assert.IsNotNull(vehicle);
+		Assert.AreEqual("Obj. 140", vehicle.Name);
+		Assert.Contains("Object 140", vehicle.Aliases);
+		await _blitzKitRepositoryMock!.DidNotReceiveWithAnyArgs().GetVehicleAsync(default);
+	}
+
+	[TestMethod]
 	public async Task GetByIdAsync_ReturnsTheBlitzKitTank_WhenTheApiDoesNotKnowIt()
 	{
 		// Arrange
@@ -274,7 +291,7 @@ public class VehiclesRepositoryTests
 	}
 
 	[TestMethod]
-	public async Task GetAllAsync_ReturnsTheTankOnceWithTheDataOfWargaming_WhenBothKnowIt()
+	public async Task GetAllAsync_ReturnsTheTankOnceWithTheNameOfBlitzKitAndTheDataOfWargaming_WhenBothKnowIt()
 	{
 		// Arrange.
 		SetupObject140FromWargaming();
@@ -286,9 +303,59 @@ public class VehiclesRepositoryTests
 		// Assert.
 		Assert.IsNotNull(vehicles);
 		Assert.HasCount(1, vehicles);
-		Assert.AreEqual("Object 140", vehicles["16897"].Name);
+		Assert.AreEqual("Obj. 140", vehicles["16897"].Name);
 		Assert.AreEqual(10, vehicles["16897"].Tier);
-		Assert.Contains("Obj. 140", vehicles["16897"].Aliases);
+		string[] expectedAliases = ["Object 140"];
+		CollectionAssert.AreEqual(expectedAliases, vehicles["16897"].Aliases.ToArray());
+	}
+
+	[TestMethod]
+	public async Task GetAllAsync_KeepsTheNameOfWargaming_WhenBlitzKitGivesTwoTanksTheSameName()
+	{
+		// Arrange.
+		_connectionMock!.PostAsync(Arg.Any<string>(), Arg.Any<MultipartFormDataContent>())
+			.Returns("""{"data": {"2145": {"tank_id": 2145, "name": "Type 97 Chi-Ha"}, "4401": {"tank_id": 4401, "name": "Type 2597 Chi-Ha"}}}""");
+		SetupBlitzKit(new WotbVehicle { TankId = 2145, Name = "Chi-Ha" }, new WotbVehicle { TankId = 4401, Name = "Chi-Ha" });
+
+		// Act.
+		Dictionary<string, WotbVehicle>? vehicles = await _repository!.GetAllAsync();
+
+		// Assert.
+		Assert.IsNotNull(vehicles);
+		Assert.AreEqual("Type 97 Chi-Ha", vehicles["2145"].Name);
+		Assert.AreEqual("Type 2597 Chi-Ha", vehicles["4401"].Name);
+		Assert.Contains("Chi-Ha", vehicles["2145"].Aliases);
+	}
+
+	[TestMethod]
+	public async Task GetAllAsync_UsesTheNameOfBlitzKit_WhenOnlyATankThatWasRemovedHasTheSameName()
+	{
+		// Arrange.
+		SetupObject140FromWargaming();
+		SetupBlitzKit(new WotbVehicle { TankId = 16897, Name = "Obj. 140" }, new WotbVehicle { TankId = 1, Name = "Obj. 140", IsDeprecated = true });
+
+		// Act.
+		Dictionary<string, WotbVehicle>? vehicles = await _repository!.GetAllAsync();
+
+		// Assert.
+		Assert.IsNotNull(vehicles);
+		Assert.AreEqual("Obj. 140", vehicles["16897"].Name);
+	}
+
+	[TestMethod]
+	public async Task GetAllAsync_KeepsTheNameOfWargaming_WhenBlitzKitHasNoName()
+	{
+		// Arrange.
+		SetupObject140FromWargaming();
+		SetupBlitzKit(new WotbVehicle { TankId = 16897 });
+
+		// Act.
+		Dictionary<string, WotbVehicle>? vehicles = await _repository!.GetAllAsync();
+
+		// Assert.
+		Assert.IsNotNull(vehicles);
+		Assert.AreEqual("Object 140", vehicles["16897"].Name);
+		Assert.IsEmpty(vehicles["16897"].Aliases);
 	}
 
 	[TestMethod]

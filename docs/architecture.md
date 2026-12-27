@@ -209,14 +209,14 @@ flowchart LR
 
 - **Wargaming** is asked on every lookup; its answer is not cached. When it fails, there is no list, also not from BlitzKit alone.
 - **BlitzKit** is one file with all tanks. The bot keeps it in memory and on disk, so a lookup only waits for a download when there is no copy at all: on the first start, or when the file is missing or invalid.
-- **Combining** (`GetAllAsync`) goes by tank ID. A tank that both know keeps the name and data of Wargaming and gets BlitzKit's names as aliases. Of the tanks only BlitzKit knows, test tanks and removed tanks are left out. A lookup by ID (`GetByIdAsync`) uses BlitzKit only when Wargaming does not know the tank.
+- **Combining** (`GetAllAsync`) goes by tank ID. A tank that both know has the data of Wargaming and the short name of BlitzKit, which is the name in the game (`Obj. 140`). Its other names (Wargaming's `Object 140` and BlitzKit's full name) become aliases. When BlitzKit gives two tanks the same name (`Chi-Ha`), they keep Wargaming's names. Of the tanks only BlitzKit knows, test tanks and removed tanks are left out. A lookup by ID (`GetByIdAsync`) gives a tank the same names, and uses BlitzKit's data only when Wargaming does not know the tank.
 - **Refreshing** happens in the background, at startup and then every hour, and downloads only when the copy is at least a day old. Lookups keep using the old copy in the meantime. The age survives a restart, because it is the time the file was written.
 - **Saving** writes `blitzkit-tanks.pb.tmp` and renames it, so a crash never leaves half a file. The updater leaves both files alone.
 
 | Problem | What the bot does |
 |---|---|
 | BlitzKit is down and there is a copy | Keeps using the copy, however old, and tries again every hour; one warning per outage |
-| BlitzKit is down and there is no copy | Works with the Wargaming list alone and logs a warning; the next lookup tries the download again |
+| BlitzKit is down and there is no copy | Works with the Wargaming list and its names alone and logs a warning; the next lookup tries the download again |
 | The download is invalid or has no tanks | Handles it like BlitzKit being down; the copy is not overwritten |
 | The saved file is invalid | Logs a warning and downloads a new one |
 | The file cannot be written | Logs a warning; the copy in memory still works until a restart |

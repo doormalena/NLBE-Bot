@@ -264,19 +264,21 @@ Things to know:
 
 ### Tank names
 
-The list of tanks is the Wargaming tank list, completed with the tanks that only [BlitzKit](https://blitzkit.app) knows, such as the IS-7 and the Lion. Test tanks and tanks removed from the game are not added. A tank that is in both lists has the name Wargaming gives it.
+The list of tanks is the Wargaming tank list, completed with the tanks that only [BlitzKit](https://blitzkit.app) knows, such as the IS-7 and the Lion. Test tanks and tanks removed from the game are not added. A tank has the name the game shows, which is its short name on BlitzKit; Wargaming's API often has a longer one. Two tanks with the same short name keep Wargaming's names.
 
 The winner and `nlbe weekly <tank>` can use any of these names; the event always gets the name in the list:
 
 | Given | Tank | Why |
 |---|---|---|
-| `Object 140` | Object 140 | Its name |
-| `Obj. 140` | Object 140 | The short name on BlitzKit |
+| `Obj. 140` | Obj. 140 | Its name in the game |
+| `Object 140` | Obj. 140 | The name in Wargaming's API |
 | `Object 777 Version II` | Obj. 777 II | The full name on BlitzKit |
-| `obj 140`, `is7` | Object 140, IS-7 | Capitals, accents, spaces and punctuation do not matter, unless they tell tanks apart (`T-34` and `T34`) |
+| `obj 140`, `is7` | Obj. 140, IS-7 | Capitals, accents, spaces and punctuation do not matter, unless they tell tanks apart (`T-34` and `T34`) |
 | `Chi-Ha` | (none) | Two tanks have this name; the bot lists both |
 
 The bot checks every hour whether its copy of BlitzKit's list is a day old, and then downloads a new one in the background. The last copy is kept in `blitzkit-tanks.pb` next to the bot, so the list is also complete after a restart while BlitzKit is down. Only when there has never been a copy does the bot work with the Wargaming list alone (and logs a warning).
+
+Older messages of the bot have Wargaming's names. The bot recognises those too: replays count for an event with the old name, and the tank of a recent event is not picked again under its new name.
 
 ### Nobody chooses: the random tank
 

@@ -437,7 +437,7 @@ public class MessageEventHandlerTests
 	{
 		// Arrange
 		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, _) = ArrangeWinnerChoice("Panther");
-		_weeklyEventServiceMock.IsRecentWeeklyEventTankAsync("Panther", weeklyEventChannel).Returns(true);
+		_weeklyEventServiceMock.IsRecentWeeklyEventTankAsync(Arg.Is<WotbVehicle>(vehicle => vehicle!.Name == "Panther"), weeklyEventChannel).Returns(true);
 
 		// Act
 		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);

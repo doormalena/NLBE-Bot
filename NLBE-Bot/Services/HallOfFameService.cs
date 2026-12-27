@@ -236,7 +236,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	private async Task<HofEntryResult> AddEntryToTier(IDiscordGuild guild, TankHof entry, string replayId, HofSnapshot snapshot)
 	{
-		IDiscordMessage? message = await GetHOFMessage(guild, entry.Tier, entry.Tank, snapshot);
+		IDiscordMessage? message = await GetHOFMessage(guild, entry, snapshot);
 
 		if (message == null && (!snapshot.IsPreview || snapshot.Messages == null))
 		{
@@ -251,7 +251,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return new HofEntryResult(HofEntryStatus.AlreadyPresent);
 		}
 
-		Tuple<string, List<TankHof>>? tank = FindTank(tierHOF, entry.Tank);
+		Tuple<string, List<TankHof>>? tank = FindTank(tierHOF, entry);
 
 		if (tank == null)
 		{
@@ -269,6 +269,15 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			{
 				return new HofEntryResult(HofEntryStatus.NotGoodEnough, LowestDamage: lowestDamage);
 			}
+		}
+
+		if (entry.OtherTankNames.Contains(tank.Item1, StringComparer.OrdinalIgnoreCase))
+		{
+			// The tank gets its current name; its entries stay the same.
+			_logger.LogInformation("Renamed the tank {OldName} in the Hall of Fame to {VehicleName}.", tank.Item1, entry.Tank);
+			Tuple<string, List<TankHof>> renamed = new(entry.Tank, tank.Item2);
+			tierHOF[tierHOF.IndexOf(tank)] = renamed;
+			tank = renamed;
 		}
 
 		tank.Item2.Add(entry);
@@ -311,9 +320,13 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return tanks;
 	}
 
-	private static Tuple<string, List<TankHof>>? FindTank(List<Tuple<string, List<TankHof>>> tierHOF, string vehicleName)
+	/// <summary>
+	/// The tank of the entry, also when the Hall of Fame still has it under another name.
+	/// </summary>
+	private static Tuple<string, List<TankHof>>? FindTank(List<Tuple<string, List<TankHof>>> tierHOF, TankHof entry)
 	{
-		return tierHOF.Find(tank => string.Equals(tank.Item1, vehicleName, StringComparison.OrdinalIgnoreCase));
+		return tierHOF.Find(tank => string.Equals(tank.Item1, entry.Tank, StringComparison.OrdinalIgnoreCase))
+			?? tierHOF.Find(tank => entry.OtherTankNames.Contains(tank.Item1, StringComparer.OrdinalIgnoreCase));
 	}
 
 	private static bool ContainsReplay(List<Tuple<string, List<TankHof>>> tierHOF, string replayId)
@@ -365,8 +378,10 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return [.. entries.OrderBy(x => x.Damage).Reverse()];
 	}
 
-	private async Task<IDiscordMessage?> GetHOFMessage(IDiscordGuild guild, int tier, string vehicle, HofSnapshot snapshot)
+	private async Task<IDiscordMessage?> GetHOFMessage(IDiscordGuild guild, TankHof entry, HofSnapshot snapshot)
 	{
+		int tier = entry.Tier;
+
 		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, HallOfFameChannelName, out IDiscordChannel hallOfFameChannel))
 		{
 			return null;
@@ -389,7 +404,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		}
 
 		List<IDiscordMessage> tierMessages = GetTierMessages(tier, messages);
-		IDiscordMessage? tierMessage = tierMessages.Find(message => FindTank(GetTanks(message, tier, snapshot), vehicle) != null)
+		IDiscordMessage? tierMessage = tierMessages.Find(message => FindTank(GetTanks(message, tier, snapshot), entry) != null)
 			?? tierMessages.Find(message => GetTanks(message, tier, snapshot).Count < MaxFieldsPerEmbed);
 
 		if (tierMessage != null || snapshot.IsPreview)
@@ -769,6 +784,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		HofRestoreResult result = new();
 		HofSnapshot snapshot = new(preview);
 		HashSet<string> handledReactions = GetHandledUploadReactions();
+		IReadOnlyCollection<WotbVehicle> vehicles = await GetVehiclesForRestore();
 
 		foreach (IDiscordMessage message in messages)
 		{
@@ -776,7 +792,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			{
 				if (IsOwnMessage(message))
 				{
-					await RestoreResult(guild, message, result, snapshot);
+					await RestoreResult(guild, message, result, snapshot, vehicles);
 				}
 				else if (IsMissedUpload(message, handledReactions))
 				{
@@ -867,9 +883,42 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	}
 
 	/// <summary>
+	/// The tanks, to find the current name of a tank in an older result. Without them, the entries keep the names of the results.
+	/// </summary>
+	private async Task<IReadOnlyCollection<WotbVehicle>> GetVehiclesForRestore()
+	{
+		Exception? exception = null;
+
+		try
+		{
+			if (await _vehiclesRepository.GetAllAsync() is { } vehicles)
+			{
+				return vehicles.Values;
+			}
+		}
+		catch (Exception ex)
+		{
+			exception = ex;
+		}
+
+		_logger.LogWarning(exception, "The list of tanks could not be loaded; the restored entries keep the tank names of the results.");
+		return [];
+	}
+
+	/// <summary>
+	/// The entry with the current name of its tank.
+	/// </summary>
+	private static TankHof WithCurrentTankName(TankHof entry, IReadOnlyCollection<WotbVehicle> vehicles)
+	{
+		return TankNames.Match(vehicles, entry.Tank) is [WotbVehicle vehicle]
+			? new TankHof(entry.Link, entry.Speler, vehicle.Name, entry.Damage, entry.Tier) { OtherTankNames = vehicle.Aliases }
+			: entry;
+	}
+
+	/// <summary>
 	/// Adds the entry of a result that reports a Hall of Fame position to the Hall of Fame, when it is not in it.
 	/// </summary>
-	private async Task RestoreResult(IDiscordGuild guild, IDiscordMessage message, HofRestoreResult result, HofSnapshot snapshot)
+	private async Task RestoreResult(IDiscordGuild guild, IDiscordMessage message, HofRestoreResult result, HofSnapshot snapshot, IReadOnlyCollection<WotbVehicle> vehicles)
 	{
 		ParsedReplayResult? parsed = (message.Embeds ?? [])
 			.Select(embed => ReplayResultParser.Parse(embed.Title, embed.Description, tier => TierText.Read(tier, _discordMessageUtils)))
@@ -887,7 +936,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return;
 		}
 
-		TankHof entry = parsed.Entry;
+		TankHof entry = WithCurrentTankName(parsed.Entry, vehicles);
 		HofEntryResult entryResult = await AddEntry(guild, entry, GetReplayId(entry.Link), snapshot);
 
 		switch (entryResult.Status)
@@ -990,7 +1039,10 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	public static TankHof InitializeTankHof(WotInspectorBattle battle, WotbVehicle vehicle)
 	{
-		return new TankHof(battle.DetailsUrl, battle.PlayerName, vehicle.Name, battle.DamageMade, vehicle.Tier);
+		return new TankHof(battle.DetailsUrl, battle.PlayerName, vehicle.Name, battle.DamageMade, vehicle.Tier)
+		{
+			OtherTankNames = vehicle.Aliases
+		};
 	}
 
 	/// <summary>

@@ -816,7 +816,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		if (matches.Count == 1)
 		{
 			//tank was chosen
-			await HandleChosenWeeklyEventTank(guild, channel, author, weeklyEventChannel, matches[0].Name);
+			await HandleChosenWeeklyEventTank(guild, channel, author, weeklyEventChannel, matches[0]);
 			return;
 		}
 
@@ -845,10 +845,11 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}
 	}
 
-	private async Task HandleChosenWeeklyEventTank(IDiscordGuild guild, IDiscordChannel channel, IDiscordUser author, IDiscordChannel weeklyEventChannel, string chosenTank)
+	private async Task HandleChosenWeeklyEventTank(IDiscordGuild guild, IDiscordChannel channel, IDiscordUser author, IDiscordChannel weeklyEventChannel, WotbVehicle vehicle)
 	{
+		string chosenTank = vehicle.Name;
 		_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}.", author.Username, chosenTank);
-		if (await _weeklyEventService.IsRecentWeeklyEventTankAsync(chosenTank, weeklyEventChannel))
+		if (await _weeklyEventService.IsRecentWeeklyEventTankAsync(vehicle, weeklyEventChannel))
 		{
 			_logger.LogInformation("Weekly event winner {Username} chose the tank {TankName}, which was one of the recent weekly events; asked for another tank.", author.Username, chosenTank);
 			await channel.SendMessageAsync("De **" + chosenTank + "** was de afgelopen weken al aan de beurt. Kies je een andere tank? \uD83D\uDE42");
