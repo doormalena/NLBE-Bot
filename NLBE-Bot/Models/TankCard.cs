@@ -22,9 +22,10 @@ internal sealed record TankCard(string Name, string Url, string ImageUrl, string
 	}
 
 	/// <summary>
-	/// The card as an embed, to post with the announcement in the General channel.
+	/// The announcement of a new event with this tank in the General channel, as one embed: the headline, linking to the page of
+	/// the tank, then the details line and <paramref name="text"/>, with the picture.
 	/// </summary>
-	public IDiscordEmbed ToEmbed()
+	public IDiscordEmbed ToAnnouncement(string emoji, string text)
 	{
 		DiscordEmbedBuilder builder = new()
 		{
@@ -32,6 +33,8 @@ internal sealed record TankCard(string Name, string Url, string ImageUrl, string
 		};
 
 		ApplyTo(builder);
+		builder.Title = emoji + " Nieuw wekelijks event: de " + builder.Title + "!";
+		builder.Description = Details.Length > 0 ? Details + "\n" + text : text;
 		return new DiscordEmbedWrapper(builder.Build());
 	}
 
