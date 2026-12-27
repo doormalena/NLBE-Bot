@@ -35,6 +35,12 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 	/// </summary>
 	internal static readonly TimeSpan LastOnlineSaveInterval = TimeSpan.FromMinutes(5);
 
+	/// <summary>
+	/// Windows does not replace a file that another program, such as a virus scanner, has open. That usually takes a moment.
+	/// </summary>
+	private const int MaxReplaceAttempts = 10;
+	private static readonly TimeSpan ReplaceRetryDelay = TimeSpan.FromMilliseconds(100);
+
 	public bool IgnoreCommands
 	{
 		get
@@ -406,13 +412,26 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 			stream.Flush(flushToDisk: true); // Otherwise the file can be empty after a power cut, although it was renamed.
 		}
 
-		if (File.Exists(_stateFile) && !_stateFileIsCorrupt)
+		for (int attempt = 1; ; attempt++)
 		{
-			// A copy, so there is a state file at any moment.
-			File.Copy(_stateFile, _previousFile, overwrite: true);
+			try
+			{
+				if (File.Exists(_stateFile) && !_stateFileIsCorrupt)
+				{
+					// A copy, so there is a state file at any moment.
+					File.Copy(_stateFile, _previousFile, overwrite: true);
+				}
+
+				File.Move(_temporaryFile, _stateFile, overwrite: true);
+				break;
+			}
+			catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < MaxReplaceAttempts)
+			{
+				_logger.LogDebug(ex, "Bot state file {StateFile} could not be replaced (attempt {Attempt}); trying again.", _stateFile, attempt);
+				await Task.Delay(ReplaceRetryDelay);
+			}
 		}
 
-		File.Move(_temporaryFile, _stateFile, overwrite: true);
 		_stateFileIsCorrupt = false;
 	}
 

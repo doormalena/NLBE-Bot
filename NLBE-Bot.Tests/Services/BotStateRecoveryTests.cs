@@ -157,6 +157,28 @@ public class BotStateRecoveryTests
 		Assert.Contains("third", await ReadAsync(_previousFile)); // From then on, the previous version is kept as usual.
 	}
 
+	[TestMethod]
+	public async Task SaveAsync_TriesAgain_WhenAnotherProgramHasTheStateFileOpenForAMoment()
+	{
+		// Arrange.
+		await SaveTwoVersionsAsync();
+		BotState state = CreateState();
+		state.LastReportedDeploymentId = "third";
+		Task save;
+
+		// Act.
+		await using (new FileStream(_stateFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+		{
+			save = state.SaveAsync();
+			await Task.Delay(50, TestContext.CancellationToken);
+		}
+
+		await save;
+
+		// Assert.
+		Assert.Contains("third", await ReadAsync(_stateFile));
+	}
+
 	private BotState CreateState()
 	{
 		return new BotState(_loggerMock, _stateFile, autoSave: false);
