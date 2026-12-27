@@ -8,32 +8,32 @@ using NLBE_Bot.Models;
 public class TankCardTests
 {
 	[TestMethod]
-	public void ToEmbed_ShowsTheNameLinkDetailsAndPicture_WhenTheCardIsComplete()
+	public void ToAnnouncement_ShowsTheNameLinkDetailsTextAndPicture_WhenTheCardIsComplete()
 	{
 		// Arrange.
 		TankCard card = new("WZ-120", "https://tank.example/page", "https://tank.example/image.webp", "China \u00B7 Medium Tank");
 
 		// Act.
-		IDiscordEmbed embed = card.ToEmbed();
+		IDiscordEmbed embed = card.ToAnnouncement("\uD83C\uDF89", "Text");
 
 		// Assert.
-		Assert.AreEqual("WZ-120", embed.Title);
+		Assert.AreEqual("\uD83C\uDF89 Nieuw wekelijks event: de WZ-120!", embed.Title);
 		Assert.AreEqual("https://tank.example/page", embed.Inner.Url.ToString());
-		Assert.AreEqual("China \u00B7 Medium Tank", embed.Description);
+		Assert.AreEqual("China \u00B7 Medium Tank\nText", embed.Description);
 		Assert.AreEqual("https://tank.example/image.webp", embed.Thumbnail.Url.ToString());
 	}
 
 	[TestMethod]
-	public void ToEmbed_ShowsOnlyTheName_WhenTheTankIsUnknown()
+	public void ToAnnouncement_ShowsOnlyTheNameAndText_WhenTheTankIsUnknown()
 	{
 		// Act.
-		IDiscordEmbed embed = TankCard.Unknown("Tiger\\_I").ToEmbed();
+		IDiscordEmbed embed = TankCard.Unknown("Tiger\\_I").ToAnnouncement("\uD83C\uDF89", "Text");
 
 		// Assert.
-		Assert.AreEqual("Tiger_I", embed.Title);
+		Assert.AreEqual("\uD83C\uDF89 Nieuw wekelijks event: de Tiger_I!", embed.Title);
 		Assert.IsNull(embed.Inner.Url);
 		Assert.IsNull(embed.Thumbnail);
-		Assert.IsNull(embed.Description);
+		Assert.AreEqual("Text", embed.Description);
 	}
 
 	[TestMethod]

@@ -281,7 +281,7 @@ internal class WeeklyEventService(IUserService userService,
 	}
 
 	/// <summary>
-	/// One message in the General channel: a short text with what wins and where to go, and the tank card as an embed.
+	/// One message in the General channel: an embed with the tank card, who chose the tank, what wins and where to go.
 	/// </summary>
 	/// <returns>Whether the message was posted.</returns>
 	private async Task<bool> AnnounceAsync(IDiscordChannel generalChannel, string tank, string emoji, string introduction)
@@ -289,11 +289,10 @@ internal class WeeklyEventService(IUserService userService,
 		try
 		{
 			TankCard card = await GetCardOrUnknownAsync(tank);
-			string content = emoji + " Nieuw wekelijks event: de " + tank + "!\n" +
-							 introduction + "\n" +
-							 "De speler met de meeste damage in één battle wint en mag de tank van volgende week kiezen.\n" +
-							 GetChannelLinksText();
-			await generalChannel.SendMessageAsync(content, card.ToEmbed());
+			string text = introduction + "\n" +
+						  "De speler met de meeste damage in één battle wint en mag de tank van volgende week kiezen.\n" +
+						  GetChannelLinksText();
+			await generalChannel.SendMessageAsync(card.ToAnnouncement(emoji, text));
 			return true;
 		}
 		catch (Exception ex)

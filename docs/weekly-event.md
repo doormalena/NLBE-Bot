@@ -36,7 +36,7 @@ flowchart TD
 
 ## The tank card
 
-Both messages of an event (the one in General and the one in the weekly event channel) start with the same tank card, so members see at once what they have to play:
+Both messages of an event (the one in General and the one in the weekly event channel) start with the same tank card, so members see at once what they have to play (in General the name is part of the headline):
 
 | Part | Content | Source |
 |---|---|---|
@@ -59,17 +59,15 @@ A tank that is not known (not in the WotB vehicle list), without a picture or wi
 
 ## The announcement in General
 
-When a new event starts, the bot posts one message in the General channel: a short text and the tank card as an embed. The text depends on who chose the tank, and always says what wins and where to go. The channel names are clickable links (`<#id>`, from `ChannelIds:ReplayResults` and `ChannelIds:WeeklyEvent`); a link is left out when its channel is not configured.
+When a new event starts, the bot posts one message in the General channel: one embed (gold) with the headline, the tank card and a short text. The headline links to the BlitzKit page of the tank. The text depends on who chose the tank, and always says what wins and where to go. The channel names are clickable links (`<#id>`, from `ChannelIds:ReplayResults` and `ChannelIds:WeeklyEvent`); a link is left out when its channel is not configured.
 
-> 🎲 Nieuw wekelijks event: de WZ-120!
+> **🎲 Nieuw wekelijks event: de WZ-120!** (the title, with the picture of the tank on the right)
+> 🇨🇳 China · Medium Tank · Tier IX · Tech tree
 > De winnaar heeft niet op tijd een tank gekozen. Daarom heb ik zelf een tank gekozen.
 > De speler met de meeste damage in één battle wint en mag de tank van volgende week kiezen.
 > Stuur je replays in via #replay-results en volg de stand in #wekelijks-event. Veel succes! 💪
->
-> **WZ-120** (embed, with the picture of the tank on the right)
-> 🇨🇳 China · Medium Tank · Tier IX · Tech tree
 
-| Chosen by | Emoji | Second line |
+| Chosen by | Emoji | Line after the details line |
 |---|---|---|
 | The bot (random tank) | 🎲 | The reason from the table in [Nobody chooses](#nobody-chooses-the-random-tank), followed by `Daarom heb ik zelf een tank gekozen.` |
 | The winner (by private message) | 🎉 | `**<PlayerName>** heeft deze tank gekozen als winnaar van vorige week.` (the in-game name, kept with the winner in `botstate.json` as `WeeklyEventWinner.PlayerName`); `De winnaar van vorige week heeft deze tank gekozen.` when it is unknown (the winner was asked by an older version) |
@@ -276,7 +274,8 @@ When the deadline passes without a choice, or when there is nobody to ask, the b
 
 The bot posts the new event message in the weekly event channel and announces it in the General channel, with the tank card (see [The announcement in General](#the-announcement-in-general)):
 
-> 🎲 Nieuw wekelijks event: de <tank>!
+> **🎲 Nieuw wekelijks event: de <tank>!**
+> <details line>
 > <reason> Daarom heb ik zelf een tank gekozen.
 > De speler met de meeste damage in één battle wint en mag de tank van volgende week kiezen.
 > Stuur je replays in via #replay-results en volg de stand in #wekelijks-event. Veel succes! 💪
