@@ -6,7 +6,9 @@
 # (build provenance); the release verifies that before it publishes.
 #
 # There is no workflow-wide concurrency group: GitHub cancels a pending run
-# when a newer one queues, and that run's merge would then get no tag.
+# when a newer one queues, and that run's merge would then get no tag. Instead, the
+# release job has a group: a newer version that is ready for approval cancels
+# the older one that still waits; both are tagged by then.
 
 name: Release
 permissions:
@@ -155,6 +157,12 @@ jobs:
     runs-on: ubuntu-latest
     # Required reviewers on this environment must approve before the release is published.
     environment: release
+    # Only the newest version waits for approval: a newer release job cancels an older one, whether it waits or runs.
+    # Without cancel-in-progress a waiting job would block the newer ones instead. The ref keeps other runs, such as
+    # those of pull requests, out of the group of main.
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: write
 
