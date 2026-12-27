@@ -9,6 +9,8 @@ using NLBE_Bot.Services;
 using NSubstitute;
 using RichardSzalay.MockHttp;
 using System.Net;
+using System.Text.Json;
+using WorldOfTanksBlitzApi.Exceptions;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
@@ -268,6 +270,58 @@ public class AttachmentServiceTests
 	}
 
 	[TestMethod]
+	public async Task ReadReplayAsync_Refuses_WhenWotInspectorCannotReadTheReplay()
+	{
+		// Arrange.
+		RespondWith(Replay);
+		SetupReadFailure(new ReplayNotReadableException("Can't parse replay file"));
+
+		// Act.
+		ReplayRefusedException ex = await Assert.ThrowsExactlyAsync<ReplayRefusedException>(() => _service!.ReadReplayAsync(ReplaySource.OfFile(CreateAttachment()), _memberMock!, string.Empty));
+
+		// Assert.
+		Assert.StartsWith("WotInspector kan deze replay niet lezen", ex.Message);
+		VerifyRefusalLogged("WotInspector cannot read it");
+	}
+
+	private static IEnumerable<object[]> ReadFailures =>
+	[
+		[new InternalServerErrorException("WotInspector returned 503."), LogLevel.Warning],
+		[new HttpRequestException("Connection refused"), LogLevel.Warning],
+		[new HttpRequestException("Slow down", null, HttpStatusCode.TooManyRequests), LogLevel.Warning],
+		[new HttpRequestException("Bad gateway", null, HttpStatusCode.BadGateway), LogLevel.Warning],
+		[new IOException("Connection reset"), LogLevel.Warning],
+		[new HttpRequestException("Upload failed", null, HttpStatusCode.BadRequest), LogLevel.Error],
+		[new JsonException("Not the expected JSON"), LogLevel.Error],
+	];
+
+	[TestMethod]
+	[DynamicData(nameof(ReadFailures))]
+	public async Task ReadReplayAsync_LogsAndReturnsNull_WhenReadingFails(Exception failure, LogLevel expectedLevel)
+	{
+		// Arrange.
+		RespondWith(Replay);
+		SetupReadFailure(failure);
+
+		// Act.
+		WotInspectorBattle? result = await _service!.ReadReplayAsync(ReplaySource.OfFile(CreateAttachment()), _memberMock!, string.Empty);
+
+		// Assert.
+		Assert.IsNull(result);
+		_loggerMock!.Received(1).Log(
+			expectedLevel,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.StartsWith("Replay test.wotbreplay from player could not be read")),
+			failure,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	private void SetupReadFailure(Exception failure)
+	{
+		_battleRepositoryMock!.GetBattleAsync(Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<string>()).Returns(Task.FromException<WotInspectorBattle?>(failure));
+	}
+
+	[TestMethod]
 	public async Task ReadReplayAsync_ThrowsArgumentNullException_WhenAnArgumentIsNull()
 	{
 		// Act & Assert.
@@ -379,6 +433,26 @@ public class AttachmentServiceTests
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()! == $"Replay {LinkedReplayId} from player could not be read in time."),
 			timeout,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task ReadReplayAsync_LogsWarningAndReturnsNull_WhenWotInspectorIsDownForALinkedReplay()
+	{
+		// Arrange.
+		InternalServerErrorException outage = new("WotInspector replay returned 503.");
+		_battleRepositoryMock!.GetBattleByIdAsync(LinkedReplayId).Returns(Task.FromException<WotInspectorBattle?>(outage));
+
+		// Act.
+		WotInspectorBattle? result = await _service!.ReadReplayAsync(ReplaySource.OfLink(LinkedReplayId), _memberMock!, string.Empty);
+
+		// Assert.
+		Assert.IsNull(result);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()! == $"Replay {LinkedReplayId} from player could not be read: Discord or WotInspector is not available."),
+			outage,
 			Arg.Any<Func<object, Exception?, string>>());
 	}
 }

@@ -14,6 +14,7 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using WorldOfTanksBlitzApi.Exceptions;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
@@ -89,6 +90,22 @@ internal class AttachmentService(HttpClient httpClient, ILogger<AttachmentServic
 			_logger.LogWarning(ex, "Replay {FileName} from {Username} could not be read in time.", fileName, member.Username);
 			return null;
 		}
+		catch (ReplayNotReadableException)
+		{
+			throw Refuse(member, fileName, attachment?.FileSize, "WotInspector cannot read it",
+				"WotInspector kan deze replay niet lezen, dus ik kan er geen resultaat van tonen. Opnieuw posten helpt niet; probeer een andere replay.");
+		}
+		catch (Exception ex) when (IsOutage(ex))
+		{
+			_logger.LogWarning(ex, "Replay {FileName} from {Username} could not be read: Discord or WotInspector is not available.", fileName, member.Username);
+			return null;
+		}
+		catch (Exception ex) when (ex is not ReplayRefusedException)
+		{
+			// The member is always answered, whatever went wrong.
+			_logger.LogError(ex, "Replay {FileName} from {Username} could not be read.", fileName, member.Username);
+			return null;
+		}
 		finally
 		{
 			_reads.Release();
@@ -106,6 +123,15 @@ internal class AttachmentService(HttpClient httpClient, ILogger<AttachmentServic
 		}
 
 		return await _battleRepository.GetBattleAsync(fileName, content, title);
+	}
+
+	/// <summary>
+	/// Whether the site did not answer, or answered that it cannot handle requests now. Trying again later may work.
+	/// </summary>
+	private static bool IsOutage(Exception exception)
+	{
+		return exception is InternalServerErrorException or IOException or
+			HttpRequestException { StatusCode: null or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError };
 	}
 
 	/// <summary>

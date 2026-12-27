@@ -98,27 +98,6 @@ public class WotInspectorConnectionTests
 	}
 
 	[TestMethod]
-	public async Task UploadReplayAsync_ThrowsInvalidOperationException_OnMalformedJson()
-	{
-		// Arrange.
-		string malformedJson = "{ \"status\": \"ok\", \"data\": [ "; // Incomplete JSON
-
-		_mockHttp!.When($"{BaseUri}/{RelativeUrl}")
-			.Respond(req => new HttpResponseMessage(HttpStatusCode.BadRequest)
-			{
-				Content = new StringContent(malformedJson, Encoding.UTF8, "application/json")
-			});
-
-		// Act & Assert.
-		InvalidOperationException ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
-		{
-			await _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title");
-		});
-
-		Assert.AreEqual("Failed to parse API response.", ex.Message);
-	}
-
-	[TestMethod]
 	public async Task UploadReplayAsync_ThrowsHttpRequestException_OnValidationErrorJson()
 	{
 		// Arrange.
@@ -219,41 +198,59 @@ public class WotInspectorConnectionTests
 	}
 
 	[TestMethod]
-	public async Task UploadReplayAsync_LogsWarningAndKeepsInnerException_OnMalformedJson()
+	public async Task UploadReplayAsync_ThrowsReplayNotReadableException_WhenWotInspectorCannotReadTheReplay()
 	{
 		// Arrange.
-		_mockHttp!.When($"{BaseUri}/{RelativeUrl}").Respond(HttpStatusCode.BadRequest, "text/html", "<html>");
+		_mockHttp!.When($"{BaseUri}/{RelativeUrl}").Respond(HttpStatusCode.BadRequest, "application/json", "{\"detail\":\"Can't parse replay file\"}");
 
 		// Act.
-		InvalidOperationException ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
+		ReplayNotReadableException ex = await Assert.ThrowsExactlyAsync<ReplayNotReadableException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
 
 		// Assert.
-		Assert.IsNotNull(ex.InnerException);
+		Assert.Contains("Can't parse replay file", ex.Message);
 		_loggerMock!.Received(1).Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()! == "WotInspector returned a response that is not the expected JSON for replay file.wotbreplay: 400 <html>"),
-			Arg.Any<JsonException>(),
+			Arg.Is<object>(o => o!.ToString()! == "WotInspector rejected replay file.wotbreplay: 400 Bad Request.\ndetail: Can't parse replay file"),
+			null,
 			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
-	public async Task UploadReplayAsync_LogsWarningWithTruncatedContent_OnUnexpectedErrorJson()
+	[DataRow("<html>", "\n<html>", DisplayName = "Not JSON")]
+	[DataRow("", "", DisplayName = "Empty")]
+	[DataRow("[\"No\"]", "\n[\"No\"]", DisplayName = "Not an object")]
+	[DataRow("{\"code\":7,\"title\":[\"Too long.\",\"Not text.\"]}", "\ncode: 7\ntitle: Too long.; Not text.", DisplayName = "Other values")]
+	public async Task UploadReplayAsync_ThrowsHttpRequestExceptionWithTheStatus_OnAnyOtherErrorFormat(string body, string expectedErrors)
+	{
+		// Arrange.
+		_mockHttp!.When($"{BaseUri}/{RelativeUrl}").Respond(HttpStatusCode.BadRequest, "application/json", body);
+
+		// Act.
+		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
+
+		// Assert.
+		Assert.AreEqual(HttpStatusCode.BadRequest, ex.StatusCode);
+		Assert.AreEqual("Upload failed: 400 Bad Request" + expectedErrors, ex.Message);
+	}
+
+	[TestMethod]
+	public async Task UploadReplayAsync_LogsWarningWithTruncatedErrors_WhenAccessIsRefused()
 	{
 		// Arrange.
 		string body = "{\"detail\":\"" + new string('x', 300) + "\"}";
 		_mockHttp!.When($"{BaseUri}/{RelativeUrl}").Respond(HttpStatusCode.Forbidden, "application/json", body);
-		string expected = "WotInspector returned a response that is not the expected JSON for replay file.wotbreplay: 403 " + body[..200] + "…";
+		string expected = "WotInspector rejected replay file.wotbreplay: 403 Forbidden.\n" + ("detail: " + new string('x', 300))[..200] + "…";
 
 		// Act.
-		await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
+		await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _connection!.UploadReplayAsync(RelativeUrl, ExpectedFileName, ExpectedFileContent, "Title"));
 
 		// Assert.
 		_loggerMock!.Received(1).Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()! == expected),
-			Arg.Any<JsonException>(),
+			null,
 			Arg.Any<Func<object, Exception?, string>>());
 	}
 
