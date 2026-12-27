@@ -64,8 +64,12 @@ $stateFile = Join-Path $workFolder 'last-review.txt'
 $runFolder = Join-Path $workFolder ('runs\' + (Get-Date -Format 'yyyyMMdd-HHmm'))
 New-Item -ItemType Directory -Force $runFolder | Out-Null
 Start-Transcript -Path (Join-Path $runFolder 'transcript.txt') | Out-Null
+$consoleEncoding = [Console]::OutputEncoding
 
 try {
+	# Claude and gh write UTF-8; without this, Windows reads their output in the console's code page and garbles "×" and "é".
+	[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+
 	$now = [DateTimeOffset]::Now
 	$since = $now.AddDays(-1)
 	if (Test-Path $stateFile) {
@@ -205,5 +209,6 @@ Lines from source "Deploy" come from the server updater (tools/deploy): a refuse
 	Write-Information "Review finished: $summaryFile" -InformationAction Continue
 }
 finally {
+	[Console]::OutputEncoding = $consoleEncoding
 	Stop-Transcript | Out-Null
 }

@@ -379,6 +379,50 @@ Describe 'Review-NlbeLogs Claude run' {
 		$bodies | Should -Not -Match 'abc12'
 	}
 
+	It 'Keeps special characters in the open issues, the summary and the created issues, whatever the console encoding' {
+		# Arrange: only the output of a real program is decoded with the console encoding, so the stand-ins start one.
+		$special = '10× café …'
+		$pwsh = (Get-Process -Id $PID).Path
+		$emitter = Join-Path $folders.Work 'write-utf8.ps1'
+		Set-Content -Path $emitter -Value @'
+param([string] $Path)
+$bytes = [IO.File]::ReadAllBytes($Path)
+$output = [Console]::OpenStandardOutput()
+$output.Write($bytes, 0, $bytes.Length)
+$output.Flush()
+'@
+		$answerFile = Join-Path $folders.Work 'answer.txt'
+		Set-Content -Path $answerFile -Encoding utf8 -Value "Seen $special`n=== ISSUES ===`n[{""title"":""fix: $special"",""body"":""Logged $special""}]"
+		$claude = Join-Path $folders.Work 'utf8-claude.ps1'
+		Set-Content -Path $claude -Value "& '$pwsh' -NoProfile -File '$emitter' '$answerFile'"
+		$listFile = Join-Path $folders.Work 'list.txt'
+		Set-Content -Path $listFile -Encoding utf8 -Value "[{""title"":""$special""}]"
+		$gh = Join-Path $folders.Work 'utf8-gh.ps1'
+		Set-Content -Path $gh -Value @"
+Add-Content -Path '$callsFile' -Value (`$args -join '|')
+if (`$args[1] -eq 'list') { & '$pwsh' -NoProfile -File '$emitter' '$listFile' }
+"@
+		$original = [Console]::OutputEncoding
+
+		# Act.
+		try {
+			[Console]::OutputEncoding = [Text.Encoding]::Latin1
+			Invoke-Review $folders @{ Claude = $claude; Gh = $gh; DigestOnly = $false }
+			$encodingAfter = [Console]::OutputEncoding.WebName
+		}
+		finally {
+			[Console]::OutputEncoding = $original
+		}
+
+		# Assert.
+		$run = (Get-ChildItem (Join-Path $folders.Work 'runs') -Directory).FullName
+		foreach ($file in 'open-issues.json', 'summary.md', 'issue-body.md') {
+			(Get-Content (Join-Path $run $file) -Raw).Contains($special) | Should -BeTrue -Because "$file must keep the characters"
+		}
+		(Get-Content $callsFile -Raw).Contains("--title=fix: $special") | Should -BeTrue
+		$encodingAfter | Should -Be 'iso-8859-1'
+	}
+
 	It 'Fails and keeps the last review time when <Case>' -TestCases @(
 		@{ Case = 'Claude fails'; ExitCode = 3; Issues = "=== ISSUES ===`n[]"; FailOn = 'nothing'; Message = '*Claude exited with code 3*' }
 		@{ Case = 'the answer has no list of issues'; ExitCode = 0; Issues = 'Nothing.'; FailOn = 'nothing'; Message = '*no list of issues*' }
