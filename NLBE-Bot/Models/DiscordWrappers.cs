@@ -618,7 +618,8 @@ internal class DiscordEmbedWrapper(DiscordEmbed embed) : IDiscordEmbed
 
 	public DiscordEmbedImage Image => _embed.Image;
 
-	public IReadOnlyList<DiscordEmbedField> Fields => _embed.Fields;
+	// DSharpPlus has no list, instead of an empty one, when Discord sends an embed without fields.
+	public IReadOnlyList<DiscordEmbedField> Fields => _embed.Fields ?? [];
 
 	public DiscordEmbedThumbnail Thumbnail => _embed.Thumbnail;
 }
