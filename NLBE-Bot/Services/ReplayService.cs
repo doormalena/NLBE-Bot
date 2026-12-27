@@ -115,10 +115,11 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		}
 
 		string player = string.IsNullOrWhiteSpace(battle.PlayerName) ? UnknownPlayer : battle.PlayerName;
-		string name = InGameName.Format(accountClanInfo?.Clan?.Tag, player);
+		string? clanTag = accountClanInfo?.Clan?.Tag;
 		string playerPage = BlitzstarsLink.OfPlayer(battle.PlayerName);
-		string linkedName = playerPage.Length > 0 ? "[" + name + "](" + playerPage + ")" : name;
-		return linkedName + " `" + battle.DamageMade + "` damage" + Separator + "[" + ReplayLinkText + "](" + battle.DetailsUrl + ")";
+		// Discord shows the backslashes of an escaped text inside a link. A name with a page is a valid player name, so it needs no escaping.
+		string name = playerPage.Length > 0 ? "[" + InGameName.WithClanTag(clanTag, player) + "](" + playerPage + ")" : InGameName.Format(clanTag, player);
+		return name + " `" + battle.DamageMade + "` damage" + Separator + "[" + ReplayLinkText + "](" + battle.DetailsUrl + ")";
 	}
 
 	private async Task<List<EmbedField>> GetFields(WotInspectorBattle battle)
