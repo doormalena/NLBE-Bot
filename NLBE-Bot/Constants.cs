@@ -21,7 +21,6 @@ public static class Constants
 
 	public static readonly DiscordColor WEEKLY_EVENT_COLOR = DiscordColor.Gold;
 	public static readonly DiscordColor HOF_COLOR = DiscordColor.Blurple;
-	public static readonly DiscordColor BOT_COLOR = DiscordColor.Red;
 
 	public static string Version =>
 			Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion

@@ -111,9 +111,9 @@ public class HallOfFameServiceTests
 		_replayServiceMock.GetDescriptionForReplay(Arg.Any<IDiscordGuild>(), Arg.Any<WotInspectorBattle>(), Arg.Any<int>(), Arg.Any<string>()).Returns("description");
 		_messageServiceMock.SayReplayIsWorthy(default!, default!, default!, default, default!, default!).ReturnsForAnyArgs(_replyMessageMock);
 		_messageServiceMock.SayReplayNotWorthy(default!, default!, default!, default!).ReturnsForAnyArgs(_replyMessageMock);
-		_messageServiceMock.SaySomethingWentWrong(default!, default!, default!, default(string)!).ReturnsForAnyArgs(_replyMessageMock);
+		_messageServiceMock.SaySomethingWentWrong(default!, default!, default!, default(string)!, default).ReturnsForAnyArgs(_replyMessageMock);
 		_messageServiceMock.SayCannotBePlayedAt(default!, default!, default!, default!).ReturnsForAnyArgs(_replyMessageMock);
-		_messageServiceMock.SendMessage(default!, default, default!, default!).ReturnsForAnyArgs(_replyMessageMock);
+		_messageServiceMock.SendMessage(default!, default, default!, default!, default).ReturnsForAnyArgs(_replyMessageMock);
 		_messageServiceMock.CreateEmbed(default!, default!, default).ReturnsForAnyArgs(_replyMessageMock);
 		_messageServiceMock.CreateStandardEmbed(default!, default!, default).ReturnsForAnyArgs(call =>
 			CreateEmbed(call.ArgAt<string>(0), call.ArgAt<string>(1)));
@@ -179,7 +179,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		Assert.AreEqual("Replayobject was null.", result.Item1);
-		await _messageServiceMock.Received(1).SendMessage(Arg.Any<IDiscordChannel>(), Arg.Any<IDiscordMember>(), Arg.Any<string>(), Constants.REPLAY_NOT_READ_MESSAGE);
+		await _messageServiceMock.Received(1).SendMessage(Arg.Any<IDiscordChannel>(), Arg.Any<IDiscordMember>(), Arg.Any<string>(), Constants.REPLAY_NOT_READ_MESSAGE, MessageSeverity.Error);
 		Assert.IsNull(result.Item2);
 		_loggerMock.Received(1).Log(
 			LogLevel.Warning,
@@ -202,7 +202,7 @@ public class HallOfFameServiceTests
 		// Assert.
 		Assert.AreEqual("Deze replay is te groot.", result.Item1);
 		Assert.IsNull(result.Item2);
-		await _messageServiceMock.Received(1).SendMessage(_masteryReplaysChannelMock, _memberMock, Arg.Any<string>(), "Deze replay is te groot.");
+		await _messageServiceMock.Received(1).SendMessage(_masteryReplaysChannelMock, _memberMock, Arg.Any<string>(), "Deze replay is te groot.", MessageSeverity.Warning);
 	}
 
 	[TestMethod]
@@ -218,7 +218,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
-			Arg.Is<string>(s => s!.Contains("standaardbattles")));
+			Arg.Is<string>(s => s!.Contains("standaardbattles")), MessageSeverity.Warning);
 		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Title == "Resultaat"));
 		Assert.AreSame(_replyMessageMock, result.Item2);
 		AssertHallOfFameUnchanged();
@@ -276,7 +276,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
-			Arg.Is<string>(s => s!.Contains("NLBE-clanleden")));
+			Arg.Is<string>(s => s!.Contains("NLBE-clanleden")), MessageSeverity.Warning);
 		AssertHallOfFameUnchanged();
 	}
 
@@ -293,7 +293,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
-			Arg.Is<string>(s => s!.Contains("NLBE-clanleden")));
+			Arg.Is<string>(s => s!.Contains("NLBE-clanleden")), MessageSeverity.Warning);
 		AssertHallOfFameUnchanged();
 	}
 
@@ -515,8 +515,8 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
-			Arg.Is<string>(s => s!.Contains("tank van de replay")));
-		Assert.AreEqual("reply", result.Item1);
+			Arg.Is<string>(s => s!.Contains("tank van de replay")), MessageSeverity.Error);
+		Assert.AreEqual(HallOfFameService.RejectedResult, result.Item1);
 		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
 	}
 
@@ -534,7 +534,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		Assert.AreEqual("Bob", ReadModifiedHallOfFame(newTier8, 8).Single().Item2.Single().Speler);
-		await _messageServiceMock.DidNotReceiveWithAnyArgs().SaySomethingWentWrong(default!, default!, default!, default(string)!);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().SaySomethingWentWrong(default!, default!, default!, default(string)!, default);
 	}
 
 	[TestMethod]
@@ -633,7 +633,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
-			Arg.Is<string>(s => s!.Contains("kon niet gevonden worden")));
+			Arg.Is<string>(s => s!.Contains("kon niet gevonden worden")), MessageSeverity.Error);
 	}
 
 	[TestMethod]
@@ -650,7 +650,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await tierMessage.DidNotReceiveWithAnyArgs().ModifyAsync(default(IDiscordEmbed)!);
-		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", "**Het bericht van de tier van de replay kon niet gevonden worden! De bot probeert het later nog een keer.**");
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", "**Het bericht van de tier van de replay kon niet gevonden worden! De bot probeert het later nog een keer.**", MessageSeverity.Error);
 		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(v => v.ToString()!.Contains("nlbe migratehof")), null, Arg.Any<Func<object, Exception?, string>>());
 	}
 
@@ -1072,7 +1072,7 @@ public class HallOfFameServiceTests
 		await HandleAsync();
 
 		// Assert.
-		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", Arg.Is<string>(s => s!.Contains("kon niet aangepast worden")));
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", Arg.Is<string>(s => s!.Contains("kon niet aangepast worden")), MessageSeverity.Error);
 		await _messageServiceMock.DidNotReceiveWithAnyArgs().SayReplayIsWorthy(default!, default!, default!, default, default!, default!);
 	}
 
@@ -1110,7 +1110,7 @@ public class HallOfFameServiceTests
 		await _service.Handle(string.Empty, _attachmentMock, _masteryReplaysChannelMock, _guildMock, _memberMock, retried);
 
 		// Assert.
-		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", "**De Hall Of Fame kon niet aangepast worden! Vraag een moderator om hulp of plaats de replay later opnieuw.**");
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", "**De Hall Of Fame kon niet aangepast worden! Vraag een moderator om hulp of plaats de replay later opnieuw.**", MessageSeverity.Error);
 	}
 
 	[TestMethod]
@@ -1126,7 +1126,7 @@ public class HallOfFameServiceTests
 		await HandleAsync();
 
 		// Assert.
-		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", "**De Hall Of Fame kon niet aangepast worden! De bot probeert het later nog een keer.**");
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", "**De Hall Of Fame kon niet aangepast worden! De bot probeert het later nog een keer.**", MessageSeverity.Error);
 	}
 
 	[TestMethod]

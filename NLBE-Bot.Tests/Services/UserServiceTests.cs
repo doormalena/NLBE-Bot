@@ -20,7 +20,7 @@ using WorldOfTanksBlitzApi.Models;
 [TestClass]
 public class UserServiceTests
 {
-	private static readonly string[] AllAccountFieldNames = ["Gebruikersnaam", "Clan", "Rol", "Clan gejoined op", "SpelerID", "Rating (WR)", "Winrate", "Gem. damage", "Battles"];
+	private static readonly string[] AllAccountFieldNames = ["Gebruikersnaam", "Clan", "Rol", "Clan gejoined op", "SpelerID", "Rating (WR)", "Winrate", "Gem. damage", "Battles", "BlitzStars"];
 	private static readonly string[] EscapedChoiceNames = ["Test_one", "TestTwo"];
 	private static readonly string[] SixPlayerNames = ["Anna", "Bob", "Carl", "Dirk", "Eva", "Fred"];
 	private static readonly string[] SixMemberNames = ["Anna#0001", "Bob#0002", "Carl#0003", "Dirk#0004", "Eva#0005", "Fred#0006"];
@@ -29,7 +29,7 @@ public class UserServiceTests
 	private static readonly string[] LetterRangeLabels = ["A - B", "C - D", "E - F"];
 	private static readonly string[] SingleLetterLabels = ["A", "B"];
 	private static readonly string[] RecencyLabels = ["Recentst", "minder recent", "minst recent"];
-	private static readonly string[] BasicAccountFieldNames = ["Gebruikersnaam", "SpelerID"];
+	private static readonly string[] BasicAccountFieldNames = ["Gebruikersnaam", "SpelerID", "BlitzStars"];
 
 	private IMessageService? _messageServiceMock;
 	private ILogger<UserService>? _loggerMock;
@@ -865,7 +865,7 @@ public class UserServiceTests
 
 		// Assert.
 		Assert.IsNull(result);
-		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "Guild", "**Gebruiker (**`Test`**) kon niet gevonden worden!**");
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock, "Guild", "**Gebruiker (**`Test`**) kon niet gevonden worden!**", MessageSeverity.Warning);
 		_loggerMock!.Received(1).Log(LogLevel.Information, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString() == "Player search for Test ended without a player: the search returned nothing."), null, Arg.Any<Func<object, Exception?, string>>());
 	}
 
@@ -965,7 +965,7 @@ public class UserServiceTests
 
 		// Assert.
 		Assert.IsNull(result);
-		await _messageServiceMock.Received(1).SendMessage(_channelMock!, _memberMock, "Guild", "**Gebruiker (**`Test`**) kon niet gevonden worden!**");
+		await _messageServiceMock.Received(1).SendMessage(_channelMock!, _memberMock, "Guild", "**Gebruiker (**`Test`**) kon niet gevonden worden!**", MessageSeverity.Warning);
 		await _accountsRepositoryMock.DidNotReceiveWithAnyArgs().GetByIdAsync(default);
 		_loggerMock!.Received(1).Log(LogLevel.Information, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString() == "Player search for Test ended without a player: 2 result(s), chosen index -1."), null, Arg.Any<Func<object, Exception?, string>>());
 	}

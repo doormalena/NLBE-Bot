@@ -45,7 +45,7 @@ public class MemberReportTests
 		EmbedOptions embed = embeds[0];
 		Assert.AreEqual("Bijnamen zonder WoTB-speler (2)", embed.Title);
 		Assert.AreEqual("Uitleg", embed.Description);
-		Assert.AreEqual(DiscordColor.Orange.Value, embed.Color.Value);
+		Assert.AreEqual(MessageSeverity.Warning, embed.Severity);
 		Assert.AreEqual("Dagelijkse bijnaamcontrole · 20-12-2026 00:00", embed.Footer);
 		CollectionAssert.AreEqual(new[] { "Lid", "Bijnaam", "Privébericht" }, embed.Fields.Select(field => field.Name).ToArray());
 		CollectionAssert.AreEqual(new[] { "<@1>\n<@2>", "Player1\n" + MemberReport.EmptyCell, "verstuurd\nniet verstuurd" }, embed.Fields.Select(field => field.Value).ToArray());
@@ -58,7 +58,7 @@ public class MemberReportTests
 		// Arrange.
 		MemberReport report = new("Titel", "Uitleg", ["Lid", "Bijnaam"])
 		{
-			Color = MemberReport.InformationColor
+			Severity = MessageSeverity.Information
 		};
 		string longCell = new('x', 300);
 
@@ -75,7 +75,7 @@ public class MemberReportTests
 		Assert.AreEqual("Titel (7)", embeds[0].Title);
 		Assert.AreEqual("Titel (7, vervolg)", embeds[1].Title);
 		Assert.AreEqual(string.Empty, embeds[1].Description);
-		Assert.AreEqual(DiscordColor.Gray.Value, embeds[2].Color.Value);
+		Assert.AreEqual(MessageSeverity.Information, embeds[2].Severity);
 		Assert.IsTrue(embeds.SelectMany(embed => embed.Fields).All(field => field.Value.Length <= MemberReport.MaxFieldLength));
 		Assert.AreEqual(7, embeds.Sum(embed => embed.Fields[0].Value.Split('\n').Length));
 		Assert.IsTrue(embeds.All(embed => embed.Fields[0].Value.Split('\n').Length == embed.Fields[1].Value.Split('\n').Length));

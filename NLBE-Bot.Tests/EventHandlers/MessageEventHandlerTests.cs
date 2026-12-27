@@ -438,10 +438,10 @@ public class MessageEventHandlerTests
 
 		// Assert
 		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("niet gelukt") && s.Contains("moderator")));
-		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Title == "Wekelijks event niet geplaatst: Panther" &&
+		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Title == "⚠️ Wekelijks event niet geplaatst: Panther" &&
 																					 e.Description.Contains("gekozen door **PlayerOne**") &&
 																					 e.Description.Contains(Constants.Prefix + "weekly Panther") &&
-																					 e.Inner.Color.Value.Value == MemberReport.WarningColor.Value));
+																					 e.Inner.Color.Value.Value == MessageStyle.WarningColor.Value));
 		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().AnnounceNewWeeklyEventAsync(default!, default!, default, default);
 		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), null, Arg.Any<Func<object, Exception?, string>>());
 		Assert.IsNull(botState.WeeklyEventWinner);
@@ -1092,7 +1092,7 @@ public class MessageEventHandlerTests
 		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, Substitute.For<IDiscordUser>(), rules.Emoji);
 
 		// Assert.
-		await _generalChannelMock.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith("<@123>,")));
+		await _generalChannelMock.Received(1).SendMessageAsync("<@123>", EmbedArg.Contains(MessageSeverity.Information, "Welkom"));
 	}
 
 	[TestMethod]
@@ -1110,7 +1110,7 @@ public class MessageEventHandlerTests
 		// Assert.
 		await rules.Message.Received(1).DeleteReactionAsync(rules.Emoji, rules.User);
 		await rules.Member.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
-		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
+		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
 		_loggerMock.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
@@ -1134,7 +1134,7 @@ public class MessageEventHandlerTests
 		// Assert.
 		await rules.Message.Received(1).DeleteReactionAsync(rules.Emoji, rules.User);
 		await rules.Member.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
-		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
+		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
 		_loggerMock.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
@@ -1167,7 +1167,7 @@ public class MessageEventHandlerTests
 		// Assert.
 		await rules.Message.Received(1).DeleteReactionAsync(rules.Emoji, rules.User);
 		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
-		await _generalChannelMock.Received(1).SendMessageAsync(Arg.Is<string>(s => s.Contains("welkom op de NLBE discord server")));
+		await _generalChannelMock.Received(1).SendMessageAsync(Arg.Any<string>(), EmbedArg.Contains(MessageSeverity.Information, "Welkom op de NLBE discord server"));
 		await rules.Message.DidNotReceive().GetReactionsAsync(otherEmoji);
 		_loggerMock.Received(1).Log(
 			LogLevel.Information,
@@ -1195,7 +1195,7 @@ public class MessageEventHandlerTests
 		// Assert.
 		await rules.Message.Received(1).DeleteReactionAsync(rules.Emoji, rules.User);
 		await rules.Member.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
-		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
+		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
 		_loggerMock.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
@@ -1818,7 +1818,7 @@ public class MessageEventHandlerTests
 		await msg.Received(1).DeleteReactionsEmojiAsync(inProgressEmoji);
 		await msg.Received(1).CreateReactionAsync(errorEmoji);
 		await _messageServiceMock.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!, default);
-		await _messageServiceMock.Received(1).SendMessage(_replayChannelMock, Arg.Any<IDiscordMember>(), Arg.Any<string>(), Constants.REPLAY_NOT_READ_MESSAGE);
+		await _messageServiceMock.Received(1).SendMessage(_replayChannelMock, Arg.Any<IDiscordMember>(), Arg.Any<string>(), Constants.REPLAY_NOT_READ_MESSAGE, MessageSeverity.Error);
 	}
 
 	[TestMethod]
@@ -1836,7 +1836,7 @@ public class MessageEventHandlerTests
 		await _handler.HandleMessageCreated(_guildMock, _replayChannelMock, msg, author);
 
 		// Assert
-		await _messageServiceMock.Received(1).SendMessage(_replayChannelMock, Arg.Any<IDiscordMember>(), Arg.Any<string>(), "Dit bestand is geen geldige replay van World of Tanks Blitz.");
+		await _messageServiceMock.Received(1).SendMessage(_replayChannelMock, Arg.Any<IDiscordMember>(), Arg.Any<string>(), "Dit bestand is geen geldige replay van World of Tanks Blitz.", MessageSeverity.Warning);
 		await msg.Received(1).CreateReactionAsync(errorEmoji);
 		await _messageServiceMock.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!, default);
 	}

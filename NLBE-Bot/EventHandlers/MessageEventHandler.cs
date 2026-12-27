@@ -240,7 +240,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		catch (ReplayRefusedException ex)
 		{
 			// Logged by the attachment service; the member is told why.
-			await _messageService.SendMessage(channel, member, guild.Name, ex.Message);
+			await _messageService.SendMessage(channel, member, guild.Name, ex.Message, MessageSeverity.Warning);
 			await MarkReplayFailedAsync(message);
 			return;
 		}
@@ -248,7 +248,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		if (battle == null)
 		{
 			_logger.LogWarning("Replay from {Username} could not be read (WotInspector returned no battle).", member.Username);
-			await _messageService.SendMessage(channel, member, guild.Name, Constants.REPLAY_NOT_READ_MESSAGE);
+			await _messageService.SendMessage(channel, member, guild.Name, Constants.REPLAY_NOT_READ_MESSAGE, MessageSeverity.Error);
 			await MarkReplayFailedAsync(message);
 			return;
 		}
@@ -650,7 +650,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		else if (hadRulesNotReadrole || member.Roles == null || member.Roles.Any())
 		{
 			await member.GrantRoleAsync(membersRole);
-			await generalChannel.SendMessageAsync($"{member.Mention}, welkom op de NLBE discord server. Good luck, have fun!");
+			await generalChannel.SendMessageAsync(member.Mention, MessageStyle.CreateEmbed(MessageSeverity.Information, "Welkom op de NLBE discord server. Good luck, have fun!"));
 			_logger.LogInformation("Gave {Username} the Members role and welcomed them in {ChannelName}.", member.Username, generalChannel.Name);
 			await SetNicknameWhenClanTagIsMissingAsync(member);
 		}
