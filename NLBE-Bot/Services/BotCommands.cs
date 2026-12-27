@@ -1815,7 +1815,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 				_logger.LogInformation("Resetting the Hall of Fame: found {TierMessageCount} existing tier message(s).", tiersFound.Count);
 
-				if (await _hallOfFameService.CreateOrCleanHOFMessages(hallOfFameChannel, tiersFound))
+				if (await _hallOfFameService.CreateOrCleanHOFMessages(hallOfFameChannel))
 				{
 					_logger.LogInformation("Hall of Fame reset.");
 					await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**De Hall Of Fame is gereset!**");
@@ -1843,34 +1843,13 @@ internal class BotCommands(IDiscordClient discordClient,
 	{
 		try
 		{
-			List<Tuple<int, IDiscordMessage>> tiersFound = [];
-			IReadOnlyList<IDiscordMessage> messages = await hallOfFameChannel.GetMessagesAsync(100);
-
-			foreach (IDiscordMessage message in messages.Where(message => !message.Pinned && message.Embeds != null && message.Embeds.Count > 0))
-			{
-				int tier = GetHofTier(message);
-
-				if (tier > 0)
-				{
-					tiersFound.Add(new Tuple<int, IDiscordMessage>(tier, message));
-				}
-			}
-
-			return tiersFound;
+			return await _hallOfFameService.FindTierMessages(hallOfFameChannel);
 		}
 		catch (Exception ex)
 		{
 			_logger.LogError(ex, "Error while getting the Hall Of Fame messages.");
 			return null;
 		}
-	}
-
-	/// <summary>
-	/// The tier in the title of one of the embeds, or 0 when the message is not a tier message.
-	/// </summary>
-	private int GetHofTier(IDiscordMessage message)
-	{
-		return message.Embeds.Select(embed => TierText.ReadTitle(embed.Title, _discordMessageUtils)).FirstOrDefault(tier => tier > 0);
 	}
 
 	[Command("MigrateHOF")]
@@ -2009,25 +1988,14 @@ internal class BotCommands(IDiscordClient discordClient,
 			naam = naam.Replace(Constants.UNDERSCORE_REPLACEMENT_CHAR, '_');
 			naam = naam.Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
 
-			bool foundAtLeastOnce = await ForEachHofTierMessage(hallOfFameChannel, async (tier, message, tupleList) =>
+			List<int> changedTiers = await _hallOfFameService.RemovePlayer(hallOfFameChannel, naam);
+			bool foundAtLeastOnce = changedTiers.Count > 0;
+
+			foreach (int tier in changedTiers)
 			{
-				if (tupleList == null)
-				{
-					return false;
-				}
-
-				(List<Tuple<string, List<TankHof>>> remaining, bool removed) = RemovePlayerFromHofList(tupleList, naam);
-
-				if (!removed)
-				{
-					return false;
-				}
-
-				await _hallOfFameService.EditHOFMessage(message, remaining);
 				_logger.LogInformation("Removed {PlayerName} from the tier {Tier} Hall of Fame.", naam, tier);
 				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + naam + " werd verwijderd uit tier " + TierText.ToRoman(tier) + "**");
-				return true;
-			});
+			}
 
 			if (!foundAtLeastOnce)
 			{
@@ -2036,49 +2004,6 @@ internal class BotCommands(IDiscordClient discordClient,
 			}
 			await ConfirmOutcome(ctx, foundAtLeastOnce);
 		});
-	}
-
-	/// <summary>
-	/// Reads the messages of the Hall of Fame channel once and calls <paramref name="handle"/> for every message of every tier.
-	/// </summary>
-	/// <returns><c>true</c> when <paramref name="handle"/> returned <c>true</c> for at least one message.</returns>
-	private async Task<bool> ForEachHofTierMessage(IDiscordChannel hallOfFameChannel, Func<int, IDiscordMessage, List<Tuple<string, List<TankHof>>>, Task<bool>> handle)
-	{
-		bool handled = false;
-		IReadOnlyList<IDiscordMessage> messages = await hallOfFameChannel.GetMessagesAsync(100);
-
-		for (int tier = 1; tier <= 10; tier++)
-		{
-			foreach (IDiscordMessage message in _hallOfFameService.GetTierMessages(tier, messages))
-			{
-				List<Tuple<string, List<TankHof>>> tupleList = _hallOfFameService.ConvertHOFMessageToTupleListAsync(message, tier);
-				handled |= await handle(tier, message, tupleList);
-			}
-		}
-
-		return handled;
-	}
-
-	/// <summary>
-	/// Removes the places of a player from a tier. A tank without places left is removed as well.
-	/// </summary>
-	private static (List<Tuple<string, List<TankHof>>> Remaining, bool Removed) RemovePlayerFromHofList(List<Tuple<string, List<TankHof>>> tupleList, string playerName)
-	{
-		bool removed = false;
-		List<Tuple<string, List<TankHof>>> remaining = [];
-
-		foreach (List<TankHof> tankPlaces in tupleList.Where(tuple => tuple.Item2 != null).Select(tuple => tuple.Item2))
-		{
-			List<TankHof> kept = [.. tankPlaces.Where(place => !place.Speler.Equals(playerName))];
-			removed |= kept.Count < tankPlaces.Count;
-
-			if (kept.Count > 0)
-			{
-				remaining.Add(new Tuple<string, List<TankHof>>(kept[0].Tank, kept));
-			}
-		}
-
-		return (remaining, removed);
 	}
 
 	[Command("RenamePlayerHOF")]
@@ -2107,21 +2032,14 @@ internal class BotCommands(IDiscordClient discordClient,
 			oldName = oldName.Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
 			niewe_naam = niewe_naam.Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
 
-			bool foundAtLeastOnce = await ForEachHofTierMessage(hallOfFameChannel, async (tier, message, tupleList) =>
+			List<int> changedTiers = await _hallOfFameService.RenamePlayer(hallOfFameChannel, oldName, niewe_naam);
+			bool foundAtLeastOnce = changedTiers.Count > 0;
+
+			foreach (int tier in changedTiers)
 			{
-				List<TankHof> places = [.. tupleList.Where(tuple => tuple.Item2 != null).SelectMany(tuple => tuple.Item2).Where(place => place.Speler.Equals(oldName))];
-
-				if (places.Count == 0)
-				{
-					return false;
-				}
-
-				places.ForEach(place => place.Speler = niewe_naam);
-				await _hallOfFameService.EditHOFMessage(message, tupleList);
 				_logger.LogInformation("Renamed {OldName} to {NewName} in the tier {Tier} Hall of Fame.", oldName, niewe_naam, tier);
 				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + oldName + " werd veranderd naar " + niewe_naam + " in tier " + TierText.ToRoman(tier) + "**");
-				return true;
-			});
+			}
 
 			if (!foundAtLeastOnce)
 			{

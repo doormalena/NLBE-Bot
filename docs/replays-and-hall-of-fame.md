@@ -139,6 +139,7 @@ The rules in short:
 - **Order:** by damage, highest first. With equal damage, the entry that was added last comes first. A player can hold more than one position in the same tank.
 - **Replacing a result:** when a tank has 3 entries, a new replay only gets in with more damage than the lowest entry (equal damage is not enough). It then replaces the lowest entry, whoever that belongs to. The entries below move up or down accordingly.
 - **Duplicates:** a replay is recognized by its WotInspector ID, so posting the same replay again changes nothing.
+- **At the same time:** changes are applied one at a time, also those of the commands below, so replays that come in together don't overwrite each other.
 
 The result of a replay that got a position is posted as a reply to the upload, titled `Hoera! :trophy:`, with the text `Je replay staat op **plaats 2** in de Hall Of Fame van de <tank>!` followed by the usual result lines (including `Hall of Fame position`). A replay that was not good enough gets the title `Helaas...` and the text `De statistieken van deze replay waren onvoldoende om in de Hall Of Fame te komen te staan!`.
 
