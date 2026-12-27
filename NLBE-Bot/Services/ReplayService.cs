@@ -18,7 +18,8 @@ internal class ReplayService(ILogger<ReplayService> logger,
 							 IVehiclesRepository vehiclesRepository,
 							 IClansRepository clanRepository,
 							 IMapService mapService,
-							 IAttachmentService attachmentService) : IReplayService
+							 IAttachmentService attachmentService,
+							 TimeProvider timeProvider) : IReplayService
 {
 	internal const string DefaultLinkText = "Bekijk de replay op WotInspector";
 
@@ -29,6 +30,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	private readonly IClansRepository _clanRepository = clanRepository ?? throw new ArgumentNullException(nameof(clanRepository));
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 	private readonly IAttachmentService _attachmentService = attachmentService ?? throw new ArgumentNullException(nameof(attachmentService));
+	private readonly TimeProvider _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
 
 	// The achievements do not change while the bot runs, so they are loaded once (again when loading failed).
 	private Dictionary<string, WotbAchievement>? _achievements;
@@ -103,7 +105,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		sb.AppendLine(GetInfoInFormat("Type", battle.BattleTypeAsString));
 		sb.AppendLine(GetInfoInFormat("Mode", battle.RoomTypeAsString));
 		sb.AppendLine(GetInfoInFormat("Result", battle.BattleResultAsString));
-		sb.AppendLine(GetInfoInFormat("Start Time", battle.BattleStartTime.ToString("dd-MM-yyyy HH:mm:ss")));
+		sb.AppendLine(GetInfoInFormat("Start Time", TimeZoneInfo.ConvertTime(battle.BattleStartTime, _timeProvider.LocalTimeZone).ToString("dd-MM-yyyy HH:mm:ss")));
 
 		if (position > 0)
 		{

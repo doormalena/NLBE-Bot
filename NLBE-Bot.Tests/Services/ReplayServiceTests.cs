@@ -5,6 +5,7 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Services;
 using NSubstitute;
 using NSubstitute.ReceivedExtensions;
+using System.Globalization;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
@@ -42,7 +43,8 @@ public class ReplayServiceTests
 			_vehiclesRepositoryMock,
 			_clansRepositoryMock,
 			_mapServiceMock,
-			_discordAttachmentServiceMock
+			_discordAttachmentServiceMock,
+			new FixedTimeProvider(DateTimeOffset.UnixEpoch)
 		);
 		int vehicleId = 12345;
 		_battle = new()
@@ -50,7 +52,7 @@ public class ReplayServiceTests
 			Title = "Test Battle",
 			DetailsUrl = "http://example.com/replay.wotbreplay",
 			Protagonist = 12345,
-			BattleStartTime = new DateTime(2025, 9, 17, 12, 0, 0, DateTimeKind.Local),
+			BattleStartTime = new DateTime(2025, 9, 17, 12, 0, 0, DateTimeKind.Utc),
 			VehicleDescr = vehicleId,
 			PlayersData =
 			[
@@ -82,6 +84,21 @@ public class ReplayServiceTests
 		Assert.Contains("Weekly Event Info", result);
 		Assert.Contains("Link:", result);
 		Assert.Contains("2025", result);
+	}
+
+	[TestMethod]
+	[DataRow("2025-09-17T12:00:05Z", "17-09-2025 14:00:05", DisplayName = "Same day")]
+	[DataRow("2025-12-31T22:30:00Z", "01-01-2026 00:30:00", DisplayName = "Next day in local time")]
+	public async Task GetDescriptionForReplay_ShowsTheStartTimeInLocalTime_WhenItIsInUtc(string startTimeUtc, string expected)
+	{
+		// Arrange. The local time zone of the test clock is UTC+2, whatever the time zone of this computer is.
+		_battle!.BattleStartTime = DateTimeOffset.Parse(startTimeUtc, CultureInfo.InvariantCulture).UtcDateTime;
+
+		// Act.
+		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle, 1);
+
+		// Assert.
+		Assert.Contains(expected, result);
 	}
 
 	[TestMethod]
