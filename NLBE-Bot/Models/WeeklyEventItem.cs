@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using WorldOfTanksBlitzApi.Tools;
 
 public class WeeklyEventItem
 {
@@ -47,9 +48,11 @@ public class WeeklyEventItem
 		get; set;
 	} = string.Empty;
 
+	// Without the query, also for the links read back from a message of an older version.
 	public string Url
 	{
-		get; set;
+		get;
+		set => field = ReplayLink.WithoutQuery(value);
 	} = string.Empty;
 
 	public WeeklyEventType WeeklyEventType

@@ -15,12 +15,17 @@ internal class WeeklyEvent
 	internal const int TopSize = 10;
 
 	// A field value holds at most 1024 characters, so the top 10 is split over two fields.
+	private const int MaxFieldValueLength = 1024;
 	private const int TopLinesPerField = 5;
 	private const string DATETIME_FORMAT = "dddd d MMMM HH:mm";
 	private const string TopFieldPrefix = "\uD83C\uDFC6 Top 10";
 	private const string TopFieldName = TopFieldPrefix + " meeste damage";
 	private const string TopContinuationFieldName = TopFieldPrefix + " (vervolg)";
-	private const string RecordsFieldName = "\uD83C\uDF96\uFE0F Records (voor de eer)";
+	private const string RecordsFieldPrefix = "\uD83C\uDF96\uFE0F Records";
+	private const string RecordsFieldName = RecordsFieldPrefix + " (voor de eer)";
+
+	// A zero width space: Discord wants a name for every field, and shows this one as no heading.
+	private const string NoFieldName = "\u200B";
 	private const string RecordSeparator = " \u00B7 ";
 	private const string DatesLinePrefix = "Van ";
 
@@ -115,9 +120,12 @@ internal class WeeklyEvent
 			newDiscEmbedBuilder.AddField(start == 0 ? TopFieldName : TopContinuationFieldName, value, false);
 		}
 
-		if (records.Count > 0)
+		string fieldName = RecordsFieldName;
+
+		foreach (string value in GenerateRecordFieldValues(records))
 		{
-			newDiscEmbedBuilder.AddField(RecordsFieldName, string.Join(RecordSeparator, records.Select(item => item.GenerateRecordText())), false);
+			newDiscEmbedBuilder.AddField(fieldName, value, false);
+			fieldName = NoFieldName;
 		}
 
 		return new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
@@ -165,6 +173,28 @@ internal class WeeklyEvent
 		int daysSinceMonday = ((int) utc.DayOfWeek - (int) DayOfWeek.Monday + 7) % 7;
 		DateTime reset = DateTime.SpecifyKind(utc.Date.AddDays(-daysSinceMonday).Add(WeeklyResetTimeOfDayUtc), DateTimeKind.Utc);
 		return reset > utc ? reset.AddDays(-7) : reset;
+	}
+
+	/// <summary>
+	/// The records as one text, or as more when they do not fit in one field.
+	/// </summary>
+	private static List<string> GenerateRecordFieldValues(List<WeeklyEventItem> records)
+	{
+		List<string> values = [];
+
+		foreach (string record in records.Select(item => item.GenerateRecordText()))
+		{
+			if (values.Count > 0 && values[^1].Length + RecordSeparator.Length + record.Length <= MaxFieldValueLength)
+			{
+				values[^1] += RecordSeparator + record;
+			}
+			else
+			{
+				values.Add(record);
+			}
+		}
+
+		return values;
 	}
 
 	private string GenerateDescription()
@@ -222,7 +252,7 @@ internal class WeeklyEvent
 			}
 		}
 
-		if (field.Name == RecordsFieldName)
+		if (field.Name == NoFieldName || field.Name.StartsWith(RecordsFieldPrefix, StringComparison.Ordinal))
 		{
 			foreach (string record in field.Value.Split(RecordSeparator))
 			{

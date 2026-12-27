@@ -214,7 +214,125 @@ public class WeeklyEventTests
 		Assert.AreEqual("Player2", weeklyEvent.TopDamage[^1].Player);
 	}
 
+	[TestMethod]
+	public void GenerateEmbed_FitsInTheFields_WhenEveryPlaceAndRecordIsTakenWithRealLinks()
+	{
+		// Arrange: links as WotInspector returns them and the longest player name the game allows.
+		WeeklyEvent original = new("AMX 50 B", AllItems());
+
+		for (int i = 0; i < WeeklyEvent.TopSize; i++)
+		{
+			original.UpdateTopDamage(4242 + i, LongPlayer(i), RealLink(i));
+		}
+
+		SetAllRecords(original, RealLink);
+
+		// Act.
+		WeeklyEvent read = new(MessageOf(original.GenerateEmbed()));
+
+		// Assert: nothing is lost when the message is read back.
+		Assert.HasCount(WeeklyEvent.TopSize, read.TopDamage);
+
+		foreach (WeeklyEventType type in RecordTypes)
+		{
+			Assert.AreEqual(100000 + (int) type, read.WeeklyEventItems[(int) type].Value, type.ToString());
+			Assert.AreEqual(LongPlayer((int) type), read.WeeklyEventItems[(int) type].Player, type.ToString());
+		}
+	}
+
+	[TestMethod]
+	public void GenerateEmbed_ShowsTheRecordsUnderOneHeading_WhenEveryCategoryHasOne()
+	{
+		// Arrange.
+		WeeklyEvent weeklyEvent = new("WZ-120", AllItems());
+		SetAllRecords(weeklyEvent, RealLink);
+
+		// Act.
+		IDiscordEmbed embed = weeklyEvent.GenerateEmbed();
+
+		// Assert.
+		Assert.HasCount(1, embed.Fields);
+		Assert.AreEqual("\uD83C\uDF96\uFE0F Records (voor de eer)", embed.Fields[0].Name);
+		Assert.HasCount(6, embed.Fields[0].Value.Split(" \u00B7 "));
+	}
+
+	[TestMethod]
+	public void GenerateEmbed_ContinuesTheRecordsWithoutAHeading_WhenTheyDoNotFitInOneField()
+	{
+		// Arrange: links that are long without a query.
+		WeeklyEvent original = new("WZ-120", AllItems());
+		SetAllRecords(original, number => "https://replays.wotinspector.com/" + new string('a', 200) + number);
+
+		// Act.
+		IDiscordEmbed embed = original.GenerateEmbed();
+		WeeklyEvent read = new(MessageOf(embed));
+
+		// Assert.
+		Assert.HasCount(2, embed.Fields);
+		Assert.AreEqual("\u200B", embed.Fields[1].Name);
+		Assert.IsTrue(RecordTypes.All(type => read.WeeklyEventItems[(int) type].Value == 100000 + (int) type));
+	}
+
+	[TestMethod]
+	public void Constructor_ReadsAllRecords_WhenPostedUnderTwoHeadings()
+	{
+		// Arrange.
+		DiscordEmbedBuilder builder = new() { Title = "Leo", Description = "Van maandag 21 december 13:00 tot maandag 28 december 13:00." };
+		builder.AddField("\uD83C\uDF96\uFE0F Records (voor de eer)", "XP: [Player1](https://replay/1) `1344`");
+		builder.AddField("\uD83C\uDF96\uFE0F Records (vervolg)", "Assist: [Player2](https://replay/2) `386`");
+
+		// Act.
+		WeeklyEvent read = new(MessageOf(new DiscordEmbedWrapper(builder.Build())));
+
+		// Assert.
+		Assert.AreEqual(1344, read.WeeklyEventItems[(int) WeeklyEventType.Most_exp].Value);
+		Assert.AreEqual(386, read.WeeklyEventItems[(int) WeeklyEventType.Most_assist_damage].Value);
+	}
+
+	[TestMethod]
+	public void Constructor_ShortensTheReplayLinks_WhenPostedInTheFormatBeforeTheTop10()
+	{
+		// Arrange: a running event of the version before the top 10, with a score in every category.
+		DiscordEmbedBuilder builder = new() { Title = "AMX 50 B", Description = "Van maandag 21 december 13:00 tot maandag 28 december 13:00." };
+
+		foreach (WeeklyEventType type in Enum.GetValues<WeeklyEventType>())
+		{
+			builder.AddField(WeeklyEventItem.GetName(type) + ":", "[" + LongPlayer(1) + "](" + RealLink(1) + ") `4242` punten");
+		}
+
+		// Act.
+		WeeklyEvent read = new(MessageOf(new DiscordEmbedWrapper(builder.Build())));
+		WeeklyEvent edited = new(MessageOf(read.GenerateEmbed()));
+
+		// Assert.
+		foreach (WeeklyEventItem item in edited.WeeklyEventItems)
+		{
+			Assert.AreEqual(4242, item.Value, item.WeeklyEventType.ToString());
+			Assert.AreEqual("https://replays.wotinspector.com/en/blitz/view/00000000000000000000000000000001/", item.Url);
+		}
+	}
+
 	private static readonly string[] ExpectedOrder = ["Player2", "Player1", "Player3"];
+
+	private static IEnumerable<WeeklyEventType> RecordTypes => Enum.GetValues<WeeklyEventType>().Where(WeeklyEventItem.IsRecordType);
+
+	private static void SetAllRecords(WeeklyEvent weeklyEvent, Func<int, string> link)
+	{
+		foreach (WeeklyEventType type in RecordTypes)
+		{
+			weeklyEvent.WeeklyEventItems[(int) type] = new WeeklyEventItem(100000 + (int) type, LongPlayer((int) type), link((int) type), type);
+		}
+	}
+
+	private static string LongPlayer(int number)
+	{
+		return "Player".PadRight(23, 'x') + number;
+	}
+
+	private static string RealLink(int number)
+	{
+		return "https://replays.wotinspector.com/en/blitz/view/" + number.ToString("D32") + "/?battle_type=1&game_mode=1&vehicle_type=2&map_id=20&vehicle_id=6209";
+	}
 
 	private static List<WeeklyEventItem> AllItems()
 	{
