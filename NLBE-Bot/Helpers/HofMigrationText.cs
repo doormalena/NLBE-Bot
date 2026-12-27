@@ -39,6 +39,7 @@ internal static class HofMigrationText
 	{
 		StringBuilder sb = new();
 		sb.AppendLine("**Voorbeeld van `nlbe migratehof`: er is nog niets aangepast.**");
+		sb.AppendLine("Eerst wordt een back-up gemaakt; met `nlbe restorehof` zet je die terug.");
 		sb.AppendLine(migration.ForeignMessages > 0
 			? $"Hall Of Fame: {migration.TierMessages} tier-bericht(en) worden opnieuw geplaatst door deze bot ({migration.ForeignMessages} van een andere bot)."
 			: "Hall Of Fame: alle tier-berichten zijn al van deze bot.");
@@ -55,8 +56,16 @@ internal static class HofMigrationText
 			sb.AppendLine("Gemiste replays worden opnieuw ingelezen; pas daarna blijkt of ze in de HOF komen. Elke replay krijgt een resultaat als antwoord.");
 		}
 
+		return WithConfirmation(sb, timeoutInMinutes);
+	}
+
+	/// <summary>
+	/// The preview, shortened when needed, with the line that asks to confirm it.
+	/// </summary>
+	public static string WithConfirmation(StringBuilder preview, int timeoutInMinutes)
+	{
 		string confirmation = ConfirmationLine(timeoutInMinutes);
-		return Truncate(sb.ToString().TrimEnd(), MaxMessageLength - confirmation.Length) + confirmation;
+		return Truncate(preview.ToString().TrimEnd(), MaxMessageLength - confirmation.Length) + confirmation;
 	}
 
 	public static string Summary(HofRestoreResult restore)
@@ -67,7 +76,7 @@ internal static class HofMigrationText
 			   $"Mislukt: {restore.Failed} (zie het log).";
 	}
 
-	private static void AppendList(StringBuilder sb, IEnumerable<string> lines)
+	public static void AppendList(StringBuilder sb, IEnumerable<string> lines)
 	{
 		List<string> all = [.. lines];
 

@@ -186,6 +186,21 @@ public class TankCardServiceTests
 	}
 
 	[TestMethod]
+	public async Task GetCardAsync_ReturnsTheCardWithTheCurrentName_WhenAnOldNameIsGiven()
+	{
+		// Arrange.
+		WotbVehicle vehicle = Vehicle(16897, "Obj. 140", "ussr", "mediumTank", 10);
+		vehicle.Aliases = ["Object 140"];
+		SetupTank(vehicle, slug: "obj-140");
+
+		// Act.
+		TankCard card = await _service!.GetCardAsync("Object 140");
+
+		// Assert.
+		Assert.AreEqual("Obj. 140", card.Name);
+	}
+
+	[TestMethod]
 	public async Task GetCardAsync_HasNoPicture_WhenTheTankHasNoId()
 	{
 		// Arrange.

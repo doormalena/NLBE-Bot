@@ -305,6 +305,23 @@ public class WeeklyEventServiceTests
 	}
 
 	[TestMethod]
+	public async Task StartRandomWeeklyEvent_DoesNotPickACollectorTank()
+	{
+		// Arrange.
+		// BlitzKit tells collector and premium tanks apart, so a collector tank is not marked as premium.
+		WotbVehicle collector = Vehicle(18049, "Lion", tier: 10);
+		collector.IsCollector = true;
+		SetupVehicles(collector);
+		_weeklyEventChannelMock!.GetMessagesAsync(4).Returns([]);
+
+		// Act.
+		bool started = await _service!.StartRandomWeeklyEvent(_guildMock!, RandomTankReason.NoParticipants);
+
+		// Assert.
+		Assert.IsFalse(started);
+	}
+
+	[TestMethod]
 	public async Task StartRandomWeeklyEvent_ReportsTheEventThatEnded_WhenItsTankIsGiven()
 	{
 		// Arrange.
@@ -424,7 +441,7 @@ public class WeeklyEventServiceTests
 		_weeklyEventChannelMock!.GetMessagesAsync(4).Returns([recentEvent]);
 
 		// Act.
-		bool recent = await _service!.IsRecentWeeklyEventTankAsync("tiger i", _weeklyEventChannelMock);
+		bool recent = await _service!.IsRecentWeeklyEventTankAsync(Vehicle(1, "tiger i", tier: 7), _weeklyEventChannelMock);
 
 		// Assert.
 		Assert.IsTrue(recent);
@@ -438,7 +455,7 @@ public class WeeklyEventServiceTests
 		_weeklyEventChannelMock!.GetMessagesAsync(4).Returns([recentEvent]);
 
 		// Act.
-		bool recent = await _service!.IsRecentWeeklyEventTankAsync("Panther", _weeklyEventChannelMock);
+		bool recent = await _service!.IsRecentWeeklyEventTankAsync(Vehicle(2, "Panther", tier: 7), _weeklyEventChannelMock);
 
 		// Assert.
 		Assert.IsFalse(recent);
@@ -872,6 +889,38 @@ public class WeeklyEventServiceTests
 		Assert.AreEqual(2500, _service.WeeklyEvent.WeeklyEventItems[0].Value);
 		await message.Received(1).ModifyAsync(Arg.Any<IDiscordEmbed>());
 		VerifyLogged(LogLevel.Information, "New weekly event best score(s) by Winner");
+	}
+
+	[TestMethod]
+	public async Task GetStringForWeeklyEvent_CountsTheReplay_WhenTheEventHasTheOldNameOfTheTank()
+	{
+		// Arrange.
+		WotInspectorBattle battle = await SetupCountingBattle(damage: 2500, exp: 900);
+		_vehiclesRepositoryMock!.GetByIdAsync(5).Returns(new WotbVehicle() { TankId = 5, Name = "Tiger 1", Aliases = ["Tiger I"] });
+
+		// Act.
+		string result = await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
+
+		// Assert.
+		Assert.IsFalse(string.IsNullOrEmpty(result));
+		Assert.AreEqual(2500, _service.WeeklyEvent!.WeeklyEventItems[0].Value);
+	}
+
+	[TestMethod]
+	public async Task StartRandomWeeklyEvent_SkipsARecentTank_WhenItsEventHasTheOldName()
+	{
+		// Arrange.
+		WotbVehicle recent = Vehicle(1, "Obj. 140", tier: 10);
+		recent.Aliases = ["Object 140"];
+		SetupVehicles(recent);
+		IDiscordMessage recentEvent = WeeklyEventMessage("Object 140");
+		_weeklyEventChannelMock!.GetMessagesAsync(4).Returns([recentEvent]);
+
+		// Act.
+		bool started = await _service!.StartRandomWeeklyEvent(_guildMock!, RandomTankReason.NoParticipants);
+
+		// Assert.
+		Assert.IsFalse(started);
 	}
 
 	[TestMethod]
