@@ -103,7 +103,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		sb.AppendLine(GetInfoInFormat("Type", battle.BattleTypeAsString));
 		sb.AppendLine(GetInfoInFormat("Mode", battle.RoomTypeAsString));
 		sb.AppendLine(GetInfoInFormat("Result", battle.BattleResultAsString));
-		sb.AppendLine(GetInfoInFormat("Start Time", battle.BattleStartTime.ToString("dd-MM-yyyy HH:mm:ss")));
+		sb.AppendLine(GetInfoInFormat("Start Time", FormatStartTime(battle.BattleStartTime, TimeZoneInfo.Local)));
 
 		if (position > 0)
 		{
@@ -112,6 +112,14 @@ internal class ReplayService(ILogger<ReplayService> logger,
 
 		await AppendAchievements(sb, protagonistPlayerData.Achievements);
 		return sb.ToString();
+	}
+
+	/// <summary>
+	/// The start time of a battle, which WotInspector returns in UTC, in <paramref name="timeZone"/>.
+	/// </summary>
+	internal static string FormatStartTime(DateTime startTime, TimeZoneInfo timeZone)
+	{
+		return TimeZoneInfo.ConvertTime(startTime, timeZone).ToString("dd-MM-yyyy HH:mm:ss");
 	}
 
 	private async Task AppendAchievements(StringBuilder sb, Dictionary<string, int>? achievements)

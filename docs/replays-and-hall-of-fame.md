@@ -50,7 +50,7 @@ The result is an embed titled `Resultaat`, posted as a reply to the replay. It h
 | `Player` and `Clan` | The player name from the replay and the current clan tag of that player (empty without a clan). |
 | `Vehicle` and `Tier` | The tank and its tier (as an emoji). |
 | `Damage`, `Damage assisted (total)`, `Damage blocked`, `Exp. base`, `Shots penned`, `Enemies destroyed` | The scores of the player in the battle. |
-| `Map`, `Type`, `Mode`, `Result`, `Start Time` | The map, the battle type, the room type, victory, defeat or draw, and when the battle started. |
+| `Map`, `Type`, `Mode`, `Result`, `Start Time` | The map, the battle type, the room type, victory, defeat or draw, and when the battle started (in the server's local time). |
 | `Hall of Fame position` | Only when the replay got a Hall of Fame position. |
 | `Achievements:` | The achievements the player earned, in a code block. |
 
