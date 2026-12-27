@@ -1507,20 +1507,13 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
-	[DataRow(":eight:")] // The title of a message from before the Roman numerals.
-	[DataRow("VIII")]
-	public async Task HandleResetHof_ShouldCleanTierMessagesAndConfirm(string tierInTitle)
+	public async Task HandleResetHof_ShouldCleanTierMessagesAndConfirm()
 	{
 		// Arrange.
 		SetCommand("ResetHOF", AdministratorRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
-		IDiscordMessage tier8Message = CreateEmbedMessage("Tier " + tierInTitle);
-		_discordMessageUtilsMock!.GetEmojiAsString(Arg.Any<string>()).Returns(call => call.Arg<string>());
-		IDiscordMessage pinnedMessage = CreateEmbedMessage("Tier I");
-		pinnedMessage.Pinned.Returns(true);
-		IDiscordMessage otherMessage = CreateEmbedMessage("Something else");
-		hofChannel.GetMessagesAsync(100).Returns([tier8Message, pinnedMessage, otherMessage]);
-		_hallOfFameServiceMock!.CreateOrCleanHOFMessages(hofChannel, Arg.Any<List<Tuple<int, IDiscordMessage>>>()).Returns(true);
+		_hallOfFameServiceMock!.FindTierMessages(hofChannel).Returns([new(8, Substitute.For<IDiscordMessage>())]);
+		_hallOfFameServiceMock!.CreateOrCleanHOFMessages(hofChannel).Returns(true);
 
 		ArrangeConfirmation("ja");
 
@@ -1528,8 +1521,7 @@ public class BotCommandsTests
 		await _commands!.HandleResetHof(_ctxMock!);
 
 		// Assert.
-		await _hallOfFameServiceMock!.Received(1).CreateOrCleanHOFMessages(hofChannel, Arg.Is<List<Tuple<int, IDiscordMessage>>>(tiers =>
-			tiers!.Count == 1 && tiers[0].Item1 == 8 && tiers[0].Item2 == tier8Message));
+		await _hallOfFameServiceMock!.Received(1).CreateOrCleanHOFMessages(hofChannel);
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**De Hall Of Fame is gereset!**", MessageSeverity.Information);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
@@ -1542,8 +1534,7 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("ResetHOF", AdministratorRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
-		IDiscordMessage tier8Message = CreateEmbedMessage("Tier VIII");
-		hofChannel.GetMessagesAsync(100).Returns([tier8Message]);
+		_hallOfFameServiceMock!.FindTierMessages(hofChannel).Returns([new(8, Substitute.For<IDiscordMessage>())]);
 		ArrangeConfirmation("nee");
 
 		// Act.
@@ -1552,7 +1543,7 @@ public class BotCommandsTests
 		// Assert.
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("nlbe resethof") && s.Contains("1 bestaand(e)") && s.Contains("Typ **ja** binnen 5 minuten")), MessageSeverity.Information);
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geannuleerd: er is niets aangepast.**", MessageSeverity.Information);
-		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().CreateOrCleanHOFMessages(default!, default!);
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().CreateOrCleanHOFMessages(default!);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 	}
 
@@ -1562,7 +1553,7 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("ResetHOF", AdministratorRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
-		hofChannel.GetMessagesAsync(100).Returns([]);
+		_hallOfFameServiceMock!.FindTierMessages(hofChannel).Returns([]);
 		ArrangeConfirmation(null, timedOut: true);
 
 		// Act.
@@ -1570,7 +1561,7 @@ public class BotCommandsTests
 
 		// Assert.
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geannuleerd: er is niets aangepast.**", MessageSeverity.Information);
-		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().CreateOrCleanHOFMessages(default!, default!);
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().CreateOrCleanHOFMessages(default!);
 	}
 
 	[TestMethod]
@@ -1579,8 +1570,8 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("ResetHOF", DiscordAdminRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
-		hofChannel.GetMessagesAsync(100).Returns([]);
-		_hallOfFameServiceMock!.CreateOrCleanHOFMessages(hofChannel, Arg.Any<List<Tuple<int, IDiscordMessage>>>()).Returns(false);
+		_hallOfFameServiceMock!.FindTierMessages(hofChannel).Returns([]);
+		_hallOfFameServiceMock!.CreateOrCleanHOFMessages(hofChannel).Returns(false);
 
 		ArrangeConfirmation("ja");
 
@@ -1599,7 +1590,7 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("ResetHOF", AdministratorRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
-		hofChannel.GetMessagesAsync(100).Returns<IReadOnlyList<IDiscordMessage>>(_ => throw new InvalidOperationException("boom"));
+		_hallOfFameServiceMock!.FindTierMessages(hofChannel).ThrowsAsync(new InvalidOperationException("boom"));
 
 		ArrangeConfirmation("ja");
 
@@ -1607,7 +1598,7 @@ public class BotCommandsTests
 		await _commands!.HandleResetHof(_ctxMock!);
 
 		// Assert.
-		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().CreateOrCleanHOFMessages(default!, default!);
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().CreateOrCleanHOFMessages(default!);
 		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", "**De Hall Of Fame kon niet gereset worden door een interne reden!**", MessageSeverity.Error);
 		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<InvalidOperationException>(), Arg.Any<Func<object, Exception?, string>>());
 		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
@@ -1639,23 +1630,13 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("RemovePlayerHOF", DeputyRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
-		IDiscordMessage tier7Message = Substitute.For<IDiscordMessage>();
-		hofChannel.GetMessagesAsync(100).Returns([tier7Message]);
-		_hallOfFameServiceMock!.GetTierMessages(Arg.Any<int>(), Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns([]);
-		_hallOfFameServiceMock!.GetTierMessages(7, Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns([tier7Message]);
 		string storedName = "bad" + Constants.UNDERSCORE_REPLACEMENT_CHAR + "player";
-		_hallOfFameServiceMock!.ConvertHOFMessageToTupleListAsync(tier7Message, 7).Returns(
-		[
-			new("Tiger", [Hof("good", "Tiger", 2000, 7), Hof(storedName, "Tiger", 1000, 7)]),
-			new("Panther", [Hof(storedName, "Panther", 1500, 7)]),
-		]);
+		_hallOfFameServiceMock!.RemovePlayer(hofChannel, storedName).Returns([7]);
 
 		// Act.
 		await _commands!.HandleRemovePlayerFromHOF(_ctxMock!, "bad_player");
 
 		// Assert.
-		await _hallOfFameServiceMock!.Received(1).EditHOFMessage(tier7Message, Arg.Is<List<Tuple<string, List<TankHof>>>>(tanks =>
-			tanks!.Count == 1 && tanks[0].Item1 == "Tiger" && tanks[0].Item2.Count == 1 && tanks[0].Item2[0].Speler == "good"));
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**" + storedName + " werd verwijderd uit tier VII**", MessageSeverity.Information);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
@@ -1668,17 +1649,12 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("RemovePlayerHOF", DiscordAdminRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
-		IDiscordMessage tier7Message = Substitute.For<IDiscordMessage>();
-		hofChannel.GetMessagesAsync(100).Returns([tier7Message]);
-		_hallOfFameServiceMock!.GetTierMessages(Arg.Any<int>(), Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns([]);
-		_hallOfFameServiceMock!.GetTierMessages(7, Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns([tier7Message]);
-		_hallOfFameServiceMock!.ConvertHOFMessageToTupleListAsync(tier7Message, 7).Returns([new("Tiger", [Hof("good", "Tiger", 2000, 7)])]);
+		_hallOfFameServiceMock!.RemovePlayer(hofChannel, "Good").Returns([]);
 
 		// Act.
-		await _commands!.HandleRemovePlayerFromHOF(_ctxMock!, "Good"); // Names are case-sensitive.
+		await _commands!.HandleRemovePlayerFromHOF(_ctxMock!, "Good");
 
 		// Assert.
-		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().EditHOFMessage(default!, default!);
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Persoon met `Good` als naam komt niet voor in de HOF.**", MessageSeverity.Warning);
 		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
@@ -1690,24 +1666,13 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("RenamePlayerHOF", DeputyRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
-		IDiscordMessage tier8Message = Substitute.For<IDiscordMessage>();
-		IDiscordMessage tier10Message = Substitute.For<IDiscordMessage>();
-		hofChannel.GetMessagesAsync(100).Returns([tier8Message, tier10Message]);
-		_hallOfFameServiceMock!.GetTierMessages(Arg.Any<int>(), Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns([]);
-		_hallOfFameServiceMock!.GetTierMessages(8, Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns([tier8Message]);
-		_hallOfFameServiceMock!.GetTierMessages(10, Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns([tier10Message]);
-		_hallOfFameServiceMock!.ConvertHOFMessageToTupleListAsync(tier8Message, 8).Returns([new("Tiger II", [Hof("old", "Tiger II", 2000, 8)])]);
-		_hallOfFameServiceMock!.ConvertHOFMessageToTupleListAsync(tier10Message, 10).Returns([new("IS-7", [Hof("someone", "IS-7", 4000, 10), Hof("old", "IS-7", 3000, 10)])]);
+		string newName = "new" + Constants.UNDERSCORE_REPLACEMENT_CHAR + "name";
+		_hallOfFameServiceMock!.RenamePlayer(hofChannel, "old", newName).Returns([8, 10]);
 
 		// Act.
 		await _commands!.HandleRenamePlayerHOF(_ctxMock!, "old", "new_name");
 
 		// Assert.
-		string newName = "new" + Constants.UNDERSCORE_REPLACEMENT_CHAR + "name";
-		await _hallOfFameServiceMock!.Received(1).EditHOFMessage(tier8Message, Arg.Is<List<Tuple<string, List<TankHof>>>>(tanks =>
-			tanks![0].Item2[0].Speler == newName));
-		await _hallOfFameServiceMock!.Received(1).EditHOFMessage(tier10Message, Arg.Is<List<Tuple<string, List<TankHof>>>>(tanks =>
-			tanks![0].Item2[0].Speler == "someone" && tanks[0].Item2[1].Speler == newName));
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**old werd veranderd naar " + newName + " in tier VIII**", MessageSeverity.Information);
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**old werd veranderd naar " + newName + " in tier X**", MessageSeverity.Information);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
@@ -1720,14 +1685,12 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("RenamePlayerHOF", DeputyRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
-		hofChannel.GetMessagesAsync(100).Returns([]);
-		_hallOfFameServiceMock!.GetTierMessages(Arg.Any<int>(), Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns([]);
+		_hallOfFameServiceMock!.RenamePlayer(hofChannel, "missing", "new").Returns([]);
 
 		// Act.
 		await _commands!.HandleRenamePlayerHOF(_ctxMock!, "missing", "new");
 
 		// Assert.
-		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().EditHOFMessage(default!, default!);
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Persoon met `missing` als naam komt niet voor in de HOF.**", MessageSeverity.Warning);
 		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);

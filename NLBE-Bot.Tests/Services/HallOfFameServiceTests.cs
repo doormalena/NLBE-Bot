@@ -933,10 +933,30 @@ public class HallOfFameServiceTests
 	#region CreateOrCleanHOFMessages
 
 	[TestMethod]
+	public async Task FindTierMessages_ReturnsTheUnpinnedTierMessages_WithOldAndNewTitles()
+	{
+		// Arrange.
+		IDiscordMessage tier8 = CreateTierMessage(OldTierTitle(8), 1);
+		IDiscordMessage tier7 = CreateTierMessage(7, 2);
+		IDiscordMessage pinned = CreateTierMessage(1, 3);
+		pinned.Pinned.Returns(true);
+		ArrangeHallOfFame(CreateTierMessage("Something else", 4), pinned, tier7, tier8);
+
+		// Act.
+		List<Tuple<int, IDiscordMessage>> result = await _service.FindTierMessages(_hallOfFameChannelMock);
+
+		// Assert.
+		CollectionAssert.AreEqual(new List<Tuple<int, IDiscordMessage>> { new(7, tier7), new(8, tier8) }, result);
+	}
+
+	[TestMethod]
 	public async Task CreateOrCleanHOFMessages_CreatesAllTiers_WhenChannelIsEmpty()
 	{
+		// Arrange.
+		ArrangeHallOfFame();
+
 		// Act.
-		bool result = await _service.CreateOrCleanHOFMessages(_hallOfFameChannelMock, []);
+		bool result = await _service.CreateOrCleanHOFMessages(_hallOfFameChannelMock);
 
 		// Assert.
 		Assert.IsTrue(result);
@@ -952,9 +972,10 @@ public class HallOfFameServiceTests
 		IDiscordMessage tier10 = CreateTierMessage(10, 1);
 		IDiscordMessage tier9First = CreateTierMessage(9, 2);
 		IDiscordMessage tier9Second = CreateTierMessage(9, 3);
+		ArrangeHallOfFame(tier9Second, tier9First, tier10);
 
 		// Act.
-		await _service.CreateOrCleanHOFMessages(_hallOfFameChannelMock, [new(9, tier9Second), new(9, tier9First), new(10, tier10)]);
+		await _service.CreateOrCleanHOFMessages(_hallOfFameChannelMock);
 
 		// Assert.
 		await tier10.Received(1).ModifyAsync(Arg.Is<IDiscordEmbed>(e => e!.Title == TierTitle(10)));

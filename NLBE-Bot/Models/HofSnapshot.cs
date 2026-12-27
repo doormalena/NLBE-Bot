@@ -26,6 +26,15 @@ internal sealed class HofSnapshot(bool isPreview)
 		get; set;
 	}
 
+	/// <summary>
+	/// The version of the Hall of Fame this snapshot matches. When the Hall of Fame has another version, something else changed
+	/// it since, and the snapshot must be read again before it is written back.
+	/// </summary>
+	public long Version
+	{
+		get; set;
+	}
+
 	public bool TryGetTanks(ulong messageId, out List<Tuple<string, List<TankHof>>> tanks)
 	{
 		return _tanks.TryGetValue(messageId, out tanks!);

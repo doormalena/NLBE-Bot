@@ -9,15 +9,29 @@ internal interface IHallOfFameService
 {
 	public Task<Tuple<string, IDiscordMessage?>> Handle(string title, IDiscordAttachment attachment, IDiscordChannel channel, IDiscordGuild guild, IDiscordMember member, IDiscordMessage lastCreatedDiscordMessage);
 
-	public Task<bool> CreateOrCleanHOFMessages(IDiscordChannel HOFchannel, List<Tuple<int, IDiscordMessage>> tiersFound);
+	/// <summary>
+	/// Finds the unpinned tier messages in the channel, with their tier, newest first.
+	/// </summary>
+	public Task<List<Tuple<int, IDiscordMessage>>> FindTierMessages(IDiscordChannel hallOfFameChannel);
 
-	public Task EditHOFMessage(IDiscordMessage message, List<Tuple<string, List<TankHof>>> tierHOF);
+	/// <summary>
+	/// Removes all entries: resets the tier messages, creates the missing ones and deletes the extra ones.
+	/// </summary>
+	public Task<bool> CreateOrCleanHOFMessages(IDiscordChannel HOFchannel);
+
+	/// <summary>
+	/// Removes the entries of a player from every tier. The name is case-sensitive.
+	/// </summary>
+	/// <returns>The tier of every changed message; empty when the player has no entries.</returns>
+	public Task<List<int>> RemovePlayer(IDiscordChannel hallOfFameChannel, string playerName);
+
+	/// <summary>
+	/// Renames a player in every tier. The name is case-sensitive.
+	/// </summary>
+	/// <returns>The tier of every changed message; empty when the player has no entries.</returns>
+	public Task<List<int>> RenamePlayer(IDiscordChannel hallOfFameChannel, string oldName, string newName);
 
 	public Task<List<Tuple<string, List<TankHof>>>> GetTankHofsPerPlayer(IDiscordGuild guild);
-
-	public List<Tuple<string, List<TankHof>>> ConvertHOFMessageToTupleListAsync(IDiscordMessage message, int TIER);
-
-	public List<IDiscordMessage> GetTierMessages(int tier, IReadOnlyList<IDiscordMessage> messages);
 
 	/// <summary>
 	/// Reposts the Hall of Fame tier messages as this bot when another bot posted any of them, and deletes the old ones.
