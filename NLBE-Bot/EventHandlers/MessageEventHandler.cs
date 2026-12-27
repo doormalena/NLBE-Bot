@@ -31,7 +31,6 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	private readonly IUserService _userService = services?.Users ?? throw new ArgumentNullException(nameof(services));
 	private readonly IDiscordMessageUtils _discordMessageUtils = discordMessageUtils ?? throw new ArgumentNullException(nameof(discordMessageUtils));
 	private readonly IWeeklyEventService _weeklyEventService = services.WeeklyEvents;
-	private readonly IMapService _mapService = services.Maps;
 	private readonly IReplayService _replayService = replayService ?? throw new ArgumentNullException(nameof(replayService));
 	private readonly ITournamentService _tournamentService = services.Tournaments;
 	private readonly IHallOfFameService _hallOfFameService = services.HallOfFame;
@@ -267,18 +266,9 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 	private async Task PostReplayResultAsync(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, WotInspectorBattle battle)
 	{
-		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
-		maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map);
-
-		EmbedOptions embedOptions = new()
-		{
-			Thumbnail = map?.ImageUrl,
-			TankId = battle.VehicleDescr,
-			Title = "Resultaat",
-			Description = await _replayService.GetDescriptionForReplay(guild, battle, -1),
-			IsForReplay = true,
-		};
-		await _messageService.CreateEmbed(channel, embedOptions, message);
+		EmbedOptions card = await _replayService.GetReplayCard(guild, battle);
+		card.IsForReplay = true;
+		await _messageService.CreateEmbed(channel, card, message);
 		await _messageService.ConfirmCommandExecuted(message);
 		_logger.LogInformation("Replay result posted: {Title}, player {PlayerName}, vehicle {VehicleId}, map {MapId}, {Damage} damage.", ReplayFile.CleanText(battle.Title), ReplayFile.CleanText(battle.PlayerName), battle.VehicleDescr, battle.MapId, battle.DamageMade);
 	}

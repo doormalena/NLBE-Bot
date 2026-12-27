@@ -5,7 +5,6 @@ using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using WorldOfTanksBlitzApi.Models;
 
 internal interface IMessageService
 {
@@ -39,12 +38,6 @@ internal interface IMessageService
 	public Task<IDiscordMessage?> SaySomethingWentWrong(IDiscordChannel channel, IDiscordMember member, string guildName, string text, MessageSeverity severity);
 
 	public Task<IDiscordMessage?> SayCannotBePlayedAt(IDiscordChannel channel, IDiscordMember member, string guildName, string roomType);
-
-	public Task<IDiscordMessage> SayReplayNotWorthy(IDiscordChannel channel, WotInspectorBattle battle, string extraDescription, IDiscordMessage lastCreatedDiscordMessage);
-
-	/// <param name="position">The replay's position in the Hall of Fame of its tank, starting at 1.</param>
-	/// <param name="vehicleName">The name of the tank, such as <c>Leo</c>.</param>
-	public Task<IDiscordMessage> SayReplayIsWorthy(IDiscordChannel channel, WotInspectorBattle battle, string extraDescription, int position, string vehicleName, IDiscordMessage lastCreatedDiscordMessage);
 
 	/// <summary>
 	/// Shows a numbered list of choices and waits for the user to answer with a number or a name from the list, or with a number reaction.

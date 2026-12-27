@@ -10,10 +10,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
-using WorldOfTanksBlitzApi.Models;
 
-internal class MessageService(IDiscordClient discordClient, ILogger<MessageService> logger, IDiscordMessageUtils discordMessageUtils,
-								IMapService mapService, ITankCardService tankCardService) : IMessageService
+internal class MessageService(IDiscordClient discordClient, ILogger<MessageService> logger, IDiscordMessageUtils discordMessageUtils) : IMessageService
 {
 	private readonly IDiscordClient _discordClient = discordClient ?? throw new ArgumentNullException(nameof(discordClient));
 	private readonly ILogger<MessageService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -24,9 +22,6 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	internal const string ChooseFromListInstruction = "Typ het nummer of de naam uit de lijst.";
 
 	private const string EmbedNotSentTemplate = "Could not send the embedded message {Title} to channel {ChannelName}.";
-
-	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
-	private readonly ITankCardService _tankCardService = tankCardService ?? throw new ArgumentNullException(nameof(tankCardService));
 
 	public async Task<IDiscordMessage?> SendMessage(IDiscordChannel channel, IDiscordMember? member, string guildName, string message, MessageSeverity severity)
 	{
@@ -172,21 +167,6 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		}
 
 		return null;
-	}
-
-	public Task<IDiscordMessage> SayReplayNotWorthy(IDiscordChannel channel, WotInspectorBattle battle, string extraDescription, IDiscordMessage lastCreatedDiscordMessage)
-	{
-		string description = "De statistieken van deze replay waren onvoldoende om in de Hall Of Fame te komen te staan!\n\n"
-							 + extraDescription;
-		return SendReplayMessage(channel, battle, "Helaas...", description, lastCreatedDiscordMessage);
-	}
-
-	public Task<IDiscordMessage> SayReplayIsWorthy(IDiscordChannel channel, WotInspectorBattle battle, string extraDescription, int position, string vehicleName, IDiscordMessage lastCreatedDiscordMessage)
-	{
-		// No ": " in the first line: ReplayResultParser reads the "key: value" lines of this message to restore the Hall of Fame.
-		string description = $"Je replay staat op **plaats {position}** in de Hall Of Fame van de {vehicleName}!\n\n"
-							 + extraDescription;
-		return SendReplayMessage(channel, battle, "Hoera! :trophy:", description, lastCreatedDiscordMessage);
 	}
 
 	public async Task<int> WaitForReply(IDiscordChannel channel, IDiscordUser user, string description, IReadOnlyList<string> names)
@@ -376,7 +356,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		return theMessage;
 	}
 
-	private DiscordEmbedWrapper BuildEmbed(EmbedOptions options)
+	private static DiscordEmbedWrapper BuildEmbed(EmbedOptions options)
 	{
 		DiscordEmbedBuilder newDiscEmbedBuilder = new()
 		{
@@ -384,6 +364,11 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			Title = MessageStyle.AddSymbol(options.Severity, options.Title),
 			Description = options.Description
 		};
+
+		if (!string.IsNullOrEmpty(options.Url))
+		{
+			newDiscEmbedBuilder.Url = options.Url;
+		}
 
 		if (!string.IsNullOrEmpty(options.Thumbnail))
 		{
@@ -399,8 +384,6 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			newDiscEmbedBuilder.ImageUrl = options.ImageUrl;
 		}
 
-		AddTankPicture(newDiscEmbedBuilder, options.TankId);
-
 		foreach (EmbedField field in options.Fields?.Where(field => field.Value.Length > 0) ?? [])
 		{
 			newDiscEmbedBuilder.AddField(field.Name, field.Value, field.Inline);
@@ -415,47 +398,5 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		}
 
 		return new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
-	}
-
-	/// <summary>
-	/// Shows the picture of the tank of a replay below the text; the thumbnail is the picture of the map. This is the only place
-	/// that decides where it goes.
-	/// </summary>
-	private void AddTankPicture(DiscordEmbedBuilder builder, long tankId)
-	{
-		string imageUrl = _tankCardService.GetImageUrl(tankId);
-
-		if (!string.IsNullOrEmpty(imageUrl))
-		{
-			builder.ImageUrl = imageUrl;
-		}
-	}
-
-	private async Task<IDiscordMessage> SendReplayMessage(IDiscordChannel channel, WotInspectorBattle battle, string title, string description, IDiscordMessage? lastCreatedDiscordMessage)
-	{
-		DiscordEmbedBuilder embedBuilder = new()
-		{
-			Color = MessageStyle.GetColor(MessageSeverity.Information),
-			Title = title,
-			Description = description
-		};
-
-		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
-		maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map);
-
-		if (!string.IsNullOrEmpty(map?.ImageUrl))
-		{
-			embedBuilder.Thumbnail = new()
-			{
-				Url = map.ImageUrl
-			};
-		}
-
-		AddTankPicture(embedBuilder, battle.VehicleDescr);
-		IDiscordEmbed embed = new DiscordEmbedWrapper(embedBuilder.Build());
-
-		return lastCreatedDiscordMessage != null
-			? await lastCreatedDiscordMessage.RespondAsync(embed)
-			: await channel.SendMessageAsync(embed);
 	}
 }

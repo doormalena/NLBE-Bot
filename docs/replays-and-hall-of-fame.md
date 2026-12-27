@@ -36,29 +36,61 @@ flowchart TD
     react1 --> read["Read the replay<br/>(size, rate and queue limits,<br/>zip check, WotInspector upload)"]
     read -->|refused| refused["Answer with the reason<br/>(see Why a replay is refused)<br/>Reaction: X"]
     read -->|"no result<br/>(timeout, WotInspector has no battle)"| nothing["Warning in the log<br/>Reaction: X, plain message"]
-    read -->|battle| result["Reply with the embed 'Resultaat':<br/>map and tank image, WotInspector link, details<br/>(weekly event line when it counts)"]
+    read -->|battle| result["Reply with the replay card:<br/>tank, player, scores, battle<br/>(weekly event line when it counts)"]
     result --> done["Reaction: check mark"]
 ```
 
 ### The result message
 
-The result is an embed titled `Resultaat`, posted as a reply to the replay. It has the map image as thumbnail (when the map is known), the BlitzKit picture of the tank below the text, and these lines:
+The result is a replay card, posted as a reply to the replay. It looks like the message of the [weekly event](weekly-event.md#the-event-message), in blue:
 
-| Line | Content |
+> **WZ-120** (the title, linking to its BlitzKit page, with the picture of the tank on the right)
+> 🇨🇳 China · Medium Tank · Tier IX · Tech tree
+> Hoera! Je replay staat op **plaats 1** in de Hall Of Fame. 🏆
+> [[NLBE] Player1](https://...) `4342` damage
+>
+> **🎖️ Scores**
+> XP: `1450` · Assist: `863` · Geblokkeerd: `400` · Vernietigd: `4` · Penetraties: `11`
+>
+> **⚔️ Battle**
+> Map: [Himmelsdorf](https://...) · Type: Supremacy · Mode: Normal · Resultaat: Victory · Gestart: 27-12-2026 10:15
+>
+> **🏅 Achievements**
+> Mastery badge: Ace Tanker · High Caliber
+
+| Part | Content |
 |---|---|
-| `Link` | A link with the title of the replay, or "tank, map" (for example `M47 Chevalier, Himmelsdorf`), to the replay on WotInspector. When there is no title, no tank and no map, the text is `Bekijk de replay op WotInspector`. |
-| `Player` and `Clan` | The player name from the replay and the current clan tag of that player (empty without a clan). |
-| `Vehicle` | The tank, linking to its BlitzKit page (when BlitzKit knows the tank), with the details line of the [tank card](weekly-event.md#the-tank-card) below it, for example `🇨🇳 China · Medium Tank · Tier IX · Tech tree`. |
-| `Damage`, `Damage assisted (total)`, `Damage blocked`, `Exp. base`, `Shots penned`, `Enemies destroyed` | The scores of the player in the battle. |
-| `Map`, `Type`, `Mode`, `Result`, `Start Time` | The map, the battle type, the room type, victory, defeat or draw, and when the battle started (in the server's local time). |
-| `Hall of Fame position` | Only when the replay got a Hall of Fame position. |
-| `Achievements:` | The achievements the player earned, in a code block. When they do not all fit in the message, the last line says how many are left out. |
+| Title, picture and details line | The [tank card](weekly-event.md#the-tank-card). When it cannot be loaded, the card shows the name and the tier; a tank that is not in the vehicle list is an `Onbekende tank` (both are logged as a warning). |
+| Hall of Fame line | Only when the replay was checked for the [Hall of Fame](#the-hall-of-fame): the position, or why it did not get one. |
+| Weekly event line | Only when the replay counts for it; see [below](#the-weekly-event-line). |
+| Player line | The player name from the replay with the current clan tag, linking to the replay on WotInspector, and the damage. |
+| Scores | Base XP, assisted damage, blocked damage, destroyed tanks and penetrating shots, with the labels of the weekly event. |
+| Battle | The map (linking to its picture, with a [small picture](#application-emojis-for-the-maps) in front of it when that is configured), the battle type, the room type, victory, defeat or draw, and when the battle started (in the server's local time). What is not known is left out. |
+| Achievements | The achievements the player earned. When they do not all fit, the last one is followed by `en 5 meer`. |
 
-Text from the replay (player name, title) is shown with markdown and mentions escaped, so a replay cannot ping anyone. When the details of the tank cannot be loaded, the result shows its name and tier. When the tank cannot be found in the vehicle list, the bot logs a warning and leaves the details out.
+The player name is shown with markdown and mentions escaped, so a replay cannot ping anyone. The bot reads the title, the details line, the Hall of Fame line and the player line back when it [restores the Hall of Fame](#replacing-the-bot-application); results in the older formats, with a line per value, are still read too.
+
+### Application emojis for the maps
+
+Discord cannot show an image inside a line of text, so the small picture in front of the map name is an application emoji. Uploading them is an optional one-time job for the owner of the bot, for each bot (production and development):
+
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications), the application of the bot, and the page **Emojis**.
+2. Upload the images in `WorldOfTanksBlitzApi/Resources/MapImages` and keep their names (`himmelsdorf` for `himmelsdorf.png`). They are small enough for an emoji. Variants of a map share one image.
+3. Put the ID of each emoji, by image name, in `NLBEBot:MapImages:Emojis` of the environment's settings file in the repository, like the [nation emojis](weekly-event.md#application-emojis-for-the-nations):
+
+```json
+"MapImages": {
+	"Emojis": {
+		"himmelsdorf": 123456789012345678
+	}
+}
+```
+
+A map without an ID only shows its name.
 
 ### The weekly event line
 
-When the `WeeklyEvent` [feature](../README.md#feature-switches) is on and the replay counts for the running weekly event (the tank of the event, a normal, rating or tournament room, played during the week of the event), the result starts with a line such as `🎉 Gefeliciteerd, je hebt nu de beste score voor **schade** in het wekelijkse event!` (or, for several categories, `...voor meerdere onderdelen van het wekelijkse event:` followed by a list). That line is only there when the replay beat the best score of at least one category. If checking the weekly event fails, the result is shown without the line.
+When the `WeeklyEvent` [feature](../README.md#feature-switches) is on and the replay counts for the running weekly event (the tank of the event, a normal, rating or tournament room, played during the week of the event), the card has, above the player, a line such as `🎉 Gefeliciteerd, je hebt nu de beste score voor **schade** in het wekelijkse event!` (or, for several categories, `...voor meerdere onderdelen van het wekelijkse event:` followed by a list). That line is only there when the replay beat the best score of at least one category. If checking the weekly event fails, the result is shown without the line.
 
 ### Reactions on the upload
 
@@ -119,7 +151,7 @@ flowchart TD
     clan -->|yes| tank{"Tank found?"}
     tank -->|no| rej4["'De tank van de replay kon niet gevonden worden!'<br/>Reaction X"]
     tank -->|yes| present{"Replay already<br/>in the Hall of Fame?"}
-    present -->|yes| already["'Helaas... Deze replay staat er al in.'<br/>Reaction thumbs down"]
+    present -->|yes| already["'Helaas... Deze replay staat al in de Hall Of Fame.'<br/>Reaction thumbs down"]
     present -->|no| full{"Tank has 3 entries?"}
     full -->|no| add["Add the entry"]
     full -->|yes| better{"More damage than<br/>the lowest entry?"}
@@ -127,21 +159,21 @@ flowchart TD
     better -->|yes| replace["Add the entry,<br/>remove the lowest one"]
     add --> sort["Sort on damage, number the entries,<br/>edit the tier message"]
     replace --> sort
-    sort -->|edited| worthy["'Hoera! :trophy:' with the position<br/>Reaction thumbs up"]
+    sort -->|edited| worthy["'Hoera!' with the position<br/>Reaction thumbs up"]
     sort -->|"edit failed"| failed["'De Hall Of Fame kon niet aangepast worden!'<br/>Reaction X"]
 ```
 
 The rules in short:
 
 - **Who:** the player in the replay must be in one of the NLBE clans (`NLBEBot:ClanIds`, by default 865 and 48814). This is the clan the replay says the player is in at the time of the battle, not the Discord role of the poster: a clan member posting a replay of someone outside the clan is refused.
-- **Which battles:** standard battles only (encounter and supremacy), in a normal, tournament or rating room. Special game modes and training rooms are refused with the answers above. For these rejections, the bot still posts the normal `Resultaat` embed (without a position) after its answer.
+- **Which battles:** standard battles only (encounter and supremacy), in a normal, tournament or rating room. Special game modes and training rooms are refused with the answers above. For these rejections, the bot still posts the replay card (without a Hall of Fame line) after its answer.
 - **Per tier and tank:** the entries are kept per tank, under the tier of the tank. A tank has at most 3 positions.
 - **Order:** by damage, highest first. With equal damage, the entry that was added last comes first. A player can hold more than one position in the same tank.
 - **Replacing a result:** when a tank has 3 entries, a new replay only gets in with more damage than the lowest entry (equal damage is not enough). It then replaces the lowest entry, whoever that belongs to. The entries below move up or down accordingly.
 - **Duplicates:** a replay is recognized by its WotInspector ID, so posting the same replay again changes nothing.
 - **At the same time:** changes are applied one at a time, also those of the commands below, so replays that come in together don't overwrite each other.
 
-The result of a replay that got a position is posted as a reply to the upload, titled `Hoera! :trophy:`, with the text `Je replay staat op **plaats 2** in de Hall Of Fame van de <tank>!` followed by the usual result lines (including `Hall of Fame position`). A replay that was not good enough gets the title `Helaas...` and the text `De statistieken van deze replay waren onvoldoende om in de Hall Of Fame te komen te staan!`.
+The result of a replay that got a position is a [replay card](#the-result-message) posted as a reply to the upload, with the line `Hoera! Je replay staat op **plaats 2** in de Hall Of Fame. 🏆`. A replay that was not good enough gets the line `Helaas... De statistieken van deze replay waren onvoldoende om in de Hall Of Fame te komen.`.
 
 Other answers the bot can give while checking a replay:
 
@@ -214,7 +246,7 @@ After the confirmation:
 
 1. **Repost.** Every tier message is posted again by this bot, in the same order, and only then are the old messages deleted, so a failure never loses entries. Answer: `**<n> Hall Of Fame bericht(en) opnieuw geplaatst!**` (or `**Alle Hall Of Fame berichten zijn al van deze bot.**`).
 2. **Restore.** The bot reads the `MasteryReplays` channel from the moment it joined the server and:
-   - adds results of the bot that report a Hall of Fame position (`Hall of Fame position`, in older messages `Positie in HOF`) but are not in the Hall of Fame;
+   - adds results of the bot that report a Hall of Fame position (the `Hoera!` line, in older messages `Hall of Fame position` or `Positie in HOF`) but are not in the Hall of Fame;
    - checks replay uploads of NLBE members that the bot never finished, as if they were just uploaded (the result is posted as a reply to the upload).
 3. The usual rules apply, so running the command again is safe: a replay that is in the Hall of Fame is skipped, and a tank with 3 entries only takes a replay with more damage than its lowest entry.
 

@@ -129,6 +129,14 @@ public class WeeklyEventItem
 	}
 
 	/// <summary>
+	/// The short label of a category that has a record, e.g. <c>Geblokkeerd</c>.
+	/// </summary>
+	internal static string GetRecordLabel(WeeklyEventType type)
+	{
+		return RecordLabels[type];
+	}
+
+	/// <summary>
 	/// Whether a category has a record in the records field (all but damage, which has the top 10).
 	/// </summary>
 	internal static bool IsRecordType(WeeklyEventType type)

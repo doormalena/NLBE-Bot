@@ -10,7 +10,6 @@ using NLBE_Bot.Services;
 using NSubstitute;
 using System;
 using System.Threading.Tasks;
-using WorldOfTanksBlitzApi.Models;
 
 [TestClass]
 public class MessageServiceTests
@@ -18,8 +17,6 @@ public class MessageServiceTests
 	private IDiscordClient? _discordClientMock;
 	private ILogger<MessageService>? _loggerMock;
 	private IDiscordMessageUtils? _discordMessageUtilsMock;
-	private IMapService? _mapServiceMock;
-	private ITankCardService? _tankCardServiceMock;
 	private MessageService? _service;
 	private IDiscordChannel? _channelMock;
 	private IDiscordMember? _memberMock;
@@ -31,15 +28,11 @@ public class MessageServiceTests
 		_discordClientMock = Substitute.For<IDiscordClient>();
 		_loggerMock = Substitute.For<ILogger<MessageService>>();
 		_discordMessageUtilsMock = Substitute.For<IDiscordMessageUtils>();
-		_mapServiceMock = Substitute.For<IMapService>();
-		_tankCardServiceMock = Substitute.For<ITankCardService>();
 
 		_service = new MessageService(
 			_discordClientMock,
 			_loggerMock,
-			_discordMessageUtilsMock,
-			_mapServiceMock,
-			_tankCardServiceMock
+			_discordMessageUtilsMock
 		);
 
 		_channelMock = Substitute.For<IDiscordChannel>();
@@ -223,9 +216,7 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_discordMessageUtilsMock!,
-			_mapServiceMock!,
-			_tankCardServiceMock!
+			_discordMessageUtilsMock!
 		);
 
 		// Stub SendMessage so it doesn't run the real implementation
@@ -558,9 +549,7 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_discordMessageUtilsMock!,
-			_mapServiceMock!,
-			_tankCardServiceMock!
+			_discordMessageUtilsMock!
 		);
 
 		// Stub SendMessage to return our expected message
@@ -589,9 +578,7 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_discordMessageUtilsMock!,
-			_mapServiceMock!,
-			_tankCardServiceMock!
+			_discordMessageUtilsMock!
 		);
 
 		// Stub SendMessage to return our expected message
@@ -619,9 +606,7 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_discordMessageUtilsMock!,
-			_mapServiceMock!,
-			_tankCardServiceMock!
+			_discordMessageUtilsMock!
 		);
 
 		serviceSub.SendMessage(_channelMock!, _memberMock!, "TestGuild", "`Time-out: Geen antwoord.`", MessageSeverity.Warning)
@@ -697,9 +682,7 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_discordMessageUtilsMock!,
-			_mapServiceMock!,
-			_tankCardServiceMock!
+			_discordMessageUtilsMock!
 		);
 
 		// Stub CreateEmbed so it doesn't run the real implementation
@@ -722,120 +705,6 @@ public class MessageServiceTests
 	}
 
 	[TestMethod]
-	[DataRow("SayReplayNotWorthy", "TestMap", "http://image.url/", true, DisplayName = "NotWorthy - RespondAsync with thumbnail")]
-	[DataRow("SayReplayIsWorthy", "OtherMap", null, false, DisplayName = "IsWorthy - RespondAsync no map match")]
-	[DataRow("SayReplayIsWorthy", "TestMap", null, false, DisplayName = "IsWorthy - RespondAsync no thumbnail (empty name)")]
-	public async Task SayReplay_Wrappers_ShouldBehaveAsExpected(string methodName, string battleMapName, string? mapUrl, bool expectThumbnail)
-	{
-		// Arrange.
-		int mapId = 23;
-		WotInspectorBattle battle = new()
-		{
-			MapId = mapId
-		};
-
-		// If we don't expect a thumbnail, simulate empty name in map list
-		string mapNameForList = expectThumbnail ? battleMapName : string.Empty;
-		Dictionary<string, MapInfo> maps = [];
-		maps.Add(mapId.ToString(), new MapInfo() { Id = mapId, Name = mapNameForList, ImageUrl = mapUrl });
-
-		_mapServiceMock!.GetAllMaps()
-			.Returns(Task.FromResult(maps));
-
-		IDiscordMessage expectedMessage = Substitute.For<IDiscordMessage>();
-		static void AssertThumbnail(object embedObj, bool shouldHaveThumbnail, string? expectedUrl)
-		{
-			DiscordEmbedWrapper wrapper = (DiscordEmbedWrapper) embedObj;
-			if (shouldHaveThumbnail)
-			{
-				Assert.AreEqual(expectedUrl, wrapper.Thumbnail.Url.ToString());
-			}
-			else if (wrapper.Thumbnail != null)
-			{
-				Assert.Fail("Expected no thumbnail to be set.");
-			}
-		}
-
-		IDiscordMessage lastCreated = Substitute.For<IDiscordMessage>();
-
-		lastCreated.RespondAsync(Arg.Do<IDiscordEmbed>(embed => AssertThumbnail(embed, expectThumbnail, mapUrl)))
-									.Returns(Task.FromResult(expectedMessage));
-
-		// Act.
-		IDiscordMessage result = methodName switch
-		{
-			"SayReplayNotWorthy" => await _service!.SayReplayNotWorthy(_channelMock!, battle, "Extra", lastCreated),
-			"SayReplayIsWorthy" => await _service!.SayReplayIsWorthy(_channelMock!, battle, "Extra", 1, "Leo", lastCreated),
-			_ => throw new ArgumentException("Unknown method name")
-		};
-
-		// Assert.
-		Assert.AreSame(expectedMessage, result);
-	}
-
-	[TestMethod]
-	public async Task SayReplayIsWorthy_StartsWithThePositionAndTheTank()
-	{
-		// Arrange.
-		_mapServiceMock!.GetAllMaps().Returns(Task.FromResult(new Dictionary<string, MapInfo>()));
-		IDiscordMessage lastCreated = Substitute.For<IDiscordMessage>();
-		IDiscordEmbed? sent = null;
-		lastCreated.RespondAsync(Arg.Do<IDiscordEmbed>(embed => sent = embed)).Returns(Task.FromResult(Substitute.For<IDiscordMessage>()));
-
-		// Act.
-		await _service!.SayReplayIsWorthy(_channelMock!, new WotInspectorBattle(), "Damage: 4090", 2, "Leo", lastCreated);
-
-		// Assert.
-		Assert.IsNotNull(sent);
-		Assert.AreEqual("Hoera! :trophy:", sent.Title);
-		Assert.AreEqual("Je replay staat op **plaats 2** in de Hall Of Fame van de Leo!\n\nDamage: 4090", sent.Description);
-	}
-
-	[TestMethod]
-	[DataRow(true, DisplayName = "Worthy")]
-	[DataRow(false, DisplayName = "Not worthy")]
-	public async Task SayReplay_ShowsTheTankPictureAndKeepsTheMapPicture_WhenBothAreKnown(bool worthy)
-	{
-		// Arrange.
-		WotInspectorBattle battle = new() { MapId = 23, VehicleDescr = 1841 };
-		_mapServiceMock!.GetAllMaps().Returns(new Dictionary<string, MapInfo> { ["23"] = new() { Id = 23, Name = "Mines", ImageUrl = "https://map.example/mines.jpg" } });
-		_tankCardServiceMock!.GetImageUrl(1841).Returns("https://tank.example/1841.webp");
-		IDiscordMessage upload = Substitute.For<IDiscordMessage>();
-		IDiscordEmbed? sent = null;
-		upload.RespondAsync(Arg.Do<IDiscordEmbed>(embed => sent = embed)).Returns(Substitute.For<IDiscordMessage>());
-
-		// Act.
-		_ = worthy
-			? await _service!.SayReplayIsWorthy(_channelMock!, battle, "Extra", 1, "WZ-120", upload)
-			: await _service!.SayReplayNotWorthy(_channelMock!, battle, "Extra", upload);
-
-		// Assert.
-		Assert.IsNotNull(sent);
-		Assert.AreEqual("https://map.example/mines.jpg", sent.Thumbnail?.Url?.ToString());
-		Assert.AreEqual("https://tank.example/1841.webp", sent.Inner.Image?.Url?.ToString());
-	}
-
-	[TestMethod]
-	[DataRow("https://tank.example/1841.webp", DisplayName = "Known picture")]
-	[DataRow("", DisplayName = "No picture")]
-	public async Task CreateEmbed_ShowsTheTankPicture_WhenItIsKnown(string imageUrl)
-	{
-		// Arrange.
-		_tankCardServiceMock!.GetImageUrl(1841).Returns(imageUrl);
-		EmbedOptions options = new() { Title = "Resultaat", Description = "Description", Thumbnail = "https://map.example/mines.jpg", TankId = 1841 };
-		IDiscordEmbed? sent = null;
-		_discordClientMock!.SendMessageAsync(_channelMock!, options.Content, Arg.Do<IDiscordEmbed>(embed => sent = embed)).Returns(Substitute.For<IDiscordMessage>());
-
-		// Act.
-		await _service!.CreateEmbed(_channelMock!, options);
-
-		// Assert.
-		Assert.IsNotNull(sent);
-		Assert.AreEqual("https://map.example/mines.jpg", sent.Thumbnail?.Url?.ToString());
-		Assert.AreEqual(imageUrl, sent.Inner.Image?.Url?.ToString() ?? string.Empty);
-	}
-
-	[TestMethod]
 	public async Task CreateEmbed_ShouldBuildEmbedAndSendViaRespondAsync_WhenIsForReplay()
 	{
 		// Arrange.
@@ -847,6 +716,7 @@ public class MessageServiceTests
 		EmbedOptions options = new()
 		{
 			Title = "MyTitle",
+			Url = "http://title.url/",
 			Description = "MyDescription",
 			Thumbnail = "http://thumb.url/",
 			Author = new DiscordEmbedBuilder.EmbedAuthor { Name = "AuthorName" },
@@ -862,6 +732,7 @@ public class MessageServiceTests
 		{
 			DiscordEmbedWrapper wrapper = (DiscordEmbedWrapper) embed;
 			Assert.AreEqual("MyTitle", wrapper.Title);
+			Assert.AreEqual("http://title.url/", wrapper.Inner.Url?.ToString());
 			Assert.AreEqual(MessageStyle.InformationColor.Value, wrapper.Inner.Color.Value.Value);
 			Assert.AreEqual("MyDescription", wrapper.Description);
 			Assert.AreEqual("http://thumb.url/", wrapper.Thumbnail.Url.ToString());
@@ -1055,9 +926,7 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_discordMessageUtilsMock!,
-			_mapServiceMock!,
-			_tankCardServiceMock!
+			_discordMessageUtilsMock!
 		);
 
 		IDiscordInteractivityResult<IDiscordMessage> result = Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
@@ -1134,9 +1003,7 @@ public class MessageServiceTests
 		MessageService serviceSub = Substitute.ForPartsOf<MessageService>(
 			_discordClientMock!,
 			_loggerMock!,
-			_discordMessageUtilsMock!,
-			_mapServiceMock!,
-			_tankCardServiceMock!
+			_discordMessageUtilsMock!
 		);
 
 		if (discMessage != null && emojiIndices != null)

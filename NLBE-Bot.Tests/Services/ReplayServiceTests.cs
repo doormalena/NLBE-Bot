@@ -1,6 +1,8 @@
 namespace NLBE_Bot.Tests.Services;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
@@ -24,6 +26,7 @@ public class ReplayServiceTests
 	private IMapService? _mapServiceMock;
 	private IAttachmentService? _discordAttachmentServiceMock;
 	private ITankCardService? _tankCardServiceMock;
+	private BotOptions _botOptions = null!;
 	private WotInspectorBattle? _battle;
 	private IDiscordGuild? _guildMock;
 
@@ -40,7 +43,8 @@ public class ReplayServiceTests
 		_mapServiceMock = Substitute.For<IMapService>();
 		_discordAttachmentServiceMock = Substitute.For<IAttachmentService>();
 		_tankCardServiceMock = Substitute.For<ITankCardService>();
-		_tankCardServiceMock.GetCardAsync(Arg.Any<WotbVehicle>()).Returns(callInfo => TankCard.Unknown(callInfo.Arg<WotbVehicle>().Name));
+		_tankCardServiceMock.GetCardAsync(Arg.Any<WotbVehicle>()).Returns(callInfo => TankCard.Unknown(callInfo.Arg<WotbVehicle>().Name) with { Details = "Tier VII" });
+		_botOptions = new BotOptions();
 		_guildMock = Substitute.For<IDiscordGuild>();
 
 		_replayService = new ReplayService(
@@ -51,12 +55,18 @@ public class ReplayServiceTests
 			_clansRepositoryMock,
 			_mapServiceMock,
 			_discordAttachmentServiceMock,
-			_tankCardServiceMock
+			_tankCardServiceMock,
+			Options.Create(_botOptions)
 		);
 		int vehicleId = 12345;
 		_battle = new()
 		{
-			Title = "Test Battle",
+			PlayerName = "Bob_1",
+			DamageMade = 1500,
+			ExpBase = 1450,
+			BattleType = 1,
+			RoomType = 1,
+			BattleResult = 1,
 			DetailsUrl = "http://example.com/replay.wotbreplay",
 			Protagonist = 12345,
 			BattleStartTime = new DateTime(2025, 9, 17, 12, 0, 0, DateTimeKind.Utc),
@@ -78,24 +88,8 @@ public class ReplayServiceTests
 	}
 
 	[TestMethod]
-	public async Task GetDescriptionForReplay_ShouldIncludeWeeklyEventAndReplayInfo()
-	{
-		// Arrange.
-		_weeklyEventServiceMock!.GetStringForWeeklyEvent(_guildMock!, _battle!).Returns("Weekly Event Info");
-
-		// Act.
-		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 1, "Pre-description");
-
-		// Assert.
-		Assert.Contains("Pre-description", result);
-		Assert.Contains("Weekly Event Info", result);
-		Assert.Contains("Link:", result);
-		Assert.Contains("2025", result);
-	}
-
-	[TestMethod]
-	[DataRow("2025-09-17T12:00:05Z", "17-09-2025 14:00:05", DisplayName = "Same day")]
-	[DataRow("2025-12-31T22:30:00Z", "01-01-2026 00:30:00", DisplayName = "Next day in local time")]
+	[DataRow("2025-09-17T12:00:05Z", "17-09-2025 14:00", DisplayName = "Same day")]
+	[DataRow("2025-12-31T22:30:00Z", "01-01-2026 00:30", DisplayName = "Next day in local time")]
 	public void FormatStartTime_ConvertsToTheTimeZone_WhenTheStartTimeIsInUtc(string startTimeUtc, string expected)
 	{
 		// Arrange. A fixed time zone (UTC+2), whatever the time zone of this computer is.
@@ -110,208 +104,197 @@ public class ReplayServiceTests
 	}
 
 	[TestMethod]
-	public async Task GetDescriptionForReplay_ShowsTheStartTimeInLocalTime()
+	public async Task GetReplayCard_ShowsTheTankCardAndEverythingOfTheBattle()
 	{
+		// Arrange.
+		SetupCard("https://tank.example/wz-120");
+		SetupMap(new MapInfo { Name = "Himmelsdorf", Image = "himmelsdorf.png", ImageUrl = "https://map.example/himmelsdorf.png" });
+		_botOptions.MapImages.Emojis["himmelsdorf"] = 42;
+		WotInspectorPlayerData player = _battle!.PlayersData[0];
+		player.DamageBlocked = 400;
+		player.EnemiesDestroyed = 4;
+		player.ShotsPen = 11;
+		SetupAchievements(2);
+
 		// Act.
-		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 1);
+		EmbedOptions card = await _replayService!.GetReplayCard(_guildMock!, _battle, HofResultText.Added(1));
 
 		// Assert.
-		Assert.Contains("Start Time: **" + ReplayService.FormatStartTime(_battle!.BattleStartTime, TimeZoneInfo.Local) + "**", result);
+		Assert.AreEqual("WZ-120", card.Title);
+		Assert.AreEqual("https://tank.example/wz-120", card.Url);
+		Assert.AreEqual("https://tank.example/1841.webp", card.Thumbnail);
+		Assert.AreEqual(TankDetails + "\n" + HofResultText.Added(1) + "\n[\\[CLAN\\] Bob\\_1](http://example.com/replay.wotbreplay) `1500` damage", card.Description);
+		Assert.HasCount(3, card.Fields);
+		Assert.IsFalse(card.Fields.Exists(field => field.Inline));
+		Assert.EndsWith(" Scores", card.Fields[0].Name);
+		Assert.AreEqual("XP: `1450` \u00B7 Assist: `0` \u00B7 Geblokkeerd: `400` \u00B7 Vernietigd: `4` \u00B7 Penetraties: `11`", card.Fields[0].Value);
+		Assert.EndsWith(" Battle", card.Fields[1].Name);
+		Assert.AreEqual("Map: <:himmelsdorf:42> [Himmelsdorf](https://map.example/himmelsdorf.png) \u00B7 Type: Supremacy \u00B7 Mode: Normal \u00B7 Resultaat: Victory \u00B7 Gestart: " +
+						ReplayService.FormatStartTime(_battle.BattleStartTime, TimeZoneInfo.Local), card.Fields[1].Value);
+		Assert.EndsWith(" Achievements", card.Fields[2].Name);
+		Assert.AreEqual("Achievement with a long name 1 \u00B7 Achievement with a long name 2", card.Fields[2].Value);
 	}
 
 	[TestMethod]
-	public async Task GetDescriptionForReplay_ScoresTheReplayOnceAndKeepsTheLineWithoutBlankLine()
+	[DataRow("https://map.example/mines.png", "Map: [Mines](https://map.example/mines.png)", DisplayName = "No emoji")]
+	[DataRow(null, "Map: Mines", DisplayName = "No picture")]
+	public async Task GetReplayCard_ShowsTheMapName_WhenItHasNoEmoji(string? imageUrl, string expected)
+	{
+		// Arrange.
+		SetupMap(new MapInfo { Name = "Mines", Image = imageUrl == null ? string.Empty : "mines.png", ImageUrl = imageUrl });
+
+		// Act.
+		EmbedOptions card = await _replayService!.GetReplayCard(_guildMock!, _battle!);
+
+		// Assert.
+		Assert.StartsWith(expected + " \u00B7 Type: ", GetField(card, "Battle"));
+	}
+
+	[TestMethod]
+	public async Task GetReplayCard_LeavesOutTheMap_WhenItIsUnknown()
+	{
+		// Arrange.
+		_mapServiceMock!.GetAllMaps().Returns([]);
+
+		// Act.
+		EmbedOptions card = await _replayService!.GetReplayCard(_guildMock!, _battle!);
+
+		// Assert.
+		Assert.StartsWith("Type: Supremacy", GetField(card, "Battle"));
+	}
+
+	[TestMethod]
+	public async Task GetReplayCard_ShowsTheWeeklyEventLineAboveThePlayer_WhenTheReplayCounts()
 	{
 		// Arrange.
 		_weeklyEventServiceMock!.GetStringForWeeklyEvent(_guildMock!, _battle!).Returns("Weekly Event Info" + Environment.NewLine);
 
 		// Act.
-		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, -1);
+		EmbedOptions card = await _replayService!.GetReplayCard(_guildMock!, _battle!);
 
 		// Assert.
 		await _weeklyEventServiceMock.Received(1).GetStringForWeeklyEvent(_guildMock!, _battle!);
-		Assert.StartsWith("Weekly Event Info" + Environment.NewLine + "Link:", result);
+		Assert.Contains("\nWeekly Event Info\n[", card.Description);
 	}
 
 	[TestMethod]
-	public async Task GetDescriptionForReplay_KeepsTheUnderscoresOfTheReplayLink()
-	{
-		// Arrange.
-		const string link = "https://replays.wotinspector.com/en/blitz/view/8805d257_c4ffd620_ce789068752ddb8c/";
-		_battle!.DetailsUrl = link;
-
-		// Act.
-		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle, 1);
-
-		// Assert.
-		Assert.Contains("](" + link + ")", result);
-	}
-
-	[TestMethod]
-	[DataRow("Lion op Mines", "TankName", "MapName", "Lion op Mines", DisplayName = "Title from WotInspector")]
-	[DataRow("", "TankName", "MapName", "TankName, MapName", DisplayName = "No title")]
-	[DataRow("", "TankName", null, "TankName", DisplayName = "No title, unknown map")]
-	[DataRow("", "", null, ReplayService.DefaultLinkText, DisplayName = "No title, tank name or map")]
-	public async Task GetDescriptionForReplay_UsesTheTitleOrTankAndMapAsLinkText(string title, string vehicleName, string? mapName, string expected)
-	{
-		// Arrange.
-		_battle!.Title = title;
-		_vehiclesRepositoryMock!.GetByIdAsync(_battle.VehicleDescr).Returns(new WotbVehicle { TankId = _battle.VehicleDescr, Name = vehicleName, Tier = 7 });
-		Dictionary<string, MapInfo> maps = mapName == null ? [] : new() { { _battle.MapId.ToString(), new MapInfo { Name = mapName } } };
-		_mapServiceMock!.GetAllMaps().Returns(maps);
-
-		// Act.
-		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle, 1);
-
-		// Assert.
-		Assert.Contains("[" + expected + "](" + _battle.DetailsUrl + ")", result);
-	}
-
-	[TestMethod]
-	public async Task GetDescriptionForReplay_LogsWarning_WhenWeeklyEventFails()
+	public async Task GetReplayCard_ShowsTheReplayAndLogsWarning_WhenTheWeeklyEventFails()
 	{
 		// Arrange.
 		Exception exception = new("Failed to get weekly event string");
-		_weeklyEventServiceMock!.GetStringForWeeklyEvent(_guildMock!, _battle!)
-			.Returns<Task<string>>(x => throw exception);
+		_weeklyEventServiceMock!.GetStringForWeeklyEvent(_guildMock!, _battle!).Returns<Task<string>>(_ => throw exception);
 
 		// Act.
-		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
+		EmbedOptions card = await _replayService!.GetReplayCard(_guildMock!, _battle!);
 
 		// Assert.
-		Assert.Contains("Link:", result);
+		Assert.Contains("`1500` damage", card.Description);
 		VerifyWarning("Could not check replay ", exception);
-		_loggerMock!.DidNotReceive().Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
-	public async Task GetDescriptionForReplay_ReturnsNoDetailsAndLogsWarning_WhenTheVehicleIsUnknown()
+	public async Task GetReplayCard_ShowsTheRestAndLogsWarning_WhenTheTankIsUnknown()
 	{
 		// Arrange.
-		_weeklyEventServiceMock!.GetStringForWeeklyEvent(_guildMock!, _battle!).Returns(string.Empty);
 		_vehiclesRepositoryMock!.GetByIdAsync(_battle!.VehicleDescr).Returns((WotbVehicle?) null);
 
 		// Act.
-		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
+		EmbedOptions card = await _replayService!.GetReplayCard(_guildMock!, _battle);
 
 		// Assert.
-		Assert.AreEqual(string.Empty, result);
+		Assert.AreEqual("Onbekende tank", card.Title);
+		Assert.StartsWith("[\\[CLAN\\] Bob\\_1](", card.Description);
 		VerifyWarning("Vehicle 12345 of replay ", null);
 	}
 
 	[TestMethod]
-	public async Task GetDescriptionForReplay_ShowsTheDetailsWithoutAClan_WhenThePlayerIsNotInAClan()
-	{
-		// Arrange.
-		_weeklyEventServiceMock!.GetStringForWeeklyEvent(_guildMock!, _battle!).Returns(string.Empty);
-		_clansRepositoryMock!.GetAccountClanInfoAsync(_battle!.Protagonist).Returns((WotbAccountClanInfo?) null);
-
-		// Act.
-		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
-
-		// Assert.
-		Assert.Contains("Player", result);
-		_loggerMock!.Received(1).Log(
-			LogLevel.Debug,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o.ToString()!.StartsWith("No clan information for account 12345 ")),
-			null,
-			Arg.Any<Func<object, Exception?, string>>());
-		_loggerMock!.DidNotReceive().Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
-	}
-
-	[TestMethod]
-	[DataRow("https://tank.example/wz-120", "Vehicle: **[WZ-120](https://tank.example/wz-120)**", DisplayName = "With a BlitzKit page")]
-	[DataRow("", "Vehicle: **WZ-120**", DisplayName = "Without a BlitzKit page")]
-	public async Task GetDescriptionForReplay_ShowsTheTankCard_WhenTheTankIsKnown(string url, string expectedVehicle)
-	{
-		// Arrange.
-		SetupCard(url);
-
-		// Act.
-		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 1);
-
-		// Assert.
-		Assert.Contains(expectedVehicle + Environment.NewLine + TankDetails + Environment.NewLine + "Damage: ", result);
-		Assert.DoesNotContain("Tier:", result);
-	}
-
-	[TestMethod]
-	public async Task GetDescriptionForReplay_ShowsTheNameAndTierAndLogsWarning_WhenTheTankCardCannotBeBuilt()
+	public async Task GetReplayCard_ShowsTheNameAndTierAndLogsWarning_WhenTheTankCardCannotBeBuilt()
 	{
 		// Arrange.
 		InvalidOperationException exception = new("BlitzKit failed");
 		_tankCardServiceMock!.GetCardAsync(Arg.Any<WotbVehicle>()).Returns<Task<TankCard>>(_ => throw exception);
 
 		// Act.
-		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 1);
+		EmbedOptions card = await _replayService!.GetReplayCard(_guildMock!, _battle!);
 
 		// Assert.
-		Assert.Contains("Vehicle: **TankName**" + Environment.NewLine + "Tier VII" + Environment.NewLine, result);
+		Assert.AreEqual("TankName", card.Title);
+		Assert.StartsWith("Tier VII\n", card.Description);
 		VerifyWarning("The tank card of TankName could not be built", exception);
 	}
 
 	[TestMethod]
-	[DataRow(true, "WZ-120", 9, DisplayName = "Full card")]
-	[DataRow(false, "TankName", 7, DisplayName = "Name and tier only")]
-	public async Task GetDescriptionForReplay_CanBeReadBack_WhenTheReplayHasAHallOfFamePosition(bool fullCard, string expectedTank, int expectedTier)
+	[DataRow("Bob_1", "[Bob\\_1](http", DisplayName = "No clan")]
+	[DataRow("", "[" + ReplayService.DefaultLinkText + "](http", DisplayName = "No clan and no player name")]
+	[DataRow("@everyone](x)", "[@\u200Beveryone\\]\\(x\\)](http", DisplayName = "Name that is not a player name")]
+	public async Task GetReplayCard_LinksThePlayerToTheReplay_WhenThePlayerIsNotInAClan(string playerName, string expected)
 	{
 		// Arrange.
-		if (fullCard)
-		{
-			SetupCard("https://tank.example/wz-120");
-		}
-
-		_battle!.PlayerName = "Bob";
-		string description = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle, 2);
+		_battle!.PlayerName = playerName;
+		_clansRepositoryMock!.GetAccountClanInfoAsync(_battle.Protagonist).Returns((WotbAccountClanInfo?) null);
 
 		// Act.
-		ParsedReplayResult? result = ReplayResultParser.Parse(description, tier => TierText.Read(tier, Substitute.For<IDiscordMessageUtils>()));
+		EmbedOptions card = await _replayService!.GetReplayCard(_guildMock!, _battle);
+
+		// Assert.
+		Assert.Contains("\n" + expected, card.Description);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Debug,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.StartsWith("No clan information for account 12345 ")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task GetReplayCard_LeavesOutTheScores_WhenTheReplayHasNoPlayerData()
+	{
+		// Arrange.
+		_battle!.PlayersData = [];
+
+		// Act.
+		EmbedOptions card = await _replayService!.GetReplayCard(_guildMock!, _battle);
+
+		// Assert.
+		Assert.HasCount(1, card.Fields);
+		Assert.EndsWith(" Battle", card.Fields[0].Name);
+	}
+
+	[TestMethod]
+	public async Task GetReplayCard_CanBeReadBack_WhenTheReplayIsInTheHallOfFame()
+	{
+		// Arrange.
+		SetupCard("https://tank.example/wz-120");
+		_weeklyEventServiceMock!.GetStringForWeeklyEvent(_guildMock!, _battle!).Returns("Je staat nu op plek 2 voor de meeste damage!");
+		EmbedOptions card = await _replayService!.GetReplayCard(_guildMock!, _battle!, HofResultText.Added(2));
+
+		// Act.
+		ParsedReplayResult? result = ReplayResultParser.Parse(card.Title, card.Description, tier => TierText.Read(tier, Substitute.For<IDiscordMessageUtils>()));
 
 		// Assert.
 		Assert.IsNotNull(result?.Entry);
 		Assert.AreEqual(2, result.Position);
-		Assert.AreEqual(expectedTank, result.Entry.Tank);
-		Assert.AreEqual(expectedTier, result.Entry.Tier);
+		Assert.AreEqual("WZ-120", result.Entry.Tank);
+		Assert.AreEqual(9, result.Entry.Tier);
+		Assert.AreEqual("Bob_1", result.Entry.Speler);
+		Assert.AreEqual(1500, result.Entry.Damage);
+		Assert.AreEqual(_battle!.DetailsUrl, result.Entry.Link);
 	}
 
 	[TestMethod]
-	public async Task GetDescriptionForReplay_LeavesOutAchievements_WhenTheDescriptionGetsTooLong()
+	public async Task GetReplayCard_LeavesOutAchievements_WhenTheyDoNotFitInAField()
 	{
 		// Arrange.
-		Dictionary<string, WotbAchievement> achievements = [];
-
-		for (int i = 1; i <= 200; i++)
-		{
-			achievements["a" + i] = new WotbAchievement { AchievementId = "a" + i, Name = "Achievement with a long name " + i, WotInspectorId = i, Order = i };
-			_battle!.PlayersData[0].Achievements.Add(i.ToString(), 1);
-		}
-
-		_achievementsRepositoryMock!.GetAllAsync().Returns(achievements);
-		SetupCard("https://tank.example/wz-120");
+		SetupAchievements(200);
 
 		// Act.
-		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 1, new string('x', 500));
+		EmbedOptions card = await _replayService!.GetReplayCard(_guildMock!, _battle!);
 
-		// Assert. Discord allows 4096 characters, and the Hall of Fame puts a sentence in front of the description.
-		Assert.IsLessThanOrEqualTo(4096 - ReplayService.ReservedForIntroduction, result.Length);
-		Assert.Contains("Achievement with a long name 1" + Environment.NewLine, result);
-		Assert.MatchesRegex(@"\.\.\. and \d+ more\r?\n```$", result);
-	}
-
-	private void SetupCard(string url)
-	{
-		_tankCardServiceMock!.GetCardAsync(Arg.Any<WotbVehicle>()).Returns(new TankCard("WZ-120", url, "https://tank.example/1841.webp", TankDetails));
-	}
-
-	private void VerifyWarning(string start, Exception? exception)
-	{
-		_loggerMock!.Received(1).Log(
-			LogLevel.Warning,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o.ToString()!.StartsWith(start)),
-			exception,
-			Arg.Any<Func<object, Exception?, string>>());
+		// Assert. Discord allows 1024 characters in the value of a field.
+		string value = GetField(card, "Achievements");
+		Assert.IsLessThanOrEqualTo(1024, value.Length);
+		Assert.StartsWith("Achievement with a long name 1 \u00B7 ", value);
+		Assert.MatchesRegex(@" \u00B7 en \d+ meer$", value);
 	}
 
 	[TestMethod]
@@ -332,26 +315,7 @@ public class ReplayServiceTests
 	}
 
 	[TestMethod]
-	public async Task GetDescriptionForReplay_IncludesAchievements_WhenPresent()
-	{
-		// Arrange.
-		Dictionary<string, WotbAchievement> achievements = new()
-		{
-			["sniperSeries"] = new WotbAchievement { AchievementId = "sniperSeries", Name = "Sniper", Description = "Hit from long distance", WotInspectorId = 403 }
-		};
-
-		_battle!.PlayersData[0].Achievements.Add("403", 1);
-		_achievementsRepositoryMock!.GetAllAsync().Returns(Task.FromResult<Dictionary<string, WotbAchievement>?>(achievements));
-
-		// Act.
-		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
-
-		// Assert.
-		Assert.Contains("Sniper", result);
-	}
-
-	[TestMethod]
-	public async Task GetDescriptionForReplay_LoadsTheAchievementsOnce_WhenTheyWereLoaded()
+	public async Task GetReplayCard_LoadsTheAchievementsOnce_WhenTheyWereLoaded()
 	{
 		// Arrange.
 		_battle!.PlayersData[0].Achievements.Add("403", 1);
@@ -361,25 +325,63 @@ public class ReplayServiceTests
 		}));
 
 		// Act.
-		await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
-		await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
+		await _replayService!.GetReplayCard(_guildMock!, _battle!);
+		await _replayService!.GetReplayCard(_guildMock!, _battle!);
 
 		// Assert.
 		await _achievementsRepositoryMock.Received(1).GetAllAsync();
 	}
 
 	[TestMethod]
-	public async Task GetDescriptionForReplay_LoadsTheAchievementsAgain_WhenLoadingFailed()
+	public async Task GetReplayCard_LoadsTheAchievementsAgain_WhenLoadingFailed()
 	{
 		// Arrange.
 		_battle!.PlayersData[0].Achievements.Add("403", 1);
 		_achievementsRepositoryMock!.GetAllAsync().Returns(Task.FromResult<Dictionary<string, WotbAchievement>?>(null));
 
 		// Act.
-		await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
-		await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 0);
+		await _replayService!.GetReplayCard(_guildMock!, _battle!);
+		await _replayService!.GetReplayCard(_guildMock!, _battle!);
 
 		// Assert.
 		await _achievementsRepositoryMock.Received(2).GetAllAsync();
+	}
+
+	private void SetupCard(string url)
+	{
+		_tankCardServiceMock!.GetCardAsync(Arg.Any<WotbVehicle>()).Returns(new TankCard("WZ-120", url, "https://tank.example/1841.webp", TankDetails));
+	}
+
+	private void SetupMap(MapInfo map)
+	{
+		_mapServiceMock!.GetAllMaps().Returns(new Dictionary<string, MapInfo> { [_battle!.MapId.ToString()] = map });
+	}
+
+	private void SetupAchievements(int count)
+	{
+		Dictionary<string, WotbAchievement> achievements = [];
+
+		for (int i = 1; i <= count; i++)
+		{
+			achievements["a" + i] = new WotbAchievement { AchievementId = "a" + i, Name = "Achievement with a long name " + i, WotInspectorId = i, Order = i };
+			_battle!.PlayersData[0].Achievements.Add(i.ToString(), 1);
+		}
+
+		_achievementsRepositoryMock!.GetAllAsync().Returns(achievements);
+	}
+
+	private static string GetField(EmbedOptions card, string name)
+	{
+		return card.Fields.Find(field => field.Name.EndsWith(" " + name))?.Value ?? string.Empty;
+	}
+
+	private void VerifyWarning(string start, Exception? exception)
+	{
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o.ToString()!.StartsWith(start)),
+			exception,
+			Arg.Any<Func<object, Exception?, string>>());
 	}
 }

@@ -21,6 +21,12 @@ internal class EmbedOptions
 		get; set;
 	} = string.Empty;
 
+	/// <summary>The page the title links to, or empty for a title without a link.</summary>
+	public string Url
+	{
+		get; set;
+	} = string.Empty;
+
 	public string Description
 	{
 		get; set;
@@ -45,12 +51,6 @@ internal class EmbedOptions
 	{
 		get; set;
 	} = string.Empty;
-
-	/// <summary>The tank whose picture is shown (see <c>MessageService.AddTankPicture</c>), or 0 for none.</summary>
-	public long TankId
-	{
-		get; set;
-	}
 
 	public DiscordEmbedBuilder.EmbedAuthor Author
 	{

@@ -61,9 +61,8 @@ public class HallOfFameOverlapTests
 
 		IMessageService messageServiceMock = Substitute.For<IMessageService>();
 		messageServiceMock.CreateStandardEmbed(default!, default!, default).ReturnsForAnyArgs(call => CreateTierEmbed(call.ArgAt<string>(0)));
-		IMapService mapServiceMock = Substitute.For<IMapService>();
-		mapServiceMock.GetAllMaps().Returns([]);
 		_replayServiceMock = Substitute.For<IReplayService>();
+		_replayServiceMock.GetReplayCard(default!, default!).ReturnsForAnyArgs(_ => new EmbedOptions());
 		IVehiclesRepository vehiclesRepositoryMock = Substitute.For<IVehiclesRepository>();
 		vehiclesRepositoryMock.GetByIdAsync(VehicleId).Returns(new WotbVehicle { TankId = VehicleId, Name = Tank, Tier = 8 });
 
@@ -78,7 +77,7 @@ public class HallOfFameOverlapTests
 			}
 		};
 		_service = new HallOfFameService(Substitute.For<ILogger<HallOfFameService>>(), Options.Create(options), new DiscordMessageUtils(discordClientMock),
-										 messageServiceMock, mapServiceMock, _replayServiceMock, vehiclesRepositoryMock);
+										 messageServiceMock, _replayServiceMock, vehiclesRepositoryMock);
 	}
 
 	[TestCleanup]

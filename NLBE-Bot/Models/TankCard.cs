@@ -17,11 +17,6 @@ internal sealed record TankCard(string Name, string Url, string ImageUrl, string
 	internal const string DetailsSeparator = " · ";
 
 	/// <summary>
-	/// The name for in a text, linking to the page of the tank when that is known.
-	/// </summary>
-	public string NameWithLink => Url.Length > 0 ? "[" + Name + "](" + Url + ")" : Name;
-
-	/// <summary>
 	/// A card for a tank that is not known: it only has a name.
 	/// </summary>
 	public static TankCard Unknown(string name)

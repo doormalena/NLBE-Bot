@@ -83,17 +83,13 @@ internal class TankCardService(IVehiclesRepository vehiclesRepository,
 			_logger.LogWarning("Tank {TankName} ({TankId}) not found in the BlitzKit tank definitions; its tank card has no link and is not checked for being a collector tank.", vehicle.Name, vehicle.TankId);
 		}
 
+		string imageBase = _options.BlitzKitApi.BaseUri.TrimEnd('/');
 		string pageBase = _options.BlitzKitApi.TankPageBaseUri.TrimEnd('/');
 
 		return new TankCard(vehicle.Name,
 							slug.Length > 0 ? pageBase + UrlSeparator + slug : string.Empty,
-							GetImageUrl(vehicle.TankId),
+							vehicle.TankId > 0 ? imageBase + "/tanks/" + vehicle.TankId + "/icons/big.webp" : string.Empty,
 							FormatDetails(vehicle, collector));
-	}
-
-	public string GetImageUrl(long tankId)
-	{
-		return tankId > 0 ? _options.BlitzKitApi.BaseUri.TrimEnd(UrlSeparator) + "/tanks/" + tankId + "/icons/big.webp" : string.Empty;
 	}
 
 	internal string FormatDetails(WotbVehicle vehicle, bool collector)

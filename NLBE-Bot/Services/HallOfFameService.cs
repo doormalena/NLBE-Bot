@@ -26,7 +26,6 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 								 IOptions<BotOptions> options,
 								 IDiscordMessageUtils discordMessageUtils,
 								 IMessageService messageService,
-								 IMapService mapService,
 								 IReplayService replayService,
 								 IVehiclesRepository vehiclesRepository) : IHallOfFameService
 {
@@ -40,7 +39,6 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	private readonly ILogger<HallOfFameService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IDiscordMessageUtils _discordMessageUtils = discordMessageUtils ?? throw new ArgumentNullException(nameof(discordMessageUtils));
 	private readonly IMessageService _messageService = messageService ?? throw new ArgumentNullException(nameof(messageService));
-	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 	private readonly IReplayService _replayService = replayService ?? throw new ArgumentNullException(nameof(replayService));
 	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
 
@@ -142,15 +140,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	/// </summary>
 	private async Task<Tuple<string, IDiscordMessage?>> ShowReplayResult(IDiscordGuild guild, WotInspectorBattle battle, IDiscordChannel channel, IDiscordMessage? rejection)
 	{
-		EmbedOptions embedOptions = new()
-		{
-			Thumbnail = await GetMapImageUrl(battle),
-			TankId = battle.VehicleDescr,
-			Title = "Resultaat",
-			Description = await _replayService.GetDescriptionForReplay(guild, battle, -1),
-		};
-
-		await _messageService.CreateEmbed(channel, embedOptions);
+		await _messageService.CreateEmbed(channel, await _replayService.GetReplayCard(guild, battle));
 		return ToRejectedResult(rejection);
 	}
 
@@ -184,14 +174,12 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			case HofEntryStatus.NotGoodEnough:
 				_logger.LogInformation("Replay {BattleId} of {PlayerName} not added to the Hall of Fame: {Damage} damage in the {VehicleName} does not beat the lowest entry ({LowestDamage}).",
 					battle.Id, ReplayFile.CleanText(battle.PlayerName), battle.DamageMade, vehicle.Name, result.LowestDamage);
-				string description = await _replayService.GetDescriptionForReplay(guild, battle, 0);
-				return ToResult(await _messageService.SayReplayNotWorthy(channel, battle, description, lastCreatedDiscordMessage));
+				return ToResult(await ReplyWithReplayCard(guild, battle, channel, HofResultText.NotGoodEnough, lastCreatedDiscordMessage));
 
 			case HofEntryStatus.Added:
 				_logger.LogInformation("Replay {BattleId} of {PlayerName} added to the Hall of Fame of the {VehicleName}: position {Position} with {Damage} damage.",
 					battle.Id, ReplayFile.CleanText(battle.PlayerName), vehicle.Name, result.Position, battle.DamageMade);
-				string extraDescription = await _replayService.GetDescriptionForReplay(guild, battle, result.Position);
-				return ToResult(await _messageService.SayReplayIsWorthy(channel, battle, extraDescription, result.Position, vehicle.Name, lastCreatedDiscordMessage));
+				return ToResult(await ReplyWithReplayCard(guild, battle, channel, HofResultText.Added(result.Position), lastCreatedDiscordMessage));
 
 			case HofEntryStatus.EditFailed:
 				// The reason was logged; the result must not report a position that is not in the Hall of Fame.
@@ -343,16 +331,16 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return Uri.TryCreate(link, UriKind.Absolute, out Uri? uri) ? uri.Segments[^1].TrimEnd('/') : link;
 	}
 
+	private async Task<IDiscordMessage> ReplyWithReplayCard(IDiscordGuild guild, WotInspectorBattle battle, IDiscordChannel channel, string result, IDiscordMessage upload)
+	{
+		EmbedOptions card = await _replayService.GetReplayCard(guild, battle, result);
+		card.IsForReplay = true;
+		return await _messageService.CreateEmbed(channel, card, upload);
+	}
+
 	private async Task<Tuple<string, IDiscordMessage?>> SayReplayAlreadyAdded(IDiscordGuild guild, WotInspectorBattle battle, IDiscordChannel channel)
 	{
-		EmbedOptions embedOptions = new()
-		{
-			Thumbnail = await GetMapImageUrl(battle),
-			TankId = battle.VehicleDescr,
-			Title = "Helaas... Deze replay staat er al in.",
-			Description = await _replayService.GetDescriptionForReplay(guild, battle, 0),
-		};
-		IDiscordMessage message = await _messageService.CreateEmbed(channel, embedOptions);
+		IDiscordMessage message = await _messageService.CreateEmbed(channel, await _replayService.GetReplayCard(guild, battle, HofResultText.AlreadyPresent));
 		return new Tuple<string, IDiscordMessage?>(string.Empty, message); // Empty, so HofAfterUpload processes the result.
 	}
 
@@ -884,7 +872,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	private async Task RestoreResult(IDiscordGuild guild, IDiscordMessage message, HofRestoreResult result, HofSnapshot snapshot)
 	{
 		ParsedReplayResult? parsed = (message.Embeds ?? [])
-			.Select(embed => ReplayResultParser.Parse(embed.Description, tier => TierText.Read(tier, _discordMessageUtils)))
+			.Select(embed => ReplayResultParser.Parse(embed.Title, embed.Description, tier => TierText.Read(tier, _discordMessageUtils)))
 			.FirstOrDefault(parsedResult => parsedResult != null);
 
 		if (parsed == null)
@@ -1081,17 +1069,11 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	}
 
 	/// <summary>
-	/// Whether the result message says the replay was added: its title is "Hoera!" (see <see cref="IMessageService.SayReplayIsWorthy"/>).
+	/// Whether the result message says the replay was added: its card has a position (see <see cref="HofResultText.Added"/>), or in a result of an older version the title is "Hoera!".
 	/// </summary>
 	private static bool IsAddedToHof(IDiscordMessage resultMessage)
 	{
-		return (resultMessage.Embeds ?? []).Any(embed => embed.Title?.Contains("hoera", StringComparison.OrdinalIgnoreCase) == true);
-	}
-
-	private async Task<string?> GetMapImageUrl(WotInspectorBattle battle)
-	{
-		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
-		return maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map) ? map.ImageUrl : null;
+		return (resultMessage.Embeds ?? []).Any(embed => HofResultText.ReadPosition(embed.Description) > 0 || embed.Title?.Contains("hoera", StringComparison.OrdinalIgnoreCase) == true);
 	}
 
 	/// <summary>

@@ -15,9 +15,4 @@ internal interface ITankCardService
 	/// The card of a tank that is already known.
 	/// </summary>
 	public Task<TankCard> GetCardAsync(WotbVehicle vehicle);
-
-	/// <summary>
-	/// The address of the BlitzKit picture of a tank, or empty without a tank ID. It is not checked whether the picture exists.
-	/// </summary>
-	public string GetImageUrl(long tankId);
 }
