@@ -1,6 +1,7 @@
 namespace NLBE_Bot.Tests.Models;
 
 using DSharpPlus.Entities;
+using Newtonsoft.Json;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NSubstitute;
@@ -48,6 +49,23 @@ public class WeeklyEventTests
 		// Assert.
 		Assert.AreEqual("Leo", weeklyEvent.Tank);
 		Assert.AreEqual(new DateTime(2025, 6, 23, 12, 0, 0, DateTimeKind.Utc), weeklyEvent.StartDate);
+	}
+
+	[TestMethod]
+	public void Constructor_ReadsAnEventWithoutScores_WhenDiscordSendsNoFields()
+	{
+		// Arrange.
+		// Discord leaves the fields out of an embed that has none, and DSharpPlus then has no list at all.
+		DiscordEmbed embed = JsonConvert.DeserializeObject<DiscordEmbed>("{\"title\":\"Tiger II\",\"description\":\"Germany\\nVan maandag\"}")!;
+		Assert.IsNull(embed.Fields);
+
+		// Act.
+		WeeklyEvent weeklyEvent = new(MessageOf(new DiscordEmbedWrapper(embed)));
+
+		// Assert.
+		Assert.AreEqual("Tiger II", weeklyEvent.Tank);
+		Assert.IsEmpty(weeklyEvent.TopDamage);
+		Assert.HasCount(Enum.GetValues<WeeklyEventType>().Length, weeklyEvent.WeeklyEventItems);
 	}
 
 	[TestMethod]

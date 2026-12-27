@@ -1,8 +1,10 @@
 namespace NLBE_Bot.Tests.Services;
 
+using DSharpPlus.Entities;
 using DSharpPlus.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Newtonsoft.Json;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
@@ -557,6 +559,44 @@ public class WeeklyEventServiceTests
 		// Assert.
 		Assert.AreSame(message, _service.DiscordMessage);
 		Assert.AreEqual("Tiger I", _service.WeeklyEvent!.Tank);
+	}
+
+	[TestMethod]
+	public async Task GetStringForWeeklyEvent_AddsTheFirstScore_WhenTheEventHasNoScoresYet()
+	{
+		// Arrange.
+		// As Discord returns the message of a new event: without fields.
+		DiscordEmbed embed = JsonConvert.DeserializeObject<DiscordEmbed>("{\"title\":\"Tiger I\",\"description\":\"Germany\\nVan maandag\"}")!;
+		IDiscordMessage message = WeeklyEventMessage("Tiger I");
+		message.Embeds.Returns([new DiscordEmbedWrapper(embed)]);
+		_weeklyEventChannelMock!.GetMessagesAsync(1).Returns([message]);
+		_vehiclesRepositoryMock!.GetByIdAsync(5).Returns(new WotbVehicle() { TankId = 5, Name = "Tiger I" });
+		DateTime start = WeeklyEvent.LastWeeklyReset(message.CreationTimestamp.UtcDateTime);
+		WotInspectorBattle battle = new() { Id = "battle", PlayerName = "Winner", DetailsUrl = "https://replay", VehicleDescr = 5, DamageMade = 2500, RoomType = 1, BattleStartTime = start.AddHours(1) };
+
+		// Act.
+		await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
+
+		// Assert.
+		await message.Received(1).ModifyAsync(Arg.Is<IDiscordEmbed>(e => e.Fields.Count == 1 && e.Fields[0].Value == "1. [Winner](https://replay) `2500` damage"));
+	}
+
+	[TestMethod]
+	public async Task ReadWeeklyEvent_KeepsTheEventAndItsMessageTogether_WhenTheNewMessageCannotBeRead()
+	{
+		// Arrange.
+		IDiscordMessage previous = WeeklyEventMessage("Tiger I");
+		IDiscordMessage unreadable = WeeklyEventMessage("Maus");
+		unreadable.CreationTimestamp.Returns(_ => throw new InvalidOperationException("unreadable"));
+		_weeklyEventChannelMock!.GetMessagesAsync(1).Returns([previous], [unreadable]);
+		await _service!.ReadWeeklyEvent(_guildMock!);
+
+		// Act.
+		await _service.ReadWeeklyEvent(_guildMock!);
+
+		// Assert.
+		Assert.AreEqual("Tiger I", _service.WeeklyEvent!.Tank);
+		Assert.AreSame(previous, _service.DiscordMessage); // Otherwise the scores of the previous event overwrite the new message.
 	}
 
 	[TestMethod]

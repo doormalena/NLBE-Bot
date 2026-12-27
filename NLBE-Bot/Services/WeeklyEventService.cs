@@ -616,8 +616,8 @@ internal class WeeklyEventService(IUserService userService,
 				}
 			}
 
-			DiscordMessage = message;
 			WeeklyEvent = new WeeklyEvent(message);
+			DiscordMessage = message; // After reading it, so the event and its message always belong together.
 		}
 		catch (NotFoundException ex)
 		{
