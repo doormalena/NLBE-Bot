@@ -1323,8 +1323,8 @@ public class BotCommandsTests
 			e!.Title == "Hall Of Fame plekken van some_player" &&
 			e.Description == string.Empty &&
 			e.Fields.Count == 2 &&
-			e.Fields[0].Name == "Tier 7" && e.Fields[0].Value.Contains("Tiger") && e.Fields[0].Value.Contains("nr.1") && e.Fields[0].Value.Contains("2000 dmg") &&
-			e.Fields[1].Name == "Tier 10" && e.Fields[1].Value.Contains("IS-7") && e.Fields[1].Value.Contains("nr.2") && e.Fields[1].Value.Contains("3000 dmg")));
+			e.Fields[0].Name == "Tier VII" && e.Fields[0].Value.Contains("Tiger") && e.Fields[0].Value.Contains("nr.1") && e.Fields[0].Value.Contains("2000 dmg") &&
+			e.Fields[1].Name == "Tier X" && e.Fields[1].Value.Contains("IS-7") && e.Fields[1].Value.Contains("nr.2") && e.Fields[1].Value.Contains("3000 dmg")));
 	}
 
 	[TestMethod]
