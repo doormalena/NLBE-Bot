@@ -2202,7 +2202,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	{
 		return new EmbedField
 		{
-			Name = "Tier " + tier,
+			Name = TierText.Format(tier),
 			Inline = false,
 			Value = text.ToString()
 		};
