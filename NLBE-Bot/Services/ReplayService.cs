@@ -114,9 +114,8 @@ internal class ReplayService(ILogger<ReplayService> logger,
 			_logger.LogDebug("No clan information for account {AccountId} ({PlayerName}) of replay {BattleId}; shown without a clan.", battle.Protagonist, ReplayFile.CleanText(battle.PlayerName), battle.Id);
 		}
 
-		string? clanTag = accountClanInfo?.Clan?.Tag;
 		string player = string.IsNullOrWhiteSpace(battle.PlayerName) ? UnknownPlayer : battle.PlayerName;
-		string name = InGameName.Format(string.IsNullOrEmpty(clanTag) ? player : "[" + clanTag + "] " + player);
+		string name = InGameName.Format(accountClanInfo?.Clan?.Tag, player);
 		string playerPage = BlitzstarsLink.OfPlayer(battle.PlayerName);
 		string linkedName = playerPage.Length > 0 ? "[" + name + "](" + playerPage + ")" : name;
 		return linkedName + " `" + battle.DamageMade + "` damage" + Separator + "[" + ReplayLinkText + "](" + battle.DetailsUrl + ")";

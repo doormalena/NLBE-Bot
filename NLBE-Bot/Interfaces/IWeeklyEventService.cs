@@ -26,7 +26,7 @@ internal interface IWeeklyEventService
 	/// <summary>
 	/// Announces a new weekly event whose tank was chosen by <paramref name="choice"/> in the General channel, with the tank card.
 	/// A choice of the winner is also reported in the Bot Test channel. <paramref name="playerName"/> is the winner's in-game name,
-	/// when known.
+	/// when known, and <paramref name="clanTag"/> their clan tag, when they have one.
 	/// </summary>
-	public Task AnnounceNewWeeklyEventAsync(IDiscordGuild guild, string tank, WeeklyEventChoice choice, string? playerName = null);
+	public Task AnnounceNewWeeklyEventAsync(IDiscordGuild guild, string tank, WeeklyEventChoice choice, string? playerName = null, string? clanTag = null);
 }

@@ -132,10 +132,10 @@ internal class WeeklyEvent
 	}
 
 	/// <summary>
-	/// Puts a damage score in the top 10 when it is high enough: a player is in it once, with the best score.
+	/// Puts a damage score in the top 10 when it is high enough: a player is in it once, with the best score, whatever their clan tag.
 	/// </summary>
 	/// <returns>The place of the player in the top 10 now, or <c>null</c> when the top 10 did not change.</returns>
-	public int? UpdateTopDamage(int damage, string player, string url)
+	public int? UpdateTopDamage(int damage, string player, string url, string clanTag = "")
 	{
 		WeeklyEventItem? current = TopDamage.Find(item => string.Equals(item.Player, player, StringComparison.OrdinalIgnoreCase));
 
@@ -154,7 +154,7 @@ internal class WeeklyEvent
 		// Behind the players with the same damage: who scored it first stays ahead.
 		int index = TopDamage.FindIndex(item => item.Value < damage);
 		index = index < 0 ? TopDamage.Count : index;
-		TopDamage.Insert(index, new WeeklyEventItem(damage, player, url, WeeklyEventType.Most_damage));
+		TopDamage.Insert(index, new WeeklyEventItem(damage, player, url, WeeklyEventType.Most_damage, clanTag));
 
 		if (TopDamage.Count > TopSize)
 		{
@@ -288,7 +288,7 @@ internal class WeeklyEvent
 	{
 		int index = WeeklyEventItems.FindIndex(item => item.WeeklyEventType == WeeklyEventType.Most_damage);
 		WeeklyEventItem best = TopDamage[0];
-		WeeklyEventItem damageItem = new(best.Value, best.Player, best.Url, WeeklyEventType.Most_damage);
+		WeeklyEventItem damageItem = new(best.Value, best.Player, best.Url, WeeklyEventType.Most_damage, best.ClanTag);
 
 		if (index < 0)
 		{

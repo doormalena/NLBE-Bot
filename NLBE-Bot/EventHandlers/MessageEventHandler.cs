@@ -859,12 +859,13 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		WeeklyEventChoice choice = _botState!.WeeklyEventWinner!.AskedByModerator ? WeeklyEventChoice.Moderator : WeeklyEventChoice.Winner;
 		// The winner is cleared before posting: a second message cannot start a second event, and a failed post is left to a moderator instead of a random tank on top of it.
 		string? playerName = _botState.WeeklyEventWinner.PlayerName;
+		string? clanTag = _botState.WeeklyEventWinner.ClanTag;
 		_botState.WeeklyEventWinner = null;
 		await channel.SendMessageAsync("Top keuze! \uD83C\uDF89 De **" + chosenTank + "** wordt de tank van het nieuwe wekelijkse event. Ik zet hem meteen klaar!");
 
 		if (await _weeklyEventService.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel))
 		{
-			await _weeklyEventService.AnnounceNewWeeklyEventAsync(guild, chosenTank, choice, playerName);
+			await _weeklyEventService.AnnounceNewWeeklyEventAsync(guild, chosenTank, choice, playerName, clanTag);
 			return;
 		}
 
@@ -876,7 +877,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		{
 			string chooser = string.IsNullOrEmpty(playerName)
 				? InGameName.Format(await guild.GetMemberAsync(author.Id), author.Id)
-				: InGameName.Format(playerName);
+				: InGameName.Format(clanTag, playerName);
 			await botTestChannel.SendMessageAsync(WeeklyEventService.CreateReport("Wekelijks event niet geplaatst: " + chosenTank,
 				"Ik kon het wekelijkse event met de **" + chosenTank + "**, gekozen door **" + chooser + "**, niet plaatsen. Start het met `" + Constants.Prefix + "weekly " + chosenTank + "`.",
 				warning: true));

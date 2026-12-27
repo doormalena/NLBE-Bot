@@ -999,7 +999,7 @@ public class GuildMemberEventHandlerTests
 
 		// Assert.
 		await _messageServiceMock!.Received(1).CreateEmbed(oldMembersChannel, Arg.Is<EmbedOptions>(embed =>
-			embed!.Title == @"Alex\_1 heeft de server verlaten" &&
+			embed!.Title == @"\[TAG\] Alex\_1 heeft de server verlaten" &&
 			embed.Fields.Any(f => f.Name == "Gebruiker:" && f.Value == "alex#1234") &&
 			embed.Fields.Any(f => f.Name == "GebruikersID:" && f.Value == 100ul.ToString()) &&
 			embed.Fields.Any(f => f.Name == "Bijnaam:" && f.Value == "[TAG] Alex_1") &&

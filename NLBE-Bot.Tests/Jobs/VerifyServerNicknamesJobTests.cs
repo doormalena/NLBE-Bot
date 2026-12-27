@@ -420,7 +420,7 @@ public class VerifyServerNicknamesJobTests
 		await _messageServcieMock!.Received(1).SendPrivateMessage(
 			member,
 			_guildMock.Name,
-			Arg.Is<string>(s => s!.StartsWith("Hallo Player,\n\n") && s.Contains("Voor iedere gebruiker in de NLBE discord server wordt gecontroleerd of de ingestelde bijnaam overeenkomt met je WoTB spelersnaam.\nHelaas is dit voor jou niet het geval.\nWil je dit aanpassen?"))
+			Arg.Is<string>(s => s!.StartsWith("Hallo \\[TAG\\] Player,\n\n") && s.Contains("Voor iedere gebruiker in de NLBE discord server wordt gecontroleerd of de ingestelde bijnaam overeenkomt met je WoTB spelersnaam.\nHelaas is dit voor jou niet het geval.\nWil je dit aanpassen?"))
 		);
 		await _messageServcieMock!.Received(1).CreateEmbed(channelMock, Arg.Is<EmbedOptions>(embed => embed.Title == "Bijnamen zonder WoTB-speler (1)" &&
 			embed.Description.Contains("komen niet overeen met een WoTB-spelersnaam") &&

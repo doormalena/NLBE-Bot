@@ -1439,7 +1439,7 @@ public class HallOfFameServiceTests
 		Assert.AreEqual(1, restored.Position);
 		Assert.AreEqual(1, result.UploadsProcessed);
 		Assert.AreEqual("battle.wotbreplay", result.MissedUploads.Single().FileName);
-		Assert.AreEqual("Player_One", result.MissedUploads.Single().PlayerName);
+		Assert.AreEqual("[NLBE] Player_One", result.MissedUploads.Single().PlayerName);
 		await tierMessage.DidNotReceiveWithAnyArgs().ModifyAsync(default(IDiscordEmbed)!);
 		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
 		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!, default!);

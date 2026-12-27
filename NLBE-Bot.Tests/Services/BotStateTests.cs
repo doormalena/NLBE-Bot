@@ -21,7 +21,7 @@ public class BotStateTests
 		{
 			IgnoreCommands = true,
 			IgnoreEvents = true,
-			WeeklyEventWinner = new WeeklyEventWinner { UserId = 42, LastEventDate = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc) },
+			WeeklyEventWinner = new WeeklyEventWinner { UserId = 42, LastEventDate = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc), PlayerName = "Player1", ClanTag = "NLBE2" },
 			LasTimeServerNicknamesWereVerified = new DateTime(2024, 2, 2, 0, 0, 0, DateTimeKind.Utc),
 			LastWeeklyWinnerAnnouncement = new DateTime(2024, 3, 3, 0, 0, 0, DateTimeKind.Utc)
 		};
@@ -37,6 +37,7 @@ public class BotStateTests
 			Assert.Contains("IgnoreCommands", json);
 			Assert.Contains("IgnoreEvents", json);
 			Assert.Contains("WeeklyEventWinner", json);
+			Assert.Contains("NLBE2", json);
 		}
 		finally
 		{

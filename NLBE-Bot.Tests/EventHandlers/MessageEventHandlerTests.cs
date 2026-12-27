@@ -408,7 +408,7 @@ public class MessageEventHandlerTests
 		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
 
 		// Assert
-		await _weeklyEventServiceMock.Received(1).AnnounceNewWeeklyEventAsync(_guildMock!, "Panther", Enum.Parse<WeeklyEventChoice>(choiceName), "PlayerOne");
+		await _weeklyEventServiceMock.Received(1).AnnounceNewWeeklyEventAsync(_guildMock!, "Panther", Enum.Parse<WeeklyEventChoice>(choiceName), "PlayerOne", "NLBE");
 	}
 
 	[TestMethod]
@@ -438,7 +438,7 @@ public class MessageEventHandlerTests
 		// Assert
 		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("niet gelukt") && s.Contains("moderator")));
 		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Title == "⚠️ Wekelijks event niet geplaatst: Panther" &&
-																					 e.Description.Contains("gekozen door **PlayerOne**") &&
+																					 e.Description.Contains("gekozen door **\\[NLBE\\] PlayerOne**") &&
 																					 e.Description.Contains(Constants.Prefix + "weekly Panther") &&
 																					 e.Inner.Color.Value.Value == MessageStyle.WarningColor.Value));
 		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().AnnounceNewWeeklyEventAsync(default!, default!, default, default);
@@ -447,7 +447,7 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
-	[DataRow("[TAG] Player_One", @"Player\_One", DisplayName = "On the server")]
+	[DataRow("[TAG] Player_One", @"\[TAG\] Player\_One", DisplayName = "On the server")]
 	[DataRow(null, @"Onbekend lid \(123\)", DisplayName = "No longer on the server")]
 	public async Task HandleDirectMessage_WeeklyEventDM_NamesTheMemberInBotTest_WhenTheWinnersNameWasNotSaved(string? displayName, string expectedName)
 	{
@@ -479,7 +479,7 @@ public class MessageEventHandlerTests
 		// Assert
 		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.StartsWith("Top keuze!") && s.Contains("**Panther**")));
 		await _weeklyEventServiceMock.Received(1).CreateNewWeeklyEvent("Panther", weeklyEventChannel);
-		await _weeklyEventServiceMock.Received(1).AnnounceNewWeeklyEventAsync(_guildMock!, "Panther", WeeklyEventChoice.Winner, "PlayerOne");
+		await _weeklyEventServiceMock.Received(1).AnnounceNewWeeklyEventAsync(_guildMock!, "Panther", WeeklyEventChoice.Winner, "PlayerOne", "NLBE");
 		Assert.IsNull(botState.WeeklyEventWinner);
 	}
 
@@ -505,7 +505,8 @@ public class MessageEventHandlerTests
 		{
 			UserId = 123,
 			LastEventDate = DateTime.UnixEpoch,
-			PlayerName = "PlayerOne"
+			PlayerName = "PlayerOne",
+			ClanTag = "NLBE"
 		};
 		_handler.Register(_discordClientMock, botState);
 
