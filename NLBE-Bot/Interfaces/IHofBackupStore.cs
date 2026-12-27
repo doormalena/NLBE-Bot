@@ -1,6 +1,7 @@
 namespace NLBE_Bot.Interfaces;
 
 using NLBE_Bot.Models;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 /// <summary>
@@ -11,6 +12,6 @@ internal interface IHofBackupStore
 	/// <returns><c>false</c> when the backup could not be saved; the error is logged.</returns>
 	public Task<bool> SaveAsync(HofBackup backup);
 
-	/// <returns>The newest backup, or <c>null</c> when there is none or it cannot be read; an error is logged.</returns>
-	public Task<HofBackup?> ReadLatestAsync();
+	/// <returns>The last backups, newest first. A backup that cannot be read is left out; an error is logged.</returns>
+	public Task<IReadOnlyList<HofBackup>> ReadRecentAsync();
 }

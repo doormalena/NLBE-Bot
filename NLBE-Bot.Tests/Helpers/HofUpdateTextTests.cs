@@ -67,6 +67,21 @@ public class HofUpdateTextTests
 	}
 
 	[TestMethod]
+	public void RestorePreview_ListsTheRecentBackups_WithTheirNumber()
+	{
+		// Arrange.
+		HofBackup daily = new(DateTimeOffset.Now, HofBackup.DailyReason, []);
+		HofBackup reset = new(DateTimeOffset.Now.AddDays(-1), "nlbe resethof", []);
+
+		// Act.
+		string result = HofUpdateText.RestorePreview(new HofBackupResult { Backup = reset, Messages = 1, RecentBackups = [daily, reset] }, 5);
+
+		// Assert.
+		Assert.Contains($"1. {daily.Created:dd-MM-yyyy HH:mm}, dagelijkse back-up\n", result.Replace("\r", string.Empty));
+		Assert.Contains($"2. {reset.Created:dd-MM-yyyy HH:mm}, gemaakt vóór `nlbe resethof` ← deze", result);
+	}
+
+	[TestMethod]
 	[DataRow(0, "Mislukt: 0.")]
 	[DataRow(2, "Mislukt: 2 (zie het log).")]
 	public void Summaries_PointToTheLog_OnlyWhenSomethingFailed(int failed, string expected)
@@ -80,6 +95,7 @@ public class HofUpdateTextTests
 	[DataRow(HofUpdateProblem.ChannelMissing, "kanaal")]
 	[DataRow(HofUpdateProblem.ForeignMessages, "nlbe migratehof")]
 	[DataRow(HofUpdateProblem.TanksUnknown, "lijst met tanks")]
+	[DataRow(HofUpdateProblem.UnknownBackup, "met dat nummer")]
 	[DataRow(HofUpdateProblem.NoBackup, "geen leesbare back-up")]
 	public void Problem_SaysWhatIsWrong(object problem, string expected)
 	{

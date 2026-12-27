@@ -1617,12 +1617,12 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("RestoreHOF", DiscordAdminRoleId);
 		HofBackup backup = new(DateTimeOffset.UtcNow, "nlbe updatehof", []);
-		_hallOfFameServiceMock!.PreviewBackup(_guildMock!).Returns(new HofBackupResult { Backup = backup, Messages = messages });
+		_hallOfFameServiceMock!.PreviewBackup(_guildMock!, 2).Returns(new HofBackupResult { Backup = backup, Messages = messages });
 		_hallOfFameServiceMock!.RestoreBackup(_guildMock!, backup).Returns(new HofBackupResult { Backup = backup, Messages = messages });
 		ArrangeConfirmation(reply);
 
 		// Act.
-		await _commands!.HandleRestoreHof(_ctxMock!);
+		await _commands!.HandleRestoreHof(_ctxMock!, 2);
 
 		// Assert.
 		await _hallOfFameServiceMock!.Received(restored ? 1 : 0).RestoreBackup(_guildMock!, backup);
@@ -1638,7 +1638,7 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("RestoreHOF", DiscordAdminRoleId);
 		HofBackup backup = new(DateTimeOffset.UtcNow, "nlbe updatehof", []);
-		_hallOfFameServiceMock!.PreviewBackup(_guildMock!).Returns(new HofBackupResult { Backup = backup, Messages = 1, Problem = inThePreview ? HofUpdateProblem.NoBackup : HofUpdateProblem.None });
+		_hallOfFameServiceMock!.PreviewBackup(_guildMock!, 0).Returns(new HofBackupResult { Backup = backup, Messages = 1, Problem = inThePreview ? HofUpdateProblem.NoBackup : HofUpdateProblem.None });
 		_hallOfFameServiceMock!.RestoreBackup(_guildMock!, backup).Returns(new HofBackupResult { Problem = HofUpdateProblem.NoBackup });
 		ArrangeConfirmation("ja");
 
@@ -1673,7 +1673,7 @@ public class BotCommandsTests
 		_hallOfFameServiceMock!.RenamePlayer(hofChannel, "Alice", "Eve").ThrowsAsync(failure);
 		_hallOfFameServiceMock!.UpdateTanksAndTitles(_guildMock!, true).Returns(new HofUpdateResult { Messages = 1 });
 		_hallOfFameServiceMock!.UpdateTanksAndTitles(_guildMock!, false).ThrowsAsync(failure);
-		_hallOfFameServiceMock!.PreviewBackup(_guildMock!).Returns(new HofBackupResult { Backup = backup, Messages = 1 });
+		_hallOfFameServiceMock!.PreviewBackup(_guildMock!, 0).Returns(new HofBackupResult { Backup = backup, Messages = 1 });
 		_hallOfFameServiceMock!.RestoreBackup(_guildMock!, backup).ThrowsAsync(failure);
 
 		// Act.

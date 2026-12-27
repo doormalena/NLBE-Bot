@@ -1606,7 +1606,7 @@ public class HallOfFameServiceTests
 	{
 		// Arrange.
 		HofBackup backup = CreateBackupOfTier10();
-		_backupStoreMock.ReadLatestAsync().Returns(backup);
+		_backupStoreMock.ReadRecentAsync().Returns([backup]);
 		IDiscordMessage tierMessage = CreateTierMessage(10, 1);
 		ArrangeHallOfFame(tierMessage);
 
@@ -1624,7 +1624,7 @@ public class HallOfFameServiceTests
 	public async Task PreviewBackup_SaysThereIsNone_WithoutABackup()
 	{
 		// Arrange.
-		_backupStoreMock.ReadLatestAsync().Returns((HofBackup?) null);
+		_backupStoreMock.ReadRecentAsync().Returns([]);
 
 		// Act.
 		HofBackupResult result = await _service.PreviewBackup(_guildMock);
@@ -1646,6 +1646,75 @@ public class HallOfFameServiceTests
 		// Assert.
 		Assert.AreEqual(1, result.Messages);
 		Assert.IsEmpty(result.LostEntries);
+	}
+
+	[TestMethod]
+	public async Task BackUpWhenChanged_SavesABackup_OnlyWhenTheHallOfFameDiffersFromTheNewestOne()
+	{
+		// Arrange.
+		List<HofBackup> saved = [];
+		_backupStoreMock.SaveAsync(Arg.Do<HofBackup>(saved.Add)).Returns(true);
+		_backupStoreMock.ReadRecentAsync().Returns(_ => [.. saved.AsEnumerable().Reverse()]);
+		ArrangeHallOfFame(CreateTierMessage(10, 1, ("Obj. 140", [Entry("Alice", "a", 4000)])));
+
+		// Act: twice the same, and then with a new score.
+		await _service.BackUpWhenChanged(_guildMock);
+		await _service.BackUpWhenChanged(_guildMock);
+		ArrangeHallOfFame(CreateTierMessage(10, 1, ("Obj. 140", [Entry("Bob", "b", 5000), Entry("Alice", "a", 4000)])));
+		await _service.BackUpWhenChanged(_guildMock);
+
+		// Assert.
+		Assert.HasCount(2, saved);
+		Assert.AreEqual(HofBackup.DailyReason, saved[0].Reason);
+	}
+
+	[TestMethod]
+	public async Task BackUpWhenChanged_SavesNothing_WhenTheChannelIsMissing()
+	{
+		// Arrange.
+		_guildMock.GetChannel(HallOfFameChannelId).Returns((IDiscordChannel?) null);
+
+		// Act.
+		await _service.BackUpWhenChanged(_guildMock);
+
+		// Assert.
+		await _backupStoreMock.DidNotReceiveWithAnyArgs().SaveAsync(default!);
+	}
+
+	[TestMethod]
+	[DataRow(0, 2, DisplayName = "Without a number: the newest backup that differs, not the daily one of after the mistake")]
+	[DataRow(1, 1)]
+	[DataRow(3, 3)]
+	public async Task PreviewBackup_ChoosesTheBackup(int number, int expected)
+	{
+		// Arrange.
+		IDiscordMessage tierMessage = CreateTierMessage(10, 1);
+		ArrangeHallOfFame(tierMessage);
+		HofBackup same = new(BotJoinedAt.AddDays(3), HofBackup.DailyReason, [new HofBackupMessage(1, "Tier X", tierMessage.Embeds[0].Description, [])]);
+		List<HofBackup> backups = [same, CreateBackupOfTier10(), CreateBackupOfTier10()];
+		_backupStoreMock.ReadRecentAsync().Returns(backups);
+
+		// Act.
+		HofBackupResult result = await _service.PreviewBackup(_guildMock, number);
+
+		// Assert.
+		Assert.AreSame(backups[expected - 1], result.Backup);
+		Assert.HasCount(3, result.RecentBackups);
+	}
+
+	[TestMethod]
+	[DataRow(-1)]
+	[DataRow(2)]
+	public async Task PreviewBackup_SaysTheNumberIsUnknown_WhenThereIsNoSuchBackup(int number)
+	{
+		// Arrange.
+		_backupStoreMock.ReadRecentAsync().Returns([CreateBackupOfTier10()]);
+
+		// Act.
+		HofBackupResult result = await _service.PreviewBackup(_guildMock, number);
+
+		// Assert.
+		Assert.AreEqual(HofUpdateProblem.UnknownBackup, result.Problem);
 	}
 
 	private static HofBackup CreateBackupOfTier10()

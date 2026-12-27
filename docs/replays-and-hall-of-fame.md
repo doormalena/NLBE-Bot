@@ -181,7 +181,7 @@ All commands start with `nlbe ` and show ⏳ while running and ✅ when done (�
 | `nlbe resethof` | | `Administrator`, `DiscordAdmin` | Empties the Hall of Fame. |
 | `nlbe migratehof` | `migreerhof` | `Administrator`, `DiscordAdmin` | Reposts the Hall of Fame as this bot and restores missed entries. |
 | `nlbe updatehof` | `bijwerkenhof` | `Administrator`, `DiscordAdmin` | Replaces old tank names and tier titles, after a backup. |
-| `nlbe restorehof` | `herstelhof` | `Administrator`, `DiscordAdmin` | Puts back the latest backup. |
+| `nlbe restorehof` | `herstelhof` | `Administrator`, `DiscordAdmin` | Puts back a backup. |
 
 ### hof and hofplayer
 
@@ -247,9 +247,9 @@ The final answer is `**Hall Of Fame hersteld!**` with the number of results adde
 
 A name of two tanks (`Chi-Ha`) and a name the bot does not know stay as they are. The command changes nothing when the tank list or the other names are not available, or when another bot posted some of the messages (run `nlbe migratehof` first).
 
-**Backup.** Every command that changes the Hall of Fame (`updatehof`, `restorehof`, `resethof`, `migratehof`, `removeplayerhof` and `renameplayerhof`) makes a backup before its first edit, after `ja` when it asks for it. The bot saves all tier messages as they are in Discord to `hof-backups\hof-<date>-<time>.json` in its own folder (UTC time). When that fails, nothing is changed: `**De back-up kon niet gemaakt worden, dus er is niets aangepast.** Zie het log.` There is no backup when the command has nothing to change, or when a new replay is added. Backups are never deleted by the bot, and the updater leaves the folder alone.
+**Backup.** Every command that changes the Hall of Fame (`updatehof`, `restorehof`, `resethof`, `migratehof`, `removeplayerhof` and `renameplayerhof`) makes a backup before its first edit, after `ja` when it asks for it. The bot saves all tier messages as they are in Discord to `hof-backups\hof-<date>-<time>.json` in its own folder (UTC time). When that fails, nothing is changed: `**De back-up kon niet gemaakt worden, dus er is niets aangepast.** Zie het log.` There is no backup when the command has nothing to change. New replays are covered by a daily backup: the bot saves one at the start of every day, and when it starts, if the Hall of Fame differs from the newest backup (`BackUpHallOfFameJob`; a failure is tried again after an hour). Backups are never deleted by the bot, and the updater leaves the folder alone.
 
-**Restore.** `nlbe restorehof` puts back the latest backup: titles, tank names and scores. Its preview lists the scores that were added after the backup, because they disappear; `nlbe migratehof` can add them again from their results. It saves a backup of the current Hall of Fame first, so running it again undoes the restore. To put back an older backup, move the newer files out of `hof-backups\` first.
+**Restore.** `nlbe restorehof` puts back the newest backup that differs from the Hall of Fame as it is now, so a daily backup of after a mistake is skipped: titles, tank names and scores. Its preview lists the last 10 backups with their number, and `nlbe restorehof <number>` chooses another one. The preview also lists the scores that were added after the backup, because they disappear; `nlbe migratehof` can add them again from their results. It saves a backup of the current Hall of Fame first, so running it again undoes the restore. To put back a backup that is not among the last 10, move the newer files out of `hof-backups\` first.
 
 ## Catching up on missed uploads
 

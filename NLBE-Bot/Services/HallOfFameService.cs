@@ -788,12 +788,57 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			[.. (embed.Fields ?? []).Select(field => new HofBackupField(field.Name, field.Value, field.Inline))]);
 	}
 
-	public async Task<HofBackupResult> PreviewBackup(IDiscordGuild guild)
+	public async Task<HofBackupResult> PreviewBackup(IDiscordGuild guild, int number = 0)
 	{
-		HofBackup? backup = await _backupStore.ReadLatestAsync();
-		return backup == null
-			? new HofBackupResult { Problem = HofUpdateProblem.NoBackup }
-			: await RestoreBackup(guild, backup, preview: true);
+		IReadOnlyList<HofBackup> backups = await _backupStore.ReadRecentAsync();
+
+		if (backups.Count == 0)
+		{
+			return new HofBackupResult { Problem = HofUpdateProblem.NoBackup };
+		}
+
+		if (number < 0 || number > backups.Count)
+		{
+			return new HofBackupResult { Problem = HofUpdateProblem.UnknownBackup };
+		}
+
+		HofBackupResult result = await RestoreBackup(guild, backups[Math.Max(number - 1, 0)], preview: true);
+
+		for (int i = 1; number == 0 && i < backups.Count && result.Problem == HofUpdateProblem.None && result.Messages == 0; i++)
+		{
+			result = await RestoreBackup(guild, backups[i], preview: true);
+		}
+
+		result.RecentBackups = backups;
+		return result;
+	}
+
+	public async Task BackUpWhenChanged(IDiscordGuild guild)
+	{
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, HallOfFameChannelName, out IDiscordChannel hallOfFameChannel))
+		{
+			return;
+		}
+
+		HofBackup? newest = (await _backupStore.ReadRecentAsync()).FirstOrDefault();
+
+		await ChangeHallOfFame(async () =>
+		{
+			List<IDiscordMessage> messages = await ReadTierMessages(hallOfFameChannel);
+			bool isChanged = newest == null || messages.Count != newest.Messages.Count ||
+							 messages.Zip(newest.Messages).Any(pair => !HasSameContent(CreateBackup(pair.First), pair.Second));
+
+			if (isChanged)
+			{
+				await SaveBackup(messages, HofBackup.DailyReason);
+			}
+			else
+			{
+				_logger.LogDebug("Hall of Fame not backed up: it did not change since the backup of {Created:u}.", newest!.Created);
+			}
+
+			return isChanged;
+		});
 	}
 
 	public Task<HofBackupResult> RestoreBackup(IDiscordGuild guild, HofBackup backup)

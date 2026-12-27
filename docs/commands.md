@@ -69,7 +69,7 @@ flowchart TD
 | [`nlbe resethof`](#nlbe-resethof) | | `Administrator`, `DiscordAdmin` | Empties the Hall of Fame. |
 | [`nlbe migratehof`](#nlbe-migratehof) | | `Administrator`, `DiscordAdmin` | Moves the Hall of Fame messages to this bot and restores missing entries. |
 | [`nlbe updatehof`](#nlbe-updatehof) | | `Administrator`, `DiscordAdmin` | Replaces old tank names and tier titles in the Hall of Fame, after a backup. |
-| [`nlbe restorehof`](#nlbe-restorehof) | | `Administrator`, `DiscordAdmin` | Puts back the latest backup of the Hall of Fame. |
+| [`nlbe restorehof`](#nlbe-restorehof) | | `Administrator`, `DiscordAdmin` | Puts back a backup of the Hall of Fame. |
 | [`nlbe weekly`](#nlbe-weekly) | `WeeklyEvent` | `Administrator`, `DiscordAdmin` | Sets the tank of the next weekly event. |
 | [`nlbe tournament`](#nlbe-tournament) | `Tournaments` | `TournamentDirectors` | Posts a tournament sign-up. |
 | [`nlbe tournaments`](#nlbe-tournaments) | `Tournaments` | `TournamentDirectors` | Shows the Wargaming tournaments. |
@@ -248,12 +248,12 @@ Gives tanks that are listed under an older name (`Object 140`) the name in the g
 
 ### `nlbe restorehof`
 
-Puts back the latest backup of the Hall of Fame. Every command that changes the Hall of Fame makes one first (`removeplayerhof`, `renameplayerhof`, `resethof`, `migratehof`, `updatehof` and this one). The preview shows the date of the backup and the scores that are not in it, which disappear. Nothing changes until you reply `ja` within 5 minutes. The bot first saves a backup of the current Hall of Fame, so running the command again undoes it.
+Puts back a backup of the Hall of Fame: without a number the newest one that differs from the Hall of Fame as it is now. The bot makes one every day, and every command that changes the Hall of Fame makes one first (`removeplayerhof`, `renameplayerhof`, `resethof`, `migratehof`, `updatehof` and this one). The preview shows the last 10 backups with their number, the chosen one, and the scores that are not in it, which disappear. Nothing changes until you reply `ja` within 5 minutes. The bot first saves a backup of the current Hall of Fame, so running the command again undoes it.
 
 - **Aliases:** `herstelhof`
-- **Arguments:** none
+- **Arguments:** `[number]`: the number of a backup in the preview, 1 for the newest
 - **Who:** `Administrator`, `DiscordAdmin`
-- **Example:** `nlbe restorehof`, then `ja`
+- **Example:** `nlbe restorehof` or `nlbe restorehof 3`, then `ja`
 
 ## Weekly event
 

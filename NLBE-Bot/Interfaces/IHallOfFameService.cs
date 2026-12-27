@@ -43,9 +43,17 @@ internal interface IHallOfFameService
 	public Task<HofUpdateResult> UpdateTanksAndTitles(IDiscordGuild guild, bool preview = false);
 
 	/// <summary>
-	/// Works out what putting back the latest backup would change, without changing anything.
+	/// Works out what putting back a backup would change, without changing anything.
 	/// </summary>
-	public Task<HofBackupResult> PreviewBackup(IDiscordGuild guild);
+	/// <param name="number">The number of the backup, 1 for the newest. 0 for the newest one that differs from the Hall of Fame:
+	/// the daily backup can already have the mistake to undo.</param>
+	public Task<HofBackupResult> PreviewBackup(IDiscordGuild guild, int number = 0);
+
+	/// <summary>
+	/// Saves a backup, unless the newest one is the same as the Hall of Fame.
+	/// </summary>
+	/// <exception cref="Models.HofBackupFailedException">The backup could not be saved.</exception>
+	public Task BackUpWhenChanged(IDiscordGuild guild);
 
 	/// <summary>
 	/// Puts the tier messages back as they are in the backup, after saving a backup of how they are now.

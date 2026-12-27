@@ -186,6 +186,7 @@ public static class Program
 				services.AddSingleton<IAnnounceWeeklyWinnerJob, AnnounceWeeklyWinnerJob>();
 				services.AddSingleton<IVerifyServerNicknamesJob, VerifyServerNicknamesJob>();
 				services.AddSingleton<IReportDeploymentJob, ReportDeploymentJob>();
+				services.AddSingleton<IBackUpHallOfFameJob, BackUpHallOfFameJob>();
 				services.AddSingleton<IDeploymentStatusReader>(provider =>
 				{
 					// Written by the updater next to the application (see tools/deploy), never by the bot.

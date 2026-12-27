@@ -56,8 +56,9 @@ internal static class HofUpdateText
 	{
 		StringBuilder sb = new();
 		sb.AppendLine("**Voorbeeld van `nlbe restorehof`: er is nog niets aangepast.**");
-		sb.AppendLine($"De back-up van **{restore.Backup!.Created.ToLocalTime():dd-MM-yyyy HH:mm}** (gemaakt vóór `{restore.Backup.Reason}`) wordt teruggezet: {restore.Messages} tier-bericht(en) veranderen.");
+		sb.AppendLine($"De back-up van **{restore.Backup!.Created.ToLocalTime():dd-MM-yyyy HH:mm}** ({Reason(restore.Backup)}) wordt teruggezet: {restore.Messages} tier-bericht(en) veranderen.");
 		sb.AppendLine("Eerst wordt een back-up van nu gemaakt. Voer je het commando daarna nog eens uit, dan zet je die terug.");
+		AppendRecentBackups(sb, restore);
 		AppendEntries(sb, "**Let op:** deze scores staan niet in de back-up en verdwijnen. Met `nlbe migratehof` kun je ze daarna weer toevoegen:", restore.LostEntries);
 		return HofMigrationText.WithConfirmation(sb, timeoutInMinutes);
 	}
@@ -78,8 +79,24 @@ internal static class HofUpdateText
 			HofUpdateProblem.ChannelMissing => "**Hall Of Fame kanaal kon niet gevonden worden!**",
 			HofUpdateProblem.ForeignMessages => "**Niet alle Hall Of Fame berichten zijn van deze bot.** Voer eerst `nlbe migratehof` uit.",
 			HofUpdateProblem.TanksUnknown => "**De lijst met tanks en hun andere namen kon niet geladen worden.** Probeer het later nog eens.",
+			HofUpdateProblem.UnknownBackup => "**Er is geen back-up met dat nummer.** `nlbe restorehof` toont de laatste back-ups met hun nummer.",
 			_ => "**Er is geen leesbare back-up van de Hall Of Fame.**"
 		};
+	}
+
+	private static string Reason(HofBackup backup)
+	{
+		return backup.Reason == HofBackup.DailyReason ? "dagelijkse back-up" : $"gemaakt vóór `{backup.Reason}`";
+	}
+
+	private static void AppendRecentBackups(StringBuilder sb, HofBackupResult restore)
+	{
+		if (restore.RecentBackups.Count > 1)
+		{
+			sb.AppendLine("De laatste back-ups (kies een andere met `nlbe restorehof <nummer>`):");
+			HofMigrationText.AppendList(sb, restore.RecentBackups.Select((backup, index) =>
+				$"{index + 1}. {backup.Created.ToLocalTime():dd-MM-yyyy HH:mm}, {Reason(backup)}{(backup == restore.Backup ? " ← deze" : string.Empty)}"));
+		}
 	}
 
 	private static void AppendEntries(StringBuilder sb, string header, List<TankHof> entries)

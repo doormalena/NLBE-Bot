@@ -15,7 +15,9 @@ internal enum HofUpdateProblem
 	ForeignMessages,
 	/// <summary>The tanks, or their other names, could not be loaded.</summary>
 	TanksUnknown,
-	NoBackup
+	NoBackup,
+	/// <summary>There is no backup with the number that was asked for.</summary>
+	UnknownBackup
 }
 
 /// <summary>
@@ -72,6 +74,9 @@ internal sealed class HofBackupResult
 	public HofUpdateProblem Problem { get; init; }
 
 	public HofBackup? Backup { get; init; }
+
+	/// <summary>The backups to choose from in the preview, newest first; the first one has number 1.</summary>
+	public IReadOnlyList<HofBackup> RecentBackups { get; set; } = [];
 
 	/// <summary>The messages that were (or would be) edited, posted or deleted.</summary>
 	public int Messages { get; set; }

@@ -2056,26 +2056,26 @@ internal class BotCommands(IDiscordClient discordClient,
 	[Command("RestoreHOF")]
 	[RequireBotRoles(BotRole.Administrator, BotRole.DiscordAdmin)]
 	[Aliases("herstelhof")]
-	[Description("Zet de laatste back-up van de Hall Of Fame terug. Toont eerst een voorbeeld; pas na het antwoord 'ja' wordt er iets aangepast.")]
+	[Description("Zet een back-up van de Hall Of Fame terug: de laatste die anders is dan nu, of die met het opgegeven nummer. Toont eerst een voorbeeld; pas na het antwoord 'ja' wordt er iets aangepast.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
-	public Task RestoreHof(CommandContext ctx)
+	public Task RestoreHof(CommandContext ctx, int nummer = 0)
 	{
-		return HandleRestoreHof(new CommandContextWrapper(ctx));
+		return HandleRestoreHof(new CommandContextWrapper(ctx), nummer);
 	}
 
-	internal async Task HandleRestoreHof(IDiscordCommandContext ctx)
+	internal async Task HandleRestoreHof(IDiscordCommandContext ctx, int number = 0)
 	{
 		await RunHofChangeAsync(ctx, async caller =>
 		{
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
-			await ConfirmOutcome(ctx, await RestoreHof(ctx, caller));
+			await ConfirmOutcome(ctx, await RestoreHof(ctx, caller, number));
 		});
 	}
 
 	/// <returns><c>false</c> when something went wrong; not when there was nothing to do or it was not confirmed.</returns>
-	private async Task<bool> RestoreHof(IDiscordCommandContext ctx, IDiscordMember caller)
+	private async Task<bool> RestoreHof(IDiscordCommandContext ctx, IDiscordMember caller, int number)
 	{
-		HofBackupResult preview = await _hallOfFameService.PreviewBackup(ctx.Guild);
+		HofBackupResult preview = await _hallOfFameService.PreviewBackup(ctx.Guild, number);
 
 		if (preview.Problem != HofUpdateProblem.None)
 		{
@@ -2085,7 +2085,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		if (preview.Messages == 0)
 		{
 			_logger.LogInformation("Hall of Fame backup not put back: the Hall of Fame is the same.");
-			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**De Hall Of Fame is al gelijk aan de laatste back-up.**", MessageSeverity.Information);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**De Hall Of Fame is al gelijk aan de back-up.**", MessageSeverity.Information);
 			return true;
 		}
 

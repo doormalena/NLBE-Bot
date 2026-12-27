@@ -5,6 +5,7 @@ using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using NSubstitute;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -43,7 +44,7 @@ public class HofBackupStoreTests
 	}
 
 	[TestMethod]
-	public async Task ReadLatestAsync_ReturnsTheNewestBackupUnchanged_AndKeepsTheOlderOnes()
+	public async Task ReadRecentAsync_ReturnsTheBackupsUnchanged_NewestFirst()
 	{
 		// Arrange.
 		HofBackup newest = CreateBackup(Created.AddMinutes(1), "Tier 9️⃣");
@@ -51,12 +52,14 @@ public class HofBackupStoreTests
 		// Act.
 		bool savedNewest = await _store.SaveAsync(newest);
 		bool savedOlder = await _store.SaveAsync(CreateBackup(Created, "Tier X"));
-		HofBackup? read = await _store.ReadLatestAsync();
+		IReadOnlyList<HofBackup> backups = await _store.ReadRecentAsync();
 
 		// Assert.
 		Assert.IsTrue(savedNewest);
 		Assert.IsTrue(savedOlder);
-		Assert.AreEqual(newest.Created, read!.Created);
+		Assert.HasCount(2, backups);
+		HofBackup read = backups[0];
+		Assert.AreEqual(newest.Created, read.Created);
 		Assert.AreEqual(newest.Reason, read.Reason);
 		Assert.AreEqual(newest.Messages[0].Id, read.Messages[0].Id);
 		Assert.AreEqual(newest.Messages[0].Title, read.Messages[0].Title);
@@ -65,25 +68,42 @@ public class HofBackupStoreTests
 	}
 
 	[TestMethod]
-	public async Task ReadLatestAsync_ReturnsNull_WhenThereIsNoBackup()
+	public async Task ReadRecentAsync_ReturnsNothing_WhenThereIsNoBackup()
 	{
 		// Act & Assert.
-		Assert.IsNull(await _store.ReadLatestAsync());
+		Assert.IsEmpty(await _store.ReadRecentAsync());
 	}
 
 	[TestMethod]
-	public async Task ReadLatestAsync_ReturnsNullAndLogsError_WhenTheBackupIsDamaged()
+	public async Task ReadRecentAsync_SkipsADamagedBackupAndLogsError()
 	{
 		// Arrange.
-		Directory.CreateDirectory(_folder);
+		await _store.SaveAsync(CreateBackup(Created.AddDays(-1), "Tier X"));
 		await File.WriteAllTextAsync(Path.Combine(_folder, "hof-20261227-153000-000.json"), "{ \"Messages\": [");
 
 		// Act.
-		HofBackup? result = await _store.ReadLatestAsync();
+		IReadOnlyList<HofBackup> result = await _store.ReadRecentAsync();
 
 		// Assert.
-		Assert.IsNull(result);
+		Assert.AreEqual(Created.AddDays(-1), result.Single().Created);
 		VerifyErrorLogged();
+	}
+
+	[TestMethod]
+	public async Task ReadRecentAsync_ReturnsNoMoreThanTheMaximum()
+	{
+		// Arrange.
+		for (int i = 0; i <= HofBackupStore.MaxRecentBackups; i++)
+		{
+			await _store.SaveAsync(CreateBackup(Created.AddMinutes(i), "Tier X"));
+		}
+
+		// Act.
+		IReadOnlyList<HofBackup> result = await _store.ReadRecentAsync();
+
+		// Assert.
+		Assert.HasCount(HofBackupStore.MaxRecentBackups, result);
+		Assert.AreEqual(Created.AddMinutes(HofBackupStore.MaxRecentBackups), result[0].Created);
 	}
 
 	[TestMethod]

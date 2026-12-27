@@ -6,9 +6,15 @@ using System.Collections.Generic;
 /// <summary>
 /// A copy of the tier messages of the Hall of Fame, exactly as they were in Discord.
 /// </summary>
-/// <param name="Reason">The command that made the backup, before it changed anything.</param>
+/// <param name="Reason">The command that made the backup, before it changed anything, or <see cref="DailyReason"/>.</param>
 /// <param name="Messages">The tier messages, oldest first: from the highest tier to the lowest.</param>
-internal sealed record HofBackup(DateTimeOffset Created, string Reason, IReadOnlyList<HofBackupMessage> Messages);
+internal sealed record HofBackup(DateTimeOffset Created, string Reason, IReadOnlyList<HofBackupMessage> Messages)
+{
+	/// <summary>
+	/// The reason of the backup that the bot makes itself.
+	/// </summary>
+	public const string DailyReason = "daily";
+}
 
 internal sealed record HofBackupMessage(ulong Id, string Title, string Description, IReadOnlyList<HofBackupField> Fields);
 
