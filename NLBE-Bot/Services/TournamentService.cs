@@ -522,7 +522,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 	}
 
 	/// <summary>
-	/// The in-game name in a log entry, which holds the escaped display name.
+	/// The in-game name with the clan tag in a log entry, which holds the escaped display name.
 	/// </summary>
 	private static string ReadLoggedName(string loggedName)
 	{
@@ -598,7 +598,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		{
 			int amountFound = teams.Where((otherTeam, otherIndex) => otherIndex != teamIndex)
 								   .SelectMany(otherTeam => otherTeam.Deelnemers)
-								   .Count(otherParticipant => participant.Equals(otherParticipant));
+								   .Count(otherParticipant => participant.Item1 == otherParticipant.Item1 && IsSamePlayer(participant.Item2, otherParticipant.Item2));
 
 			if (amountFound == 0)
 			{
@@ -644,7 +644,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			}
 		}
 
-		return [.. participants.OrderBy(x => x.Item2)];
+		return [.. participants.OrderBy(x => InGameName.PlayerNameOf(x.Item2))];
 	}
 
 	private async Task<string> GetParticipantName(IDiscordGuild guild, Tuple<ulong, string> participant)
@@ -671,7 +671,15 @@ internal class TournamentService(ILogger<TournamentService> logger,
 
 	private static bool IsListed(List<Tuple<ulong, string>> participants, Tuple<ulong, string> participant)
 	{
-		return participants.Exists(listed => (listed.Item1.Equals(participant.Item1) && participant.Item1 > 0) || listed.Item2.Equals(participant.Item2.RemoveSyntax()));
+		return participants.Exists(listed => (listed.Item1.Equals(participant.Item1) && participant.Item1 > 0) || IsSamePlayer(listed.Item2, participant.Item2));
+	}
+
+	/// <summary>
+	/// Whether two names are of the same player, whatever the clan tag in front of them: a player can change clans between sign-ups.
+	/// </summary>
+	private static bool IsSamePlayer(string name, string otherName)
+	{
+		return InGameName.PlayerNameOf(name.RemoveSyntax()).Equals(InGameName.PlayerNameOf(otherName.RemoveSyntax()));
 	}
 
 	public bool CheckIfAllWithinRange(string[] tiers, int min, int max)
@@ -718,9 +726,9 @@ internal class TournamentService(ILogger<TournamentService> logger,
 			}
 		}
 
-		string playerName = InGameName.FromDisplayName(name);
+		string playerName = InGameName.PlayerNameOf(name);
 		IReadOnlyCollection<IDiscordMember> usersList = await guild.GetAllMembersAsync();
-		IDiscordMember? memberWithName = usersList.FirstOrDefault(memberItem => string.Equals(InGameName.Of(memberItem), playerName, StringComparison.OrdinalIgnoreCase));
+		IDiscordMember? memberWithName = usersList.FirstOrDefault(memberItem => string.Equals(InGameName.PlayerNameOf(memberItem.DisplayName), playerName, StringComparison.OrdinalIgnoreCase));
 		return !string.IsNullOrEmpty(memberWithName?.Mention) ? memberWithName.Mention : "@" + name;
 	}
 }

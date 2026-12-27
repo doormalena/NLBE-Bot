@@ -20,6 +20,14 @@ internal class WeeklyEventWinner
 	}
 
 	/// <summary>
+	/// The winner's clan tag when they won, without brackets; null or empty without a clan, or in a state saved by older versions.
+	/// </summary>
+	public string? ClanTag
+	{
+		get; set;
+	}
+
+	/// <summary>
 	/// Whether a moderator took over the choice with <c>nlbe weekly</c>, instead of the winner being asked; it decides how the new event is announced.
 	/// </summary>
 	public bool AskedByModerator

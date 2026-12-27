@@ -70,7 +70,7 @@ When a new event starts, the bot posts one message in the General channel: one e
 | Chosen by | Emoji | Line after the details line |
 |---|---|---|
 | The bot (random tank) | 🎲 | The reason from the table in [Nobody chooses](#nobody-chooses-the-random-tank), followed by `Daarom heb ik zelf een tank gekozen.` |
-| The winner (by private message) | 🎉 | `**<PlayerName>** heeft deze tank gekozen als winnaar van vorige week.` (the in-game name, kept with the winner in `botstate.json` as `WeeklyEventWinner.PlayerName`); `De winnaar van vorige week heeft deze tank gekozen.` when it is unknown (the winner was asked by an older version) |
+| The winner (by private message) | 🎉 | `**[NLBE] <PlayerName>** heeft deze tank gekozen als winnaar van vorige week.` (the in-game name and the clan tag, if any, kept with the winner in `botstate.json` as `WeeklyEventWinner.PlayerName` and `ClanTag`); `De winnaar van vorige week heeft deze tank gekozen.` when it is unknown (the winner was asked by an older version) |
 | A moderator (`nlbe weekly <tank>`, or `nlbe weekly` and a choice by private message) | 🎉 | `Een moderator heeft deze tank gekozen.` |
 
 ## The event message
@@ -86,8 +86,8 @@ The message has the tank card at the top (title, picture and details line), then
 Only the damage in one battle decides the winner. Below the description are the top 10 and the records:
 
 > **🏆 Top 10 meeste damage**
-> 1. [Player1](https://...) `3456` damage
-> 2. [Player2](https://...) `3120` damage
+> 1. [[NLBE] Player1](https://...) `3456` damage
+> 2. [[NLBE2] Player2](https://...) `3120` damage
 > 3. [Player3](https://...) `2988` damage
 > 4. [Player4](https://...) `2765` damage
 > 5. [Player5](https://...) `2540` damage
@@ -97,10 +97,11 @@ Only the damage in one battle decides the winner. Below the description are the 
 > 7. [Player7](https://...) `2105` damage
 >
 > **🎖️ Records (voor de eer)**
-> XP: [Player2](https://...) `1520` · Credits: [Player1](https://...) `98000` · Geblokkeerd: [Player3](https://...) `2100` · Assist: [Player2](https://...) `1800` · Vernietigd: [Player1](https://...) `5` · Penetraties: [Player4](https://...) `14`
+> XP: [[NLBE2] Player2](https://...) `1520` · Credits: [[NLBE] Player1](https://...) `98000` · Geblokkeerd: [Player3](https://...) `2100` · Assist: [[NLBE2] Player2](https://...) `1800` · Vernietigd: [[NLBE] Player1](https://...) `5` · Penetraties: [Player4](https://...) `14`
 
 - **Top 10:** one line per player, with the best replay of that player (the player name links to the replay on WotInspector). A player appears once, with their highest damage. A field value holds at most 1024 characters, so the top 10 is shown in two fields (places 1 to 5, and 6 to 10), and the links leave out the query WotInspector adds to them.
 - **Records:** the best score of each other category (XP, credits, damage blocked by armor, assisted damage, enemies destroyed, penetrating shots), with the player and the replay. A category without a score is left out. If they ever do not fit in one field, the rest continues in a field without a heading. These records are for the honour; they do not decide the winner.
+- **Clan tag:** a player in a clan has the clan tag in front of the name, as it was in the replay of that score; a player without a clan has no brackets. The tag is only shown: a score belongs to the player name, so a player who changes clans keeps one place in the top 10. Scores posted by a version without tags stay as they are until the player improves them. A version without tags (after a rollback) reads the tag as part of the name: it does not recognise a tagged winner (and picks a random tank), and lists a tagged player a second time after a better replay.
 - **No replays yet:** a new event shows, instead of the top 10 and the records, one line in the description: `Nog geen replays ingestuurd. Wees de eerste! 💪`
 
 The event has no other state: the top 10, the records and the card are read back from the embed when the bot needs them. The winner is the number 1 of the top 10. An event that is running in the format before the top 10 (one field per category, `Meeste damage:`, with only the best player per category; older ones in English) is still read, with its best damage score as the number 1. The first replay that counts edits the message into the current format.
@@ -177,14 +178,14 @@ The winner is the number 1 of the top 10: the player with the most damage in one
 2. Sends the winner a private message (see below).
 3. Congratulates the winner in the General channel, whether or not the private message could be sent:
 
-> 🏆 **PlayerName** heeft het wekelijkse event met de **<tank>** gewonnen met maar liefst `2345` damage. Gefeliciteerd! 🎉
+> 🏆 **[NLBE] PlayerName** heeft het wekelijkse event met de **<tank>** gewonnen met maar liefst `2345` damage. Gefeliciteerd! 🎉
 
 When the private message was sent, this is added: `De winnaar mag nu de tank voor volgende week kiezen. Spannend!`
 
-The Bot Test channel gets one report per finished event: an embed in the information colour (grey), like the other Bot Test reports. Players are named by their in-game name, never by their Discord username. When the winner was asked:
+The Bot Test channel gets one report per finished event: an embed in the information colour (grey), like the other Bot Test reports. Players are named by their in-game name with the clan tag of their nickname (none without a clan), never by their Discord username. When the winner was asked:
 
 > **Wekelijks event afgelopen: <tank>**
-> Winnaar: **PlayerName** (@member) met `2345` damage.
+> Winnaar: **[NLBE] PlayerName** (@member) met `2345` damage.
 > Ik heb de winnaar gevraagd de tank voor volgende week te kiezen, uiterlijk dinsdag 22 december 08:00.
 
 The mention in an embed does not notify the member. When nobody took part, or the winner could not be reached, the report has the same title, with the reason and the random tank (see [the random tank](#nobody-chooses-the-random-tank)).
@@ -216,9 +217,9 @@ The time the winner was asked is saved in UTC (`WeeklyEventWinner.LastEventDate`
 
 ### The private message
 
-The bot sends the winner, greeting them by their in-game name (the name in the event, not the Discord username):
+The bot sends the winner, greeting them by their in-game name (the name in the event with the clan tag of their nickname, not the Discord username):
 
-> Hoi PlayerName! 🎉
+> Hoi [NLBE] PlayerName! 🎉
 >
 > Gefeliciteerd, je hebt het wekelijkse event met de **<tank>** gewonnen met maar liefst **2345** damage!
 > Als winnaar mag jij de tank voor het volgende wekelijkse event kiezen. Stuur me gewoon de naam van de tank. Kan ik hem niet vinden, dan help ik je op weg.
@@ -262,8 +263,8 @@ Things to know:
 - The list of tanks is the complete WoTB vehicle list. The bot only refuses a tank that was one of the last 4 weekly events (the same check as for the random pick, read from the event messages in the weekly event channel): `De **<tank>** was de afgelopen weken al aan de beurt. Kies je een andere tank? 🙂` The winner stays in the conversation and can choose again. Tier and premium status are not checked: the winner is free to choose.
 - When the vehicle list cannot be loaded: `Oeps, ik kan de lijst met tanks nu niet ophalen. Probeer het over een paar minuten nog eens!`
 - After a valid choice, the winner can no longer change it by private message; the winner is cleared so the conversation cannot start a second event.
-- When the event message cannot be posted, the winner gets `Oeps, het is me niet gelukt om het event met de **<tank>** te plaatsen. Geen zorgen, een moderator zet het voor je klaar!`, the Bot Test channel gets a report in the warning colour (orange), ``Ik kon het wekelijkse event met de **<tank>**, gekozen door **<PlayerName>**, niet plaatsen. Start het met `nlbe weekly <tank>`.`` (the name from their server nickname when the in-game name was not saved), and the error is logged (and alerted). The winner is cleared in that case too, so the deadline job does not start a random event on top of the one a moderator starts.
-- The event message is posted at once and the new event is announced in General (see [The announcement in General](#the-announcement-in-general)). A choice of the winner also gets an information report in Bot Test: `**<PlayerName>** heeft de **<tank>** gekozen. Het nieuwe wekelijkse event is gestart.` (`De winnaar` when the in-game name is unknown); a moderator's choice gets none. A failed post in General is logged as an error; the event is started anyway. The new event starts at the last weekly reset, so replays since that Monday already count.
+- When the event message cannot be posted, the winner gets `Oeps, het is me niet gelukt om het event met de **<tank>** te plaatsen. Geen zorgen, een moderator zet het voor je klaar!`, the Bot Test channel gets a report in the warning colour (orange), ``Ik kon het wekelijkse event met de **<tank>**, gekozen door **[NLBE] <PlayerName>**, niet plaatsen. Start het met `nlbe weekly <tank>`.`` (the name from their server nickname when the in-game name was not saved), and the error is logged (and alerted). The winner is cleared in that case too, so the deadline job does not start a random event on top of the one a moderator starts.
+- The event message is posted at once and the new event is announced in General (see [The announcement in General](#the-announcement-in-general)). A choice of the winner also gets an information report in Bot Test: `**[NLBE] <PlayerName>** heeft de **<tank>** gekozen. Het nieuwe wekelijkse event is gestart.` (`De winnaar` when the in-game name is unknown); a moderator's choice gets none. A failed post in General is logged as an error; the event is started anyway. The new event starts at the last weekly reset, so replays since that Monday already count.
 
 ### Nobody chooses: the random tank
 
@@ -280,7 +281,7 @@ The bot posts the new event message in the weekly event channel and announces it
 > De speler met de meeste damage in één battle wint en mag de tank van volgende week kiezen.
 > Stuur je replays in via #replay-results en volg de stand in #wekelijks-event. Veel succes! 💪
 
-The Bot Test channel gets an information report: `<reason>` and `Nieuw wekelijks event gestart met een willekeurige tank: **<tank>**.`. Its title is `Wekelijks event afgelopen: <ended tank>` when an event just ended (no participants, winner not reachable), so that finished event gets one report; otherwise it is `Nieuw wekelijks event`. A report that cannot be posted is logged as a warning. When the reason is that the winner did not choose, the winner also gets a private message, with their in-game name: `Hoi PlayerName! Je hebt niet op tijd een tank gekozen, dus heb ik er zelf een uitgekozen: de **<tank>**. Geen zorgen, volgende keer beter! Veel plezier met het nieuwe event. 🎉`
+The Bot Test channel gets an information report: `<reason>` and `Nieuw wekelijks event gestart met een willekeurige tank: **<tank>**.`. Its title is `Wekelijks event afgelopen: <ended tank>` when an event just ended (no participants, winner not reachable), so that finished event gets one report; otherwise it is `Nieuw wekelijks event`. A report that cannot be posted is logged as a warning. When the reason is that the winner did not choose, the winner also gets a private message, with their in-game name: `Hoi [NLBE] PlayerName! Je hebt niet op tijd een tank gekozen, dus heb ik er zelf een uitgekozen: de **<tank>**. Geen zorgen, volgende keer beter! Veel plezier met het nieuwe event. 🎉`
 
 | Reason | When | Text shown |
 |---|---|---|
@@ -300,7 +301,7 @@ Moderators with the `Administrator` or `DiscordAdmin` role can use `nlbe weekly`
 | Command | What happens |
 |---|---|
 | `nlbe weekly Tiger I` | The tank is looked up in the WoTB vehicle list (case ignored; an unknown name gets an answer and nothing is started). A new event with that tank (all words after `weekly` are the name) is posted in the weekly event channel at once, and a winner who was still being asked is cleared, so the deadline job does not start a random event on top of it. |
-| `nlbe weekly` | The bot asks the moderator by private message, with their in-game name: `Hoi PlayerName! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank. 🚀` The moderator then chooses like a winner (same conversation, same deadline rules: the random tank if no valid name is sent in time). This is how a moderator takes over the choice. It is refused while another member is still choosing: the bot then names that member (in-game name) and the deadline. |
+| `nlbe weekly` | The bot asks the moderator by private message, with their in-game name: `Hoi [NLBE] PlayerName! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank. 🚀` The moderator then chooses like a winner (same conversation, same deadline rules: the random tank if no valid name is sent in time). This is how a moderator takes over the choice. It is refused while another member is still choosing: the bot then names that member (in-game name) and the deadline. |
 
 The command message gets the usual reactions (in progress, then done). Use it to start the first event, to start an event after a failed random pick, or to correct a tank.
 

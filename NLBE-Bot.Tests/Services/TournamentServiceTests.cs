@@ -397,8 +397,8 @@ public class TournamentServiceTests
 		Assert.AreEqual(tier6, result[0].TierNummer);
 		Assert.AreEqual(6, result[0].Index);
 		Assert.AreEqual(tier8, result[1].TierNummer);
-		Assert.AreEqual("Org_1", result[1].Organisator);
-		CollectionAssert.AreEqual(new List<Tuple<ulong, string>> { new(111, "**Alice**"), new(222, @"**Bob\_1**") }, result[1].Deelnemers);
+		Assert.AreEqual("[TAG] Org_1", result[1].Organisator);
+		CollectionAssert.AreEqual(new List<Tuple<ulong, string>> { new(111, "**Alice**"), new(222, @"**\[TAG\] Bob\_1**") }, result[1].Deelnemers);
 	}
 
 	[TestMethod]
@@ -455,7 +455,7 @@ public class TournamentServiceTests
 		Assert.HasCount(1, result);
 		Assert.AreEqual(8, result[0].Index);
 		Assert.AreEqual("Organisator", result[0].Organisator);
-		CollectionAssert.AreEqual(new List<Tuple<ulong, string>> { new(11, @"Alice\_1"), new(12, @"Onbekend lid \(12\)") }, result[0].Deelnemers);
+		CollectionAssert.AreEqual(new List<Tuple<ulong, string>> { new(11, @"\[TAG\] Alice\_1"), new(12, @"Onbekend lid \(12\)") }, result[0].Deelnemers);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!, default);
 	}
 
@@ -560,7 +560,7 @@ public class TournamentServiceTests
 		guild.GetAllMembersAsync().Returns([byName, withoutMention]);
 
 		// Act.
-		List<string>? result = await _service!.GetMentions([new(10, "Alice"), new(0, "bob"), new(30, "Carol"), new(0, "Nobody")], ServerId);
+		List<string>? result = await _service!.GetMentions([new(10, "Alice"), new(0, "[OLD] bob"), new(30, "Carol"), new(0, "Nobody")], ServerId);
 
 		// Assert.
 		Assert.IsNotNull(result);
@@ -768,8 +768,8 @@ public class TournamentServiceTests
 		Assert.HasCount(3, result);
 		Tier eight = result.Single(tier => tier.Index == 8);
 		Assert.IsTrue(eight.Deelnemers.Any(participant => participant.Item2.Contains("alice")));
-		Assert.IsTrue(eight.Deelnemers.Any(participant => participant.Item2.Contains("`bob`")));
-		Assert.IsTrue(eight.Deelnemers.Any(participant => participant.Item2.Contains("**carol**")));
+		Assert.IsTrue(eight.Deelnemers.Any(participant => participant.Item2.Contains("`[TAG] bob`")));
+		Assert.IsTrue(eight.Deelnemers.Any(participant => participant.Item2.Contains(@"**\[TAG\] carol**")));
 	}
 
 	[TestMethod]
@@ -863,6 +863,53 @@ public class TournamentServiceTests
 
 		// Assert.
 		CollectionAssert.AreEqual(new List<Tuple<ulong, string>> { new(12, "Bob"), new(13, "Gone"), new(0, "Org"), new(11, "Zoe") }, result);
+	}
+
+	[TestMethod]
+	public async Task ReadTeams_RecognisesAParticipantInTwoTiers_WhenTheClanTagChangedInBetween()
+	{
+		// Arrange.
+		IDiscordChannel channel = SetupTeamChannels();
+		DateTimeOffset postedAt = new DateTimeOffset(new DateTime(2026, 5, 1, 20, 0, 0, DateTimeKind.Local)).ToUniversalTime();
+		IDiscordMessage signUpMessage = CreateMessage(BotUserId, postedAt, string.Empty);
+		_signUpChannelMock!.GetMessagesAsync(1).Returns([signUpMessage]);
+		List<IDiscordMessage> logEntries =
+		[
+			CreateMessage(BotUserId, postedAt.AddMinutes(1), "01-05-2026 20:01|Teams|[NLBE] Bob\\_1|" + Emoj.GetName(8) + "|Org|222"),
+			CreateMessage(BotUserId, postedAt.AddMinutes(2), "01-05-2026 20:02|Teams|[NLBE2] Bob\\_1|" + Emoj.GetName(6) + "|Org|222"),
+		];
+		IReadOnlyList<IDiscordMessage> logMessages = [.. logEntries];
+		_logChannelMock!.GetMessagesAsync(100).Returns(logMessages);
+		_discordMessageUtilsMock!.SortMessages(logMessages).Returns(new Dictionary<DateTime, List<IDiscordMessage>> { [postedAt.LocalDateTime] = logEntries });
+
+		// Act.
+		List<Tier>? result = await _service!.ReadTeams(channel, _memberMock!, "NLBE", []);
+
+		// Assert: code-formatted, because exactly one other tier has them.
+		Assert.IsNotNull(result);
+		CollectionAssert.AreEqual(new List<Tuple<ulong, string>> { new(222, "`[NLBE2] Bob_1`") }, result[0].Deelnemers);
+		CollectionAssert.AreEqual(new List<Tuple<ulong, string>> { new(222, "`[NLBE] Bob_1`") }, result[1].Deelnemers);
+	}
+
+	[TestMethod]
+	public async Task GetIndividualParticipants_IgnoresTheClanTag_WhenComparingAndSortingNames()
+	{
+		// Arrange.
+		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
+		Tier team = new() { Organisator = "[NLBE] Org_1" };
+		team.AddDeelnemer(@"\[ZZZ\] Alice", 11);
+		team.AddDeelnemer(@"**\[NLBE2\] Org\_1**", 14);
+		team.AddDeelnemer("Zoe", 0);
+		team.AddDeelnemer(@"\[AAA\] Zoe", 0);
+
+		// Act.
+		List<Tuple<ulong, string>> result = await _service!.GetIndividualParticipants([team], guild);
+
+		// Assert.
+		Assert.HasCount(3, result);
+		Assert.AreEqual(11UL, result[0].Item1);
+		Assert.AreEqual("[NLBE] Org_1", result[1].Item2);
+		Assert.AreEqual("Zoe", result[2].Item2);
 	}
 
 	private IDiscordChannel SetupTeamChannels()
