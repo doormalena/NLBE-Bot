@@ -30,8 +30,11 @@ internal class MapService(IOptions<BotOptions> options, ILogger<MapService> logg
 		// Ends with a slash, so a relative URI is added to the folder instead of replacing its last segment.
 		Uri baseUri = new(_options.MapImages.BaseUri.TrimEnd('/') + '/');
 
+		string pageBase = _options.MapImages.PageBaseUri.TrimEnd('/');
+
 		foreach (MapInfo map in maps.Values)
 		{
+			map.PageUrl = pageBase.Length > 0 && map.Key.Length > 0 ? pageBase + "/" + Uri.EscapeDataString(map.Key) + "/" : string.Empty;
 			map.ImageUrl = string.IsNullOrEmpty(map.Image) ? null : new Uri(baseUri, Uri.EscapeDataString(map.Image)).AbsoluteUri;
 		}
 

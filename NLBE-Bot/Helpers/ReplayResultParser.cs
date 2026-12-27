@@ -14,14 +14,14 @@ internal sealed record ParsedReplayResult(int Position, TankHof? Entry);
 
 /// <summary>
 /// Reads the Hall of Fame entry from a replay card (see <c>ReplayService.GetReplayCard</c>): the title is the tank, the first line has
-/// the tier, and the last line the player, the link and the damage. Results of older versions, with a line per value, are read too:
+/// the tier, and the last line the player, the damage and the link. Results of older versions, with a line per value, are read too:
 /// both the first format (<c>Speler</c>, <c>Tank</c>, <c>Positie in HOF</c>) and the one after it (<c>Player</c>,
 /// <c>Vehicle</c>, <c>Hall of Fame position</c>) are read. There every line is <c>Key: value</c>, with the value in bold.
 /// </summary>
 internal static class ReplayResultParser
 {
 	private static readonly Regex LinkRegex = new(@"\]\((?<url>https?://[^)\s]+)\)", RegexOptions.NonBacktracking);
-	private static readonly Regex ScoreLineRegex = new(@"^\[(\[[^\]]+\] )?(?<player>[^\[\]]+)\]\((?<url>https?://[^)\s]+)\) `(?<damage>\d{1,9})` damage$", RegexOptions.NonBacktracking | RegexOptions.ExplicitCapture);
+	private static readonly Regex ScoreLineRegex = new(@"^(\[[^\]]+\] )?(?<player>[^\[\]]+) `(?<damage>\d{1,9})` damage \u00B7 \[[^\]]+\]\((?<url>https?://[^)\s]+)\)$", RegexOptions.NonBacktracking | RegexOptions.ExplicitCapture);
 	private static readonly string[] LinkKeys = ["Link"];
 	private static readonly string[] PlayerKeys = ["Player", "Speler"];
 	private static readonly string[] TankKeys = ["Vehicle", "Tank"];

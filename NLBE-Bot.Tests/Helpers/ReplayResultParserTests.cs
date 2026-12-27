@@ -77,15 +77,15 @@ public class ReplayResultParserTests
 		"<:nation_germany:12345> Germany \u00B7 Heavy Tank \u00B7 Tier VIII \u00B7 Tech tree\n" +
 		"Hoera! Je replay staat op **plaats 2** in de Hall Of Fame. \uD83C\uDFC6\n" +
 		"\uD83C\uDF89 Gefeliciteerd, je hebt nu de beste score voor **meeste damage** in het wekelijkse event!\n" +
-		"[\\[NLBE\\] Bob\\_1](" + Link + "?battle_type=0&map_id=2) `3500` damage";
+		"\\[NLBE\\] Bob\\_1 `3500` damage \u00B7 [Bekijk de replay op WotInspector](" + Link + "?battle_type=0&map_id=2)";
 
 	[TestMethod]
-	[DataRow("[\\[NLBE\\] Bob\\_1]", DisplayName = "With a clan tag")]
-	[DataRow("[Bob\\_1]", DisplayName = "Without a clan")]
+	[DataRow("\\[NLBE\\] Bob\\_1", DisplayName = "With a clan tag")]
+	[DataRow("Bob\\_1", DisplayName = "Without a clan")]
 	public void Parse_ReadsTheEntry_OfAReplayCard(string player)
 	{
 		// Act.
-		ParsedReplayResult? result = ReplayResultParser.Parse("Tiger II", CardFormat.Replace("[\\[NLBE\\] Bob\\_1]", player), tier => tier == "VIII" ? 8 : 0);
+		ParsedReplayResult? result = ReplayResultParser.Parse("Tiger II", CardFormat.Replace("\\[NLBE\\] Bob\\_1", player), tier => tier == "VIII" ? 8 : 0);
 
 		// Assert.
 		Assert.IsNotNull(result?.Entry);

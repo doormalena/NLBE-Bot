@@ -45,6 +45,12 @@ public class MapInfo
 		get; internal set;
 	} = string.Empty;
 
+	/// <summary>The page about the map on an online map site, or empty when it has none.</summary>
+	public string PageUrl
+	{
+		get; set;
+	} = string.Empty;
+
 	public string? ImageUrl
 	{
 		get; set;

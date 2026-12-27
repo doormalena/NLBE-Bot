@@ -32,7 +32,8 @@ public class MapServiceTests
 		{
 			MapImages = new()
 			{
-				BaseUri = BaseUri
+				BaseUri = BaseUri,
+				PageBaseUri = "https://maps.example/maps"
 			}
 		});
 		_mapRepositoryMock = Substitute.For<IMapsRepository>();
@@ -99,6 +100,24 @@ public class MapServiceTests
 			Arg.Is<object>(o => o.ToString() == "The map data could not be loaded; replays are shown without map images."),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task GetAllMaps_LinksEachMapToItsPage()
+	{
+		// Arrange.
+		_mapRepositoryMock.GetAllAsync().Returns(new Dictionary<string, MapInfo>
+		{
+			["60"] = new MapInfo { Id = 60, Key = "rudniki_01", Name = "Mines - Hill" },
+			["99"] = new MapInfo { Id = 99, Name = "Without a key" }
+		});
+
+		// Act.
+		Dictionary<string, MapInfo> result = await _mapService.GetAllMaps();
+
+		// Assert.
+		Assert.AreEqual("https://maps.example/maps/rudniki_01/", result["60"].PageUrl);
+		Assert.AreEqual(string.Empty, result["99"].PageUrl);
 	}
 
 	[TestMethod]

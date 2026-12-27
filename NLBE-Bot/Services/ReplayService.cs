@@ -1,14 +1,11 @@
 namespace NLBE_Bot.Services;
 
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -22,8 +19,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 							 IClansRepository clanRepository,
 							 IMapService mapService,
 							 IAttachmentService attachmentService,
-							 ITankCardService tankCardService,
-							 IOptions<BotOptions> options) : IReplayService
+							 ITankCardService tankCardService) : IReplayService
 {
 	private const string UnknownTank = "Onbekende tank";
 	private const string Separator = TankCard.DetailsSeparator;
@@ -31,7 +27,8 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	private const string ScoresFieldName = "\uD83C\uDF96\uFE0F Scores";
 	private const string BattleFieldName = "\u2694\uFE0F Battle";
 	private const string AchievementsFieldName = "\uD83C\uDFC5 Achievements";
-	internal const string DefaultLinkText = "Bekijk de replay op WotInspector";
+	private const string UnknownPlayer = "Onbekende speler";
+	private const string ReplayLinkText = "Bekijk de replay op WotInspector";
 
 	private readonly ILogger<ReplayService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly IWeeklyEventService _weeklyEventHandler = weeklyEventHandler ?? throw new ArgumentNullException(nameof(weeklyEventHandler));
@@ -41,7 +38,6 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 	private readonly IAttachmentService _attachmentService = attachmentService ?? throw new ArgumentNullException(nameof(attachmentService));
 	private readonly ITankCardService _tankCardService = tankCardService ?? throw new ArgumentNullException(nameof(tankCardService));
-	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 
 	// The achievements do not change while the bot runs, so they are loaded once (again when loading failed).
 	private Dictionary<string, WotbAchievement>? _achievements;
@@ -106,7 +102,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	}
 
 	/// <summary>
-	/// The player, linking to the replay, and the damage, like a line of the top 10 of the weekly event.
+	/// The player, the damage and the link to the replay on WotInspector.
 	/// </summary>
 	private async Task<string> GetScoreLine(WotInspectorBattle battle)
 	{
@@ -119,9 +115,9 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		}
 
 		string? clanTag = accountClanInfo?.Clan?.Tag;
-		string player = string.IsNullOrWhiteSpace(battle.PlayerName) ? DefaultLinkText : battle.PlayerName;
+		string player = string.IsNullOrWhiteSpace(battle.PlayerName) ? UnknownPlayer : battle.PlayerName;
 		string name = InGameName.Format(string.IsNullOrEmpty(clanTag) ? player : "[" + clanTag + "] " + player);
-		return "[" + name + "](" + battle.DetailsUrl + ") `" + battle.DamageMade + "` damage";
+		return name + " `" + battle.DamageMade + "` damage" + Separator + "[" + ReplayLinkText + "](" + battle.DetailsUrl + ")";
 	}
 
 	private async Task<List<EmbedField>> GetFields(WotInspectorBattle battle)
@@ -174,18 +170,16 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	}
 
 	/// <summary>
-	/// The map name, linking to its picture, with the picture as a small application emoji in front of it when that is configured.
+	/// The map name, linking to the page about the map.
 	/// </summary>
 	private string FormatMap(MapInfo? map)
 	{
-		if (map == null || string.IsNullOrEmpty(map.ImageUrl))
+		if (map == null || map.PageUrl.Length == 0)
 		{
 			return map?.Name ?? string.Empty;
 		}
 
-		string imageName = Path.GetFileNameWithoutExtension(map.Image) ?? string.Empty;
-		string emoji = _options.MapImages.Emojis.TryGetValue(imageName, out ulong emojiId) && emojiId != 0 ? "<:" + imageName + ":" + emojiId + "> " : string.Empty;
-		return emoji + "[" + map.Name + "](" + map.ImageUrl + ")";
+		return "[" + map.Name + "](" + map.PageUrl + ")";
 	}
 
 	/// <summary>

@@ -47,7 +47,7 @@ The result is a replay card, posted as a reply to the replay. It looks like the 
 > **WZ-120** (the title, linking to its BlitzKit page, with the picture of the tank on the right)
 > 🇨🇳 China · Medium Tank · Tier IX · Tech tree
 > Hoera! Je replay staat op **plaats 1** in de Hall Of Fame. 🏆
-> [[NLBE] Player1](https://...) `4342` damage
+> [NLBE] Player1 `4342` damage · [Bekijk de replay op WotInspector](https://...)
 >
 > **🎖️ Scores**
 > XP: `1450` · Assist: `863` · Geblokkeerd: `400` · Vernietigd: `4` · Penetraties: `11`
@@ -63,30 +63,12 @@ The result is a replay card, posted as a reply to the replay. It looks like the 
 | Title, picture and details line | The [tank card](weekly-event.md#the-tank-card). When it cannot be loaded, the card shows the name and the tier; a tank that is not in the vehicle list is an `Onbekende tank` (both are logged as a warning). |
 | Hall of Fame line | Only when the replay was checked for the [Hall of Fame](#the-hall-of-fame): the position, or why it did not get one. |
 | Weekly event line | Only when the replay counts for it; see [below](#the-weekly-event-line). |
-| Player line | The player name from the replay with the current clan tag, linking to the replay on WotInspector, and the damage. |
+| Player line | The player name from the replay with the current clan tag, the damage, and the link to the replay on WotInspector. |
 | Scores | Base XP, assisted damage, blocked damage, destroyed tanks and penetrating shots, with the labels of the weekly event. |
-| Battle | The map (linking to its picture, with a [small picture](#application-emojis-for-the-maps) in front of it when that is configured), the battle type, the room type, victory, defeat or draw, and when the battle started (in the server's local time). What is not known is left out. |
+| Battle | The map (linking to its page on [BlitzInfo](https://blitzinfo.app/en/wg/maps/), a 3D view with the bases and spawns; `NLBEBot:MapImages:PageBaseUri`), the battle type, the room type, victory, defeat or draw, and when the battle started (in the server's local time). What is not known is left out. |
 | Achievements | The achievements the player earned. When they do not all fit, the last one is followed by `en 5 meer`. |
 
 The player name is shown with markdown and mentions escaped, so a replay cannot ping anyone. The bot reads the title, the details line, the Hall of Fame line and the player line back when it [restores the Hall of Fame](#replacing-the-bot-application); results in the older formats, with a line per value, are still read too.
-
-### Application emojis for the maps
-
-Discord cannot show an image inside a line of text, so the small picture in front of the map name is an application emoji. Uploading them is an optional one-time job for the owner of the bot, for each bot (production and development):
-
-1. Open the [Discord Developer Portal](https://discord.com/developers/applications), the application of the bot, and the page **Emojis**.
-2. Upload the images in `WorldOfTanksBlitzApi/Resources/MapImages` and keep their names (`himmelsdorf` for `himmelsdorf.png`). They are small enough for an emoji. Variants of a map share one image.
-3. Put the ID of each emoji, by image name, in `NLBEBot:MapImages:Emojis` of the environment's settings file in the repository, like the [nation emojis](weekly-event.md#application-emojis-for-the-nations):
-
-```json
-"MapImages": {
-	"Emojis": {
-		"himmelsdorf": 123456789012345678
-	}
-}
-```
-
-A map without an ID only shows its name.
 
 ### The weekly event line
 

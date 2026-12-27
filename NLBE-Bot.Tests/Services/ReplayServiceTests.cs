@@ -1,8 +1,6 @@
 namespace NLBE_Bot.Tests.Services;
 
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
@@ -26,7 +24,6 @@ public class ReplayServiceTests
 	private IMapService? _mapServiceMock;
 	private IAttachmentService? _discordAttachmentServiceMock;
 	private ITankCardService? _tankCardServiceMock;
-	private BotOptions _botOptions = null!;
 	private WotInspectorBattle? _battle;
 	private IDiscordGuild? _guildMock;
 
@@ -44,7 +41,6 @@ public class ReplayServiceTests
 		_discordAttachmentServiceMock = Substitute.For<IAttachmentService>();
 		_tankCardServiceMock = Substitute.For<ITankCardService>();
 		_tankCardServiceMock.GetCardAsync(Arg.Any<WotbVehicle>()).Returns(callInfo => TankCard.Unknown(callInfo.Arg<WotbVehicle>().Name) with { Details = "Tier VII" });
-		_botOptions = new BotOptions();
 		_guildMock = Substitute.For<IDiscordGuild>();
 
 		_replayService = new ReplayService(
@@ -55,8 +51,7 @@ public class ReplayServiceTests
 			_clansRepositoryMock,
 			_mapServiceMock,
 			_discordAttachmentServiceMock,
-			_tankCardServiceMock,
-			Options.Create(_botOptions)
+			_tankCardServiceMock
 		);
 		int vehicleId = 12345;
 		_battle = new()
@@ -108,8 +103,7 @@ public class ReplayServiceTests
 	{
 		// Arrange.
 		SetupCard("https://tank.example/wz-120");
-		SetupMap(new MapInfo { Name = "Himmelsdorf", Image = "himmelsdorf.png", ImageUrl = "https://map.example/himmelsdorf.png" });
-		_botOptions.MapImages.Emojis["himmelsdorf"] = 42;
+		SetupMap(new MapInfo { Name = "Himmelsdorf", PageUrl = "https://map.example/himmelsdorf/" });
 		WotInspectorPlayerData player = _battle!.PlayersData[0];
 		player.DamageBlocked = 400;
 		player.EnemiesDestroyed = 4;
@@ -123,31 +117,29 @@ public class ReplayServiceTests
 		Assert.AreEqual("WZ-120", card.Title);
 		Assert.AreEqual("https://tank.example/wz-120", card.Url);
 		Assert.AreEqual("https://tank.example/1841.webp", card.Thumbnail);
-		Assert.AreEqual(TankDetails + "\n" + HofResultText.Added(1) + "\n[\\[CLAN\\] Bob\\_1](http://example.com/replay.wotbreplay) `1500` damage", card.Description);
+		Assert.AreEqual(TankDetails + "\n" + HofResultText.Added(1) + "\n\\[CLAN\\] Bob\\_1 `1500` damage \u00B7 [Bekijk de replay op WotInspector](http://example.com/replay.wotbreplay)", card.Description);
 		Assert.HasCount(3, card.Fields);
 		Assert.IsFalse(card.Fields.Exists(field => field.Inline));
 		Assert.EndsWith(" Scores", card.Fields[0].Name);
 		Assert.AreEqual("XP: `1450` \u00B7 Assist: `0` \u00B7 Geblokkeerd: `400` \u00B7 Vernietigd: `4` \u00B7 Penetraties: `11`", card.Fields[0].Value);
 		Assert.EndsWith(" Battle", card.Fields[1].Name);
-		Assert.AreEqual("Map: <:himmelsdorf:42> [Himmelsdorf](https://map.example/himmelsdorf.png) \u00B7 Type: Supremacy \u00B7 Mode: Normal \u00B7 Resultaat: Victory \u00B7 Gestart: " +
+		Assert.AreEqual("Map: [Himmelsdorf](https://map.example/himmelsdorf/) \u00B7 Type: Supremacy \u00B7 Mode: Normal \u00B7 Resultaat: Victory \u00B7 Gestart: " +
 						ReplayService.FormatStartTime(_battle.BattleStartTime, TimeZoneInfo.Local), card.Fields[1].Value);
 		Assert.EndsWith(" Achievements", card.Fields[2].Name);
 		Assert.AreEqual("Achievement with a long name 1 \u00B7 Achievement with a long name 2", card.Fields[2].Value);
 	}
 
 	[TestMethod]
-	[DataRow("https://map.example/mines.png", "Map: [Mines](https://map.example/mines.png)", DisplayName = "No emoji")]
-	[DataRow(null, "Map: Mines", DisplayName = "No picture")]
-	public async Task GetReplayCard_ShowsTheMapName_WhenItHasNoEmoji(string? imageUrl, string expected)
+	public async Task GetReplayCard_ShowsTheMapName_WhenTheMapHasNoPage()
 	{
 		// Arrange.
-		SetupMap(new MapInfo { Name = "Mines", Image = imageUrl == null ? string.Empty : "mines.png", ImageUrl = imageUrl });
+		SetupMap(new MapInfo { Name = "Mines" });
 
 		// Act.
 		EmbedOptions card = await _replayService!.GetReplayCard(_guildMock!, _battle!);
 
 		// Assert.
-		Assert.StartsWith(expected + " \u00B7 Type: ", GetField(card, "Battle"));
+		Assert.StartsWith("Map: Mines \u00B7 Type: ", GetField(card, "Battle"));
 	}
 
 	[TestMethod]
@@ -174,7 +166,7 @@ public class ReplayServiceTests
 
 		// Assert.
 		await _weeklyEventServiceMock.Received(1).GetStringForWeeklyEvent(_guildMock!, _battle!);
-		Assert.Contains("\nWeekly Event Info\n[", card.Description);
+		Assert.Contains("\nWeekly Event Info\n\\[CLAN\\] ", card.Description);
 	}
 
 	[TestMethod]
@@ -203,7 +195,7 @@ public class ReplayServiceTests
 
 		// Assert.
 		Assert.AreEqual("Onbekende tank", card.Title);
-		Assert.StartsWith("[\\[CLAN\\] Bob\\_1](", card.Description);
+		Assert.StartsWith("\\[CLAN\\] Bob\\_1 `", card.Description);
 		VerifyWarning("Vehicle 12345 of replay ", null);
 	}
 
@@ -224,10 +216,10 @@ public class ReplayServiceTests
 	}
 
 	[TestMethod]
-	[DataRow("Bob_1", "[Bob\\_1](http", DisplayName = "No clan")]
-	[DataRow("", "[" + ReplayService.DefaultLinkText + "](http", DisplayName = "No clan and no player name")]
-	[DataRow("@everyone](x)", "[@\u200Beveryone\\]\\(x\\)](http", DisplayName = "Name that is not a player name")]
-	public async Task GetReplayCard_LinksThePlayerToTheReplay_WhenThePlayerIsNotInAClan(string playerName, string expected)
+	[DataRow("Bob_1", "Bob\\_1 `1500`", DisplayName = "No clan")]
+	[DataRow("", "Onbekende speler `1500`", DisplayName = "No clan and no player name")]
+	[DataRow("@everyone](x)", "@\u200Beveryone\\]\\(x\\) `1500`", DisplayName = "Name that is not a player name")]
+	public async Task GetReplayCard_ShowsThePlayerWithoutATag_WhenThePlayerIsNotInAClan(string playerName, string expected)
 	{
 		// Arrange.
 		_battle!.PlayerName = playerName;

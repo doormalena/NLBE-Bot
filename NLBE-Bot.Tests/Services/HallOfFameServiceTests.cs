@@ -1029,7 +1029,7 @@ public class HallOfFameServiceTests
 
 	[TestMethod]
 	[DataRow("Hoera! :trophy:", "Je replay staat op **plaats 2** in de Hall Of Fame van de Leo!\n\nline 1", DisplayName = "Result of an older version")]
-	[DataRow("Leo", "Germany \u00B7 Tier X\nHoera! Je replay staat op **plaats 2** in de Hall Of Fame. \uD83C\uDFC6\n[Bob](https://replay.example/1) `4342` damage", DisplayName = "Replay card")]
+	[DataRow("Leo", "Germany \u00B7 Tier X\nHoera! Je replay staat op **plaats 2** in de Hall Of Fame. \uD83C\uDFC6\nBob `4342` damage \u00B7 [Bekijk de replay op WotInspector](https://replay.example/1)", DisplayName = "Replay card")]
 	public async Task HofAfterUpload_ReactsThumbsUpAndKeepsTheResult_WhenReplayIsInHallOfFame(string title, string description)
 	{
 		// Arrange.
