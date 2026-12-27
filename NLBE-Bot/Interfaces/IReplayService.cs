@@ -13,5 +13,5 @@ internal interface IReplayService
 	/// <param name="result">What the Hall of Fame did with the replay (see <see cref="HofResultText"/>), or empty when it was not checked.</param>
 	public Task<EmbedOptions> GetReplayCard(IDiscordGuild guild, WotInspectorBattle battle, string result = "");
 
-	public Task<WotInspectorBattle?> GetReplayInfo(string title, IDiscordAttachment attachment, IDiscordMember member);
+	public Task<WotInspectorBattle?> GetReplayInfo(string title, ReplaySource replay, IDiscordMember member);
 }

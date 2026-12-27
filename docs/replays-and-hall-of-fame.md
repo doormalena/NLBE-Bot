@@ -1,6 +1,6 @@
 # Replays and Hall of Fame
 
-This document describes what the bot does with replay files that members post, how a replay gets a place in the Hall of Fame, why a replay is refused, the Hall of Fame commands, and how the bot catches up on uploads it missed. It describes the behavior as built today and is written for moderators and members. For the overall structure, see [Architecture](architecture.md); for the member flows, see [User management](user-management.md).
+This document describes what the bot does with replays that members post (a file or a WotInspector link), how a replay gets a place in the Hall of Fame, why a replay is refused, the Hall of Fame commands, and how the bot catches up on uploads it missed. It describes the behavior as built today and is written for moderators and members. For the overall structure, see [Architecture](architecture.md); for the member flows, see [User management](user-management.md).
 
 | Topic | Code |
 |---|---|
@@ -16,7 +16,7 @@ Like all events, a posted replay is dropped when `nlbe ignore events` is active 
 
 ## Posting a replay
 
-A replay is a `.wotbreplay` file (the extension is checked in any letter case) attached to a message. The bot only looks at messages of members (never of bots) in two channels:
+A replay is a `.wotbreplay` file (the extension is checked in any letter case) attached to a message, or a link in the message to a replay that is already on WotInspector (see [A link instead of a file](#a-link-instead-of-a-file)). The bot only looks at messages of members (never of bots) in two channels:
 
 | Channel (`NLBEBot:ChannelIds`) | What the bot does |
 |---|---|
@@ -24,21 +24,27 @@ A replay is a `.wotbreplay` file (the extension is checked in any letter case) a
 | `MasteryReplays`, posted by anyone else | Only posts the result. The replay never gets a Hall of Fame position. |
 | `ReplayResults` | Only posts the result. |
 
-Messages in other channels, including Bot Test (test replays in a dev/test environment instead), or from someone who is no longer a member of the server, are ignored. Only the first replay of a message is read; other attachments are ignored.
+Messages in other channels, including Bot Test (test replays in a dev/test environment instead), or from someone who is no longer a member of the server, are ignored. Only the first replay of a message is read; other attachments and links are ignored. A message with both a file and a link uses the file.
 
 ```mermaid
 flowchart TD
-    start(["Message with a .wotbreplay"]) --> chan{"Channel: MasteryReplays<br/>or ReplayResults,<br/>author a member, not a bot?"}
+    start(["Message with a .wotbreplay<br/>or a WotInspector link"]) --> chan{"Channel: MasteryReplays<br/>or ReplayResults,<br/>author a member, not a bot?"}
     chan -->|no| ignore(["Ignored"])
     chan -->|yes| clan{"MasteryReplays and<br/>role Nlbe or Nlbe2?"}
     clan -->|yes| hof["Hall of Fame check<br/>(see the Hall of Fame flow)"]
     clan -->|no| react1["Reaction: hourglass"]
-    react1 --> read["Read the replay<br/>(size, rate and queue limits,<br/>zip check, WotInspector upload)"]
+    react1 --> read["Read the replay<br/>(size, rate and queue limits,<br/>zip check, WotInspector upload;<br/>a link: get it from WotInspector)"]
     read -->|refused| refused["Answer with the reason<br/>(see Why a replay is refused)<br/>Reaction: X"]
     read -->|"no result<br/>(timeout, outage, WotInspector has no battle)"| nothing["Warning or error in the log<br/>Reaction: X, plain message"]
     read -->|battle| result["Reply with the replay card:<br/>tank, player, scores, battle<br/>(weekly event line when it counts)"]
     result --> done["Reaction: check mark"]
 ```
+
+### A link instead of a file
+
+A link works the same as a file, in both channels: `https://replays.wotinspector.com/en/blitz/view/<replay id>/`, with or without the query behind it, in any language, and in the older form `/en/view/<replay id>`. The replay is not downloaded or uploaded: the bot gets the battle from WotInspector by the replay ID.
+
+A link is untrusted input. Only `https` links on `replays.wotinspector.com` with a valid replay ID (32 hexadecimal characters) count; any other link is ignored, like a message without a replay. The bot never opens the posted link itself, it only uses the ID.
 
 ### The result message
 
@@ -91,7 +97,7 @@ An upload that still has no 👍, 👎 or ❌ (🔁 does not count) was never fi
 
 ## Why a replay is refused
 
-A replay is untrusted input: it is downloaded by the bot and uploaded to WotInspector. So it is checked first. These limits are set under `NLBEBot:Replays` (see the [README](../README.md#other-settings)). The bot answers with a plain message in the channel and puts ❌ on the upload. Every refusal is logged at `Information`.
+A replay is untrusted input: it is downloaded by the bot and uploaded to WotInspector, or it is a link that is looked up there. So it is checked first. The limits per member and for waiting replays count files and links together; the size and the zip archive are only checked for a file. These limits are set under `NLBEBot:Replays` (see the [README](../README.md#other-settings)). The bot answers with a plain message in the channel and puts ❌ on the upload. Every refusal is logged at `Information`.
 
 | Reason | Limit | Answer of the bot |
 |---|---|---|
@@ -101,10 +107,11 @@ A replay is untrusted input: it is downloaded by the bot and uploaded to WotInsp
 | Too many replays wait to be read | `MaxConcurrentReads`, 2 at the same time; the bot waits at most 2 minutes for a turn | `De bot is druk bezig met andere replays. Stuur de replay over een paar minuten opnieuw.` |
 | The file is not a zip archive (a replay is one) | | `Dit bestand is geen geldige replay van World of Tanks Blitz.` |
 | WotInspector cannot read the replay (it answers `Can't parse replay file`) | | `WotInspector kan deze replay niet lezen, dus ik kan er geen resultaat van tonen. Opnieuw posten helpt niet; probeer een andere replay.` |
+| The linked replay is unknown to WotInspector or was deleted | | `Deze replay staat niet (meer) op WotInspector. Controleer de link, of stuur het bestand van de replay.` |
 
 The numbers in the answers follow the configured values (the size in megabytes with a decimal comma). The check on the zip archive looks at the first bytes of the file, so a renamed picture or document is refused.
 
-When the download or the upload to WotInspector takes longer than `DownloadTimeoutInSeconds` or `UploadTimeoutInSeconds`, Discord or WotInspector cannot be reached or gives a server error, or WotInspector returns no battle, the bot puts ❌ on the upload, logs a warning (WotInspector is usually back after a while) and answers in the channel: `Ik kon de replay niet lezen: WotInspector reageerde niet of gaf geen resultaat. Dit is meestal tijdelijk. Probeer het later opnieuw door de replay nog een keer te posten.` The member posts the replay again later. Any other failure, such as an answer the bot does not understand, gets the same answer, but is logged as an error, so it reaches Bot Test.
+When the download, or the upload to (or, for a link, the answer of) WotInspector takes longer than `DownloadTimeoutInSeconds` or `UploadTimeoutInSeconds`, Discord or WotInspector cannot be reached or gives a server error, or WotInspector returns no battle, the bot puts ❌ on the upload, logs a warning (WotInspector is usually back after a while) and answers in the channel: `Ik kon de replay niet lezen: WotInspector reageerde niet of gaf geen resultaat. Dit is meestal tijdelijk. Probeer het later opnieuw door de replay nog een keer te posten.` The member posts the replay again later. Any other failure, such as an answer the bot does not understand, gets the same answer, but is logged as an error, so it reaches Bot Test.
 
 An upload with ❌ is finished, so the [catch-up](#catching-up-on-missed-uploads) does not read it again.
 
@@ -228,14 +235,14 @@ flowchart TD
     restore --> summary["Summary: 'Hall Of Fame hersteld!'"]
 ```
 
-The preview (`Voorbeeld van nlbe migratehof: er is nog niets aangepast.`) shows how many tier messages are reposted (and how many of them are from another bot), the results that would be added (up to 10 listed, with player, tank, tier, damage and position), and the missed uploads that would be checked (up to 10 listed, with the in-game name and clan tag of the member, the date and the file). The caller must answer `ja` (capitals do not matter) in the same channel, within 5 minutes; anything else cancels.
+The preview (`Voorbeeld van nlbe migratehof: er is nog niets aangepast.`) shows how many tier messages are reposted (and how many of them are from another bot), the results that would be added (up to 10 listed, with player, tank, tier, damage and position), and the missed uploads that would be checked (up to 10 listed, with the in-game name and clan tag of the member, the date and the file, or the replay ID of a link). The caller must answer `ja` (capitals do not matter) in the same channel, within 5 minutes; anything else cancels.
 
 After the confirmation, the bot saves a [backup](#updatehof-and-restorehof). Then:
 
 1. **Repost.** Every tier message is posted again by this bot, in the same order, and only then are the old messages deleted, so a failure never loses entries. Answer: `**<n> Hall Of Fame bericht(en) opnieuw geplaatst!**` (or `**Alle Hall Of Fame berichten zijn al van deze bot.**`).
 2. **Restore.** The bot reads the `MasteryReplays` channel from the moment it joined the server and:
    - adds results of the bot that report a Hall of Fame position (the `Hoera!` line, in older messages `Hall of Fame position` or `Positie in HOF`) but are not in the Hall of Fame;
-   - checks replay uploads of NLBE members that the bot never finished, as if they were just uploaded (the result is posted as a reply to the upload).
+   - checks replay uploads of NLBE members that the bot never finished, as if they were just uploaded (the result is posted as a reply to the upload). This includes messages with a WotInspector link, also from before the bot could read links.
 3. The usual rules apply, so running the command again is safe: a replay that is in the Hall of Fame is skipped, and a tank with 3 entries only takes a replay with more damage than its lowest entry.
 
 The final answer is `**Hall Of Fame hersteld!**` with the number of results added, already present and no longer good enough, the number of missed uploads checked and skipped (the author is no longer an NLBE member) and the number of failures (`Mislukt: <n> (zie het log).`).
@@ -264,7 +271,7 @@ flowchart TD
     since --> foreign{"Tier messages in the Hall of Fame<br/>posted by another bot?"}
     foreign -->|yes| warn["Warning in the log, nothing checked,<br/>the moment is not saved"]
     foreign -->|no| read["Read the MasteryReplays channel since then"]
-    read --> pick["Uploads by members with a .wotbreplay<br/>and none of the reactions thumbs up, thumbs down or X<br/>(older than the start of this check)"]
+    read --> pick["Uploads by members with a .wotbreplay<br/>or a WotInspector link<br/>and none of the reactions thumbs up, thumbs down or X<br/>(older than the start of this check)"]
     pick --> author{"Author still has<br/>the Nlbe or Nlbe2 role?"}
     author -->|no| skip["Skipped (Information log)"]
     author -->|yes| normal["Normal Hall of Fame check<br/>(result as a reply, reaction)"]
@@ -320,6 +327,6 @@ The steps to take when a new bot application replaces the old one are in the [Di
 | `NLBEBot:Replays:MaxSizeInBytes` | 5 MB | Larger attachments are refused. |
 | `NLBEBot:Replays:MaxConcurrentReads` | 2 | Replays read at the same time. |
 | `NLBEBot:Replays:MaxPerMemberPerMinute` | 5 | Replays one member can have read per minute. |
-| `NLBEBot:Replays:DownloadTimeoutInSeconds`, `UploadTimeoutInSeconds` | 30, 60 | Timeouts of the download from Discord and the upload to WotInspector. |
+| `NLBEBot:Replays:DownloadTimeoutInSeconds`, `UploadTimeoutInSeconds` | 30, 60 | Timeouts of the download from Discord and the request to WotInspector (an upload, or getting a linked replay). |
 | `NLBEBot:ChannelIds:MasteryReplays`, `ReplayResults`, `HallOfFame` | | The channels described above. |
 | `NLBEBot:RoleIds:Nlbe`, `Nlbe2`, `Administrator`, `DiscordAdmin`, `Deputy` | | The roles that decide who is checked for the Hall of Fame and who may use the commands. |

@@ -202,23 +202,23 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	/// </summary>
 	private async Task ProcessReplayResult(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member)
 	{
-		// Only the first replay of a message is read: every replay is downloaded and uploaded to WotInspector.
-		IDiscordAttachment? attachment = message.Attachments.FirstOrDefault(ReplayFile.IsReplay);
+		// Only the first replay of a message is read: every replay is read by WotInspector.
+		ReplaySource? replay = ReplaySource.Find(message);
 
-		if (attachment == null)
+		if (replay == null)
 		{
 			return;
 		}
 
 		if (!_replaysInProgress.TryAdd(message.Id, 0))
 		{
-			_logger.LogDebug("Replay {FileName} from {Username} is already being read; not read again.", ReplayFile.CleanFileName(attachment.FileName), member.Username);
+			_logger.LogDebug("Replay {FileName} from {Username} is already being read; not read again.", replay.Name, member.Username);
 			return;
 		}
 
 		try
 		{
-			await ReadReplayResultAsync(guild, channel, message, member, attachment);
+			await ReadReplayResultAsync(guild, channel, message, member, replay);
 		}
 		finally
 		{
@@ -226,15 +226,15 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}
 	}
 
-	private async Task ReadReplayResultAsync(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member, IDiscordAttachment attachment)
+	private async Task ReadReplayResultAsync(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member, ReplaySource replay)
 	{
-		_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; reading the result.", ReplayFile.CleanFileName(attachment.FileName), member.Username, channel.Name);
+		_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; reading the result.", replay.Name, member.Username, channel.Name);
 		await _messageService.ConfirmCommandExecuting(message);
 		WotInspectorBattle? battle;
 
 		try
 		{
-			battle = await _replayService.GetReplayInfo(string.Empty, attachment, member);
+			battle = await _replayService.GetReplayInfo(string.Empty, replay, member);
 		}
 		catch (ReplayRefusedException ex)
 		{

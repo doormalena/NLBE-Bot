@@ -268,7 +268,7 @@ public class MessageEventHandlerTests
 		_guildMock.GetMemberAsync(author.Id).Returns(member);
 
 		WotInspectorBattle battle = new();
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), replayAttachment, Arg.Any<IDiscordMember>()).Returns(battle);
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), ReplaySource.OfFile(replayAttachment), Arg.Any<IDiscordMember>()).Returns(battle);
 		_replayServiceMock.GetReplayCard(_guildMock, battle).Returns(new EmbedOptions { Description = "desc" });
 
 		// Act
@@ -276,7 +276,7 @@ public class MessageEventHandlerTests
 
 		// Assert
 		await _messageServiceMock.Received(1).ConfirmCommandExecuting(message);
-		await _replayServiceMock.Received(1).GetReplayInfo(Arg.Any<string>(), replayAttachment, Arg.Any<IDiscordMember>());
+		await _replayServiceMock.Received(1).GetReplayInfo(Arg.Any<string>(), ReplaySource.OfFile(replayAttachment), Arg.Any<IDiscordMember>());
 		await _messageServiceMock.Received(1).CreateEmbed(
 			channel,
 			Arg.Is<EmbedOptions>(e => e!.IsForReplay && e.Description == "desc"),
@@ -308,7 +308,7 @@ public class MessageEventHandlerTests
 			VehicleDescr = 777 // tank ID
 		};
 
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment, Arg.Any<IDiscordMember>()).Returns(battle);
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), ReplaySource.OfFile(attachment), Arg.Any<IDiscordMember>()).Returns(battle);
 
 		_vehiclesRepositoryMock.GetByIdAsync(777)
 			.Returns(new WotbVehicle { TankId = 777, Name = "IS-7" });
@@ -1369,7 +1369,7 @@ public class MessageEventHandlerTests
 		_guildMock.GetChannel(_options.Value.ChannelIds.MasteryReplays).Returns(masteryChannel);
 		_replayChannelMock.GetMessagesAsync(100).Returns([]);
 		_discordMessageUtilsMock.GetDiscordEmoji(Arg.Any<string>()).Returns(call => CreateEmoji(call.Arg<string>()));
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), Arg.Any<IDiscordAttachment>(), Arg.Any<IDiscordMember>()).Returns(new WotInspectorBattle());
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), Arg.Any<ReplaySource>(), Arg.Any<IDiscordMember>()).Returns(new WotInspectorBattle());
 		return masteryChannel;
 	}
 
@@ -1515,7 +1515,7 @@ public class MessageEventHandlerTests
 		IDiscordMessage message = CreateReplayMessage(1, CatchUpStarted.AddHours(-1), Constants.IN_PROGRESS_REACTION);
 		_replayChannelMock.GetMessagesAsync(100).Returns([message]);
 		TaskCompletionSource<WotInspectorBattle?> reading = new();
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), Arg.Any<IDiscordAttachment>(), Arg.Any<IDiscordMember>()).Returns(reading.Task);
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), Arg.Any<ReplaySource>(), Arg.Any<IDiscordMember>()).Returns(reading.Task);
 		Task live = _handler.HandleMessageCreated(_guildMock, _replayChannelMock, message, message.Author);
 
 		// Act.
@@ -1839,7 +1839,7 @@ public class MessageEventHandlerTests
 		msg.Attachments.Returns([attachment]);
 
 		WotInspectorBattle battle = new();
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment, Arg.Any<IDiscordMember>()).Returns(battle);
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), ReplaySource.OfFile(attachment), Arg.Any<IDiscordMember>()).Returns(battle);
 		_replayServiceMock.GetReplayCard(_guildMock, battle).Returns(new EmbedOptions { Description = "description" });
 
 		// Act
@@ -1856,7 +1856,7 @@ public class MessageEventHandlerTests
 		// Arrange
 		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
 		IDiscordMessage msg = SetupReplayMessage(_replayChannelMock, "battle.wotbreplay", out IDiscordAttachment attachment, out IDiscordUser author);
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment, Arg.Any<IDiscordMember>()).Returns((WotInspectorBattle?) null);
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), ReplaySource.OfFile(attachment), Arg.Any<IDiscordMember>()).Returns((WotInspectorBattle?) null);
 		IDiscordEmoji inProgressEmoji = Substitute.For<IDiscordEmoji>();
 		IDiscordEmoji errorEmoji = Substitute.For<IDiscordEmoji>();
 		_discordMessageUtilsMock.GetDiscordEmoji(Constants.IN_PROGRESS_REACTION).Returns(inProgressEmoji);
@@ -1878,7 +1878,7 @@ public class MessageEventHandlerTests
 		// Arrange
 		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
 		IDiscordMessage msg = SetupReplayMessage(_replayChannelMock, "battle.WOTBREPLAY", out IDiscordAttachment attachment, out IDiscordUser author);
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment, Arg.Any<IDiscordMember>())
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), ReplaySource.OfFile(attachment), Arg.Any<IDiscordMember>())
 			.Returns(Task.FromException<WotInspectorBattle?>(new ReplayRefusedException("Dit bestand is geen geldige replay van World of Tanks Blitz.")));
 		IDiscordEmoji errorEmoji = Substitute.For<IDiscordEmoji>();
 		_discordMessageUtilsMock.GetDiscordEmoji(Constants.ERROR_REACTION).Returns(errorEmoji);
@@ -1906,8 +1906,8 @@ public class MessageEventHandlerTests
 		await _handler.HandleMessageCreated(_guildMock, _replayChannelMock, msg, author);
 
 		// Assert
-		await _replayServiceMock.Received(1).GetReplayInfo(Arg.Any<string>(), first, Arg.Any<IDiscordMember>());
-		await _replayServiceMock.DidNotReceive().GetReplayInfo(Arg.Any<string>(), second, Arg.Any<IDiscordMember>());
+		await _replayServiceMock.Received(1).GetReplayInfo(Arg.Any<string>(), ReplaySource.OfFile(first), Arg.Any<IDiscordMember>());
+		await _replayServiceMock.DidNotReceive().GetReplayInfo(Arg.Any<string>(), ReplaySource.OfFile(second), Arg.Any<IDiscordMember>());
 	}
 	[TestMethod]
 	public async Task HandleMessageCreated_ReplayResults_DoesNothing_WhenTheMessageHasNoReplay()
@@ -1969,6 +1969,56 @@ public class MessageEventHandlerTests
 		msg.Attachments.Returns([attachment]);
 		msg.Channel.Returns(channel);
 		return msg;
+	}
+
+	#endregion
+
+	#region Replay links
+
+	private const string LinkedReplayId = "0123456789abcdef0123456789abcdef";
+	private const string ReplayLinkText = "https://replays.wotinspector.com/en/blitz/view/" + LinkedReplayId + "/?map_id=43";
+
+	[TestMethod]
+	public async Task HandleMessageCreated_ReplayResults_PostsTheResult_OfALinkedReplay()
+	{
+		// Arrange.
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		IDiscordMessage msg = SetupReplayMessage(_replayChannelMock, "screenshot.png", out _, out IDiscordUser author);
+		msg.Content.Returns(ReplayLinkText);
+		WotInspectorBattle battle = new();
+		EmbedOptions card = new();
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), ReplaySource.OfLink(LinkedReplayId), Arg.Any<IDiscordMember>()).Returns(battle);
+		_replayServiceMock.GetReplayCard(_guildMock, battle).Returns(card);
+
+		// Act.
+		await _handler.HandleMessageCreated(_guildMock, _replayChannelMock, msg, author);
+
+		// Assert.
+		await _messageServiceMock.Received(1).CreateEmbed(_replayChannelMock, card, msg);
+		await _messageServiceMock.Received(1).ConfirmCommandExecuted(msg);
+	}
+
+	[TestMethod]
+	public async Task CatchUpReplayResults_PostsTheResult_OfAMissedLink()
+	{
+		// Arrange.
+		IBotState botState = Substitute.For<IBotState>();
+		botState.LastMissedReplayResultsCheck.Returns(CatchUpStarted.AddHours(-2));
+		ArrangeMissedReplays(botState);
+		IDiscordMessage missed = CreateReplayMessage(1, CatchUpStarted.AddHours(-1));
+		missed.Attachments.Returns([]);
+		missed.Content.Returns(ReplayLinkText);
+		IDiscordMessage chat = CreateReplayMessage(2, CatchUpStarted.AddHours(-1));
+		chat.Attachments.Returns([]);
+		chat.Content.Returns("Mooie replay!");
+		_replayChannelMock.GetMessagesAsync(100).Returns([chat, missed]);
+
+		// Act.
+		await _handler.CatchUpReplayResults(_guildMock, CatchUpStarted);
+
+		// Assert.
+		await _messageServiceMock.ReceivedWithAnyArgs(1).CreateEmbed(default!, default!, default);
+		await _messageServiceMock.Received(1).CreateEmbed(_replayChannelMock, Arg.Any<EmbedOptions>(), missed);
 	}
 
 	#endregion

@@ -100,6 +100,11 @@ public class WotInspectorConnection(HttpClient client,
 		}
 	}
 
+	public Task<string> GetReplayAsync(string relativeUrl, string replayId)
+	{
+		return HttpGetRequest.SendAsync(_httpClient, _logger, "WotInspector", _baseUri, "replay " + replayId, relativeUrl, content => content.ReadAsStringAsync());
+	}
+
 	private static string FormatError(JsonNode? value)
 	{
 		return value is JsonArray values ? string.Join("; ", values) : value?.ToString() ?? string.Empty;
