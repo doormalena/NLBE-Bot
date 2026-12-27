@@ -4,7 +4,7 @@ using System.ComponentModel.DataAnnotations;
 
 /// <summary>
 /// Limits for the replays members post (section <c>NLBEBot:Replays</c>). A replay is untrusted input: it is downloaded
-/// and uploaded to WotInspector, so its size and the number of replays read at the same time are limited.
+/// and uploaded to WotInspector (or, for a link, looked up there), so its size and the number of replays read at the same time are limited.
 /// </summary>
 internal class ReplaysOptions
 {
@@ -42,7 +42,7 @@ internal class ReplaysOptions
 	} = 30;
 
 	/// <summary>
-	/// The timeout of the upload to WotInspector, which reads the replay.
+	/// The timeout of a request to WotInspector: an upload, which reads the replay, or getting a linked replay.
 	/// </summary>
 	[Range(1, 600)]
 	public int UploadTimeoutInSeconds

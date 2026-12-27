@@ -115,5 +115,24 @@ public class BattleRepositoryTests
 		// Assert.
 		Assert.IsNull(result);
 	}
-}
 
+	[TestMethod]
+	public async Task GetBattleById_ReturnsTheBattle_OfAReplayOnWotInspector()
+	{
+		// Arrange.
+		const string id = "0123456789abcdef0123456789abcdef";
+		const string json = """
+			{"id":"0123456789abcdef0123456789abcdef","player_name":"Player1","protagonist":1,
+			 "battle":{"players_data":[{"name":"Player1","dbid":1,"clanid":865,"clan_tag":"NLBE"}]}}
+			""";
+		_mockConnection!.GetReplayAsync("/v2/blitz/replays/" + id + "/", id).Returns(json);
+
+		// Act.
+		WotInspectorBattle? result = await _repository!.GetBattleByIdAsync(id);
+
+		// Assert.
+		Assert.IsNotNull(result);
+		Assert.AreEqual(id, result.Id);
+		Assert.AreEqual(865, result.ProtagonistPlayerData?.ClanId);
+	}
+}

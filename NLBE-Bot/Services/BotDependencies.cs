@@ -53,9 +53,11 @@ internal sealed class BotRuntime(IBotState botState, ICatchUpService catchUpServ
 /// <summary>
 /// The periodic jobs <see cref="EventHandlers.BotEventHandler"/> runs on a heartbeat.
 /// </summary>
-internal sealed class BotJobs(IVerifyServerNicknamesJob verifyServerNicknamesJob, IAnnounceWeeklyWinnerJob announceWeeklyWinnerJob, IReportDeploymentJob reportDeploymentJob)
+internal sealed class BotJobs(IVerifyServerNicknamesJob verifyServerNicknamesJob, IAnnounceWeeklyWinnerJob announceWeeklyWinnerJob, IReportDeploymentJob reportDeploymentJob,
+							  IBackUpHallOfFameJob backUpHallOfFameJob)
 {
 	public IVerifyServerNicknamesJob VerifyServerNicknames { get; } = verifyServerNicknamesJob ?? throw new ArgumentNullException(nameof(verifyServerNicknamesJob));
 	public IAnnounceWeeklyWinnerJob AnnounceWeeklyWinner { get; } = announceWeeklyWinnerJob ?? throw new ArgumentNullException(nameof(announceWeeklyWinnerJob));
 	public IReportDeploymentJob ReportDeployment { get; } = reportDeploymentJob ?? throw new ArgumentNullException(nameof(reportDeploymentJob));
+	public IBackUpHallOfFameJob BackUpHallOfFame { get; } = backUpHallOfFameJob ?? throw new ArgumentNullException(nameof(backUpHallOfFameJob));
 }

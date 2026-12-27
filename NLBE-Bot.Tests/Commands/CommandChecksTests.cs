@@ -69,6 +69,8 @@ public class CommandChecksTests
 	[DataRow("hofplayer", "Nlbe, Nlbe2")]
 	[DataRow("ResetHOF", "Administrator, DiscordAdmin")]
 	[DataRow("MigrateHOF", "Administrator, DiscordAdmin")]
+	[DataRow("UpdateHOF", "Administrator, DiscordAdmin")]
+	[DataRow("RestoreHOF", "Administrator, DiscordAdmin")]
 	[DataRow("Weekly", "Administrator, DiscordAdmin")]
 	[DataRow("RemovePlayerHOF", "DiscordAdmin, Deputy")]
 	[DataRow("RenamePlayerHOF", "DiscordAdmin, Deputy")]

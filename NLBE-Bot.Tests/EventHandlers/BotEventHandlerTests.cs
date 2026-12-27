@@ -21,6 +21,7 @@ public class BotEventHandlerTests
 	private IVerifyServerNicknamesJob? _verifyServerNicknamesJobMock;
 	private IAnnounceWeeklyWinnerJob? _announceWeeklyWinnerJobMock;
 	private IReportDeploymentJob? _reportDeploymentJobMock;
+	private IBackUpHallOfFameJob? _backUpHallOfFameJobMock;
 	private BotJobs? _jobs;
 	private IPermissionCheckService? _permissionCheckServiceMock;
 	private ICatchUpService? _catchUpServiceMock;
@@ -51,7 +52,8 @@ public class BotEventHandlerTests
 		_verifyServerNicknamesJobMock = Substitute.For<IVerifyServerNicknamesJob>();
 		_announceWeeklyWinnerJobMock = Substitute.For<IAnnounceWeeklyWinnerJob>();
 		_reportDeploymentJobMock = Substitute.For<IReportDeploymentJob>();
-		_jobs = new BotJobs(_verifyServerNicknamesJobMock, _announceWeeklyWinnerJobMock, _reportDeploymentJobMock);
+		_backUpHallOfFameJobMock = Substitute.For<IBackUpHallOfFameJob>();
+		_jobs = new BotJobs(_verifyServerNicknamesJobMock, _announceWeeklyWinnerJobMock, _reportDeploymentJobMock, _backUpHallOfFameJobMock);
 		_permissionCheckServiceMock = Substitute.For<IPermissionCheckService>();
 		_catchUpServiceMock = Substitute.For<ICatchUpService>();
 		_connectionStateMock = Substitute.For<IDiscordConnectionState>();
@@ -292,6 +294,7 @@ public class BotEventHandlerTests
 		await _verifyServerNicknamesJobMock!.Received(1).Execute(_guildMock!, now);
 		await _announceWeeklyWinnerJobMock!.Received(1).Execute(_guildMock!, now);
 		await _reportDeploymentJobMock!.Received(1).Execute(_guildMock!, now);
+		await _backUpHallOfFameJobMock!.Received(1).Execute(_guildMock!, now);
 	}
 
 	[TestMethod]

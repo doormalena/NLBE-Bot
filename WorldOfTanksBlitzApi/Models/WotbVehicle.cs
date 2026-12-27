@@ -50,6 +50,36 @@ public class WotbVehicle
 		get; internal set;
 	}
 
+	/// <summary>
+	/// The full name (e.g. <c>Object 777 Version II</c> for <c>Obj. 777 II</c>), or empty. Only known for tanks read from the BlitzKit tank definitions.
+	/// </summary>
+	[JsonIgnore]
+	public string FullName { get; internal set; } = string.Empty;
+
+	/// <summary>
+	/// Whether players cannot get this tank yet. Only known for tanks read from the BlitzKit tank definitions.
+	/// </summary>
+	[JsonIgnore]
+	public bool IsTesting
+	{
+		get; internal set;
+	}
+
+	/// <summary>
+	/// Whether this tank was removed from the game. Only known for tanks read from the BlitzKit tank definitions.
+	/// </summary>
+	[JsonIgnore]
+	public bool IsDeprecated
+	{
+		get; internal set;
+	}
+
+	/// <summary>
+	/// Other names of this tank (e.g. <c>Object 140</c> for <c>Obj. 140</c>), to recognise it by, also in older messages of the bot.
+	/// </summary>
+	[JsonIgnore]
+	public IReadOnlyList<string> Aliases { get; internal set; } = [];
+
 	[JsonInclude, JsonPropertyName("engines")]
 	public List<int> Engines { get; internal set; } = [];
 

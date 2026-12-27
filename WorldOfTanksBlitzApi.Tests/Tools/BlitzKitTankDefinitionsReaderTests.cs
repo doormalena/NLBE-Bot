@@ -118,6 +118,39 @@ public class BlitzKitTankDefinitionsReaderTests
 	}
 
 	[TestMethod]
+	[DataRow(false, false, DisplayName = "Playable tank")]
+	[DataRow(true, false, DisplayName = "Test tank")]
+	[DataRow(false, true, DisplayName = "Tank removed from the game")]
+	public void Read_MarksTestTanksAndRemovedTanks(bool testing, bool deprecated)
+	{
+		// Arrange.
+		// Protocol Buffers leaves out false.
+		byte[] marks = [.. testing ? Varint(18, 1) : [], .. deprecated ? Varint(19, 1) : []];
+		byte[] tank = [.. Tank(1, "tank", "usa", Locales(("en", "Tank")), tier: 5, tankClass: 2), .. marks];
+
+		// Act.
+		Dictionary<long, WotbVehicle> result = BlitzKitTankDefinitionsReader.Read(Definitions(tank));
+
+		// Assert.
+		Assert.AreEqual(testing, result[1].IsTesting);
+		Assert.AreEqual(deprecated, result[1].IsDeprecated);
+	}
+
+	[TestMethod]
+	public void Read_ReturnsTheFullName_WhenThereIsOne()
+	{
+		// Arrange.
+		byte[] tank = [.. Tank(1, "obj-140", "ussr", Locales(("en", "Obj. 140")), tier: 10, tankClass: 1), .. LengthDelimited(34, Locales(("en", "Object 140")))];
+
+		// Act.
+		Dictionary<long, WotbVehicle> result = BlitzKitTankDefinitionsReader.Read(Definitions(tank));
+
+		// Assert.
+		Assert.AreEqual("Obj. 140", result[1].Name);
+		Assert.AreEqual("Object 140", result[1].FullName);
+	}
+
+	[TestMethod]
 	public void Read_IgnoresAnEntryWithoutATankId()
 	{
 		// Arrange.

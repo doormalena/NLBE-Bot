@@ -7,9 +7,9 @@ using WorldOfTanksBlitzApi.Models;
 internal interface IAttachmentService
 {
 	/// <summary>
-	/// Downloads the replay attachment and has WotInspector read it.
+	/// Reads a replay: has WotInspector read an attached file, or gets a linked replay from WotInspector.
 	/// </summary>
-	/// <returns>The battle, or <c>null</c> when it could not be read in time.</returns>
-	/// <exception cref="ReplayRefusedException">The replay is too large, not a replay, or the member posted too many.</exception>
-	public Task<WotInspectorBattle?> ReadReplayAsync(IDiscordAttachment attachment, IDiscordMember member, string title);
+	/// <returns>The battle, or <c>null</c> when it could not be read (logged); trying again later may work.</returns>
+	/// <exception cref="ReplayRefusedException">The replay is too large, not a replay, not readable for WotInspector, not on WotInspector, or the member posted too many.</exception>
+	public Task<WotInspectorBattle?> ReadReplayAsync(ReplaySource replay, IDiscordMember member, string title);
 }

@@ -66,6 +66,9 @@ public class HallOfFameOverlapTests
 		IVehiclesRepository vehiclesRepositoryMock = Substitute.For<IVehiclesRepository>();
 		vehiclesRepositoryMock.GetByIdAsync(VehicleId).Returns(new WotbVehicle { TankId = VehicleId, Name = Tank, Tier = 8 });
 
+		IHofBackupStore backupStoreMock = Substitute.For<IHofBackupStore>();
+		backupStoreMock.SaveAsync(Arg.Any<HofBackup>()).Returns(true);
+
 		BotOptions options = new()
 		{
 			BotUserId = BotUserId,
@@ -77,7 +80,7 @@ public class HallOfFameOverlapTests
 			}
 		};
 		_service = new HallOfFameService(Substitute.For<ILogger<HallOfFameService>>(), Options.Create(options), new DiscordMessageUtils(discordClientMock),
-										 messageServiceMock, _replayServiceMock, vehiclesRepositoryMock);
+										 messageServiceMock, _replayServiceMock, vehiclesRepositoryMock, backupStoreMock);
 	}
 
 	[TestCleanup]
@@ -250,8 +253,8 @@ public class HallOfFameOverlapTests
 			PlayersData = [new WotInspectorPlayerData { DbId = AccountId, ClanId = ClanId }]
 		};
 		IDiscordAttachment attachment = Substitute.For<IDiscordAttachment>();
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment, Arg.Any<IDiscordMember>()).Returns(battle);
-		return _service.Handle(string.Empty, attachment, _masteryReplaysChannelMock, _guildMock, Substitute.For<IDiscordMember>(), Substitute.For<IDiscordMessage>());
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), ReplaySource.OfFile(attachment), Arg.Any<IDiscordMember>()).Returns(battle);
+		return _service.Handle(string.Empty, ReplaySource.OfFile(attachment), _masteryReplaysChannelMock, _guildMock, Substitute.For<IDiscordMember>(), Substitute.For<IDiscordMessage>());
 	}
 
 	/// <summary>
