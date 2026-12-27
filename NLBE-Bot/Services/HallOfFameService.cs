@@ -820,7 +820,8 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return;
 		}
 
-		HofBackup? newest = (await _backupStore.ReadRecentAsync()).FirstOrDefault();
+		IReadOnlyList<HofBackup> backups = await _backupStore.ReadRecentAsync();
+		HofBackup? newest = backups.Count > 0 ? backups[0] : null;
 
 		await ChangeHallOfFame(async () =>
 		{

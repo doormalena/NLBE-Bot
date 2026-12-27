@@ -20,6 +20,8 @@ public class HofBackupStoreTests
 	private ILogger<HofBackupStore> _loggerMock = null!;
 	private HofBackupStore _store = null!;
 
+	public TestContext TestContext { get; set; } = null!;
+
 	[TestInitialize]
 	public void Setup()
 	{
@@ -79,7 +81,7 @@ public class HofBackupStoreTests
 	{
 		// Arrange.
 		await _store.SaveAsync(CreateBackup(Created.AddDays(-1), "Tier X"));
-		await File.WriteAllTextAsync(Path.Combine(_folder, "hof-20261227-153000-000.json"), "{ \"Messages\": [");
+		await File.WriteAllTextAsync(Path.Combine(_folder, "hof-20261227-153000-000.json"), "{ \"Messages\": [", TestContext.CancellationToken);
 
 		// Act.
 		IReadOnlyList<HofBackup> result = await _store.ReadRecentAsync();
@@ -110,7 +112,7 @@ public class HofBackupStoreTests
 	public async Task SaveAsync_ReturnsFalseAndLogsError_WhenTheFolderCannotBeMade()
 	{
 		// Arrange.
-		await File.WriteAllTextAsync(_folder, "a file with the name of the folder");
+		await File.WriteAllTextAsync(_folder, "a file with the name of the folder", TestContext.CancellationToken);
 
 		// Act.
 		bool result = await _store.SaveAsync(CreateBackup(Created, "Tier X"));

@@ -41,6 +41,8 @@ public class BlitzKitRepositoryTests
 	private ILogger<BlitzKitRepository> _loggerMock = null!;
 	private BlitzKitRepository _repository = null!;
 
+	public TestContext TestContext { get; set; } = null!;
+
 	[TestInitialize]
 	public void Setup()
 	{
@@ -207,7 +209,7 @@ public class BlitzKitRepositoryTests
 
 		// Act.
 		Task refresh = _repository.RefreshAsync();
-		WotbVehicle? vehicle = await _repository.GetVehicleAsync(18049).WaitAsync(TimeSpan.FromSeconds(10));
+		WotbVehicle? vehicle = await _repository.GetVehicleAsync(18049).WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
 
 		// Assert.
 		Assert.IsNotNull(vehicle);
