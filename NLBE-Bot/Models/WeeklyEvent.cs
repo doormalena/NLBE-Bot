@@ -14,13 +14,16 @@ internal class WeeklyEvent
 	/// </summary>
 	internal const int TopSize = 10;
 
-	// A field value holds at most 1024 characters, so the top 10 is split over two fields.
+	// A field value holds at most 1024 characters, so the top 10 and the records are both split over two fields.
 	private const int TopLinesPerField = 5;
+	private const int RecordsPerField = 3;
 	private const string DATETIME_FORMAT = "dddd d MMMM HH:mm";
 	private const string TopFieldPrefix = "\uD83C\uDFC6 Top 10";
 	private const string TopFieldName = TopFieldPrefix + " meeste damage";
 	private const string TopContinuationFieldName = TopFieldPrefix + " (vervolg)";
-	private const string RecordsFieldName = "\uD83C\uDF96\uFE0F Records (voor de eer)";
+	private const string RecordsFieldPrefix = "\uD83C\uDF96\uFE0F Records";
+	private const string RecordsFieldName = RecordsFieldPrefix + " (voor de eer)";
+	private const string RecordsContinuationFieldName = RecordsFieldPrefix + " (vervolg)";
 	private const string RecordSeparator = " \u00B7 ";
 	private const string DatesLinePrefix = "Van ";
 
@@ -115,9 +118,10 @@ internal class WeeklyEvent
 			newDiscEmbedBuilder.AddField(start == 0 ? TopFieldName : TopContinuationFieldName, value, false);
 		}
 
-		if (records.Count > 0)
+		for (int start = 0; start < records.Count; start += RecordsPerField)
 		{
-			newDiscEmbedBuilder.AddField(RecordsFieldName, string.Join(RecordSeparator, records.Select(item => item.GenerateRecordText())), false);
+			string value = string.Join(RecordSeparator, records.Skip(start).Take(RecordsPerField).Select(item => item.GenerateRecordText()));
+			newDiscEmbedBuilder.AddField(start == 0 ? RecordsFieldName : RecordsContinuationFieldName, value, false);
 		}
 
 		return new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
@@ -222,7 +226,7 @@ internal class WeeklyEvent
 			}
 		}
 
-		if (field.Name == RecordsFieldName)
+		if (field.Name.StartsWith(RecordsFieldPrefix, StringComparison.Ordinal))
 		{
 			foreach (string record in field.Value.Split(RecordSeparator))
 			{

@@ -2,6 +2,7 @@ namespace WorldOfTanksBlitzApi.Tests.Models;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NSubstitute;
+using System.Text.Json;
 using WorldOfTanksBlitzApi.Models;
 
 [TestClass]
@@ -14,6 +15,19 @@ public class WotInspectorBattleTests
 		model.RoomType = roomType;
 		model.BattleResult = battleResult;
 		return model;
+	}
+
+	[TestMethod]
+	[DataRow("https://replays.wotinspector.com/en/blitz/view/833246b4e310af8087f9bafd38f539f5/?battle_type=1&map_id=20", "https://replays.wotinspector.com/en/blitz/view/833246b4e310af8087f9bafd38f539f5/")]
+	[DataRow("https://replays.wotinspector.com/en/view/833246b4e310af8087f9bafd38f539f5", "https://replays.wotinspector.com/en/view/833246b4e310af8087f9bafd38f539f5")]
+	[DataRow("", "")]
+	public void DetailsUrl_LeavesOutTheQuery_WhenReadFromWotInspector(string url, string expected)
+	{
+		// Act.
+		WotInspectorBattle battle = JsonSerializer.Deserialize<WotInspectorBattle>(JsonSerializer.Serialize(new { details_url = url }))!;
+
+		// Assert.
+		Assert.AreEqual(expected, battle.DetailsUrl);
 	}
 
 	[TestMethod]

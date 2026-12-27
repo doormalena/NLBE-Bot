@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Serialization;
+using WorldOfTanksBlitzApi.Tools;
 
 public class WotInspectorBattle
 {
@@ -77,7 +78,11 @@ public class WotInspectorBattle
 	}
 
 	[JsonInclude, JsonPropertyName("details_url")]
-	public string DetailsUrl { get; internal set; } = string.Empty;
+	public string DetailsUrl
+	{
+		get;
+		internal set => field = ReplayLink.WithoutQuery(value);
+	} = string.Empty;
 
 	[JsonInclude, JsonPropertyName("download_url")]
 	public string DownloadUrl { get; internal set; } = string.Empty;

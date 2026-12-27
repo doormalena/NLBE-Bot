@@ -102,7 +102,7 @@ public class ReplayServiceTests
 	public async Task GetDescriptionForReplay_KeepsTheUnderscoresOfTheReplayLink()
 	{
 		// Arrange.
-		const string link = "https://replays.wotinspector.com/en/blitz/view/8805d257c4ffd620ce789068752ddb8c/?battle_type=0&game_mode=1&map_id=2";
+		const string link = "https://replays.wotinspector.com/en/blitz/view/8805d257_c4ffd620_ce789068752ddb8c/";
 		_battle!.DetailsUrl = link;
 
 		// Act.
