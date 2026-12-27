@@ -380,6 +380,59 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
+	public async Task HandleDirectMessage_WeeklyEventDM_StartsTheEventWithTheNameOfTheTank_WhenAnAliasIsGiven()
+	{
+		// Arrange
+		(_, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, _) = ArrangeWinnerChoice("Obj. 140");
+		_vehiclesRepositoryMock.GetAllAsync().Returns(new Dictionary<string, WotbVehicle>
+		{
+			{ "16897", new WotbVehicle { TankId = 16897, Name = "Object 140", Aliases = ["Obj. 140"] } }
+		});
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await _weeklyEventServiceMock.Received(1).CreateNewWeeklyEvent("Object 140", weeklyEventChannel);
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_WeeklyEventDM_ListsTheTanks_WhenTheNameIsAmbiguous()
+	{
+		// Arrange
+		(_, IDiscordChannel dmChannel, IDiscordMessage msg, _, _) = ArrangeWinnerChoice("Chi-Ha");
+		_vehiclesRepositoryMock.GetAllAsync().Returns(new Dictionary<string, WotbVehicle>
+		{
+			{ "2145", new WotbVehicle { TankId = 2145, Name = "Type 97 Chi-Ha", Aliases = ["Chi-Ha"] } },
+			{ "4401", new WotbVehicle { TankId = 4401, Name = "Type 2597 Chi-Ha", Aliases = ["Chi-Ha"] } }
+		});
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("Type 97 Chi-Ha") && s.Contains("Type 2597 Chi-Ha")));
+		await _weeklyEventServiceMock.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
+	}
+
+	[TestMethod]
+	public async Task HandleDirectMessage_WeeklyEventDM_ListsTheTank_WhenAPartOfItsAliasIsGiven()
+	{
+		// Arrange
+		(_, IDiscordChannel dmChannel, IDiscordMessage msg, _, _) = ArrangeWinnerChoice("Obj. 1");
+		_vehiclesRepositoryMock.GetAllAsync().Returns(new Dictionary<string, WotbVehicle>
+		{
+			{ "16897", new WotbVehicle { TankId = 16897, Name = "Object 140", Aliases = ["Obj. 140"] } }
+		});
+
+		// Act
+		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
+
+		// Assert
+		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("Object 140")));
+	}
+
+	[TestMethod]
 	public async Task HandleDirectMessage_WeeklyEventDM_AsksForAnotherTank_WhenTheTankWasUsedRecently()
 	{
 		// Arrange

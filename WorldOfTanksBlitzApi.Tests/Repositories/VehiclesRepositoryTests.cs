@@ -2,6 +2,8 @@ namespace WorldOfTanksBlitzApi.Tests.Repositories;
 
 using NSubstitute;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Interfaces;
@@ -247,6 +249,104 @@ public class VehiclesRepositoryTests
 		// Assert.
 		Assert.IsNotNull(vehicles);
 		Assert.IsEmpty(vehicles);
+	}
+
+	[TestMethod]
+	public async Task GetAllAsync_AddsTheTank_WhenOnlyBlitzKitKnowsIt()
+	{
+		// Arrange.
+		SetupObject140FromWargaming();
+		WotbVehicle is7 = new()
+		{
+			TankId = 7169,
+			Name = "IS-7",
+			Tier = 10
+		};
+		SetupBlitzKit(is7);
+
+		// Act.
+		Dictionary<string, WotbVehicle>? vehicles = await _repository!.GetAllAsync();
+
+		// Assert.
+		Assert.IsNotNull(vehicles);
+		Assert.HasCount(2, vehicles);
+		Assert.AreSame(is7, vehicles["7169"]);
+	}
+
+	[TestMethod]
+	public async Task GetAllAsync_ReturnsTheTankOnceWithTheDataOfWargaming_WhenBothKnowIt()
+	{
+		// Arrange.
+		SetupObject140FromWargaming();
+		SetupBlitzKit(new WotbVehicle { TankId = 16897, Name = "Obj. 140", FullName = "Object 140", Tier = 9 });
+
+		// Act.
+		Dictionary<string, WotbVehicle>? vehicles = await _repository!.GetAllAsync();
+
+		// Assert.
+		Assert.IsNotNull(vehicles);
+		Assert.HasCount(1, vehicles);
+		Assert.AreEqual("Object 140", vehicles["16897"].Name);
+		Assert.AreEqual(10, vehicles["16897"].Tier);
+		Assert.Contains("Obj. 140", vehicles["16897"].Aliases);
+	}
+
+	[TestMethod]
+	public async Task GetAllAsync_GivesTheFullNameAsAlias_WhenOnlyBlitzKitKnowsTheTank()
+	{
+		// Arrange.
+		SetupObject140FromWargaming();
+		SetupBlitzKit(new WotbVehicle { TankId = 1, Name = "Obj. 777 II", FullName = "Object 777 Version II", Tier = 10 });
+
+		// Act.
+		Dictionary<string, WotbVehicle>? vehicles = await _repository!.GetAllAsync();
+
+		// Assert.
+		Assert.IsNotNull(vehicles);
+		Assert.AreEqual("Obj. 777 II", vehicles["1"].Name);
+		Assert.Contains("Object 777 Version II", vehicles["1"].Aliases);
+	}
+
+	[TestMethod]
+	public async Task GetAllAsync_LeavesOutTestTanksAndRemovedTanks_WhenOnlyBlitzKitKnowsThem()
+	{
+		// Arrange.
+		SetupObject140FromWargaming();
+		SetupBlitzKit(new WotbVehicle { TankId = 1, Name = "Zmije", IsTesting = true },
+					  new WotbVehicle { TankId = 2, Name = "WarDuck", IsDeprecated = true });
+
+		// Act.
+		Dictionary<string, WotbVehicle>? vehicles = await _repository!.GetAllAsync();
+
+		// Assert.
+		Assert.IsNotNull(vehicles);
+		Assert.HasCount(1, vehicles);
+	}
+
+	[TestMethod]
+	public async Task GetAllAsync_ReturnsTheTanksOfWargaming_WhenBlitzKitIsUnavailable()
+	{
+		// Arrange.
+		SetupObject140FromWargaming();
+		_blitzKitRepositoryMock!.GetAllVehiclesAsync().Returns((IReadOnlyDictionary<long, WotbVehicle>?) null);
+
+		// Act.
+		Dictionary<string, WotbVehicle>? vehicles = await _repository!.GetAllAsync();
+
+		// Assert.
+		Assert.IsNotNull(vehicles);
+		Assert.HasCount(1, vehicles);
+	}
+
+	private void SetupObject140FromWargaming()
+	{
+		_connectionMock!.PostAsync(Arg.Any<string>(), Arg.Any<MultipartFormDataContent>())
+			.Returns("""{"data": {"16897": {"tank_id": 16897, "name": "Object 140", "tier": 10}}}""");
+	}
+
+	private void SetupBlitzKit(params WotbVehicle[] tanks)
+	{
+		_blitzKitRepositoryMock!.GetAllVehiclesAsync().Returns(tanks.ToDictionary(tank => tank.TankId));
 	}
 
 	#endregion

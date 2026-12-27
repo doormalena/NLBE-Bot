@@ -55,7 +55,7 @@ Nation, class and type are not translated; they are shown in English, as in the 
 
 The icon before the nation is the round nation icon of [BlitzKit](https://blitzkit.app/tanks/wz-120/) (`https://api.blitzkit.app/flags/circle/<nation>.webp`). Discord cannot show an image inside a line of text, so the icons are uploaded once as application emojis of the bot (a bot can use its own application emojis on every server) and their IDs are configured; see [Application emojis for the nations](#application-emojis-for-the-nations). A nation without a configured ID gets a flag emoji instead (🇨🇳 China, 🇷🇺 USSR, 🇩🇪 Germany, 🇺🇸 USA, 🇬🇧 UK, 🇫🇷 France, 🇯🇵 Japan, 🇪🇺 European; Other has no flag and shows only its name).
 
-A tank that is not known (not in the WotB vehicle list), without a picture or without a BlitzKit page never blocks an event: the card shows what is known and the bot logs a warning.
+A tank that is not known (not in the [list of tanks](#tank-names)), without a picture or without a BlitzKit page never blocks an event: the card shows what is known and the bot logs a warning.
 
 ## The announcement in General
 
@@ -234,7 +234,7 @@ sequenceDiagram
     participant G as General and Bot Test
     J->>W: Private message with the question and the deadline
     W->>B: "Tiger"
-    Note over B: Not an exact tank name:<br/>search all tank names containing the text
+    Note over B: Not the name of one tank:<br/>search all tank names containing the text
     alt more than 20 matches
         B->>W: "Dat zijn te veel tanks! Kun je iets specifieker zijn?"
     else no matches
@@ -243,7 +243,7 @@ sequenceDiagram
         B->>W: "Ik heb deze tanks gevonden. **Kopieer** de naam van de juiste tank en stuur hem naar me terug:"
         B->>W: code block with the matching names, one per line
     end
-    W->>B: "Tiger I" (the exact name, any capitals)
+    W->>B: "Tiger I" (its name, or another name for it)
     alt the tank was one of the last 4 events
         B->>W: "De **Tiger I** was de afgelopen weken al aan de beurt. Kies je een andere tank? 🙂"
     else
@@ -255,12 +255,28 @@ sequenceDiagram
 
 Things to know:
 
-- A tank name must match the whole name to be accepted; capital letters do not matter, and spaces around the name are ignored. Otherwise the bot searches for tanks containing the text.
-- The list of tanks is the complete WoTB vehicle list. The bot only refuses a tank that was one of the last 4 weekly events (the same check as for the random pick, read from the event messages in the weekly event channel): `De **<tank>** was de afgelopen weken al aan de beurt. Kies je een andere tank? 🙂` The winner stays in the conversation and can choose again. Tier and premium status are not checked: the winner is free to choose.
+- The whole name of the tank, or another name for it, must be given to be accepted (see [Tank names](#tank-names)). Otherwise the bot searches for tanks containing the text in one of their names. A name of more than one tank, such as `Chi-Ha`, gives a list too.
+- The bot only refuses a tank that was one of the last 4 weekly events (the same check as for the random pick, read from the event messages in the weekly event channel): `De **<tank>** was de afgelopen weken al aan de beurt. Kies je een andere tank? 🙂` The winner stays in the conversation and can choose again. Tier and premium status are not checked: the winner is free to choose. The random pick does skip premium and collector tanks.
 - When the vehicle list cannot be loaded: `Oeps, ik kan de lijst met tanks nu niet ophalen. Probeer het over een paar minuten nog eens!`
 - After a valid choice, the winner can no longer change it by private message; the winner is cleared so the conversation cannot start a second event.
 - When the event message cannot be posted, the winner gets `Oeps, het is me niet gelukt om het event met de **<tank>** te plaatsen. Geen zorgen, een moderator zet het voor je klaar!`, the Bot Test channel gets a report in the warning colour (orange), ``Ik kon het wekelijkse event met de **<tank>**, gekozen door **[NLBE] <PlayerName>**, niet plaatsen. Start het met `nlbe weekly <tank>`.`` (the name from their server nickname when the in-game name was not saved), and the error is logged (and alerted). The winner is cleared in that case too, so the deadline job does not start a random event on top of the one a moderator starts.
 - The event message is posted at once and the new event is announced in General (see [The announcement in General](#the-announcement-in-general)). A choice of the winner also gets an information report in Bot Test: `**[NLBE] <PlayerName>** heeft de **<tank>** gekozen. Het nieuwe wekelijkse event is gestart.` (`De winnaar` when the in-game name is unknown); a moderator's choice gets none. A failed post in General is logged as an error; the event is started anyway. The new event starts at the last weekly reset, so replays since that Monday already count.
+
+### Tank names
+
+The list of tanks is the Wargaming tank list, completed with the tanks that only [BlitzKit](https://blitzkit.app) knows, such as the IS-7 and the Lion. Test tanks and tanks removed from the game are not added. A tank that is in both lists has the name Wargaming gives it.
+
+The winner and `nlbe weekly <tank>` can use any of these names; the event always gets the name in the list:
+
+| Given | Tank | Why |
+|---|---|---|
+| `Object 140` | Object 140 | Its name |
+| `Obj. 140` | Object 140 | The short name on BlitzKit |
+| `Object 777 Version II` | Obj. 777 II | The full name on BlitzKit |
+| `obj 140`, `is7` | Object 140, IS-7 | Capitals, accents, spaces and punctuation do not matter, unless they tell tanks apart (`T-34` and `T34`) |
+| `Chi-Ha` | (none) | Two tanks have this name; the bot lists both |
+
+The bot checks every hour whether its copy of BlitzKit's list is a day old, and then downloads a new one in the background. The last copy is kept in `blitzkit-tanks.pb` next to the bot, so the list is also complete after a restart while BlitzKit is down. Only when there has never been a copy does the bot work with the Wargaming list alone (and logs a warning).
 
 ### Nobody chooses: the random tank
 

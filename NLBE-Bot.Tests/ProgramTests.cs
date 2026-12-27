@@ -14,6 +14,7 @@ using NLBE_Bot.Logging;
 using NLBE_Bot.Services;
 using Serilog.Extensions.Logging;
 using WorldOfTanksBlitzApi.Interfaces;
+using WorldOfTanksBlitzApi.Repositories;
 
 [TestClass]
 public class ProgramTests
@@ -111,6 +112,8 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<IBlitzstarsRepository>());
 		Assert.IsNotNull(services.GetService<IBlitzKitRepository>());
 		Assert.IsNotNull(services.GetService<IBlitzKitConnection>());
+		Assert.IsInstanceOfType<BlitzKitFileCache>(services.GetService<IBlitzKitCache>());
+		Assert.IsTrue(services.GetServices<IHostedService>().OfType<BlitzKitRefreshService>().Any());
 		Assert.IsNotNull(services.GetService<IAchievementsRepository>());
 		Assert.IsNotNull(services.GetService<IMapsRepository>());
 		Assert.IsNotNull(services.GetService<IVehiclesRepository>());

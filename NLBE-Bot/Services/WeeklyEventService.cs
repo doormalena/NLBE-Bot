@@ -338,7 +338,7 @@ internal class WeeklyEventService(IUserService userService,
 
 		HashSet<string> recentTanks = await GetRecentTanksAsync(weeklyEventChannel);
 		List<string> candidates = vehicles.Values
-			.Where(vehicle => vehicle.Tier is >= 8 and <= 10 && !vehicle.IsPremium && !string.IsNullOrEmpty(vehicle.Name) && !recentTanks.Contains(vehicle.Name))
+			.Where(vehicle => vehicle.Tier is >= 8 and <= 10 && !vehicle.IsPremium && !vehicle.IsCollector && !string.IsNullOrEmpty(vehicle.Name) && !recentTanks.Contains(vehicle.Name))
 			.Select(vehicle => vehicle.Name)
 			.Distinct()
 			.ToList();

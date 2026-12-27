@@ -11,7 +11,7 @@ using WorldOfTanksBlitzApi.Models;
 /// <c>tank_definitions.proto</c> in https://github.com/blitzkit/blitzkit. Only the fields the bot uses are read:
 /// <code>
 /// message TankDefinitions { map&lt;uint32, TankDefinition&gt; tanks = 1; }
-/// message TankDefinition { uint32 id = 1; string slug = 2; string nation = 11; I18nString name = 12; TankType type = 13; uint32 tier = 16; TankClass class = 17; ... }
+/// message TankDefinition { uint32 id = 1; string slug = 2; string nation = 11; I18nString name = 12; TankType type = 13; uint32 tier = 16; TankClass class = 17; bool testing = 18; bool deprecated = 19; optional I18nString name_full = 34; ... }
 /// message I18nString { map&lt;string, string&gt; locales = 1; }
 /// </code>
 /// </summary>
@@ -119,6 +119,15 @@ internal static class BlitzKitTankDefinitionsReader
 					break;
 				case (16, VarintWireType):
 					vehicle.Tier = (int) reader.ReadVarint();
+					break;
+				case (18, VarintWireType):
+					vehicle.IsTesting = reader.ReadVarint() != 0;
+					break;
+				case (19, VarintWireType):
+					vehicle.IsDeprecated = reader.ReadVarint() != 0;
+					break;
+				case (34, LengthDelimitedWireType):
+					vehicle.FullName = ReadEnglish(reader.ReadBytes());
 					break;
 				case (17, VarintWireType):
 					ulong tankClass = reader.ReadVarint();

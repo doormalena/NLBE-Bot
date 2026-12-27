@@ -2258,15 +2258,24 @@ internal class BotCommands(IDiscordClient discordClient,
 			return false;
 		}
 
-		string? chosenTank = allVehicles.Values.Select(v => v.Name).FirstOrDefault(name => string.Equals(name, tankName, StringComparison.OrdinalIgnoreCase));
+		IReadOnlyList<WotbVehicle> matches = TankNames.Match(allVehicles.Values, tankName);
 
-		if (string.IsNullOrEmpty(chosenTank))
+		if (matches.Count > 1)
+		{
+			string names = string.Join(", ", matches.Select(match => "`" + match.Name + "`"));
+			_logger.LogInformation("Weekly event not started: {Count} tanks are named {TankName}.", matches.Count, tankName);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "Er zijn meer tanks met de naam `" + tankName + "`: " + names + ". Gebruik de volledige naam en probeer het opnieuw.", MessageSeverity.Warning);
+			return false;
+		}
+
+		if (matches.Count == 0)
 		{
 			_logger.LogInformation("Weekly event not started: no tank named {TankName}.", tankName);
 			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "Ik ken geen tank met de naam `" + tankName + "`. Controleer de naam en probeer het opnieuw.", MessageSeverity.Warning);
 			return false;
 		}
 
+		string chosenTank = matches[0].Name;
 		_logger.LogInformation("Starting a new weekly event with tank {TankName}.", chosenTank);
 
 		if (!await _weeklyEventHandler.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel))

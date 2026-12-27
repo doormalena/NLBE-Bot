@@ -2,6 +2,8 @@ namespace WorldOfTanksBlitzApi.Repositories;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -14,6 +16,10 @@ public class VehiclesRepository(IWotbConnection connection, IBlitzKitRepository 
 	private readonly IWotbConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
 	private readonly IBlitzKitRepository _blitzKitRepository = blitzKitRepository ?? throw new ArgumentNullException(nameof(blitzKitRepository));
 
+	/// <summary>
+	/// Gets every playable tank: those of the Wargaming encyclopedia, completed with the tanks only BlitzKit knows (e.g. the
+	/// IS-7). A tank both know has the data and the name of Wargaming, and the names of BlitzKit as aliases.
+	/// </summary>
 	public async Task<Dictionary<string, WotbVehicle>?> GetAllAsync()
 	{
 		string relativeUrl = "/encyclopedia/vehicles/";
@@ -28,7 +34,37 @@ public class VehiclesRepository(IWotbConnection connection, IBlitzKitRepository 
 			? JsonSerializer.Deserialize<Dictionary<string, WotbVehicle>>(dataNode.ToJsonString())
 			: null;
 
+		// Not BlitzKit alone: it names many tanks differently, so replays would not match the tank of the weekly event.
+		if (vehicles != null && await _blitzKitRepository.GetAllVehiclesAsync() is { } blitzKitVehicles)
+		{
+			AddBlitzKitVehicles(vehicles, blitzKitVehicles.Values);
+		}
+
 		return vehicles;
+	}
+
+	private static void AddBlitzKitVehicles(Dictionary<string, WotbVehicle> vehicles, IEnumerable<WotbVehicle> blitzKitVehicles)
+	{
+		foreach (WotbVehicle blitzKitVehicle in blitzKitVehicles)
+		{
+			string key = blitzKitVehicle.TankId.ToString(CultureInfo.InvariantCulture);
+
+			if (!vehicles.TryGetValue(key, out WotbVehicle? vehicle))
+			{
+				if (blitzKitVehicle.IsTesting || blitzKitVehicle.IsDeprecated)
+				{
+					continue;
+				}
+
+				vehicle = blitzKitVehicle;
+				vehicles.Add(key, vehicle);
+			}
+
+			vehicle.Aliases = new[] { blitzKitVehicle.Name, blitzKitVehicle.FullName }
+				.Where(name => name.Length > 0 && name != vehicle.Name)
+				.Distinct()
+				.ToList();
+		}
 	}
 
 	/// <summary>

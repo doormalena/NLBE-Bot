@@ -487,6 +487,8 @@ $RECYCLE.BIN/
 botstate.json
 botstate.json.bak
 botstate.json.tmp
+blitzkit-tanks.pb
+blitzkit-tanks.pb.tmp
 # Written by the updater on the server, never part of the repository or the release package
 deploy-status.json
 

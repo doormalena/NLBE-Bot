@@ -16,7 +16,7 @@ flowchart LR
     bs["Blitzstars<br/>(player statistics)"]
     bk["BlitzKit<br/>(tank definitions)"]
     gh["GitHub<br/>(map images)"]
-    state[("botstate.json")]
+    state[("botstate.json,<br/>blitzkit-tanks.pb")]
     logs[("Log files<br/>+ Windows Event Log")]
 
     members <--> discord

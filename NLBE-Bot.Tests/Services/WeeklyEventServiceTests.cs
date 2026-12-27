@@ -305,6 +305,23 @@ public class WeeklyEventServiceTests
 	}
 
 	[TestMethod]
+	public async Task StartRandomWeeklyEvent_DoesNotPickACollectorTank()
+	{
+		// Arrange.
+		// BlitzKit tells collector and premium tanks apart, so a collector tank is not marked as premium.
+		WotbVehicle collector = Vehicle(18049, "Lion", tier: 10);
+		collector.IsCollector = true;
+		SetupVehicles(collector);
+		_weeklyEventChannelMock!.GetMessagesAsync(4).Returns([]);
+
+		// Act.
+		bool started = await _service!.StartRandomWeeklyEvent(_guildMock!, RandomTankReason.NoParticipants);
+
+		// Assert.
+		Assert.IsFalse(started);
+	}
+
+	[TestMethod]
 	public async Task StartRandomWeeklyEvent_ReportsTheEventThatEnded_WhenItsTankIsGiven()
 	{
 		// Arrange.

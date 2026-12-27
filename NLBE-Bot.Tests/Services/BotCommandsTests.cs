@@ -995,6 +995,42 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
+	public async Task HandleWeekly_CreatesEventWithTheNameOfTheTank_WhenAnAliasIsGiven()
+	{
+		// Arrange.
+		SetCommand("Weekly", AdministratorRoleId);
+		IDiscordChannel weeklyEventChannel = SetupChannel(503, (o, id) => o.WeeklyEvent = id);
+		SetupVehicles(new() { { "16897", new WotbVehicle { TankId = 16897, Name = "Object 140", Aliases = ["Obj. 140"] } } });
+
+		// Act.
+		await _commands!.HandleWeekly(_ctxMock!, "obj.", "140");
+
+		// Assert.
+		await _weeklyEventServiceMock!.Received(1).CreateNewWeeklyEvent("Object 140", weeklyEventChannel);
+	}
+
+	[TestMethod]
+	public async Task HandleWeekly_NamesTheTanks_WhenTheNameIsAmbiguous()
+	{
+		// Arrange.
+		SetCommand("Weekly", AdministratorRoleId);
+		SetupChannel(503, (o, id) => o.WeeklyEvent = id);
+		SetupVehicles(new()
+		{
+			{ "2145", new WotbVehicle { TankId = 2145, Name = "Type 97 Chi-Ha", Aliases = ["Chi-Ha"] } },
+			{ "4401", new WotbVehicle { TankId = 4401, Name = "Type 2597 Chi-Ha", Aliases = ["Chi-Ha"] } }
+		});
+
+		// Act.
+		await _commands!.HandleWeekly(_ctxMock!, "Chi-Ha");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s.Contains("`Type 97 Chi-Ha`, `Type 2597 Chi-Ha`")), MessageSeverity.Warning);
+		await _weeklyEventServiceMock!.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+	}
+
+	[TestMethod]
 	public async Task HandleWeekly_AnswersUnknownTank_WhenTankDoesNotExist()
 	{
 		// Arrange.

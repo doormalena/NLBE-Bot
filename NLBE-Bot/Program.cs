@@ -153,6 +153,7 @@ public static class Program
 				services.AddHostedService<Bot>();
 				services.AddSingleton<IDiscordConnectionState, DiscordConnectionState>();
 				services.AddHostedService<DiscordAlertService>();
+				services.AddHostedService<BlitzKitRefreshService>();
 				services.AddSingleton<BotServices>();
 				services.AddSingleton<WotbLookups>();
 				services.AddSingleton<BotRuntime>();
@@ -192,6 +193,12 @@ public static class Program
 				services.AddSingleton<IClansRepository, ClansRepository>();
 				services.AddSingleton<IBattleRepository, BattleRepository>();
 				services.AddSingleton<IBlitzstarsRepository, BlitzstarsRepository>();
+				services.AddSingleton<IBlitzKitCache>(provider =>
+				{
+					// Next to the state, so a restart does not depend on BlitzKit. The updater keeps the file (see tools/deploy).
+					string cacheFile = Path.Combine(hostContext.HostingEnvironment.ContentRootPath, "blitzkit-tanks.pb");
+					return new BlitzKitFileCache(cacheFile, provider.GetRequiredService<ILogger<BlitzKitFileCache>>());
+				});
 				services.AddSingleton<IBlitzKitRepository, BlitzKitRepository>();
 				services.AddSingleton<IAchievementsRepository, AchievementsRepository>();
 				services.AddSingleton<IMapsRepository, MapsRepository>();
