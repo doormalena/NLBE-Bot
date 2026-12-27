@@ -266,7 +266,7 @@ public class MessageEventHandlerTests
 		member.Roles.Returns([]);
 		_guildMock.GetMemberAsync(author.Id).Returns(member);
 
-		WotInspectorBattle battle = new();
+		WotInspectorBattle battle = new() { VehicleDescr = 1841 };
 		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), replayAttachment, Arg.Any<IDiscordMember>()).Returns(battle);
 		_mapServiceMock.GetAllMaps().Returns([]);
 		_replayServiceMock.GetDescriptionForReplay(_guildMock, battle, -1).Returns("desc");
@@ -279,7 +279,7 @@ public class MessageEventHandlerTests
 		await _replayServiceMock.Received(1).GetReplayInfo(Arg.Any<string>(), replayAttachment, Arg.Any<IDiscordMember>());
 		await _messageServiceMock.Received(1).CreateEmbed(
 			channel,
-			Arg.Is<EmbedOptions>(e => e!.IsForReplay && e.Title == "Resultaat"),
+			Arg.Is<EmbedOptions>(e => e!.IsForReplay && e.Title == "Resultaat" && e.TankId == 1841),
 			message);
 		await _messageServiceMock.Received(1).ConfirmCommandExecuted(message);
 	}

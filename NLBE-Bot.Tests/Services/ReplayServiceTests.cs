@@ -1,7 +1,9 @@
 namespace NLBE_Bot.Tests.Services;
 
 using Microsoft.Extensions.Logging;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
+using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using NSubstitute;
 using NSubstitute.ReceivedExtensions;
@@ -12,6 +14,8 @@ using WorldOfTanksBlitzApi.Models;
 [TestClass]
 public class ReplayServiceTests
 {
+	private const string TankDetails = "<:nation_china:123456789012345678> China \u00B7 Medium Tank \u00B7 Tier IX \u00B7 Tech tree";
+
 	private ILogger<ReplayService>? _loggerMock;
 	private IWeeklyEventService? _weeklyEventServiceMock;
 	private IAchievementsRepository? _achievementsRepositoryMock;
@@ -19,6 +23,7 @@ public class ReplayServiceTests
 	private IClansRepository? _clansRepositoryMock;
 	private IMapService? _mapServiceMock;
 	private IAttachmentService? _discordAttachmentServiceMock;
+	private ITankCardService? _tankCardServiceMock;
 	private WotInspectorBattle? _battle;
 	private IDiscordGuild? _guildMock;
 
@@ -34,6 +39,8 @@ public class ReplayServiceTests
 		_clansRepositoryMock = Substitute.For<IClansRepository>();
 		_mapServiceMock = Substitute.For<IMapService>();
 		_discordAttachmentServiceMock = Substitute.For<IAttachmentService>();
+		_tankCardServiceMock = Substitute.For<ITankCardService>();
+		_tankCardServiceMock.GetCardAsync(Arg.Any<WotbVehicle>()).Returns(callInfo => TankCard.Unknown(callInfo.Arg<WotbVehicle>().Name));
 		_guildMock = Substitute.For<IDiscordGuild>();
 
 		_replayService = new ReplayService(
@@ -43,7 +50,8 @@ public class ReplayServiceTests
 			_vehiclesRepositoryMock,
 			_clansRepositoryMock,
 			_mapServiceMock,
-			_discordAttachmentServiceMock
+			_discordAttachmentServiceMock,
+			_tankCardServiceMock
 		);
 		int vehicleId = 12345;
 		_battle = new()
@@ -210,6 +218,90 @@ public class ReplayServiceTests
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
 		_loggerMock!.DidNotReceive().Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	[DataRow("https://tank.example/wz-120", "Vehicle: **[WZ-120](https://tank.example/wz-120)**", DisplayName = "With a BlitzKit page")]
+	[DataRow("", "Vehicle: **WZ-120**", DisplayName = "Without a BlitzKit page")]
+	public async Task GetDescriptionForReplay_ShowsTheTankCard_WhenTheTankIsKnown(string url, string expectedVehicle)
+	{
+		// Arrange.
+		SetupCard(url);
+
+		// Act.
+		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 1);
+
+		// Assert.
+		Assert.Contains(expectedVehicle + Environment.NewLine + TankDetails + Environment.NewLine + "Damage: ", result);
+		Assert.DoesNotContain("Tier:", result);
+	}
+
+	[TestMethod]
+	public async Task GetDescriptionForReplay_ShowsTheNameAndTierAndLogsWarning_WhenTheTankCardCannotBeBuilt()
+	{
+		// Arrange.
+		InvalidOperationException exception = new("BlitzKit failed");
+		_tankCardServiceMock!.GetCardAsync(Arg.Any<WotbVehicle>()).Returns<Task<TankCard>>(_ => throw exception);
+
+		// Act.
+		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 1);
+
+		// Assert.
+		Assert.Contains("Vehicle: **TankName**" + Environment.NewLine + "Tier VII" + Environment.NewLine, result);
+		VerifyWarning("The tank card of TankName could not be built", exception);
+	}
+
+	[TestMethod]
+	[DataRow(true, "WZ-120", 9, DisplayName = "Full card")]
+	[DataRow(false, "TankName", 7, DisplayName = "Name and tier only")]
+	public async Task GetDescriptionForReplay_CanBeReadBack_WhenTheReplayHasAHallOfFamePosition(bool fullCard, string expectedTank, int expectedTier)
+	{
+		// Arrange.
+		if (fullCard)
+		{
+			SetupCard("https://tank.example/wz-120");
+		}
+
+		_battle!.PlayerName = "Bob";
+		string description = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle, 2);
+
+		// Act.
+		ParsedReplayResult? result = ReplayResultParser.Parse(description, tier => TierText.Read(tier, Substitute.For<IDiscordMessageUtils>()));
+
+		// Assert.
+		Assert.IsNotNull(result?.Entry);
+		Assert.AreEqual(2, result.Position);
+		Assert.AreEqual(expectedTank, result.Entry.Tank);
+		Assert.AreEqual(expectedTier, result.Entry.Tier);
+	}
+
+	[TestMethod]
+	public async Task GetDescriptionForReplay_LeavesOutAchievements_WhenTheDescriptionGetsTooLong()
+	{
+		// Arrange.
+		Dictionary<string, WotbAchievement> achievements = [];
+
+		for (int i = 1; i <= 200; i++)
+		{
+			achievements["a" + i] = new WotbAchievement { AchievementId = "a" + i, Name = "Achievement with a long name " + i, WotInspectorId = i, Order = i };
+			_battle!.PlayersData[0].Achievements.Add(i.ToString(), 1);
+		}
+
+		_achievementsRepositoryMock!.GetAllAsync().Returns(achievements);
+		SetupCard("https://tank.example/wz-120");
+
+		// Act.
+		string result = await _replayService!.GetDescriptionForReplay(_guildMock!, _battle!, 1, new string('x', 500));
+
+		// Assert. Discord allows 4096 characters, and the Hall of Fame puts a sentence in front of the description.
+		Assert.IsLessThanOrEqualTo(4096 - ReplayService.ReservedForIntroduction, result.Length);
+		Assert.Contains("Achievement with a long name 1" + Environment.NewLine, result);
+		Assert.MatchesRegex(@"\.\.\. and \d+ more\r?\n```$", result);
+	}
+
+	private void SetupCard(string url)
+	{
+		_tankCardServiceMock!.GetCardAsync(Arg.Any<WotbVehicle>()).Returns(new TankCard("WZ-120", url, "https://tank.example/1841.webp", TankDetails));
 	}
 
 	private void VerifyWarning(string start, Exception? exception)

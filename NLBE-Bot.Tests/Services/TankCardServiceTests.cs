@@ -215,6 +215,18 @@ public class TankCardServiceTests
 	}
 
 	[TestMethod]
+	[DataRow(1841L, "https://kit.example/api/tanks/1841/icons/big.webp")]
+	[DataRow(0L, "")]
+	public void GetImageUrl_ReturnsThePictureOfTheTank_WhenItHasAnId(long tankId, string expected)
+	{
+		// Act.
+		string url = _service!.GetImageUrl(tankId);
+
+		// Assert.
+		Assert.AreEqual(expected, url);
+	}
+
+	[TestMethod]
 	public void NationEmojiName_ReturnsTheNameOfTheApplicationEmoji_WhenCalled()
 	{
 		// Act and assert.

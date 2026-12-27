@@ -18,8 +18,13 @@ internal class ReplayService(ILogger<ReplayService> logger,
 							 IVehiclesRepository vehiclesRepository,
 							 IClansRepository clanRepository,
 							 IMapService mapService,
-							 IAttachmentService attachmentService) : IReplayService
+							 IAttachmentService attachmentService,
+							 ITankCardService tankCardService) : IReplayService
 {
+	/// <summary>Room for the sentence the Hall of Fame puts in front of the description (see <see cref="IMessageService.SayReplayIsWorthy"/>).</summary>
+	internal const int ReservedForIntroduction = 200;
+	private const int MaxDescriptionLength = 4096; // The limit of Discord for the description of an embed.
+	private const string CodeBlock = "```";
 	internal const string DefaultLinkText = "Bekijk de replay op WotInspector";
 
 	private readonly ILogger<ReplayService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -29,6 +34,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	private readonly IClansRepository _clanRepository = clanRepository ?? throw new ArgumentNullException(nameof(clanRepository));
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 	private readonly IAttachmentService _attachmentService = attachmentService ?? throw new ArgumentNullException(nameof(attachmentService));
+	private readonly ITankCardService _tankCardService = tankCardService ?? throw new ArgumentNullException(nameof(tankCardService));
 
 	// The achievements do not change while the bot runs, so they are loaded once (again when loading failed).
 	private Dictionary<string, WotbAchievement>? _achievements;
@@ -48,7 +54,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 			_logger.LogWarning(ex, "Could not check replay {BattleId} of {PlayerName} for the weekly event; it is shown without its weekly event score.", battle.Id, ReplayFile.CleanText(battle.PlayerName));
 		}
 
-		string replayInfo = await GetSomeReplayInfoAsText(battle, position);
+		string replayInfo = await GetSomeReplayInfoAsText(battle, position, MaxDescriptionLength - ReservedForIntroduction - sb.Length);
 		sb.Append(replayInfo.Replace(Constants.REPLACEABLE_UNDERSCORE_CHAR, '_'));
 		return sb.ToString();
 	}
@@ -58,7 +64,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		return await _attachmentService.ReadReplayAsync(attachment, member, title);
 	}
 
-	private async Task<string> GetSomeReplayInfoAsText(WotInspectorBattle battle, int position)
+	private async Task<string> GetSomeReplayInfoAsText(WotInspectorBattle battle, int position, int maxLength)
 	{
 		StringBuilder sb = new();
 
@@ -87,12 +93,14 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		Dictionary<string, MapInfo> maps = await _mapService.GetAllMaps();
 		maps.TryGetValue(battle.MapId.ToString(), out MapInfo? map);
 
+		TankCard card = await GetTankCard(vehicle);
 		string linkText = GetLinkText(battle, vehicle, map).AdaptToChat().Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
 		sb.AppendLine(GetInfoInFormat("Link", "[" + linkText + "](" + battle.DetailsUrl + ")", false));
 		sb.AppendLine(GetInfoInFormat("Player", battle.PlayerName.EscapeUserText().AdaptToChat()));
 		sb.AppendLine(GetInfoInFormat("Clan", accountClanInfo?.Clan?.Tag ?? string.Empty));
-		sb.AppendLine(GetInfoInFormat("Vehicle", vehicle.Name));
-		sb.AppendLine(GetInfoInFormat("Tier", Emoj.GetName(vehicle.Tier), false));
+		// ReplayResultParser reads the tank and the tier back from these two lines to restore the Hall of Fame.
+		sb.AppendLine(GetInfoInFormat("Vehicle", card.NameWithLink));
+		sb.AppendLine(card.Details);
 		sb.AppendLine(GetInfoInFormat("Damage", battle.DamageMade.ToString()));
 		sb.AppendLine(GetInfoInFormat("Damage assisted (total)", protagonistPlayerData.DamageAssistedCombined.ToString()));
 		sb.AppendLine(GetInfoInFormat("Damage blocked", protagonistPlayerData.DamageBlocked.ToString()));
@@ -110,8 +118,28 @@ internal class ReplayService(ILogger<ReplayService> logger,
 			sb.AppendLine(GetInfoInFormat("Hall of Fame position", position.ToString()));
 		}
 
-		await AppendAchievements(sb, protagonistPlayerData.Achievements);
+		await AppendAchievements(sb, protagonistPlayerData.Achievements, maxLength);
 		return sb.ToString();
+	}
+
+	/// <summary>
+	/// The tank card, or a card with only the name and the tier when it could not be built: the replay is always shown.
+	/// </summary>
+	private async Task<TankCard> GetTankCard(WotbVehicle vehicle)
+	{
+		TankCard card;
+
+		try
+		{
+			card = await _tankCardService.GetCardAsync(vehicle);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "The tank card of {TankName} could not be built; the replay only shows the name and the tier.", vehicle.Name);
+			card = TankCard.Unknown(vehicle.Name);
+		}
+
+		return card.Details.Length > 0 ? card : card with { Details = TierText.Format(vehicle.Tier) };
 	}
 
 	/// <summary>
@@ -122,7 +150,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		return TimeZoneInfo.ConvertTime(startTime, timeZone).ToString("dd-MM-yyyy HH:mm:ss");
 	}
 
-	private async Task AppendAchievements(StringBuilder sb, Dictionary<string, int>? achievements)
+	private async Task AppendAchievements(StringBuilder sb, Dictionary<string, int>? achievements, int maxLength)
 	{
 		if (achievements == null || achievements.Count == 0)
 		{
@@ -144,12 +172,30 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		}
 
 		sb.AppendLine("Achievements:");
-		sb.Append("```");
-		foreach (WotbAchievement achievement in achievementList.OrderBy(x => x.Order))
+		sb.Append(CodeBlock);
+		int shown = 0;
+
+		foreach (string name in achievementList.OrderBy(x => x.Order).Select(FormatAchievement))
 		{
-			sb.AppendLine(achievement.Name.Replace("\n", string.Empty).Replace("(" + achievement.AchievementId + ")", string.Empty));
+			string rest = $"... and {achievementList.Count - shown} more{Environment.NewLine}";
+
+			// Always leaves room for the line that says how many are left out.
+			if (sb.Length + name.Length + Environment.NewLine.Length + rest.Length + CodeBlock.Length > maxLength)
+			{
+				sb.Append(rest);
+				break;
+			}
+
+			sb.AppendLine(name);
+			shown++;
 		}
-		sb.Append("```");
+
+		sb.Append(CodeBlock);
+	}
+
+	private static string FormatAchievement(WotbAchievement achievement)
+	{
+		return achievement.Name.Replace("\n", string.Empty).Replace("(" + achievement.AchievementId + ")", string.Empty);
 	}
 
 	private async Task<WotbAchievement?> GetAchievement(int id)

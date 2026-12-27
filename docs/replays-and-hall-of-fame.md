@@ -36,25 +36,25 @@ flowchart TD
     react1 --> read["Read the replay<br/>(size, rate and queue limits,<br/>zip check, WotInspector upload)"]
     read -->|refused| refused["Answer with the reason<br/>(see Why a replay is refused)<br/>Reaction: X"]
     read -->|"no result<br/>(timeout, WotInspector has no battle)"| nothing["Warning in the log<br/>Reaction: X, plain message"]
-    read -->|battle| result["Reply with the embed 'Resultaat':<br/>map image, WotInspector link, details<br/>(weekly event line when it counts)"]
+    read -->|battle| result["Reply with the embed 'Resultaat':<br/>map and tank image, WotInspector link, details<br/>(weekly event line when it counts)"]
     result --> done["Reaction: check mark"]
 ```
 
 ### The result message
 
-The result is an embed titled `Resultaat`, posted as a reply to the replay. It has the map image as thumbnail (when the map is known) and these lines:
+The result is an embed titled `Resultaat`, posted as a reply to the replay. It has the map image as thumbnail (when the map is known), the BlitzKit picture of the tank below the text, and these lines:
 
 | Line | Content |
 |---|---|
 | `Link` | A link with the title of the replay, or "tank, map" (for example `M47 Chevalier, Himmelsdorf`), to the replay on WotInspector. When there is no title, no tank and no map, the text is `Bekijk de replay op WotInspector`. |
 | `Player` and `Clan` | The player name from the replay and the current clan tag of that player (empty without a clan). |
-| `Vehicle` and `Tier` | The tank and its tier (as an emoji). |
+| `Vehicle` | The tank, linking to its BlitzKit page (when BlitzKit knows the tank), with the details line of the [tank card](weekly-event.md#the-tank-card) below it, for example `🇨🇳 China · Medium Tank · Tier IX · Tech tree`. |
 | `Damage`, `Damage assisted (total)`, `Damage blocked`, `Exp. base`, `Shots penned`, `Enemies destroyed` | The scores of the player in the battle. |
 | `Map`, `Type`, `Mode`, `Result`, `Start Time` | The map, the battle type, the room type, victory, defeat or draw, and when the battle started (in the server's local time). |
 | `Hall of Fame position` | Only when the replay got a Hall of Fame position. |
-| `Achievements:` | The achievements the player earned, in a code block. |
+| `Achievements:` | The achievements the player earned, in a code block. When they do not all fit in the message, the last line says how many are left out. |
 
-Text from the replay (player name, title) is shown with markdown and mentions escaped, so a replay cannot ping anyone. When the tank cannot be found in the vehicle list, the bot logs a warning and leaves the details out.
+Text from the replay (player name, title) is shown with markdown and mentions escaped, so a replay cannot ping anyone. When the details of the tank cannot be loaded, the result shows its name and tier. When the tank cannot be found in the vehicle list, the bot logs a warning and leaves the details out.
 
 ### The weekly event line
 

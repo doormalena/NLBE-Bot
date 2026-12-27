@@ -219,7 +219,7 @@ public class HallOfFameServiceTests
 		// Assert.
 		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
 			Arg.Is<string>(s => s!.Contains("standaardbattles")), MessageSeverity.Warning);
-		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Title == "Resultaat"));
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Title == "Resultaat" && e.TankId == VehicleId));
 		Assert.AreSame(_replyMessageMock, result.Item2);
 		AssertHallOfFameUnchanged();
 	}
@@ -406,7 +406,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
-		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Title.Contains("staat er al in")));
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Title.Contains("staat er al in") && e.TankId == VehicleId));
 		Assert.AreEqual(string.Empty, result.Item1);
 	}
 

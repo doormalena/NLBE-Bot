@@ -145,6 +145,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		EmbedOptions embedOptions = new()
 		{
 			Thumbnail = await GetMapImageUrl(battle),
+			TankId = battle.VehicleDescr,
 			Title = "Resultaat",
 			Description = await _replayService.GetDescriptionForReplay(guild, battle, -1),
 		};
@@ -347,6 +348,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		EmbedOptions embedOptions = new()
 		{
 			Thumbnail = await GetMapImageUrl(battle),
+			TankId = battle.VehicleDescr,
 			Title = "Helaas... Deze replay staat er al in.",
 			Description = await _replayService.GetDescriptionForReplay(guild, battle, 0),
 		};

@@ -273,6 +273,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		EmbedOptions embedOptions = new()
 		{
 			Thumbnail = map?.ImageUrl,
+			TankId = battle.VehicleDescr,
 			Title = "Resultaat",
 			Description = await _replayService.GetDescriptionForReplay(guild, battle, -1),
 			IsForReplay = true,

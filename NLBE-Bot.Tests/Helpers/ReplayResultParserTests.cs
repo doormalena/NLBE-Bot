@@ -24,7 +24,7 @@ public class ReplayResultParserTests
 		"```Mastery badge: Ace Tanker```";
 
 	/// <summary>
-	/// The format of the current bot (see ReplayService.GetDescriptionForReplay).
+	/// The format before the tank card (the tier on its own line).
 	/// </summary>
 	private const string CurrentFormat =
 		"Link: [Tiger II, Himmelsdorf](" + Link + ")\r\n" +
@@ -65,6 +65,25 @@ public class ReplayResultParserTests
 		Assert.AreEqual(2, result.Position);
 		Assert.IsNotNull(result.Entry);
 		Assert.AreEqual("Bob", result.Entry.Speler);
+		Assert.AreEqual("Tiger II", result.Entry.Tank);
+		Assert.AreEqual(8, result.Entry.Tier);
+		Assert.AreEqual(3500, result.Entry.Damage);
+	}
+
+	[TestMethod]
+	[DataRow("Vehicle: **[Tiger II](https://blitzkit.app/tanks/tiger-ii)**\n<:nation_germany:12345> Germany \u00B7 Heavy Tank \u00B7 Tier VIII \u00B7 Tech tree", DisplayName = "Link and details")]
+	[DataRow("Vehicle: **Tiger II**\n\uD83C\uDDE9\uD83C\uDDEA Germany \u00B7 Tier VIII \u00B7 Premium", DisplayName = "No link")]
+	[DataRow("Vehicle: **Tiger II**\nTier VIII", DisplayName = "Only the tier")]
+	public void Parse_ReadsTheEntry_WhenTheTankIsShownAsATankCard(string tankLines)
+	{
+		// Arrange.
+		string description = CurrentFormat.Replace("Vehicle: **Tiger II**\r\nTier: 8", tankLines);
+
+		// Act.
+		ParsedReplayResult? result = ReplayResultParser.Parse(description, tier => tier == "VIII" ? 8 : 0);
+
+		// Assert.
+		Assert.IsNotNull(result?.Entry);
 		Assert.AreEqual("Tiger II", result.Entry.Tank);
 		Assert.AreEqual(8, result.Entry.Tier);
 		Assert.AreEqual(3500, result.Entry.Damage);

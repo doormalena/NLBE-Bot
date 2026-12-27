@@ -3,6 +3,7 @@ namespace NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
+using System.Linq;
 
 /// <summary>
 /// Writes tiers as Roman numerals (<c>Tier IX</c>), the same way in every message, and reads them back from the messages of the bot.
@@ -39,6 +40,16 @@ internal static class TierText
 	public static int ReadTitle(string? title, IDiscordMessageUtils discordMessageUtils)
 	{
 		return HasLabel(title) ? Read(title![Label.Length..], discordMessageUtils) : 0;
+	}
+
+	/// <summary>
+	/// Finds the tier in the details line of a tank card, e.g. <c>China · Medium Tank · Tier IX · Tech tree</c>.
+	/// </summary>
+	/// <returns>The tier as written, without its label, or empty when the line has none.</returns>
+	public static string FindInDetails(string details)
+	{
+		string? part = details.Split(TankCard.DetailsSeparator).FirstOrDefault(HasLabel);
+		return part?[Label.Length..].Trim() ?? string.Empty;
 	}
 
 	/// <summary>

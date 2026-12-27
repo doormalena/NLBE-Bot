@@ -46,6 +46,12 @@ internal class EmbedOptions
 		get; set;
 	} = string.Empty;
 
+	/// <summary>The tank whose picture is shown (see <c>MessageService.AddTankPicture</c>), or 0 for none.</summary>
+	public long TankId
+	{
+		get; set;
+	}
+
 	public DiscordEmbedBuilder.EmbedAuthor Author
 	{
 		get; set;

@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Models;
 
 internal class MessageService(IDiscordClient discordClient, ILogger<MessageService> logger, IDiscordMessageUtils discordMessageUtils,
-								IMapService mapService) : IMessageService
+								IMapService mapService, ITankCardService tankCardService) : IMessageService
 {
 	private readonly IDiscordClient _discordClient = discordClient ?? throw new ArgumentNullException(nameof(discordClient));
 	private readonly ILogger<MessageService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -26,6 +26,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	private const string EmbedNotSentTemplate = "Could not send the embedded message {Title} to channel {ChannelName}.";
 
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
+	private readonly ITankCardService _tankCardService = tankCardService ?? throw new ArgumentNullException(nameof(tankCardService));
 
 	public async Task<IDiscordMessage?> SendMessage(IDiscordChannel channel, IDiscordMember? member, string guildName, string message, MessageSeverity severity)
 	{
@@ -375,7 +376,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		return theMessage;
 	}
 
-	private static DiscordEmbedWrapper BuildEmbed(EmbedOptions options)
+	private DiscordEmbedWrapper BuildEmbed(EmbedOptions options)
 	{
 		DiscordEmbedBuilder newDiscEmbedBuilder = new()
 		{
@@ -398,6 +399,8 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			newDiscEmbedBuilder.ImageUrl = options.ImageUrl;
 		}
 
+		AddTankPicture(newDiscEmbedBuilder, options.TankId);
+
 		foreach (EmbedField field in options.Fields?.Where(field => field.Value.Length > 0) ?? [])
 		{
 			newDiscEmbedBuilder.AddField(field.Name, field.Value, field.Inline);
@@ -412,6 +415,20 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		}
 
 		return new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
+	}
+
+	/// <summary>
+	/// Shows the picture of the tank of a replay below the text; the thumbnail is the picture of the map. This is the only place
+	/// that decides where it goes.
+	/// </summary>
+	private void AddTankPicture(DiscordEmbedBuilder builder, long tankId)
+	{
+		string imageUrl = _tankCardService.GetImageUrl(tankId);
+
+		if (!string.IsNullOrEmpty(imageUrl))
+		{
+			builder.ImageUrl = imageUrl;
+		}
 	}
 
 	private async Task<IDiscordMessage> SendReplayMessage(IDiscordChannel channel, WotInspectorBattle battle, string title, string description, IDiscordMessage? lastCreatedDiscordMessage)
@@ -434,6 +451,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			};
 		}
 
+		AddTankPicture(embedBuilder, battle.VehicleDescr);
 		IDiscordEmbed embed = new DiscordEmbedWrapper(embedBuilder.Build());
 
 		return lastCreatedDiscordMessage != null
