@@ -930,7 +930,7 @@ public class WeeklyEventServiceTests
 	}
 
 	[TestMethod]
-	public async Task GetStringForWeeklyEvent_CongratulatesOnTheCategory_WhenOneBestScoreIsBeaten()
+	public async Task GetStringForWeeklyEvent_CongratulatesOnTheFirstPlace_WhenOnlyTheDamageIsBeaten()
 	{
 		// Arrange.
 		WotInspectorBattle battle = await SetupCountingBattle(damage: 2500, exp: 0);
@@ -939,11 +939,11 @@ public class WeeklyEventServiceTests
 		string result = await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
 
 		// Assert.
-		Assert.AreEqual("\uD83C\uDF89 Gefeliciteerd, je hebt nu de beste score voor **meeste damage** in het wekelijkse event!" + Environment.NewLine, result);
+		Assert.AreEqual("\uD83C\uDF89 Gefeliciteerd, je staat nu op **plek 1** in de top 10 van het wekelijkse event!", result);
 	}
 
 	[TestMethod]
-	public async Task GetStringForWeeklyEvent_ListsTheCategories_WhenSeveralBestScoresAreBeaten()
+	public async Task GetStringForWeeklyEvent_ListsTheRecordsApart_WhenOtherScoresAreBeatenToo()
 	{
 		// Arrange.
 		WotInspectorBattle battle = await SetupCountingBattle(damage: 2500, exp: 900);
@@ -952,7 +952,7 @@ public class WeeklyEventServiceTests
 		string result = await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
 
 		// Assert.
-		Assert.AreEqual("\uD83C\uDF89 Gefeliciteerd, je hebt nu de beste score voor meerdere onderdelen van het wekelijkse event:\n• Meeste damage\n• Meeste XP\n" + Environment.NewLine, result);
+		Assert.AreEqual("\uD83C\uDF89 Gefeliciteerd, je staat nu op **plek 1** in de top 10 van het wekelijkse event!\n\uD83C\uDF96\uFE0F Records (voor de eer): XP", result);
 	}
 
 	[TestMethod]
@@ -970,7 +970,7 @@ public class WeeklyEventServiceTests
 	}
 
 	[TestMethod]
-	public async Task GetStringForWeeklyEvent_NamesThePlaceAfterTheCongratulation_WhenTheReplayIsARecordAndInTheTop10()
+	public async Task GetStringForWeeklyEvent_NamesThePlaceAndTheRecords_WhenTheReplayIsARecordAndInTheTop10()
 	{
 		// Arrange.
 		WotInspectorBattle battle = await SetupCountingBattle(damage: 1500, exp: 900, existingDamage: 3000);
@@ -979,7 +979,7 @@ public class WeeklyEventServiceTests
 		string result = await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
 
 		// Assert.
-		Assert.AreEqual("\uD83C\uDF89 Gefeliciteerd, je hebt nu de beste score voor **meeste xp** in het wekelijkse event!\nJe staat nu op plek 2 voor de meeste damage!" + Environment.NewLine, result);
+		Assert.AreEqual("Je staat nu op **plek 2** in de top 10 van het wekelijkse event!\n\uD83C\uDF96\uFE0F Records (voor de eer): XP", result);
 	}
 
 	[TestMethod]

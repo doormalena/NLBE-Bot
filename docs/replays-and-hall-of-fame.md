@@ -72,7 +72,7 @@ The player name is shown with markdown and mentions escaped, so a replay cannot 
 
 ### The weekly event line
 
-When the `WeeklyEvent` [feature](../README.md#feature-switches) is on and the replay counts for the running weekly event (the tank of the event, a normal, rating or tournament room, played during the week of the event), the card has, above the player, a line such as `🎉 Gefeliciteerd, je hebt nu de beste score voor **schade** in het wekelijkse event!` (or, for several categories, `...voor meerdere onderdelen van het wekelijkse event:` followed by a list). That line is only there when the replay beat the best score of at least one category. If checking the weekly event fails, the result is shown without the line.
+When the `WeeklyEvent` [feature](../README.md#feature-switches) is on and the replay counts for the running weekly event (the tank of the event, a normal, rating or tournament room, played during the week of the event), the card has, above the player, the place in the top 10 when the replay got one (`🎉 Gefeliciteerd, je staat nu op **plek 1** in de top 10 van het wekelijkse event!`), and a line with the other best scores it beat (`🎖️ Records (voor de eer): XP · Assist`). See [the weekly event](weekly-event.md). If checking the weekly event fails, the result is shown without the line.
 
 ### Reactions on the upload
 

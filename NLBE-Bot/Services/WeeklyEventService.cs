@@ -13,7 +13,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Text;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
@@ -541,15 +540,7 @@ internal class WeeklyEventService(IUserService userService,
 		}
 
 		WeeklyScore score = await ScoreBattleAsync(battle);
-		string content = FormatBestScores(score.Types);
-
-		if (score.Place > 1)
-		{
-			// Place 1 is the record for most damage, which the congratulation already tells.
-			content += (content.Length > 0 && !content.EndsWith('\n') ? "\n" : string.Empty) + "Je staat nu op plek " + score.Place + " voor de meeste damage!";
-		}
-
-		return content + (content.Length > 0 ? Environment.NewLine : string.Empty);
+		return string.Join('\n', new[] { FormatPlace(score.Place), FormatRecords(score.Types) }.Where(line => line.Length > 0));
 	}
 
 	/// <summary>
@@ -565,27 +556,27 @@ internal class WeeklyEventService(IUserService userService,
 			   WeeklyEvent.StartDate.AddDays(7) > battle.BattleStartTime;
 	}
 
-	private static string FormatBestScores(List<WeeklyEventType> weeklyEventTypes)
+	/// <summary>
+	/// The place in the top 10 for damage, which decides the winner of the event.
+	/// </summary>
+	private static string FormatPlace(int? place)
 	{
-		if (weeklyEventTypes.Count == 0)
+		if (!place.HasValue)
 		{
 			return string.Empty;
 		}
 
-		if (weeklyEventTypes.Count == 1)
-		{
-			return "\uD83C\uDF89 Gefeliciteerd, je hebt nu de beste score voor **" + WeeklyEventItem.GetName(weeklyEventTypes[0]).ToLower() + "** in het wekelijkse event!";
-		}
+		string start = place == 1 ? "\uD83C\uDF89 Gefeliciteerd, je" : "Je";
+		return start + " staat nu op **plek " + place + "** in de top 10 van het wekelijkse event!";
+	}
 
-		StringBuilder sb = new();
-		sb.Append("\uD83C\uDF89 Gefeliciteerd, je hebt nu de beste score voor meerdere onderdelen van het wekelijkse event:\n");
-		foreach (WeeklyEventType weeklyEventType in weeklyEventTypes)
-		{
-			sb.Append("• ");
-			sb.Append(WeeklyEventItem.GetName(weeklyEventType));
-			sb.Append('\n');
-		}
-		return sb.ToString();
+	/// <summary>
+	/// The other best scores, which do not count for the winner.
+	/// </summary>
+	private static string FormatRecords(List<WeeklyEventType> weeklyEventTypes)
+	{
+		string[] records = [.. weeklyEventTypes.Where(type => type != WeeklyEventType.Most_damage).Select(WeeklyEventItem.GetRecordLabel)];
+		return records.Length > 0 ? WeeklyEvent.RecordsFieldName + ": " + string.Join(TankCard.DetailsSeparator, records) : string.Empty;
 	}
 
 	private bool IsEventMessage(IDiscordMessage? message)
