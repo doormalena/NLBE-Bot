@@ -20,7 +20,6 @@ public class ReplayServiceTests
 	private IWeeklyEventService? _weeklyEventServiceMock;
 	private IAchievementsRepository? _achievementsRepositoryMock;
 	private IVehiclesRepository? _vehiclesRepositoryMock;
-	private IClansRepository? _clansRepositoryMock;
 	private IMapService? _mapServiceMock;
 	private IAttachmentService? _discordAttachmentServiceMock;
 	private ITankCardService? _tankCardServiceMock;
@@ -36,7 +35,6 @@ public class ReplayServiceTests
 		_weeklyEventServiceMock = Substitute.For<IWeeklyEventService>();
 		_achievementsRepositoryMock = Substitute.For<IAchievementsRepository>();
 		_vehiclesRepositoryMock = Substitute.For<IVehiclesRepository>();
-		_clansRepositoryMock = Substitute.For<IClansRepository>();
 		_mapServiceMock = Substitute.For<IMapService>();
 		_discordAttachmentServiceMock = Substitute.For<IAttachmentService>();
 		_tankCardServiceMock = Substitute.For<ITankCardService>();
@@ -48,7 +46,6 @@ public class ReplayServiceTests
 			_weeklyEventServiceMock,
 			_achievementsRepositoryMock,
 			_vehiclesRepositoryMock,
-			_clansRepositoryMock,
 			_mapServiceMock,
 			_discordAttachmentServiceMock,
 			_tankCardServiceMock
@@ -72,13 +69,13 @@ public class ReplayServiceTests
 				{
 					DbId = 12345,
 					Team = 1,
+					ClanTag = "CLAN",
 					VehicleDescr = vehicleId,
 					DamageMade = 1500
 				}
 			]
 		};
 		_vehiclesRepositoryMock!.GetByIdAsync(vehicleId).Returns(new WotbVehicle { TankId = vehicleId, Name = "TankName", Tier = 7 });
-		_clansRepositoryMock!.GetAccountClanInfoAsync(_battle.Protagonist).Returns(new WotbAccountClanInfo { Clan = new WotbClanInfo { Tag = "CLAN" } });
 		_mapServiceMock!.GetAllMaps().Returns(new Dictionary<string, MapInfo> { { _battle.MapId.ToString(), new MapInfo { Name = "MapName" } } });
 	}
 
@@ -223,19 +220,28 @@ public class ReplayServiceTests
 	{
 		// Arrange.
 		_battle!.PlayerName = playerName;
-		_clansRepositoryMock!.GetAccountClanInfoAsync(_battle.Protagonist).Returns((WotbAccountClanInfo?) null);
+		_battle.PlayersData[0].ClanTag = string.Empty;
 
 		// Act.
 		EmbedOptions card = await _replayService!.GetReplayCard(_guildMock!, _battle);
 
 		// Assert.
 		Assert.Contains("\n" + expected, card.Description);
-		_loggerMock!.Received(1).Log(
-			LogLevel.Debug,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o.ToString()!.StartsWith("No clan information for account 12345 ")),
-			null,
-			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	[DataRow("TW_TT", "[[TW_TT] Bob_1](https://", DisplayName = "Clan tag")]
+	[DataRow("](https://evil.example)[", "[Bob_1](https://", DisplayName = "Text that is not a clan tag")]
+	public async Task GetReplayCard_ShowsOnlyAValidClanTagOfTheReplay(string clanTag, string expected)
+	{
+		// Arrange.
+		_battle!.PlayersData[0].ClanTag = clanTag;
+
+		// Act.
+		EmbedOptions card = await _replayService!.GetReplayCard(_guildMock!, _battle);
+
+		// Assert.
+		Assert.Contains("\n" + expected, card.Description);
 	}
 
 	[TestMethod]

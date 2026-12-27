@@ -16,7 +16,6 @@ internal class ReplayService(ILogger<ReplayService> logger,
 						 	 IWeeklyEventService weeklyEventHandler,
 							 IAchievementsRepository achievementsRepository,
 							 IVehiclesRepository vehiclesRepository,
-							 IClansRepository clanRepository,
 							 IMapService mapService,
 							 IAttachmentService attachmentService,
 							 ITankCardService tankCardService) : IReplayService
@@ -34,7 +33,6 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	private readonly IWeeklyEventService _weeklyEventHandler = weeklyEventHandler ?? throw new ArgumentNullException(nameof(weeklyEventHandler));
 	private readonly IAchievementsRepository _achievementsRepository = achievementsRepository ?? throw new ArgumentNullException(nameof(achievementsRepository));
 	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
-	private readonly IClansRepository _clanRepository = clanRepository ?? throw new ArgumentNullException(nameof(clanRepository));
 	private readonly IMapService _mapService = mapService ?? throw new ArgumentNullException(nameof(mapService));
 	private readonly IAttachmentService _attachmentService = attachmentService ?? throw new ArgumentNullException(nameof(attachmentService));
 	private readonly ITankCardService _tankCardService = tankCardService ?? throw new ArgumentNullException(nameof(tankCardService));
@@ -46,7 +44,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	{
 		TankCard tank = await GetTankCard(battle);
 		// ReplayResultParser reads the tier from the first line and the player and damage from the last one to restore the Hall of Fame.
-		string[] lines = [tank.Details, result, await GetWeeklyEventText(guild, battle), await GetScoreLine(battle)];
+		string[] lines = [tank.Details, result, await GetWeeklyEventText(guild, battle), GetScoreLine(battle)];
 
 		return new EmbedOptions
 		{
@@ -102,20 +100,12 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	}
 
 	/// <summary>
-	/// The player (linking to their statistics on Blitzstars), the damage and the link to the replay on WotInspector.
+	/// The player with the clan tag in the replay (linking to their statistics on Blitzstars), the damage and the link to the replay on WotInspector.
 	/// </summary>
-	private async Task<string> GetScoreLine(WotInspectorBattle battle)
+	private static string GetScoreLine(WotInspectorBattle battle)
 	{
-		WotbAccountClanInfo? accountClanInfo = await _clanRepository.GetAccountClanInfoAsync(battle.Protagonist);
-
-		if (accountClanInfo == null)
-		{
-			// The WotB API returns no clan information for a player who never joined a clan.
-			_logger.LogDebug("No clan information for account {AccountId} ({PlayerName}) of replay {BattleId}; shown without a clan.", battle.Protagonist, ReplayFile.CleanText(battle.PlayerName), battle.Id);
-		}
-
 		string player = string.IsNullOrWhiteSpace(battle.PlayerName) ? UnknownPlayer : battle.PlayerName;
-		string? clanTag = accountClanInfo?.Clan?.Tag;
+		string clanTag = InGameName.ValidClanTag(battle.ProtagonistPlayerData?.ClanTag);
 		string playerPage = BlitzstarsLink.OfPlayer(battle.PlayerName);
 		// Discord shows the backslashes of an escaped text inside a link. A name with a page is a valid player name, so it needs no escaping.
 		string name = playerPage.Length > 0 ? "[" + InGameName.WithClanTag(clanTag, player) + "](" + playerPage + ")" : InGameName.Format(clanTag, player);

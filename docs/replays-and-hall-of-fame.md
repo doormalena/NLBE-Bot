@@ -63,7 +63,7 @@ The result is a replay card, posted as a reply to the replay. It looks like the 
 | Title, picture and details line | The [tank card](weekly-event.md#the-tank-card). When it cannot be loaded, the card shows the name and the tier; a tank that is not in the vehicle list is an `Onbekende tank` (both are logged as a warning). |
 | Hall of Fame line | Only when the replay was checked for the [Hall of Fame](#the-hall-of-fame): the position, or why it did not get one. |
 | Weekly event line | Only when the replay counts for it; see [below](#the-weekly-event-line). |
-| Player line | The player name from the replay with the current clan tag, linking to the statistics of the player on Blitzstars, the damage, and the link to the replay on WotInspector. |
+| Player line | The player name and the clan tag from the replay, linking to the statistics of the player on Blitzstars, the damage, and the link to the replay on WotInspector. |
 | Scores | Base XP, assisted damage, blocked damage, destroyed tanks and penetrating shots, with the labels of the weekly event. |
 | Battle | The map (linking to its page on [BlitzInfo](https://blitzinfo.app/en/wg/maps/), a 3D view with the bases and spawns; `NLBEBot:MapImages:PageBaseUri`), the battle type, the room type, victory, defeat or draw, and when the battle started (in the server's local time). What is not known is left out. |
 | Achievements | The achievements the player earned. When they do not all fit, the last one is followed by `en 5 meer`. |

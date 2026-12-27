@@ -39,10 +39,7 @@ public class WeeklyEventItem
 	private static readonly Regex ScorePattern = new(ScoreExpression, RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 	private static readonly Regex TopLinePattern = new(@"^\d+\. " + ScoreExpression, RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
-	// Wargaming allows 2 to 5 letters, digits, hyphens and underscores.
-	private const string ClanTagExpression = "[A-Za-z0-9_-]{1,5}";
-	private static readonly Regex ClanTagPattern = new("^" + ClanTagExpression + @"\z", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
-	private static readonly Regex TaggedPlayerPattern = new(@"^\[(?<tag>" + ClanTagExpression + @")\] (?<player>.+)$", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+	private static readonly Regex TaggedPlayerPattern = new(@"^\[(?<tag>" + InGameName.ClanTagExpression + @")\] (?<player>.+)$", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
 	public int Value
 	{
@@ -62,7 +59,7 @@ public class WeeklyEventItem
 	public string ClanTag
 	{
 		get;
-		set => field = value != null && ClanTagPattern.IsMatch(value) ? value : string.Empty;
+		set => field = InGameName.ValidClanTag(value);
 	} = string.Empty;
 
 	// Without the query, also for the links read back from a message of an older version.
