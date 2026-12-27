@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 internal interface IHallOfFameService
 {
-	public Task<Tuple<string, IDiscordMessage?>> Handle(string title, IDiscordAttachment attachment, IDiscordChannel channel, IDiscordGuild guild, IDiscordMember member, IDiscordMessage lastCreatedDiscordMessage);
+	public Task<Tuple<string, IDiscordMessage?>> Handle(string title, ReplaySource replay, IDiscordChannel channel, IDiscordGuild guild, IDiscordMember member, IDiscordMessage lastCreatedDiscordMessage);
 
 	/// <summary>
 	/// Finds the unpinned tier messages in the channel, with their tier, newest first.

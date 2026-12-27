@@ -59,7 +59,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	/// </summary>
 	private long _version;
 
-	public async Task<Tuple<string, IDiscordMessage?>> Handle(string title, IDiscordAttachment attachment, IDiscordChannel channel, IDiscordGuild guild, IDiscordMember member, IDiscordMessage lastCreatedDiscordMessage)
+	public async Task<Tuple<string, IDiscordMessage?>> Handle(string title, ReplaySource replay, IDiscordChannel channel, IDiscordGuild guild, IDiscordMember member, IDiscordMessage lastCreatedDiscordMessage)
 	{
 		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.MasteryReplays), _logger, "Mastery Replays channel", out IDiscordChannel masteryReplaysChannel))
 		{
@@ -75,7 +75,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 		try
 		{
-			replayInfo = await _replayService.GetReplayInfo(title, attachment, member);
+			replayInfo = await _replayService.GetReplayInfo(title, replay, member);
 		}
 		catch (ReplayRefusedException ex)
 		{
@@ -86,7 +86,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 		if (replayInfo == null)
 		{
-			_logger.LogWarning("Replay {FileName} of {Username} could not be read; Hall of Fame check skipped.", ReplayFile.CleanFileName(attachment.FileName), member.Username);
+			_logger.LogWarning("Replay {FileName} of {Username} could not be read; Hall of Fame check skipped.", replay.Name, member.Username);
 			await _messageService.SendMessage(channel, member, guild.Name, Constants.REPLAY_NOT_READ_MESSAGE, MessageSeverity.Error);
 			return new Tuple<string, IDiscordMessage?>("Replayobject was null.", null);
 		}
@@ -940,7 +940,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	internal static bool IsMissedUpload(IDiscordMessage message, HashSet<string> handledReactions)
 	{
 		return message.Author?.IsBot == false &&
-			   message.Attachments?.Any(ReplayFile.IsReplay) == true &&
+			   ReplaySource.Find(message) != null &&
 			   !(message.Reactions ?? []).Any(reaction => handledReactions.Contains(reaction.Emoji.Name));
 	}
 
@@ -956,7 +956,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return;
 		}
 
-		string fileName = ReplayFile.CleanFileName(message.Attachments.First(ReplayFile.IsReplay).FileName);
+		string fileName = ReplaySource.Find(message)!.Name;
 		result.UploadsProcessed++;
 		result.MissedUploads.Add(new HofMissedUpload(InGameName.Of(member), message.CreationTimestamp, fileName));
 
@@ -1000,14 +1000,14 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	/// <returns><c>false</c> when the message has no replay.</returns>
 	public async Task<bool> ProcessUpload(IDiscordGuild guild, IDiscordChannel channel, IDiscordMessage message, IDiscordMember member)
 	{
-		IDiscordAttachment? replayAttachment = message.Attachments?.FirstOrDefault(ReplayFile.IsReplay);
+		ReplaySource? replay = ReplaySource.Find(message);
 
-		if (replayAttachment == null)
+		if (replay == null)
 		{
 			return false;
 		}
 
-		string fileName = ReplayFile.CleanFileName(replayAttachment.FileName);
+		string fileName = replay.Name;
 
 		if (!_uploadsInProgress.TryAdd(message.Id, 0))
 		{
@@ -1020,7 +1020,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		{
 			_logger.LogInformation("Replay {FileName} from {Username} received in {ChannelName}; checking it for the Hall of Fame.", fileName, member.Username, channel.Name);
 			await _messageService.ConfirmCommandExecuting(message);
-			Tuple<string, IDiscordMessage?> returnedTuple = await Handle(string.Empty, replayAttachment, channel, guild, member, message);
+			Tuple<string, IDiscordMessage?> returnedTuple = await Handle(string.Empty, replay, channel, guild, member, message);
 			_logger.LogInformation("Hall of Fame check of replay {FileName} finished: {Result}", fileName, string.IsNullOrEmpty(returnedTuple.Item1) ? "no message" : returnedTuple.Item1);
 			await HofAfterUpload(returnedTuple, message);
 			return true;

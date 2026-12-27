@@ -250,8 +250,8 @@ public class HallOfFameOverlapTests
 			PlayersData = [new WotInspectorPlayerData { DbId = AccountId, ClanId = ClanId }]
 		};
 		IDiscordAttachment attachment = Substitute.For<IDiscordAttachment>();
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), attachment, Arg.Any<IDiscordMember>()).Returns(battle);
-		return _service.Handle(string.Empty, attachment, _masteryReplaysChannelMock, _guildMock, Substitute.For<IDiscordMember>(), Substitute.For<IDiscordMessage>());
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), ReplaySource.OfFile(attachment), Arg.Any<IDiscordMember>()).Returns(battle);
+		return _service.Handle(string.Empty, ReplaySource.OfFile(attachment), _masteryReplaysChannelMock, _guildMock, Substitute.For<IDiscordMember>(), Substitute.For<IDiscordMessage>());
 	}
 
 	/// <summary>

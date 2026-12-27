@@ -291,4 +291,36 @@ public class WotInspectorConnectionTests
 		Assert.StartsWith("WotInspector replay/upload could not be reached for replay file.wotbreplay after ", thrown.Message);
 		Assert.EndsWith(" ms.", thrown.Message);
 	}
+
+	[TestMethod]
+	public async Task GetReplayAsync_ReturnsTheResponse()
+	{
+		// Arrange.
+		_mockHttp!.When(HttpMethod.Get, $"{BaseUri}/v2/blitz/replays/abc/").Respond("application/json", ExpectedResponse);
+
+		// Act.
+		string result = await _connection!.GetReplayAsync("/v2/blitz/replays/abc/", "abc");
+
+		// Assert.
+		Assert.AreEqual(ExpectedResponse, result);
+	}
+
+	[TestMethod]
+	public async Task GetReplayAsync_ThrowsWithTheStatus_WhenTheReplayIsUnknown()
+	{
+		// Arrange.
+		_mockHttp!.When(HttpMethod.Get, $"{BaseUri}/v2/blitz/replays/abc/").Respond(HttpStatusCode.NotFound, "application/json", "{\"detail\":\"Not found.\"}");
+
+		// Act.
+		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _connection!.GetReplayAsync("/v2/blitz/replays/abc/", "abc"));
+
+		// Assert.
+		Assert.AreEqual(HttpStatusCode.NotFound, ex.StatusCode);
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.StartsWith("WotInspector replay abc rejected the request: 404")),
+			null,
+			Arg.Any<Func<object, Exception?, string>>());
+	}
 }

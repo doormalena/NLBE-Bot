@@ -144,7 +144,7 @@ public class HallOfFameServiceTests
 	public async Task Handle_RejectsReplay_WhenPostedInOtherChannel()
 	{
 		// Act.
-		Tuple<string, IDiscordMessage?> result = await _service.Handle(string.Empty, _attachmentMock, CreateChannel(999), _guildMock, _memberMock, _uploadMessageMock);
+		Tuple<string, IDiscordMessage?> result = await _service.Handle(string.Empty, ReplaySource.OfFile(_attachmentMock), CreateChannel(999), _guildMock, _memberMock, _uploadMessageMock);
 
 		// Assert.
 		Assert.AreEqual("Kanaal is niet geschikt voor HOF.", result.Item1);
@@ -155,7 +155,7 @@ public class HallOfFameServiceTests
 	public async Task Handle_RejectsReplay_FromBotTestChannel()
 	{
 		// Act.
-		Tuple<string, IDiscordMessage?> result = await _service.Handle(string.Empty, _attachmentMock, _botTestChannelMock, _guildMock, _memberMock, _uploadMessageMock);
+		Tuple<string, IDiscordMessage?> result = await _service.Handle(string.Empty, ReplaySource.OfFile(_attachmentMock), _botTestChannelMock, _guildMock, _memberMock, _uploadMessageMock);
 
 		// Assert.
 		Assert.AreEqual("Kanaal is niet geschikt voor HOF.", result.Item1);
@@ -166,7 +166,7 @@ public class HallOfFameServiceTests
 	public async Task Handle_ReturnsMessage_WhenReplayCannotBeRead()
 	{
 		// Arrange.
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), _attachmentMock, Arg.Any<IDiscordMember>()).Returns((WotInspectorBattle?) null);
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), ReplaySource.OfFile(_attachmentMock), Arg.Any<IDiscordMember>()).Returns((WotInspectorBattle?) null);
 		_attachmentMock.FileName.Returns("battle.wotbreplay");
 
 		// Act.
@@ -188,7 +188,7 @@ public class HallOfFameServiceTests
 	public async Task Handle_TellsTheMemberWhy_WhenTheReplayIsRefused()
 	{
 		// Arrange.
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), _attachmentMock, Arg.Any<IDiscordMember>())
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), ReplaySource.OfFile(_attachmentMock), Arg.Any<IDiscordMember>())
 			.Returns(Task.FromException<WotInspectorBattle?>(new ReplayRefusedException("Deze replay is te groot.")));
 
 		// Act.
@@ -1123,7 +1123,7 @@ public class HallOfFameServiceTests
 		IDiscordMessage retried = CreateUpload(BotJoinedAt.AddDays(5), Constants.RETRY_REACTION);
 
 		// Act.
-		await _service.Handle(string.Empty, _attachmentMock, _masteryReplaysChannelMock, _guildMock, _memberMock, retried);
+		await _service.Handle(string.Empty, ReplaySource.OfFile(_attachmentMock), _masteryReplaysChannelMock, _guildMock, _memberMock, retried);
 
 		// Assert.
 		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", "**De Hall Of Fame kon niet aangepast worden! Vraag een moderator om hulp of plaats de replay later opnieuw.**", MessageSeverity.Error);
@@ -1504,7 +1504,7 @@ public class HallOfFameServiceTests
 		Assert.AreEqual(1, result!.UploadsProcessed);
 		await _messageServiceMock.Received(1).ConfirmCommandExecuting(upload);
 		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == HofResultText.Added(1) && e.IsForReplay), upload);
-		await _replayServiceMock.Received(1).GetReplayInfo(Arg.Any<string>(), _attachmentMock, Arg.Any<IDiscordMember>());
+		await _replayServiceMock.Received(1).GetReplayInfo(Arg.Any<string>(), ReplaySource.OfFile(_attachmentMock), Arg.Any<IDiscordMember>());
 	}
 
 	[TestMethod]
@@ -1761,7 +1761,7 @@ public class HallOfFameServiceTests
 
 	private Task<Tuple<string, IDiscordMessage?>> HandleAsync()
 	{
-		return _service.Handle(string.Empty, _attachmentMock, _masteryReplaysChannelMock, _guildMock, _memberMock, _uploadMessageMock);
+		return _service.Handle(string.Empty, ReplaySource.OfFile(_attachmentMock), _masteryReplaysChannelMock, _guildMock, _memberMock, _uploadMessageMock);
 	}
 
 	private static IDiscordChannel CreateChannel(ulong id)
@@ -1802,7 +1802,7 @@ public class HallOfFameServiceTests
 
 	private void ArrangeReplay(WotInspectorBattle battle)
 	{
-		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), _attachmentMock, Arg.Any<IDiscordMember>()).Returns(battle);
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), ReplaySource.OfFile(_attachmentMock), Arg.Any<IDiscordMember>()).Returns(battle);
 		_vehiclesRepositoryMock.GetByIdAsync(VehicleId).Returns(new WotbVehicle { TankId = VehicleId, Name = "Tiger II", Tier = 8 });
 	}
 
@@ -1903,6 +1903,58 @@ public class HallOfFameServiceTests
 	private List<Tuple<string, List<TankHof>>> ReadModifiedHallOfFame(IDiscordMessage tierMessage, int tier)
 	{
 		return _service.ConvertHOFMessageToTupleListAsync(AsReceivedFromDiscord(GetModifiedEmbed(tierMessage)), tier);
+	}
+
+	#endregion
+
+	#region Replay links
+
+	[TestMethod]
+	public async Task ProcessUpload_AddsALinkedReplayToTheHallOfFame()
+	{
+		// Arrange.
+		IDiscordEmbed result = CreateEmbed("Tiger II", HofResultText.Added(1));
+		_replyMessageMock.Embeds.Returns([result]);
+		_uploadMessageMock.Attachments.Returns([]);
+		_uploadMessageMock.Content.Returns(LinkWithQuery);
+		ArrangeLinkedReplay();
+
+		// Act.
+		bool processed = await _service.ProcessUpload(_guildMock, _masteryReplaysChannelMock, _uploadMessageMock, _memberMock);
+
+		// Assert.
+		Assert.IsTrue(processed);
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == HofResultText.Added(1)), _uploadMessageMock);
+		await _uploadMessageMock.Received(1).CreateReactionAsync(Arg.Is<IDiscordEmoji>(e => e!.GetDiscordName() == ":thumbsup:"));
+	}
+
+	[TestMethod]
+	public async Task RestoreMissingEntries_ChecksALinkTheBotNeverFinished()
+	{
+		// Arrange.
+		ArrangeBotMember();
+		ArrangeUploader(NlbeRoleId);
+		IDiscordMessage upload = CreateUpload(BotJoinedAt.AddDays(1));
+		upload.Attachments.Returns([]);
+		upload.Content.Returns(LinkWithQuery);
+		ArrangeMasteryReplays(upload);
+		ArrangeLinkedReplay();
+
+		// Act.
+		HofRestoreResult? result = await _service.RestoreMissingEntries(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, result!.UploadsProcessed);
+		Assert.AreEqual(LionReplayId, result.MissedUploads.Single().FileName);
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description == HofResultText.Added(1)), upload);
+	}
+
+	private void ArrangeLinkedReplay()
+	{
+		WotInspectorBattle battle = CreateBattle(LionReplayId, 5000);
+		ArrangeReplay(battle);
+		_replayServiceMock.GetReplayInfo(Arg.Any<string>(), ReplaySource.OfLink(LionReplayId), Arg.Any<IDiscordMember>()).Returns(battle);
+		ArrangeHallOfFame(CreateTierMessage(8, 1));
 	}
 
 	#endregion

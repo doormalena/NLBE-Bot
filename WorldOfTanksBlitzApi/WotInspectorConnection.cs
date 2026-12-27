@@ -87,6 +87,11 @@ public class WotInspectorConnection(HttpClient client,
 		}
 	}
 
+	public Task<string> GetReplayAsync(string relativeUrl, string replayId)
+	{
+		return HttpGetRequest.SendAsync(_httpClient, _logger, "WotInspector", _baseUri, "replay " + replayId, relativeUrl, content => content.ReadAsStringAsync());
+	}
+
 	/// <summary>
 	/// Uploads the form; a network failure or time-out is logged with the endpoint, the file and how long it took, and rethrown unchanged.
 	/// </summary>
