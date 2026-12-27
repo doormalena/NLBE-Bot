@@ -35,7 +35,7 @@ flowchart TD
     clan -->|no| react1["Reaction: hourglass"]
     react1 --> read["Read the replay<br/>(size, rate and queue limits,<br/>zip check, WotInspector upload)"]
     read -->|refused| refused["Answer with the reason<br/>(see Why a replay is refused)<br/>Reaction: X"]
-    read -->|"no result<br/>(timeout, WotInspector has no battle)"| nothing["Warning in the log<br/>Reaction: X, plain message"]
+    read -->|"no result<br/>(timeout, outage, WotInspector has no battle)"| nothing["Warning or error in the log<br/>Reaction: X, plain message"]
     read -->|battle| result["Reply with the replay card:<br/>tank, player, scores, battle<br/>(weekly event line when it counts)"]
     result --> done["Reaction: check mark"]
 ```
@@ -100,10 +100,13 @@ A replay is untrusted input: it is downloaded by the bot and uploaded to WotInsp
 | The member sent too many replays | `MaxPerMemberPerMinute`, 5 per minute | `Je hebt de afgelopen minuut al 5 replay(s) gestuurd. Wacht even en stuur de replay dan opnieuw.` |
 | Too many replays wait to be read | `MaxConcurrentReads`, 2 at the same time; the bot waits at most 2 minutes for a turn | `De bot is druk bezig met andere replays. Stuur de replay over een paar minuten opnieuw.` |
 | The file is not a zip archive (a replay is one) | | `Dit bestand is geen geldige replay van World of Tanks Blitz.` |
+| WotInspector cannot read the replay (it answers `Can't parse replay file`) | | `WotInspector kan deze replay niet lezen, dus ik kan er geen resultaat van tonen. Opnieuw posten helpt niet; probeer een andere replay.` |
 
 The numbers in the answers follow the configured values (the size in megabytes with a decimal comma). The check on the zip archive looks at the first bytes of the file, so a renamed picture or document is refused.
 
-When the download or the upload to WotInspector takes longer than `DownloadTimeoutInSeconds` or `UploadTimeoutInSeconds`, or WotInspector returns no battle, the bot puts ❌ on the upload, logs a warning (WotInspector is usually back after a while) and answers in the channel: `Ik kon de replay niet lezen: WotInspector reageerde niet of gaf geen resultaat. Dit is meestal tijdelijk. Probeer het later opnieuw door de replay nog een keer te posten.` The member posts the replay again later.
+When the download or the upload to WotInspector takes longer than `DownloadTimeoutInSeconds` or `UploadTimeoutInSeconds`, Discord or WotInspector cannot be reached or gives a server error, or WotInspector returns no battle, the bot puts ❌ on the upload, logs a warning (WotInspector is usually back after a while) and answers in the channel: `Ik kon de replay niet lezen: WotInspector reageerde niet of gaf geen resultaat. Dit is meestal tijdelijk. Probeer het later opnieuw door de replay nog een keer te posten.` The member posts the replay again later. Any other failure, such as an answer the bot does not understand, gets the same answer, but is logged as an error, so it reaches Bot Test.
+
+An upload with ❌ is finished, so the [catch-up](#catching-up-on-missed-uploads) does not read it again.
 
 ## The Hall of Fame
 
