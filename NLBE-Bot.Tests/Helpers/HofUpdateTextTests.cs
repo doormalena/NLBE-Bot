@@ -80,7 +80,6 @@ public class HofUpdateTextTests
 	[DataRow(HofUpdateProblem.ChannelMissing, "kanaal")]
 	[DataRow(HofUpdateProblem.ForeignMessages, "nlbe migratehof")]
 	[DataRow(HofUpdateProblem.TanksUnknown, "lijst met tanks")]
-	[DataRow(HofUpdateProblem.BackupFailed, "er is niets aangepast")]
 	[DataRow(HofUpdateProblem.NoBackup, "geen leesbare back-up")]
 	public void Problem_SaysWhatIsWrong(object problem, string expected)
 	{

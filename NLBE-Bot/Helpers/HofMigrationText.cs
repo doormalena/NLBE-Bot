@@ -39,6 +39,7 @@ internal static class HofMigrationText
 	{
 		StringBuilder sb = new();
 		sb.AppendLine("**Voorbeeld van `nlbe migratehof`: er is nog niets aangepast.**");
+		sb.AppendLine("Eerst wordt een back-up gemaakt; met `nlbe restorehof` zet je die terug.");
 		sb.AppendLine(migration.ForeignMessages > 0
 			? $"Hall Of Fame: {migration.TierMessages} tier-bericht(en) worden opnieuw geplaatst door deze bot ({migration.ForeignMessages} van een andere bot)."
 			: "Hall Of Fame: alle tier-berichten zijn al van deze bot.");

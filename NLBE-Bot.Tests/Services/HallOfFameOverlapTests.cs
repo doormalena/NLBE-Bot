@@ -66,6 +66,9 @@ public class HallOfFameOverlapTests
 		IVehiclesRepository vehiclesRepositoryMock = Substitute.For<IVehiclesRepository>();
 		vehiclesRepositoryMock.GetByIdAsync(VehicleId).Returns(new WotbVehicle { TankId = VehicleId, Name = Tank, Tier = 8 });
 
+		IHofBackupStore backupStoreMock = Substitute.For<IHofBackupStore>();
+		backupStoreMock.SaveAsync(Arg.Any<HofBackup>()).Returns(true);
+
 		BotOptions options = new()
 		{
 			BotUserId = BotUserId,
@@ -77,7 +80,7 @@ public class HallOfFameOverlapTests
 			}
 		};
 		_service = new HallOfFameService(Substitute.For<ILogger<HallOfFameService>>(), Options.Create(options), new DiscordMessageUtils(discordClientMock),
-										 messageServiceMock, _replayServiceMock, vehiclesRepositoryMock, Substitute.For<IHofBackupStore>());
+										 messageServiceMock, _replayServiceMock, vehiclesRepositoryMock, backupStoreMock);
 	}
 
 	[TestCleanup]

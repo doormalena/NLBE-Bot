@@ -604,7 +604,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	public Task<List<int>> RemovePlayer(IDiscordChannel hallOfFameChannel, string playerName)
 	{
-		return EditTierMessages(hallOfFameChannel, tanks =>
+		return EditTierMessages(hallOfFameChannel, "nlbe removeplayerhof", tanks =>
 		{
 			// A tank without entries left is removed from the message.
 			int removed = tanks.Sum(tank => tank.Item2.RemoveAll(entry => entry.Speler.Equals(playerName)));
@@ -614,7 +614,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	public Task<List<int>> RenamePlayer(IDiscordChannel hallOfFameChannel, string oldName, string newName)
 	{
-		return EditTierMessages(hallOfFameChannel, tanks =>
+		return EditTierMessages(hallOfFameChannel, "nlbe renameplayerhof", tanks =>
 		{
 			List<TankHof> entries = [.. tanks.SelectMany(tank => tank.Item2).Where(entry => entry.Speler.Equals(oldName))];
 			entries.ForEach(entry => entry.Speler = newName);
@@ -679,10 +679,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return result;
 		}
 
-		if (!await _backupStore.SaveAsync(CreateBackup(messages, "nlbe updatehof")))
-		{
-			return new HofUpdateResult { Problem = HofUpdateProblem.BackupFailed };
-		}
+		await SaveBackup(messages, "nlbe updatehof");
 
 		foreach (TierMessageUpdate change in changes)
 		{
@@ -770,9 +767,18 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return [.. messages.Reverse().Where(message => GetTierOrZero(message) > 0)];
 	}
 
-	private static HofBackup CreateBackup(List<IDiscordMessage> messages, string reason)
+	/// <summary>
+	/// Saves the tier messages before a command changes them. Only call this as part of a change (see <see cref="ChangeHallOfFame"/>),
+	/// so nothing changes in between. Without tier messages there is nothing to save: an empty backup would only hide the previous one.
+	/// </summary>
+	/// <param name="messages">The tier messages, oldest first.</param>
+	/// <exception cref="HofBackupFailedException">The backup could not be saved; the change must not be made.</exception>
+	private async Task SaveBackup(List<IDiscordMessage> messages, string reason)
 	{
-		return new HofBackup(DateTimeOffset.UtcNow, reason, [.. messages.Select(CreateBackup)]);
+		if (messages.Count > 0 && !await _backupStore.SaveAsync(new HofBackup(DateTimeOffset.UtcNow, reason, [.. messages.Select(CreateBackup)])))
+		{
+			throw new HofBackupFailedException();
+		}
 	}
 
 	private static HofBackupMessage CreateBackup(IDiscordMessage message)
@@ -843,10 +849,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return result;
 		}
 
-		if (!await _backupStore.SaveAsync(CreateBackup(messages, "nlbe restorehof")))
-		{
-			return new HofBackupResult { Problem = HofUpdateProblem.BackupFailed };
-		}
+		await SaveBackup(messages, "nlbe restorehof");
 
 		_version++;
 
@@ -909,16 +912,17 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	}
 
 	/// <summary>
-	/// Reads every tier message and writes back the ones that <paramref name="change"/> changed.
+	/// Reads every tier message and writes back the ones that <paramref name="change"/> changed, after saving a backup.
 	/// </summary>
+	/// <param name="reason">The command that makes the change, for the backup.</param>
 	/// <param name="change">Changes the tanks of a tier message; returns whether there was anything to change.</param>
 	/// <returns>The tier of every changed message.</returns>
-	private Task<List<int>> EditTierMessages(IDiscordChannel hallOfFameChannel, Func<List<Tuple<string, List<TankHof>>>, bool> change)
+	private Task<List<int>> EditTierMessages(IDiscordChannel hallOfFameChannel, string reason, Func<List<Tuple<string, List<TankHof>>>, bool> change)
 	{
 		return ChangeHallOfFame(async () =>
 		{
-			List<int> changedTiers = [];
-			IReadOnlyList<IDiscordMessage> messages = await hallOfFameChannel.GetMessagesAsync(HofMessageHistoryLimit);
+			List<(int Tier, IDiscordMessage Message, List<Tuple<string, List<TankHof>>> Tanks)> changes = [];
+			List<IDiscordMessage> messages = await ReadTierMessages(hallOfFameChannel);
 
 			for (int tier = 1; tier <= 10; tier++)
 			{
@@ -928,13 +932,22 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 					if (change(tanks))
 					{
-						await EditHOFMessage(message, tanks);
-						changedTiers.Add(tier);
+						changes.Add((tier, message, tanks));
 					}
 				}
 			}
 
-			return changedTiers;
+			if (changes.Count > 0)
+			{
+				await SaveBackup(messages, reason);
+			}
+
+			foreach ((_, IDiscordMessage message, List<Tuple<string, List<TankHof>>> tanks) in changes)
+			{
+				await EditHOFMessage(message, tanks);
+			}
+
+			return changes.ConvertAll(item => item.Tier);
 		});
 	}
 
@@ -956,6 +969,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	{
 		// Read here and not by the caller: messages can be added or moved while the caller waits for a confirmation.
 		List<Tuple<int, IDiscordMessage>> tiersFound = await FindTierMessages(HOFchannel);
+		await SaveBackup(await ReadTierMessages(HOFchannel), "nlbe resethof");
 		_version++;
 		tiersFound.Reverse();
 		for (int i = 10; i >= 1; i--)
@@ -1022,6 +1036,9 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		// Oldest first, so the reposted messages keep the tier order.
 		List<IDiscordMessage> hofMessages = [.. messages.Where(IsHOFMessage).Reverse()];
 		int foreignCount = hofMessages.Count(message => !IsOwnMessage(message));
+
+		// Also when nothing is reposted: the command then only adds missing entries.
+		await SaveBackup(hofMessages, "nlbe migratehof");
 
 		if (foreignCount == 0)
 		{

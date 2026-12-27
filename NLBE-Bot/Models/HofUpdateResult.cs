@@ -15,7 +15,6 @@ internal enum HofUpdateProblem
 	ForeignMessages,
 	/// <summary>The tanks, or their other names, could not be loaded.</summary>
 	TanksUnknown,
-	BackupFailed,
 	NoBackup
 }
 

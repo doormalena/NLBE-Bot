@@ -10,6 +10,8 @@ using System.Text;
 /// </summary>
 internal static class HofUpdateText
 {
+	public const string BackupFailed = "**De back-up kon niet gemaakt worden, dus er is niets aangepast.** Zie het log.";
+
 	public static bool HasChanges(HofUpdateResult update)
 	{
 		return update.Messages > 0;
@@ -76,7 +78,6 @@ internal static class HofUpdateText
 			HofUpdateProblem.ChannelMissing => "**Hall Of Fame kanaal kon niet gevonden worden!**",
 			HofUpdateProblem.ForeignMessages => "**Niet alle Hall Of Fame berichten zijn van deze bot.** Voer eerst `nlbe migratehof` uit.",
 			HofUpdateProblem.TanksUnknown => "**De lijst met tanks en hun andere namen kon niet geladen worden.** Probeer het later nog eens.",
-			HofUpdateProblem.BackupFailed => "**De back-up kon niet gemaakt worden, dus er is niets aangepast.** Zie het log.",
 			_ => "**Er is geen leesbare back-up van de Hall Of Fame.**"
 		};
 	}

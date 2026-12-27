@@ -1207,6 +1207,128 @@ public class HallOfFameServiceTests
 
 	#endregion
 
+	#region Backup before a change
+
+	[TestMethod]
+	[DataRow("nlbe resethof")]
+	[DataRow("nlbe migratehof")]
+	[DataRow("nlbe removeplayerhof")]
+	[DataRow("nlbe renameplayerhof")]
+	[DataRow("nlbe updatehof")]
+	[DataRow("nlbe restorehof")]
+	public async Task Commands_SaveOneBackupOfEveryTierMessage_BeforeTheFirstChange(string command)
+	{
+		// Arrange.
+		List<string> calls = [];
+		ArrangeHallOfFameToChange(command, calls);
+		HofBackup? backup = null;
+		_backupStoreMock.SaveAsync(Arg.Any<HofBackup>()).Returns(call =>
+		{
+			backup = call.Arg<HofBackup>();
+			calls.Add("backup");
+			return true;
+		});
+
+		// Act.
+		await ChangeHallOfFameAsync(command);
+
+		// Assert.
+		Assert.AreEqual("backup", calls[0]);
+		Assert.AreEqual(1, calls.Count(call => call == "backup"));
+		Assert.IsGreaterThan(1, calls.Count, "Nothing was changed.");
+		Assert.AreEqual(command, backup!.Reason);
+		string[] expectedTanks = ["Object 140", "Tiger II"];
+		CollectionAssert.AreEqual(expectedTanks, backup.Messages.SelectMany(message => message.Fields).Select(field => field.Name).ToArray());
+	}
+
+	[TestMethod]
+	[DataRow("nlbe resethof")]
+	[DataRow("nlbe migratehof")]
+	[DataRow("nlbe removeplayerhof")]
+	[DataRow("nlbe renameplayerhof")]
+	[DataRow("nlbe updatehof")]
+	[DataRow("nlbe restorehof")]
+	public async Task Commands_ChangeNothing_WhenTheBackupFails(string command)
+	{
+		// Arrange.
+		List<string> calls = [];
+		ArrangeHallOfFameToChange(command, calls);
+		_backupStoreMock.SaveAsync(Arg.Any<HofBackup>()).Returns(false);
+
+		// Act.
+		Func<Task> act = () => ChangeHallOfFameAsync(command);
+
+		// Assert.
+		await Assert.ThrowsExactlyAsync<HofBackupFailedException>(act);
+		Assert.IsEmpty(calls);
+	}
+
+	[TestMethod]
+	public async Task RemovePlayerAndRenamePlayer_MakeNoBackup_WhenThePlayerHasNoEntries()
+	{
+		// Arrange.
+		ArrangeHallOfFame(CreateTierMessage(10, 1, ("Object 140", [Entry("Alice", "a", 4000)])));
+
+		// Act.
+		await _service.RemovePlayer(_hallOfFameChannelMock, "Bob");
+		await _service.RenamePlayer(_hallOfFameChannelMock, "Bob", "Eve");
+
+		// Assert.
+		await _backupStoreMock.DidNotReceiveWithAnyArgs().SaveAsync(default!);
+	}
+
+	[TestMethod]
+	public async Task CreateOrCleanHOFMessages_MakesNoBackup_WhenThereAreNoTierMessages()
+	{
+		// Arrange: an empty backup would become the latest one, and hide the one to put back.
+		ArrangeHallOfFame();
+
+		// Act.
+		await _service.CreateOrCleanHOFMessages(_hallOfFameChannelMock);
+
+		// Assert.
+		await _backupStoreMock.DidNotReceiveWithAnyArgs().SaveAsync(default!);
+	}
+
+	/// <summary>
+	/// Two tier messages that every command changes. Every change is added to <paramref name="calls"/>.
+	/// </summary>
+	private void ArrangeHallOfFameToChange(string command, List<string> calls)
+	{
+		ArrangeKnownTanks();
+		IDiscordMessage tier10 = CreateTierMessage(10, 1, ("Object 140", [Entry("Alice", "a", 4000)]));
+		IDiscordMessage tier8 = CreateTierMessage(8, 2, ("Tiger II", [Entry("Alice", "b", 3000)]));
+		ArrangeHallOfFame(tier8, tier10);
+
+		if (command == "nlbe migratehof")
+		{
+			SetAuthor(tier10, OtherBotUserId);
+		}
+
+		foreach (IDiscordMessage message in new[] { tier10, tier8 })
+		{
+			message.When(m => m.ModifyAsync(Arg.Any<IDiscordEmbed>())).Do(_ => calls.Add("edit"));
+			message.When(m => m.DeleteAsync()).Do(_ => calls.Add("delete"));
+		}
+
+		_hallOfFameChannelMock.When(channel => channel.SendMessageAsync(Arg.Any<string>(), Arg.Any<IDiscordEmbed>())).Do(_ => calls.Add("post"));
+	}
+
+	private Task ChangeHallOfFameAsync(string command)
+	{
+		return command switch
+		{
+			"nlbe resethof" => _service.CreateOrCleanHOFMessages(_hallOfFameChannelMock),
+			"nlbe migratehof" => _service.MigrateHOFMessages(_guildMock),
+			"nlbe removeplayerhof" => _service.RemovePlayer(_hallOfFameChannelMock, "Alice"),
+			"nlbe renameplayerhof" => _service.RenamePlayer(_hallOfFameChannelMock, "Alice", "Eve"),
+			"nlbe updatehof" => _service.UpdateTanksAndTitles(_guildMock),
+			_ => _service.RestoreBackup(_guildMock, new HofBackup(BotJoinedAt, "test", []))
+		};
+	}
+
+	#endregion
+
 	#region RestoreMissingEntries
 
 	[TestMethod]
@@ -1263,24 +1385,20 @@ public class HallOfFameServiceTests
 	}
 
 	[TestMethod]
-	[DataRow(true, DisplayName = "Preview")]
-	[DataRow(false, DisplayName = "The backup fails")]
-	public async Task UpdateTanksAndTitles_EditsNothing_WithoutABackup(bool preview)
+	public async Task UpdateTanksAndTitles_EditsNothingAndMakesNoBackup_InThePreview()
 	{
 		// Arrange.
 		ArrangeKnownTanks();
-		_backupStoreMock.SaveAsync(Arg.Any<HofBackup>()).Returns(false);
 		IDiscordMessage tierMessage = CreateTierMessage(OldTierTitle(10), 1, ("Object 140", [Entry("Alice", "a", 4000)]));
 		ArrangeHallOfFame(tierMessage);
 
 		// Act.
-		HofUpdateResult result = await _service.UpdateTanksAndTitles(_guildMock, preview);
+		HofUpdateResult result = await _service.UpdateTanksAndTitles(_guildMock, preview: true);
 
 		// Assert.
 		await tierMessage.DidNotReceive().ModifyAsync(Arg.Any<IDiscordEmbed>());
-		await _backupStoreMock.Received(preview ? 0 : 1).SaveAsync(Arg.Any<HofBackup>());
-		Assert.AreEqual(preview ? HofUpdateProblem.None : HofUpdateProblem.BackupFailed, result.Problem);
-		Assert.AreEqual(preview ? 1 : 0, result.Messages);
+		await _backupStoreMock.DidNotReceiveWithAnyArgs().SaveAsync(default!);
+		Assert.AreEqual(1, result.Messages);
 	}
 
 	[TestMethod]
@@ -1462,7 +1580,6 @@ public class HallOfFameServiceTests
 	[TestMethod]
 	[DataRow(HofUpdateProblem.ChannelMissing)]
 	[DataRow(HofUpdateProblem.ForeignMessages)]
-	[DataRow(HofUpdateProblem.BackupFailed)]
 	public async Task RestoreBackup_ChangesNothing_WhenItCannotStart(object problemValue)
 	{
 		// Arrange.
@@ -1470,7 +1587,6 @@ public class HallOfFameServiceTests
 		IDiscordMessage tierMessage = CreateTierMessage(10, 1);
 		ArrangeHallOfFame(tierMessage);
 		SetAuthor(tierMessage, problem == HofUpdateProblem.ForeignMessages ? 999UL : _options.Value.BotUserId);
-		_backupStoreMock.SaveAsync(Arg.Any<HofBackup>()).Returns(problem != HofUpdateProblem.BackupFailed);
 
 		if (problem == HofUpdateProblem.ChannelMissing)
 		{

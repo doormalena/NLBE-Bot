@@ -193,7 +193,7 @@ Underscores in names are shown as a look-alike character in the Hall of Fame (ot
 
 ### removeplayerhof and renameplayerhof
 
-Both change the tier messages directly, without confirmation. The name must match the name in the Hall of Fame exactly, including capitals. The player is changed in every tier where they appear; the bot answers per tier:
+Both change the tier messages without confirmation, after saving a [backup](#updatehof-and-restorehof). The name must match the name in the Hall of Fame exactly, including capitals. The player is changed in every tier where they appear; the bot answers per tier:
 
 | Command | Answer per tier | When the name is not found |
 |---|---|---|
@@ -206,7 +206,7 @@ After removing a player, the places in that tank move up (the remaining entries 
 
 `nlbe resethof` removes all replays from the Hall of Fame: every tier message is reset to `Nog geen replays aan deze tier toegevoegd.`, missing tier messages are created and extra ones are deleted, so there is one message for each tier 1 to 10 afterwards. Pinned messages in the channel are left alone. When it is done, the bot answers `**De Hall Of Fame is gereset!**`.
 
-**The command asks for confirmation.** It first shows how many tier messages will be reset and waits for `ja` from the same user within 5 minutes; any other answer, or no answer, cancels it with `**Geannuleerd: er is niets aangepast.**`. It only runs for someone with the `Administrator` or `DiscordAdmin` role. The entries are not kept anywhere else, except in the old results in the replay channels, which `nlbe migratehof` can use to restore them (see below).
+**The command asks for confirmation.** It first shows how many tier messages will be reset and waits for `ja` from the same user within 5 minutes; any other answer, or no answer, cancels it with `**Geannuleerd: er is niets aangepast.**`. It only runs for someone with the `Administrator` or `DiscordAdmin` role. Before the reset, the bot saves a [backup](#updatehof-and-restorehof), which `nlbe restorehof` puts back.
 
 ### migratehof
 
@@ -227,7 +227,7 @@ flowchart TD
 
 The preview (`Voorbeeld van nlbe migratehof: er is nog niets aangepast.`) shows how many tier messages are reposted (and how many of them are from another bot), the results that would be added (up to 10 listed, with player, tank, tier, damage and position), and the missed uploads that would be checked (up to 10 listed, with the in-game name and clan tag of the member, the date and the file). The caller must answer `ja` (capitals do not matter) in the same channel, within 5 minutes; anything else cancels.
 
-After the confirmation:
+After the confirmation, the bot saves a [backup](#updatehof-and-restorehof). Then:
 
 1. **Repost.** Every tier message is posted again by this bot, in the same order, and only then are the old messages deleted, so a failure never loses entries. Answer: `**<n> Hall Of Fame bericht(en) opnieuw geplaatst!**` (or `**Alle Hall Of Fame berichten zijn al van deze bot.**`).
 2. **Restore.** The bot reads the `MasteryReplays` channel from the moment it joined the server and:
@@ -247,11 +247,9 @@ The final answer is `**Hall Of Fame hersteld!**` with the number of results adde
 
 A name of two tanks (`Chi-Ha`) and a name the bot does not know stay as they are. The command changes nothing when the tank list or the other names are not available, or when another bot posted some of the messages (run `nlbe migratehof` first).
 
-**Backup.** After `ja`, and before the first edit, the bot saves all tier messages as they are in Discord to `hof-backups\hof-<date>-<time>.json` in its own folder (UTC time). When that fails, nothing is changed. Backups are never deleted by the bot, and the updater leaves the folder alone.
+**Backup.** Every command that changes the Hall of Fame (`updatehof`, `restorehof`, `resethof`, `migratehof`, `removeplayerhof` and `renameplayerhof`) makes a backup before its first edit, after `ja` when it asks for it. The bot saves all tier messages as they are in Discord to `hof-backups\hof-<date>-<time>.json` in its own folder (UTC time). When that fails, nothing is changed: `**De back-up kon niet gemaakt worden, dus er is niets aangepast.** Zie het log.` There is no backup when the command has nothing to change, or when a new replay is added. Backups are never deleted by the bot, and the updater leaves the folder alone.
 
 **Restore.** `nlbe restorehof` puts back the latest backup: titles, tank names and scores. Its preview lists the scores that were added after the backup, because they disappear; `nlbe migratehof` can add them again from their results. It saves a backup of the current Hall of Fame first, so running it again undoes the restore. To put back an older backup, move the newer files out of `hof-backups\` first.
-
-The other commands (`resethof`, `migratehof`, `removeplayerhof`, `renameplayerhof`) do not make a backup.
 
 ## Catching up on missed uploads
 

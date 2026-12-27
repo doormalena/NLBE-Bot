@@ -220,7 +220,7 @@ Changes a player name in the Hall of Fame, in every tier.
 
 ### `nlbe resethof`
 
-Removes all stored replays from the Hall of Fame and posts empty tier messages. The bot first shows how many tier messages will be reset and waits for `ja` from the same user within 5 minutes; any other answer, or no answer, cancels it without changing anything.
+Removes all stored replays from the Hall of Fame and posts empty tier messages. The bot first shows how many tier messages will be reset and waits for `ja` from the same user within 5 minutes; any other answer, or no answer, cancels it without changing anything. It saves a backup first, which [`nlbe restorehof`](#nlbe-restorehof) puts back.
 
 - **Arguments:** none
 - **Who:** `Administrator`, `DiscordAdmin`
@@ -248,7 +248,7 @@ Gives tanks that are listed under an older name (`Object 140`) the name in the g
 
 ### `nlbe restorehof`
 
-Puts back the latest backup of the Hall of Fame. The preview shows the date of the backup and the scores that are not in it, which disappear. Nothing changes until you reply `ja` within 5 minutes. The bot first saves a backup of the current Hall of Fame, so running the command again undoes it.
+Puts back the latest backup of the Hall of Fame. Every command that changes the Hall of Fame makes one first (`removeplayerhof`, `renameplayerhof`, `resethof`, `migratehof`, `updatehof` and this one). The preview shows the date of the backup and the scores that are not in it, which disappear. Nothing changes until you reply `ja` within 5 minutes. The bot first saves a backup of the current Hall of Fame, so running the command again undoes it.
 
 - **Aliases:** `herstelhof`
 - **Arguments:** none
