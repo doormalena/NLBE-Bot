@@ -67,7 +67,7 @@ internal sealed class MemberReport(string title, string description, IReadOnlyLi
 		}
 
 		string shortened = text.Length > MaxCellLength ? text[..(MaxCellLength - 1)] + "…" : text;
-		return shortened.EscapeUserText();
+		return shortened.EscapeUserText().AdaptToChat();
 	}
 
 	/// <summary>

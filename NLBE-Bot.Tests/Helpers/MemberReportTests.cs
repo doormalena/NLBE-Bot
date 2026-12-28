@@ -128,6 +128,7 @@ public class MemberReportTests
 	[DataRow(null, MemberReport.EmptyCell)]
 	[DataRow(" ", MemberReport.EmptyCell)]
 	[DataRow("Player", "Player")]
+	[DataRow("[_TAG_] Test_Player", "\\[\\_TAG\\_\\] Test\\_Player")]
 	[DataRow("**@everyone**", "\\*\\*@​everyone\\*\\*")]
 	public void Text_EscapesUserText(string? text, string expected)
 	{
