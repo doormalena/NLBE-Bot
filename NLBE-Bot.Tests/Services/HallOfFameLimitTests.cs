@@ -434,7 +434,7 @@ public class HallOfFameLimitTests
 		message.CreateReactionAsync(Arg.Any<IDiscordEmoji>()).ThrowsAsync(new HttpRequestException("offline"));
 
 		// Act.
-		bool isEdited = await _service.EditHOFMessage(message, _service.ConvertHOFMessageToTupleListAsync(message, 8));
+		bool isEdited = await _service.EditHOFMessage(message, HallOfFameService.ConvertHOFMessageToTupleListAsync(message, 8));
 
 		// Assert.
 		Assert.IsFalse(isEdited);
@@ -474,7 +474,7 @@ public class HallOfFameLimitTests
 	private List<string> ReadScores(int tier)
 	{
 		return [.. _service.GetTierMessages(tier, _hallOfFame.Read())
-			.SelectMany(message => _service.ConvertHOFMessageToTupleListAsync(message, tier) ?? [])
+			.SelectMany(message => HallOfFameService.ConvertHOFMessageToTupleListAsync(message, tier) ?? [])
 			.SelectMany(tank => tank.Item2.Select(entry => $"{tank.Item1}: {entry.Speler} {entry.Damage}"))];
 	}
 

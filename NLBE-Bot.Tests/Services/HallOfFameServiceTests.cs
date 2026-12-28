@@ -434,7 +434,7 @@ public class HallOfFameServiceTests
 	{
 		// Arrange.
 		IDiscordMessage message = CreateTierMessage(10, 1, ("Lion", [$"[Alice]({EscapedLinkWithQuery}) `3747 dmg`"]));
-		List<Tuple<string, List<TankHof>>> hof = _service.ConvertHOFMessageToTupleListAsync(message, 10);
+		List<Tuple<string, List<TankHof>>> hof = HallOfFameService.ConvertHOFMessageToTupleListAsync(message, 10);
 
 		// Act.
 		await _service.EditHOFMessage(message, hof);
@@ -777,7 +777,7 @@ public class HallOfFameServiceTests
 			("Panther II", [Entry("Carol", "c", 1500)]));
 
 		// Act.
-		List<Tuple<string, List<TankHof>>> hof = _service.ConvertHOFMessageToTupleListAsync(message, 8);
+		List<Tuple<string, List<TankHof>>> hof = HallOfFameService.ConvertHOFMessageToTupleListAsync(message, 8);
 
 		// Assert.
 		Assert.HasCount(2, hof);
@@ -795,7 +795,7 @@ public class HallOfFameServiceTests
 	public void ConvertHOFMessageToTupleList_ReturnsNull_WhenMessageHasNoEntries()
 	{
 		// Act.
-		List<Tuple<string, List<TankHof>>> hof = _service.ConvertHOFMessageToTupleListAsync(CreateTierMessage(8, 1), 8);
+		List<Tuple<string, List<TankHof>>> hof = HallOfFameService.ConvertHOFMessageToTupleListAsync(CreateTierMessage(8, 1), 8);
 
 		// Assert.
 		Assert.IsNull(hof);
@@ -837,7 +837,7 @@ public class HallOfFameServiceTests
 		Assert.AreEqual("Tiger_II", embed.Fields[0].Name);
 		Assert.StartsWith($"1. [HighˍPlayer]({ReplayBaseUrl}b) `3000 dmg`", embed.Fields[0].Value);
 
-		List<Tuple<string, List<TankHof>>> parsed = _service.ConvertHOFMessageToTupleListAsync(AsReceivedFromDiscord(embed), 8);
+		List<Tuple<string, List<TankHof>>> parsed = HallOfFameService.ConvertHOFMessageToTupleListAsync(AsReceivedFromDiscord(embed), 8);
 		string[] expectedPlayers = ["HighˍPlayer", "Low"];
 		CollectionAssert.AreEqual(expectedPlayers, parsed.Single().Item2.Select(h => h.Speler).ToArray());
 		int[] expectedDamage = [3000, 1000];
@@ -2503,7 +2503,7 @@ public class HallOfFameServiceTests
 
 	private List<Tuple<string, List<TankHof>>> ReadModifiedHallOfFame(IDiscordMessage tierMessage, int tier)
 	{
-		return _service.ConvertHOFMessageToTupleListAsync(AsReceivedFromDiscord(GetModifiedEmbed(tierMessage)), tier);
+		return HallOfFameService.ConvertHOFMessageToTupleListAsync(AsReceivedFromDiscord(GetModifiedEmbed(tierMessage)), tier);
 	}
 
 	#endregion

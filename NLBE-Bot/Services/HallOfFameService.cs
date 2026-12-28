@@ -617,7 +617,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return [.. messages.Reverse().Where(message => GetTierOrZero(message) == tier)];
 	}
 
-	public List<Tuple<string, List<TankHof>>> ConvertHOFMessageToTupleListAsync(IDiscordMessage message, int TIER)
+	public static List<Tuple<string, List<TankHof>>> ConvertHOFMessageToTupleListAsync(IDiscordMessage message, int TIER)
 	{
 		IDiscordEmbed? embed = message.Embeds?.FirstOrDefault(embed => embed.Fields != null && embed.Fields.Count > 0);
 

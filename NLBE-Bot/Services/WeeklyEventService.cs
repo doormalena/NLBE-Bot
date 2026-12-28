@@ -265,9 +265,12 @@ internal class WeeklyEventService(IUserService userService,
 
 		if (!Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.General), _logger, "General channel", out IDiscordChannel generalChannel))
 		{
-			string introduction = choice == WeeklyEventChoice.Moderator ? "Een moderator heeft deze tank gekozen."
-				: chooser.Length > 0 ? chooser + " heeft deze tank gekozen als winnaar van vorige week."
-				: "De winnaar van vorige week heeft deze tank gekozen.";
+			string introduction = choice switch
+			{
+				WeeklyEventChoice.Moderator => "Een moderator heeft deze tank gekozen.",
+				_ when chooser.Length > 0 => chooser + " heeft deze tank gekozen als winnaar van vorige week.",
+				_ => "De winnaar van vorige week heeft deze tank gekozen."
+			};
 
 			if (await AnnounceAsync(generalChannel, tank, "🎉", introduction))
 			{
