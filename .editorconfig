@@ -72,7 +72,9 @@ dotnet_style_parentheses_in_relational_binary_operators = always_for_clarity # D
 
 ### Expression-level preferences.
 #### Add missing cases to switch statement.
-dotnet_diagnostic.IDE0010.severity = suggestion
+# Not checked by the build, only offered by the IDE: SonarCloud reports every suggestion of the build as an issue, and this
+# rule is a matter of taste (a switch with a default does not need every case).
+dotnet_diagnostic.IDE0010.severity = silent
 
 #### Use object initializers.
 dotnet_diagnostic.IDE0017.severity = error
@@ -112,7 +114,9 @@ dotnet_diagnostic.IDE0045.severity = error
 dotnet_style_prefer_conditional_expression_over_assignment = true # Default.
 
 #### Use conditional expression for return.
-dotnet_diagnostic.IDE0046.severity = suggestion # Default.
+# Not checked by the build, only offered by the IDE: SonarCloud reports every suggestion of the build as an issue, and this
+# rule is a matter of taste (an early return is often clearer than a long conditional expression).
+dotnet_diagnostic.IDE0046.severity = silent
 dotnet_style_prefer_conditional_expression_over_return = true # Default.
 
 #### Use compound assignment.
