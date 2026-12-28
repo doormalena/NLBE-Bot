@@ -1257,10 +1257,13 @@ public class HallOfFameServiceTests
 		_backupStoreMock.SaveAsync(Arg.Any<HofBackup>()).Returns(false);
 
 		// Act.
-		Task act() => ChangeHallOfFameAsync(command);
+		Task Act()
+		{
+			return ChangeHallOfFameAsync(command);
+		}
 
 		// Assert.
-		await Assert.ThrowsExactlyAsync<HofBackupFailedException>( act);
+		await Assert.ThrowsExactlyAsync<HofBackupFailedException>(Act);
 		Assert.IsEmpty(calls);
 	}
 

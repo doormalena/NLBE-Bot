@@ -237,10 +237,9 @@ public class BotStateTests
 	[TestMethod]
 	public void LastReportedDeploymentId_GetSet_Works()
 	{
-		// Arrange.
+		// Arrange & Act.
 		BotState state = new(_loggerMock, Path.GetTempFileName(), autoSave: false)
 		{
-			// Act.
 			LastReportedDeploymentId = "id-1"
 		};
 

@@ -9,16 +9,10 @@ using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
-public class AchievementsRepository : IAchievementsRepository
+public class AchievementsRepository(IWotbConnection connection, IWotInspectorAchievementMappingProvider mappingProvider) : IAchievementsRepository
 {
-	private readonly IWotbConnection _connection;
-	private readonly IWotInspectorAchievementMappingProvider _mappingProvider;
-
-	public AchievementsRepository(IWotbConnection connection, IWotInspectorAchievementMappingProvider mappingProvider)
-	{
-		_connection = connection ?? throw new ArgumentNullException(nameof(connection));
-		_mappingProvider = mappingProvider ?? throw new ArgumentNullException(nameof(mappingProvider));
-	}
+	private readonly IWotbConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
+	private readonly IWotInspectorAchievementMappingProvider _mappingProvider = mappingProvider ?? throw new ArgumentNullException(nameof(mappingProvider));
 
 	public async Task<Dictionary<string, WotbAchievement>?> GetAllAsync()
 	{

@@ -30,6 +30,7 @@ public class CommandsNextExtensionWrapperTests
 	}
 
 	[SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "CommandsNext only registers instance methods as commands.")]
+	[SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "CommandsNext requires the context as the first parameter of a command.")]
 	public class TestCommands : BaseCommandModule
 	{
 		[Command("Tournament")]

@@ -1535,10 +1535,13 @@ public class BotCommandsTests
 		_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!).ThrowsAsync(new InvalidOperationException("boom"));
 
 		// Act.
-		Task act() => _commands!.HandleMigrateHof(_ctxMock!);
+		Task Act()
+		{
+			return _commands!.HandleMigrateHof(_ctxMock!);
+		}
 
 		// Assert.
-		await Assert.ThrowsExactlyAsync<InvalidOperationException>( act);
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(Act);
 		await _hallOfFameServiceMock!.DidNotReceive().RestoreMissingEntries(_guildMock!, false);
 	}
 
