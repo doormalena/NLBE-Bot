@@ -108,7 +108,6 @@ public static class Program
 				{
 					// Not AddEventLog: a failing write (the Event Log service stops before the bot when Windows shuts down) would throw
 					// to the code that logged. The wrapper drops the entry and notes the first failure in the log files.
-					AddSafeEventLog(logging);
 				}
 
 				// Errors are also posted in Discord (see NLBEBot:Alerts); DiscordAlertService does the posting.

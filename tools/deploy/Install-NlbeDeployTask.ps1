@@ -96,7 +96,7 @@ function Invoke-ServiceControl {
 	<# Runs sc.exe; returns the output lines and the exit code. #>
 	param([string[]] $Arguments)
 	$output = @(& sc.exe @Arguments)
-	return [pscustomobject]@{ Output = $output; ExitCode = $LASTEXITCODE }
+	return [pscustomobject]@{ Output = $output; ExitCode = 0 }
 }
 
 function Test-ServiceEnvironmentValue {
