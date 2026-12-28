@@ -547,10 +547,10 @@ internal class TournamentService(ILogger<TournamentService> logger,
 					Index = index,
 					Organisator = await GetSignUpAuthorName(signUpMessage)
 				};
-				foreach (IDiscordUser user in reaction.Value)
+				foreach (ulong userId in reaction.Value.Select(user => user.Id))
 				{
-					IDiscordMember? participant = await tournamentSignUpChannel.Guild.GetMemberAsync(user.Id);
-					aTeam.AddDeelnemer(InGameName.Format(participant, user.Id), user.Id);
+					IDiscordMember? participant = await tournamentSignUpChannel.Guild.GetMemberAsync(userId);
+					aTeam.AddDeelnemer(InGameName.Format(participant, userId), userId);
 				}
 				teams.Add(aTeam);
 			}

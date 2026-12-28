@@ -167,7 +167,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	/// <summary>
 	/// The map name, linking to the page about the map.
 	/// </summary>
-	private string FormatMap(MapInfo? map)
+	private static string FormatMap(MapInfo? map)
 	{
 		if (map == null || map.PageUrl.Length == 0)
 		{
