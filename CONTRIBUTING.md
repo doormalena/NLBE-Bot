@@ -62,3 +62,5 @@ Pull requests of Dependabot need no issue. For another deliberate exception, suc
 A pull request must pass the build, the tests, the script checks and the [SonarCloud quality gate](https://sonarcloud.io/summary/new_code?id=NLBE-Bot): more than 80% test coverage on changed code, at most 3% duplicated lines, and no new bugs or vulnerabilities.
 
 Before you call a pull request ready for review, wait for the checks and look at its open issues in SonarCloud. Fix every issue your change introduces, whatever its severity, also when the quality gate passes and also in test files. If an issue can't or shouldn't be fixed, name it in the pull request with the reason.
+
+<!-- Temporary line to test the linked issue check. -->
