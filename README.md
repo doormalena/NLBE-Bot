@@ -307,6 +307,8 @@ Invoke-ScriptAnalyzer -Path . -Recurse -Settings PSScriptAnalyzerSettings.psd1
 
 The **CI** workflow (`ci.yml`) runs three reusable workflows: `dotnet.yml` (build and test) and `powershell.yml` side by side, then `sonarcloud.yml`. `powershell.yml` installs the same modules, runs `Invoke-ScriptAnalyzer` (an error fails the build, warnings do not) and every `*.Tests.ps1` under `tools.Tests/` (none is fine) with code coverage of `tools/**/*.ps1`, and uploads the coverage. SonarCloud analyses the PowerShell files itself. Its analysis starts in `dotnet.yml` (`sonarscanner begin`) and ends in `sonarcloud.yml`, which waits for both; see the comments in the workflows.
 
+The **Pull request** workflow (`linked-issue.yml`) checks that a pull request is linked to an issue; see [CONTRIBUTING.md](CONTRIBUTING.md#commits-and-pull-requests).
+
 ### Keeping dependencies up to date
 
 Every dependency has a fixed version, so a build only changes with a commit. [Dependabot](.github/dependabot.yml) checks weekly and opens one pull request per group for the minor and patch updates, and a separate one for each major update.
