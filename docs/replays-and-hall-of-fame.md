@@ -123,9 +123,21 @@ The Hall of Fame (HOF) lists the best replays per tank. It lives in the `HallOfF
 1. [PlayerName](link to the replay) `2345 dmg`
 ```
 
-A tier message holds at most 15 tanks; when a tier has more, the bot adds a second message for it. A tier without replays says `Nog geen replays aan deze tier toegevoegd.`. When a tier message is missing, the bot creates it and moves the lower tiers down. The bot reads the latest 100 messages of the channel.
+A tier message holds at most 15 tanks and 6,000 characters; when a tier has more, the bot adds another message for it (see [When a message is full](#when-a-message-is-full)). A tier without replays says `Nog geen replays aan deze tier toegevoegd.`. When a tier message is missing, the bot creates it and moves the lower tiers down, from the bottom up, so a failure halfway loses nothing. The bot reads the latest 100 messages of the channel.
 
 Older tier messages have the tier as a number emoji in the title (`Tier :nine:`). The bot still reads those, so nothing has to be migrated: such a message gets the Roman numeral the next time the bot changes it.
+
+### When a message is full
+
+[Discord refuses a message](https://docs.discord.com/developers/resources/message#embed-object-embed-limits) with more than 6,000 characters in its title, description, field names and field values together. The links to the replays count in full. The bot checks the length before it changes a message:
+
+- **A new tank** goes to the first message of the tier with room for it, and otherwise to a new message below them.
+- **A tank that gets longer**, by a new score, a longer player name (`nlbe renameplayerhof`) or a longer tank name (`nlbe updatehof`), can make its message too long. Then the last tanks of that message move to another message of the tier, or to a new one.
+- **Older scores** have a link of about 163 characters, because WotInspector added details of the battle to it. The bot leaves those details out when it reads a score, so the link becomes about 80 characters the next time the message changes. A backup keeps the links as they were, and `nlbe restorehof` puts them back like that.
+
+The bot adds a tank to its new message before it removes it from the old one, so no score is lost when a step fails. The tank can be in both messages then. `nlbe hof` and `nlbe hofplayer` count its scores once, and the next new score in the tier removes the double tank. When creating a message fails halfway, a lower tier can have the same tanks in two messages; the next new score in that tier empties one of them.
+
+The log has the tier, the length and the limit when tanks move, when a message is almost full (from 5,400 characters; both `Information`), and when Discord refuses a change (`Error`, so it reaches Bot Test).
 
 ### When a replay gets a position
 
@@ -209,6 +221,8 @@ Both change the tier messages without confirmation, after saving a [backup](#upd
 |---|---|---|
 | `removeplayerhof` | `**<name> werd verwijderd uit tier <Roman numeral>**` | `**Persoon met `<name>` als naam komt niet voor in de HOF.**` |
 | `renameplayerhof` | `**<old name> werd veranderd naar <new name> in tier <Roman numeral>**` | `**Persoon met `<old name>` als naam komt niet voor in de HOF.**` |
+
+When a message of a tier could not be changed, the bot answers for that tier `**Tier <Roman numeral> kon niet (helemaal) aangepast worden, dus <name> kan daar nog in staan.** Zie het log en voer het commando later nog eens uit.` and puts ❌ on the command. The other tiers are still changed, and running the command again does the rest.
 
 After removing a player, the places in that tank move up (the remaining entries are numbered again). A tier message that loses its last entry keeps its title. Use `renameplayerhof` when a player changed their in-game name, so their positions stay together. The commands answer `**Hall Of Fame kanaal kon niet gevonden worden!**` when the `HallOfFame` channel is missing. Like every edit of a tier message, they only work on messages that this bot posted (see [Replacing the bot application](#replacing-the-bot-application)).
 

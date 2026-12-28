@@ -24,15 +24,15 @@ internal interface IHallOfFameService
 	/// Removes the entries of a player from every tier, after saving a backup. The name is case-sensitive.
 	/// </summary>
 	/// <exception cref="Models.HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
-	/// <returns>The tier of every changed message; empty when the player has no entries.</returns>
-	public Task<List<int>> RemovePlayer(IDiscordChannel hallOfFameChannel, string playerName);
+	/// <returns>The tiers that were changed, and those that could not be.</returns>
+	public Task<HofPlayerChange> RemovePlayer(IDiscordChannel hallOfFameChannel, string playerName);
 
 	/// <summary>
 	/// Renames a player in every tier, after saving a backup. The name is case-sensitive.
 	/// </summary>
 	/// <exception cref="Models.HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
-	/// <returns>The tier of every changed message; empty when the player has no entries.</returns>
-	public Task<List<int>> RenamePlayer(IDiscordChannel hallOfFameChannel, string oldName, string newName);
+	/// <returns>The tiers that were changed, and those that could not be.</returns>
+	public Task<HofPlayerChange> RenamePlayer(IDiscordChannel hallOfFameChannel, string oldName, string newName);
 
 	/// <summary>
 	/// Gives every tank in the Hall of Fame that is listed under one of its other names (<c>Object 140</c>) its current name
