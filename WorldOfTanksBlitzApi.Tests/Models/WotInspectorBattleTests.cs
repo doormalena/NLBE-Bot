@@ -24,7 +24,10 @@ public class WotInspectorBattleTests
 	public void DetailsUrl_LeavesOutTheQuery_WhenReadFromWotInspector(string url, string expected)
 	{
 		// Act.
-		WotInspectorBattle battle = JsonSerializer.Deserialize<WotInspectorBattle>(JsonSerializer.Serialize(new { details_url = url }))!;
+		WotInspectorBattle battle = JsonSerializer.Deserialize<WotInspectorBattle>(JsonSerializer.Serialize(new
+		{
+			details_url = url
+		}))!;
 
 		// Assert.
 		Assert.AreEqual(expected, battle.DetailsUrl);

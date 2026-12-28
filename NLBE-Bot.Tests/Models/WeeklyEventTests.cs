@@ -170,7 +170,11 @@ public class WeeklyEventTests
 	public void Constructor_ReadsTheEvent_WhenPostedInTheFormatBeforeTheTop10()
 	{
 		// Arrange.
-		DiscordEmbedBuilder builder = new() { Title = "Leo", Description = "Van maandag 8 december 14:00 tot maandag 15 december 14:00.\nSpeel met deze tank, stuur je replays in en pak de topscores! De winnaar mag de tank van volgende week kiezen. \uD83C\uDFC6" };
+		DiscordEmbedBuilder builder = new()
+		{
+			Title = "Leo",
+			Description = "Van maandag 8 december 14:00 tot maandag 15 december 14:00.\nSpeel met deze tank, stuur je replays in en pak de topscores! De winnaar mag de tank van volgende week kiezen. \uD83C\uDFC6"
+		};
 		builder.AddField("Meeste damage:", "[Player1](https://replay/1) `2345` damage");
 		builder.AddField("Meeste XP:", "Nog geen topscore. Pak jij hem? \uD83D\uDCAA");
 		builder.AddField("Meeste credits:", "[Player2](https://replay/2) `9000` credits");
@@ -299,7 +303,11 @@ public class WeeklyEventTests
 	public void Constructor_ReadsAllRecords_WhenPostedUnderTwoHeadings()
 	{
 		// Arrange.
-		DiscordEmbedBuilder builder = new() { Title = "Leo", Description = "Van maandag 21 december 13:00 tot maandag 28 december 13:00." };
+		DiscordEmbedBuilder builder = new()
+		{
+			Title = "Leo",
+			Description = "Van maandag 21 december 13:00 tot maandag 28 december 13:00."
+		};
 		builder.AddField("\uD83C\uDF96\uFE0F Records (voor de eer)", "XP: [Player1](https://replay/1) `1344`");
 		builder.AddField("\uD83C\uDF96\uFE0F Records (vervolg)", "Assist: [Player2](https://replay/2) `386`");
 
@@ -315,7 +323,11 @@ public class WeeklyEventTests
 	public void Constructor_ShortensTheReplayLinks_WhenPostedInTheFormatBeforeTheTop10()
 	{
 		// Arrange: a running event of the version before the top 10, with a score in every category.
-		DiscordEmbedBuilder builder = new() { Title = "AMX 50 B", Description = "Van maandag 21 december 13:00 tot maandag 28 december 13:00." };
+		DiscordEmbedBuilder builder = new()
+		{
+			Title = "AMX 50 B",
+			Description = "Van maandag 21 december 13:00 tot maandag 28 december 13:00."
+		};
 
 		foreach (WeeklyEventType type in Enum.GetValues<WeeklyEventType>())
 		{
@@ -361,7 +373,11 @@ public class WeeklyEventTests
 	public void UpdateTopDamage_ReplacesTheScoreWithoutATag_WhenTheEventStartedBeforeTheTagsWereShown()
 	{
 		// Arrange: a message of the version before the clan tags.
-		DiscordEmbedBuilder builder = new() { Title = "Leo", Description = "Van maandag 21 december 13:00 tot maandag 28 december 13:00." };
+		DiscordEmbedBuilder builder = new()
+		{
+			Title = "Leo",
+			Description = "Van maandag 21 december 13:00 tot maandag 28 december 13:00."
+		};
 		builder.AddField("\uD83C\uDFC6 Top 10 meeste damage", "1. [Player1](https://replay/1) `2000` damage\n2. [Player2](https://replay/2) `1500` damage");
 		builder.AddField("\uD83C\uDF96\uFE0F Records (voor de eer)", "XP: [Player2](https://replay/2) `900`");
 		WeeklyEvent read = new(MessageOf(new DiscordEmbedWrapper(builder.Build())));

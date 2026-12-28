@@ -588,7 +588,16 @@ public class WeeklyEventServiceTests
 		_weeklyEventChannelMock!.GetMessagesAsync(1).Returns([message]);
 		_vehiclesRepositoryMock!.GetByIdAsync(5).Returns(new WotbVehicle() { TankId = 5, Name = "Tiger I" });
 		DateTime start = WeeklyEvent.LastWeeklyReset(message.CreationTimestamp.UtcDateTime);
-		WotInspectorBattle battle = new() { Id = "battle", PlayerName = "Winner", DetailsUrl = "https://replay", VehicleDescr = 5, DamageMade = 2500, RoomType = 1, BattleStartTime = start.AddHours(1) };
+		WotInspectorBattle battle = new()
+		{
+			Id = "battle",
+			PlayerName = "Winner",
+			DetailsUrl = "https://replay",
+			VehicleDescr = 5,
+			DamageMade = 2500,
+			RoomType = 1,
+			BattleStartTime = start.AddHours(1)
+		};
 
 		// Act.
 		await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
@@ -1039,7 +1048,16 @@ public class WeeklyEventServiceTests
 		_weeklyEventChannelMock!.GetMessagesAsync(1).Returns([message]);
 		await _service!.ReadWeeklyEvent(_guildMock!);
 		_vehiclesRepositoryMock!.GetByIdAsync(5).Returns(new WotbVehicle() { TankId = 5, Name = "Tiger I" });
-		WotInspectorBattle battle = new() { Id = "battle", PlayerName = "Winner", DetailsUrl = "https://replay", VehicleDescr = 5, DamageMade = 2500, RoomType = 1, BattleStartTime = _service.WeeklyEvent!.StartDate.AddHours(1) };
+		WotInspectorBattle battle = new()
+		{
+			Id = "battle",
+			PlayerName = "Winner",
+			DetailsUrl = "https://replay",
+			VehicleDescr = 5,
+			DamageMade = 2500,
+			RoomType = 1,
+			BattleStartTime = _service.WeeklyEvent!.StartDate.AddHours(1)
+		};
 
 		// Act.
 		await _service.GetStringForWeeklyEvent(_guildMock!, battle);

@@ -23,7 +23,10 @@ public class ProgramTests
 	public void CreateDiscordConfiguration_ReconnectsIndefinitely()
 	{
 		// Arrange.
-		BotOptions options = new() { DiscordToken = "dummy-token" };
+		BotOptions options = new()
+		{
+			DiscordToken = "dummy-token"
+		};
 		ILoggerFactory loggerFactory = Substitute.For<ILoggerFactory>();
 
 		// Act.

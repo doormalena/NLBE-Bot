@@ -174,7 +174,10 @@ internal sealed class FakeHallOfFameChannel
 
 			RefuseWhenTooLong(embed);
 			int index = IndexOf(id);
-			_messages[index] = _messages[index] with { Embed = AsStoredByDiscord(embed) };
+			_messages[index] = _messages[index] with
+			{
+				Embed = AsStoredByDiscord(embed)
+			};
 		});
 	}
 

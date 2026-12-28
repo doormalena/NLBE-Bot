@@ -57,7 +57,14 @@ public class HallOfFameLimitTests
 		IHofBackupStore backupStoreMock = Substitute.For<IHofBackupStore>();
 		backupStoreMock.SaveAsync(Arg.Any<HofBackup>()).Returns(true);
 
-		BotOptions options = new() { BotUserId = BotUserId, ChannelIds = new() { HallOfFame = HallOfFameChannelId } };
+		BotOptions options = new()
+		{
+			BotUserId = BotUserId,
+			ChannelIds = new()
+			{
+				HallOfFame = HallOfFameChannelId
+			}
+		};
 		_service = new HallOfFameService(_loggerMock, Options.Create(options), new DiscordMessageUtils(discordClientMock), messageServiceMock,
 										 Substitute.For<IReplayService>(), _vehiclesRepositoryMock, backupStoreMock);
 	}
@@ -512,7 +519,10 @@ public class HallOfFameLimitTests
 		}
 
 		int missing = length - TierText.Format(tier).Length - fields.Sum(field => field.Name.Length + field.Value.Length);
-		DiscordEmbedBuilder builder = new() { Title = TierText.Format(tier) };
+		DiscordEmbedBuilder builder = new()
+		{
+			Title = TierText.Format(tier)
+		};
 
 		for (int i = 0; i < fields.Count; i++)
 		{
@@ -527,7 +537,10 @@ public class HallOfFameLimitTests
 
 	private static DiscordEmbedWrapper CreateEmbed(int tier, params (string Tank, (string Player, int Replay, int Damage)[] Entries)[] tanks)
 	{
-		DiscordEmbedBuilder builder = new() { Title = TierText.Format(tier) };
+		DiscordEmbedBuilder builder = new()
+		{
+			Title = TierText.Format(tier)
+		};
 
 		foreach ((string tank, (string Player, int Replay, int Damage)[] entries) in tanks)
 		{

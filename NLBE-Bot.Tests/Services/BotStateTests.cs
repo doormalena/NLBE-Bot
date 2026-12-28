@@ -380,7 +380,12 @@ public class BotStateTests
 	{
 		// Arrange.
 		BotState state = new(_loggerMock, autoSave: false);
-		NicknameProblem problem = new() { Since = new DateTime(2026, 12, 18), Days = 3, LastCounted = new DateTime(2026, 12, 20) };
+		NicknameProblem problem = new()
+		{
+			Since = new DateTime(2026, 12, 18),
+			Days = 3,
+			LastCounted = new DateTime(2026, 12, 20)
+		};
 
 		// Act.
 		state.SetNicknameProblem(1, problem);
