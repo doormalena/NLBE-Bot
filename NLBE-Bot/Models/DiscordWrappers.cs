@@ -496,7 +496,10 @@ internal class DiscordGuildWrapper(DiscordGuild guild) : IDiscordGuild
 		return [.. members.Select(m => (IDiscordMember) new DiscordMemberWrapper(m))];
 	}
 
-	public Task<IDiscordMember?> GetMemberAsync(ulong userId) => GetMemberOrNullAsync(id => _guild.GetMemberAsync(id), userId);
+	public Task<IDiscordMember?> GetMemberAsync(ulong userId)
+	{
+		return GetMemberOrNullAsync(id => _guild.GetMemberAsync(id), userId);
+	}
 
 	/// <summary>
 	/// Gets a member, or null when the user is not a member of the server: DSharpPlus throws <see cref="NotFoundException"/> (404)

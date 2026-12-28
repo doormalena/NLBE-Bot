@@ -367,7 +367,7 @@ internal class WeeklyEventService(IUserService userService,
 
 	private async Task<HashSet<string>> GetRecentTanksAsync(IDiscordChannel weeklyEventChannel)
 	{
-		HashSet<string> recentTanks = new(StringComparer.OrdinalIgnoreCase);
+		HashSet<string> recentTanks = [with(StringComparer.OrdinalIgnoreCase)];
 
 		try
 		{

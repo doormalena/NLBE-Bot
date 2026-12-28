@@ -140,8 +140,8 @@ internal class WeeklyEvent
 		WeeklyEventItem? current = TopDamage.Find(item => string.Equals(item.Player, player, StringComparison.OrdinalIgnoreCase));
 
 		if (damage <= 0 ||
-			current != null && damage <= current.Value ||
-			current == null && TopDamage.Count >= TopSize && damage <= TopDamage[^1].Value)
+			(current != null && damage <= current.Value) ||
+			(current == null && TopDamage.Count >= TopSize && damage <= TopDamage[^1].Value))
 		{
 			return null;
 		}

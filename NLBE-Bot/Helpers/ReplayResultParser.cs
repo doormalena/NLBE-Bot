@@ -84,7 +84,7 @@ internal static class ReplayResultParser
 
 	private static Dictionary<string, string> ReadValues(string description)
 	{
-		Dictionary<string, string> values = new(StringComparer.Ordinal);
+		Dictionary<string, string> values = [with(StringComparer.Ordinal)];
 
 		foreach (string line in description.Split('\n'))
 		{

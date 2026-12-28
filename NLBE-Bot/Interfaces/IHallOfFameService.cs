@@ -17,20 +17,20 @@ internal interface IHallOfFameService
 	/// <summary>
 	/// Removes all entries, after saving a backup: resets the tier messages, creates the missing ones and deletes the extra ones.
 	/// </summary>
-	/// <exception cref="Models.HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
+	/// <exception cref="HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
 	public Task<bool> CreateOrCleanHOFMessages(IDiscordChannel HOFchannel);
 
 	/// <summary>
 	/// Removes the entries of a player from every tier, after saving a backup. The name is case-sensitive.
 	/// </summary>
-	/// <exception cref="Models.HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
+	/// <exception cref="HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
 	/// <returns>The tier of every changed message; empty when the player has no entries.</returns>
 	public Task<List<int>> RemovePlayer(IDiscordChannel hallOfFameChannel, string playerName);
 
 	/// <summary>
 	/// Renames a player in every tier, after saving a backup. The name is case-sensitive.
 	/// </summary>
-	/// <exception cref="Models.HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
+	/// <exception cref="HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
 	/// <returns>The tier of every changed message; empty when the player has no entries.</returns>
 	public Task<List<int>> RenamePlayer(IDiscordChannel hallOfFameChannel, string oldName, string newName);
 
@@ -38,7 +38,7 @@ internal interface IHallOfFameService
 	/// Gives every tank in the Hall of Fame that is listed under one of its other names (<c>Object 140</c>) its current name
 	/// (<c>Obj. 140</c>), and every tier message the current title (<c>Tier X</c>). Saves a backup first.
 	/// </summary>
-	/// <exception cref="Models.HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
+	/// <exception cref="HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
 	/// <param name="preview">When <c>true</c>, only works out what would change.</param>
 	public Task<HofUpdateResult> UpdateTanksAndTitles(IDiscordGuild guild, bool preview = false);
 
@@ -52,13 +52,13 @@ internal interface IHallOfFameService
 	/// <summary>
 	/// Saves a backup, unless the newest one is the same as the Hall of Fame.
 	/// </summary>
-	/// <exception cref="Models.HofBackupFailedException">The backup could not be saved.</exception>
+	/// <exception cref="HofBackupFailedException">The backup could not be saved.</exception>
 	public Task BackUpWhenChanged(IDiscordGuild guild);
 
 	/// <summary>
 	/// Puts the tier messages back as they are in the backup, after saving a backup of how they are now.
 	/// </summary>
-	/// <exception cref="Models.HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
+	/// <exception cref="HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
 	public Task<HofBackupResult> RestoreBackup(IDiscordGuild guild, HofBackup backup);
 
 	public Task<List<Tuple<string, List<TankHof>>>> GetTankHofsPerPlayer(IDiscordGuild guild);
@@ -67,7 +67,7 @@ internal interface IHallOfFameService
 	/// Reposts the Hall of Fame tier messages as this bot when another bot posted any of them, and deletes the old ones.
 	/// Saves a backup first, also when there is nothing to repost, for <see cref="RestoreMissingEntries"/> that follows it.
 	/// </summary>
-	/// <exception cref="Models.HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
+	/// <exception cref="HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
 	/// <returns>The number of reposted messages, 0 when there was nothing to migrate, or null when the channel is missing.</returns>
 	public Task<int?> MigrateHOFMessages(IDiscordGuild guild);
 

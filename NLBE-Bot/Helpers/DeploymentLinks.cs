@@ -85,8 +85,8 @@ internal sealed partial class DeploymentLinks
 
 	private bool IsUpgrade()
 	{
-		return System.Version.TryParse(_status.PreviousVersion, out System.Version? previous)
-			&& System.Version.TryParse(_status.Version, out System.Version? version)
+		return System.Version.TryParse(_status.PreviousVersion, out Version? previous)
+			&& System.Version.TryParse(_status.Version, out Version? version)
 			&& version > previous;
 	}
 
