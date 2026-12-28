@@ -1,0 +1,67 @@
+# Runs the .NET and the PowerShell tests on Windows, where the bot and the scripts run in production, so the tests that only
+# work there run too. Called by ci.yml; the SonarCloud analysis, the coverage and PSScriptAnalyzer stay in the Ubuntu
+# workflows (dotnet.yml, powershell.yml and sonarcloud.yml).
+
+name: Windows
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+
+jobs:
+  dotnet:
+    name: ".NET tests"
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: "Install .NET"
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 11.0.x
+
+    - name: "Restore dependencies"
+      # Fails when a packages.lock.json is out of date.
+      run: dotnet restore --locked-mode
+
+    - name: "Build"
+      run: dotnet build --no-restore
+
+    - name: "Test"
+      # A test that runs longer than 5 minutes is treated as hung: the run fails and a dump is written.
+      run: dotnet test --no-build --blame-hang-timeout 5m
+
+    - name: "Upload hang dumps"
+      if: failure()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: hang-dumps-windows
+        path: "**/TestResults/**/*.dmp"
+        if-no-files-found: ignore
+
+  powershell:
+    name: "PowerShell tests"
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: "Install Pester"
+      # The version is in tools.Tests/requirements.psd1.
+      shell: pwsh
+      run: |
+        Set-PSRepository PSGallery -InstallationPolicy Trusted
+        $version = (Import-PowerShellDataFile tools.Tests/requirements.psd1).Pester
+        Install-Module Pester -RequiredVersion $version -Scope CurrentUser -Force -SkipPublisherCheck
+
+    - name: "Test"
+      shell: pwsh
+      run: |
+        Import-Module Pester -RequiredVersion (Import-PowerShellDataFile tools.Tests/requirements.psd1).Pester
+        $config = New-PesterConfiguration
+        $config.Run.Path = 'tools.Tests'
+        $config.Run.Throw = $true
+        $config.Output.Verbosity = 'Detailed'
+        Invoke-Pester -Configuration $config

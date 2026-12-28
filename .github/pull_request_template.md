@@ -31,4 +31,4 @@
 -
 
 Fixes #
-<!-- Or "Related to #...", with how it is related. -->
+<!-- Required: the number of the issue. Or "Related to #...", with how it is related. Deliberately no issue? See CONTRIBUTING.md. -->
