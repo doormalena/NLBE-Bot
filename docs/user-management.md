@@ -173,6 +173,8 @@ Rules acceptance doesn't change a nickname that has a clan tag. Registration has
 
 When a member's roles or nickname change, the bot makes the clan tag in the nickname match the member's clan role (`Nlbe` or `Nlbe2`). The usual cases are a deputy giving or taking the clan role, and a member editing their own nickname.
 
+When the bot takes an NLBE tag out of the nickname of a member without the clan role, it sets the tag of their real clan right away and explains the change; see [Removed clan tag](#removed-clan-tag).
+
 Discord raises `GuildMemberUpdated` for any change to a member: roles, nickname, avatar or timeout. It raises it again after the bot changes the nickname. By then the nickname already matches, so the second event changes nothing. `e.Member` is the member after the update, so its roles are the new roles.
 
 ```mermaid
@@ -183,11 +185,17 @@ flowchart TD
     update --> clanRole{"Has the Nlbe or<br/>Nlbe2 role?"}
     clanRole -->|yes| setTag["'[ROLE] PlayerName'<br/>(also when the tag is missing,<br/>different or misses a bracket)"]
     clanRole -->|no| nlbeTag{"Tag is<br/>NLBE or NLBE2?"}
-    nlbeTag -->|yes| emptyTag["'[] PlayerName'"]
+    nlbeTag -->|yes| lookup{"UserService.GetExpectedNicknameAsync:<br/>player found?"}
+    lookup -->|yes| realTag["'[TAG] PlayerName', the clan in the game<br/>('[] PlayerName' without a clan,<br/>or in an NLBE clan)"]
+    lookup -->|"no, or the lookup fails<br/>(Warning)"| emptyTag["'[] PlayerName'"]
     nlbeTag -->|no| same["Unchanged<br/>(trailing spaces removed)"]
-    setTag & emptyTag & same --> diff{"Name changed?"}
+    setTag & same --> diff{"Name changed?"}
     diff -->|no| done2(["Nothing to do (Debug)"])
     diff -->|yes| change(["UserService.ChangeMemberNickname<br/>(Information log)"])
+    realTag & emptyTag --> remove["UserService.ChangeMemberNickname"]
+    remove -->|"failed or not allowed"| done3(["Error log only"])
+    remove -->|changed| dm["Private message to the member"]
+    dm --> report(["Bot Test: embed Clantag verwijderd<br/>(a warning when the private message failed)"])
 ```
 
 | Skipped when | Why |
@@ -196,7 +204,23 @@ flowchart TD
 | The member has no roles | They never finished registration. |
 | The member has no server nickname | Discord shows their own Discord name, which the bot doesn't tag. The daily nickname check reports it. |
 
-Examples, for a member with the `Nlbe2` role (role name `NLBE2`): `Player`, `[] Player`, `[NLBE] Player`, `[NLBE2]Player`, `[NLBE2 Player` and `NLBE2] Player` all become `[NLBE2] Player`. Without a clan role, `[NLBE] Player` becomes `[] Player`, and `[TAG] Player` stays as it is.
+Examples, for a member with the `Nlbe2` role (role name `NLBE2`): `Player`, `[] Player`, `[NLBE] Player`, `[NLBE2]Player`, `[NLBE2 Player` and `NLBE2] Player` all become `[NLBE2] Player`. Without a clan role, `[TAG] Player` stays as it is, and `[NLBE] Player` becomes:
+
+| In the game | Nickname |
+|---|---|
+| In clan `TAG` | `[TAG] Player` |
+| In no clan | `[] Player` |
+| In an NLBE clan, but without the clan role on Discord | `[] Player` |
+| Player not found, or the WoTB API fails | `[] Player`; the daily nickname check looks again |
+
+### Removed clan tag
+
+Only members with the clan role may show an NLBE tag. When the bot takes the tag out of a nickname, it tells why:
+
+- **The member** gets a private message: which tag was removed, that the rules in #regels ask for `[CLAN-NAAM] WOTB-NAAM` with the real clan (or `[] WOTB-NAAM`), that the NLBE tag is only for members with the clan role, what the nickname is now, and, when they do belong to the clan, to ask a moderator to add them to the clan in the game and give them the clan role.
+- **The moderators** get the embed "Clantag verwijderd" in Bot Test, with the old and the new nickname. It is blue when the member got the private message, and orange (⚠️) when it could not be sent, for example because the member blocks private messages: explain it to them yourself.
+
+The wording is neutral, because a member whose clan role a moderator takes away gets the same message. Other corrections (another tag for a member with a clan role, a missing bracket, trailing spaces) are only logged. When the nickname cannot be changed, nothing is sent or posted; the error log says why. A second update of the same member that comes in during the removal is skipped, so the change is explained once.
 
 ## Leave
 
@@ -245,6 +269,7 @@ The check posts one embed per category in Bot Test (`ChannelIds:BotTest`), inste
 | Bijnamen zonder WoTB-speler, privébericht niet verstuurd | Orange, ⚠️ | Lid · Bijnaam · Dag · laatst online · lid sinds | As above, but the private message could not be sent; ask them yourself. |
 | Voorstel: leden verwijderen | Orange, ⚠️ | Lid · Bijnaam · Dag · laatst online · lid sinds | The nickname has matched no WoTB player for `DaysBeforeRemovalProposal` or more checks in a row; repeated every day. |
 | Registratie niet afgerond | Orange, ⚠️ | Lid · Lid sinds · Dagen | [Catching up](#catching-up-after-downtime) found members who waited too long (footer "Inhaalcontrole"). |
+| Clantag verwijderd | Blue, or orange (⚠️) when the private message could not be sent | Lid · Oude bijnaam · Nieuwe bijnaam | Not from the daily check: the bot [removed an NLBE tag](#removed-clan-tag) of a member without the clan role, right after the change (footer "Clantagcontrole"). |
 
 Discord shows at most three inline fields side by side and 1024 characters in a field, so a table has three columns, user text in a cell is cut at 40 characters, and a long table continues in a next embed with "(vervolg)" in its title; a row is never split. `Helpers/MemberReport` builds these embeds.
 
@@ -393,7 +418,7 @@ Notes:
 | `NLBEBot:ChannelIds:Rules` | Join (mention), rules acceptance |
 | `NLBEBot:ChannelIds:General` | Rules acceptance (welcome message) |
 | `NLBEBot:ChannelIds:OldMembers` | Leave (embed) |
-| `NLBEBot:ChannelIds:BotTest` | Join (members the bot cannot remove, with a mention of the `DiscordAdmin` role), daily nickname check (report), catching up (members who waited too long) |
+| `NLBEBot:ChannelIds:BotTest` | Join (members the bot cannot remove, with a mention of the `DiscordAdmin` role), member updated (removed clan tag), daily nickname check (report), catching up (members who waited too long) |
 | `NLBEBot:RoleIds:Noob` | Join, member updated (skip), leave (cleanup) |
 | `NLBEBot:RoleIds:MustReadRules` | Join, rules acceptance |
 | `NLBEBot:RoleIds:Members` | Rules acceptance, daily nickname check |

@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
+using NLBE_Bot.Jobs;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using System;
@@ -50,6 +51,11 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	/// The members whose registration is running, by member ID.
 	/// </summary>
 	private readonly ConcurrentDictionary<ulong, byte> _registrationsInProgress = new();
+
+	/// <summary>
+	/// The members whose NLBE clan tag is being removed, by member ID, so two updates in a row are explained once.
+	/// </summary>
+	private readonly ConcurrentDictionary<ulong, byte> _clanTagRemovalsInProgress = new();
 
 	public override void Register(IDiscordClient client, IBotState botState)
 	{
@@ -345,18 +351,21 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	}
 
 	/// <summary>
-	/// Sends a private message that the registration does not depend on. Members can block private messages from server members,
-	/// so a failure is logged and the registration continues.
+	/// Sends a private message that nothing else depends on. Members can block private messages from server members, so a failure
+	/// is logged and the caller continues.
 	/// </summary>
-	private async Task TrySendPrivateMessageAsync(IDiscordMember member, string message)
+	/// <returns>Whether the message was sent.</returns>
+	private async Task<bool> TrySendPrivateMessageAsync(IDiscordMember member, string message)
 	{
 		try
 		{
 			await member.SendMessageAsync(message);
+			return true;
 		}
 		catch (Exception ex)
 		{
-			_logger.LogWarning(ex, "Could not send a private message to {Username} (they may block private messages from server members); the registration continues without it.", member.Username);
+			_logger.LogWarning(ex, "Could not send a private message to {Username} (they may block private messages from server members); continuing without it.", member.Username);
+			return false;
 		}
 	}
 
@@ -402,15 +411,15 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			if (!string.IsNullOrEmpty(editedName) && !editedName.Equals(member.DisplayName, StringComparison.Ordinal))
 			{
 				_logger.LogInformation("Nickname {Nickname} of {Username} does not follow the server rules; correcting it.", member.DisplayName, member.Username);
+				string? removedClanTag = GetRemovedNlbeClanTag(member.DisplayName, editedName);
 
-				try
+				if (removedClanTag != null)
 				{
-					await _userService.ChangeMemberNickname(member, editedName);
+					await RemoveNlbeClanTagAsync(guild, member, removedClanTag, editedName);
 				}
-				catch (UnauthorizedAccessException ex)
+				else
 				{
-					// Members ranked above the bot, and the server owner, can't be renamed by the bot.
-					_logger.LogError(ex, "Not allowed to change the nickname of {Username} to {Nickname}: their role is above the bot's role or they own the server.", member.Username, editedName);
+					await TryChangeNicknameAsync(member, editedName);
 				}
 			}
 			else
@@ -418,6 +427,138 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 				_logger.LogDebug("Nickname {Nickname} of {Username} already follows the server rules; nothing to change.", member.DisplayName, member.Username);
 			}
 		}, userId: member.Id, username: member.Username);
+	}
+
+	/// <summary>
+	/// Changes the nickname; a member the bot is not allowed to rename is logged for a moderator.
+	/// </summary>
+	/// <returns>Whether the nickname was changed.</returns>
+	private async Task<bool> TryChangeNicknameAsync(IDiscordMember member, string nickname)
+	{
+		try
+		{
+			return await _userService.ChangeMemberNickname(member, nickname);
+		}
+		catch (UnauthorizedAccessException ex)
+		{
+			// Members ranked above the bot, and the server owner, can't be renamed by the bot.
+			_logger.LogError(ex, "Not allowed to change the nickname of {Username} to {Nickname}: their role is above the bot's role or they own the server.", member.Username, nickname);
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// The NLBE clan tag that the correction takes out of the nickname, or <c>null</c> when it takes none out (for example when it
+	/// replaces one NLBE tag by the other for a member with that clan role).
+	/// </summary>
+	private static string? GetRemovedNlbeClanTag(string nickname, string correctedNickname)
+	{
+		string? oldTag = UserService.SplitClanTag(nickname).ClanTag;
+		string? newTag = UserService.SplitClanTag(correctedNickname).ClanTag;
+		return IsNlbeClanTag(oldTag) && !IsNlbeClanTag(newTag) ? oldTag : null;
+	}
+
+	private static bool IsNlbeClanTag(string? clanTag)
+	{
+		return clanTag != null && UserService.NlbeClanTags.Contains(clanTag);
+	}
+
+	/// <summary>
+	/// Replaces an NLBE clan tag of a member without the clan role by the tag of their clan in the game, and explains it to the
+	/// member (private message) and the moderators (Bot Test). The same goes for a member whose clan role was taken away.
+	/// </summary>
+	/// <param name="nicknameWithoutTag">The nickname to use when the clan in the game is not known.</param>
+	private async Task RemoveNlbeClanTagAsync(IDiscordGuild guild, IDiscordMember member, string removedClanTag, string nicknameWithoutTag)
+	{
+		if (!_clanTagRemovalsInProgress.TryAdd(member.Id, 0))
+		{
+			// Another update of the member (such as a second role change) came in before the nickname was changed.
+			_logger.LogDebug("The clan tag of {Username} is already being removed.", member.Username);
+			return;
+		}
+
+		try
+		{
+			// Read before the change: the member shows the new nickname after it.
+			string oldNickname = member.DisplayName;
+			string newNickname = await GetNicknameWithRealClanTagAsync(member, nicknameWithoutTag);
+
+			if (!await TryChangeNicknameAsync(member, newNickname))
+			{
+				return; // The reason was logged.
+			}
+
+			bool explained = await TrySendPrivateMessageAsync(member, CreateClanTagRemovedMessage(guild, removedClanTag, newNickname));
+			_logger.LogInformation("Removed clan tag {ClanTag} from the nickname of {Username}, who does not have the clan role; private message sent: {PrivateMessageSent}.", removedClanTag, member.Username, explained);
+			await ReportRemovedClanTagAsync(guild, member, oldNickname, newNickname, explained);
+		}
+		finally
+		{
+			_clanTagRemovalsInProgress.TryRemove(member.Id, out _);
+		}
+	}
+
+	/// <summary>
+	/// The nickname with the tag of the member's clan in the game, as the daily nickname check sets it, or
+	/// <paramref name="nicknameWithoutTag"/> when the player is not found or the lookup fails.
+	/// </summary>
+	private async Task<string> GetNicknameWithRealClanTagAsync(IDiscordMember member, string nicknameWithoutTag)
+	{
+		string playerName = UserService.SplitClanTag(nicknameWithoutTag).PlayerName;
+
+		try
+		{
+			string? expectedNickname = playerName.Length == 0 ? null : await _userService.GetExpectedNicknameAsync(playerName);
+
+			if (expectedNickname != null)
+			{
+				return _userService.ApplyClanRole(member, expectedNickname);
+			}
+
+			_logger.LogInformation("No WoTB player named {PlayerName}; the nickname of {Username} is set without a clan tag.", playerName, member.Username);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not look up the clan of WoTB player {PlayerName}; the nickname of {Username} is set without a clan tag.", playerName, member.Username);
+		}
+
+		return nicknameWithoutTag;
+	}
+
+	private static string CreateClanTagRemovedMessage(IDiscordGuild guild, string removedClanTag, string newNickname)
+	{
+		string botName = guild.CurrentMember?.DisplayName ?? VerifyServerNicknamesJob.DefaultBotName;
+		return $"Hallo {InGameName.Format(InGameName.FromDisplayName(newNickname))},\n\n" +
+			$"De bot heeft de clantag **[{removedClanTag}]** uit je bijnaam gehaald. Volgens de regels is je bijnaam **\\[CLAN-NAAM\\] WOTB-NAAM**, met de clan waar je in zit, of **\\[\\] WOTB-NAAM** als je niet in een clan zit. " +
+			$"De tag [{removedClanTag}] is alleen voor leden met de clanrol, en die heb je op dit moment niet. " +
+			$"Je bijnaam is nu **{InGameName.Format(newNickname)}**.\n\n" +
+			"Hoor je bij deze clan? Vraag dan een moderator om je in het spel aan de clan toe te voegen en je de clanrol op Discord te geven. Daarna zet de bot de tag er vanzelf bij. Zo niet, dan hoef je niets te doen.\n" +
+			$"Voor meer informatie, zie het #regels kanaal.\n\n- {botName}";
+	}
+
+	/// <summary>
+	/// Tells the moderators in Bot Test why the nickname changed; a warning when they have to explain it to the member themselves.
+	/// </summary>
+	private async Task ReportRemovedClanTagAsync(IDiscordGuild guild, IDiscordMember member, string oldNickname, string newNickname, bool explained)
+	{
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel))
+		{
+			return;
+		}
+
+		string explanation = explained
+			? "Het lid kreeg een privébericht met uitleg."
+			: "Het privébericht met uitleg kon niet verstuurd worden; leg het zelf uit.";
+		MemberReport report = new("Clantag verwijderd",
+			"Dit lid had een NLBE-clantag in de bijnaam, maar niet de clanrol. De bot heeft de tag verwijderd: volgens de regels toont een bijnaam de clan waar iemand in zit. " +
+			$"{explanation} Hoort het lid wel bij de clan? Voeg de speler dan in het spel toe aan de clan en geef de clanrol op Discord.",
+			["Lid", "Oude bijnaam", "Nieuwe bijnaam"])
+		{
+			Severity = explained ? MessageSeverity.Information : MessageSeverity.Warning,
+			Footer = $"Clantagcontrole · {_timeProvider.GetLocalNow():dd-MM-yyyy HH:mm}"
+		};
+		report.AddRow(member.Mention, MemberReport.Text(oldNickname), MemberReport.Text(newNickname));
+		await report.PostAsync(_messageService, botTestChannel);
 	}
 
 	internal async Task HandleMemberRemoved(IDiscordGuild guild, IDiscordMember member)

@@ -167,6 +167,10 @@ Once the member has a role other than Noob (or has left), the bot forgets them a
 
 The daily nickname check asks a member whose nickname matches no WoTB player by private message, and reports them in Bot Test with the day count, when they were last online and since when they are a member (for example `3/5 · 18-12-2026 · 12-03-2024`). From `NLBEBot:NicknameCheck:DaysBeforeRemovalProposal` checks in a row on (default 5), the bot no longer sends a private message, and the report "Voorstel: leden verwijderen" proposes to remove them every day, until the nickname matches again. Remove the member, or fix the nickname by hand. "Laatst online" needs the Presence intent; see [Nicknames without a WoTB player](user-management.md#nicknames-without-a-wotb-player).
 
+### Removed clan tags
+
+The rules in #regels ask for a nickname with the clan a member is really in. The bot therefore only accepts the tag `[NLBE]` or `[NLBE2]` with the matching clan role; the rules do not mention that role. When a member without that role puts the tag in their nickname, or loses the role, the bot replaces it by the tag of their clan in the game, explains it to them by private message, and posts "Clantag verwijderd" in Bot Test with the old and the new nickname. A blue message needs no action. An orange one means that the private message could not be sent: explain it to the member yourself. If the member does belong to the clan, add the player to the clan in the game (if they are not in it yet) and give them the clan role; the bot then puts the tag back. With only the role, the daily check reports "Clanrol wijkt af". See [Removed clan tag](user-management.md#removed-clan-tag).
+
 ### Colours of the messages
 
 Every message the bot posts in a channel is an embed whose colour says what it means:
