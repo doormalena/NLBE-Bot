@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 using NLBE_Bot.Services;
 using NSubstitute;
 using System;
-using System.Threading;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Interfaces;
 

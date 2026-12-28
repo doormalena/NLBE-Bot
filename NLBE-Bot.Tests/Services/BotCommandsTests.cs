@@ -609,7 +609,7 @@ public class BotCommandsTests
 		await _commands!.HandleTagTeams(_ctxMock!);
 
 		// Assert.
-		await _channelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await _channelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default!, default!);
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", expectedMessage, mentionsMissing ? MessageSeverity.Error : MessageSeverity.Warning);
 	}
 
@@ -1535,10 +1535,13 @@ public class BotCommandsTests
 		_hallOfFameServiceMock!.MigrateHOFMessages(_guildMock!).ThrowsAsync(new InvalidOperationException("boom"));
 
 		// Act.
-		Func<Task> act = () => _commands!.HandleMigrateHof(_ctxMock!);
+		Task Act()
+		{
+			return _commands!.HandleMigrateHof(_ctxMock!);
+		}
 
 		// Assert.
-		await Assert.ThrowsExactlyAsync<InvalidOperationException>(act);
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(Act);
 		await _hallOfFameServiceMock!.DidNotReceive().RestoreMissingEntries(_guildMock!, false);
 	}
 
@@ -2829,7 +2832,7 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("Teams", NlbeRoleId);
-		_tournamentServiceMock!.ReadTeams(_channelMock!, _memberMock!, "TestGuild", Arg.Any<string[]>()).Returns(new List<Tier>());
+		_tournamentServiceMock!.ReadTeams(_channelMock!, _memberMock!, "TestGuild", Arg.Any<string[]>()).Returns([]);
 
 		// Act.
 		await _commands!.HandleTeams(_ctxMock!);

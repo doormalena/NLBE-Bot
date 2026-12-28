@@ -2,7 +2,6 @@ namespace NLBE_Bot.Tests.EventHandlers;
 
 using DSharpPlus;
 using DSharpPlus.AsyncEvents;
-using DSharpPlus.Entities;
 using DSharpPlus.EventArgs;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -954,7 +953,7 @@ public class GuildMemberEventHandlerTests
 
 		// Assert.
 		await _userServiceMock.Received(1).ChangeMemberNickname(member, "[] TestPlayer");
-		await member.ReceivedWithAnyArgs(1).SendMessageAsync(default(string)!);
+		await member.ReceivedWithAnyArgs(1).SendMessageAsync(default!);
 		Assert.AreEqual(MemberReport.Text("[] TestPlayer"), GetClanTagReport(botTestChannel).Fields[2].Value);
 		_loggerMock!.Received(1).Log(
 			lookupFails ? LogLevel.Warning : LogLevel.Information,
@@ -1042,7 +1041,7 @@ public class GuildMemberEventHandlerTests
 		// Arrange.
 		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel _) = ArrangeClanTagMember("[NLBE] TestPlayer");
 		UnauthorizedAccessException exception = new();
-		_userServiceMock!.ChangeMemberNickname(member, Arg.Any<string>()).Returns<bool>(_ => notAllowed ? throw exception : false);
+		_userServiceMock!.ChangeMemberNickname(member, Arg.Any<string>()).Returns(_ => notAllowed ? throw exception : false);
 
 		// Act.
 		await _handler!.HandleMemberUpdated(guild, member, "[NLBE] TestPlayer");
@@ -1071,7 +1070,7 @@ public class GuildMemberEventHandlerTests
 
 		// Assert.
 		await _userServiceMock.ReceivedWithAnyArgs(1).ChangeMemberNickname(default!, default!);
-		await member.ReceivedWithAnyArgs(1).SendMessageAsync(default(string)!);
+		await member.ReceivedWithAnyArgs(1).SendMessageAsync(default!);
 		_ = GetClanTagReport(botTestChannel); // Exactly one.
 	}
 
@@ -1091,7 +1090,7 @@ public class GuildMemberEventHandlerTests
 
 		// Assert.
 		await _userServiceMock.ReceivedWithAnyArgs(1).ChangeMemberNickname(default!, default!);
-		await member.ReceivedWithAnyArgs(1).SendMessageAsync(default(string)!);
+		await member.ReceivedWithAnyArgs(1).SendMessageAsync(default!);
 		_ = GetClanTagReport(botTestChannel); // Exactly one.
 	}
 
@@ -1143,7 +1142,7 @@ public class GuildMemberEventHandlerTests
 
 	private async Task AssertNothingExplained(IDiscordMember member)
 	{
-		await member.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!);
+		await member.DidNotReceiveWithAnyArgs().SendMessageAsync(default!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().CreateEmbed(default!, default!);
 	}
 
@@ -1574,7 +1573,7 @@ public class GuildMemberEventHandlerTests
 
 		// Assert.
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().AskQuestion(default!, default!, default!, default, default);
-		await welcomeChannel.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await welcomeChannel.DidNotReceiveWithAnyArgs().SendMessageAsync(default!, default!);
 		_botStateMock.DidNotReceiveWithAnyArgs().SetWaitingForModerator(default, default);
 	}
 

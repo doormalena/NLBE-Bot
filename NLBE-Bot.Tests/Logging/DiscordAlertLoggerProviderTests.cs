@@ -248,8 +248,8 @@ public class DiscordAlertLoggerProviderTests
 		ILogger logger = _provider.CreateLogger("NLBE_Bot.Jobs.VerifyServerNicknamesJob");
 
 		// Act.
-		using (scopes.Push(new System.Collections.Generic.Dictionary<string, object> { [LoggingScopes.EventKey] = "Outer", [LoggingScopes.CorrelationIdKey] = "11111111" }))
-		using (scopes.Push(new System.Collections.Generic.Dictionary<string, object> { [LoggingScopes.EventKey] = "Job:VerifyServerNicknames", [LoggingScopes.CorrelationIdKey] = "22222222" }))
+		using (scopes.Push(new Dictionary<string, object> { [LoggingScopes.EventKey] = "Outer", [LoggingScopes.CorrelationIdKey] = "11111111" }))
+		using (scopes.Push(new Dictionary<string, object> { [LoggingScopes.EventKey] = "Job:VerifyServerNicknames", [LoggingScopes.CorrelationIdKey] = "22222222" }))
 		{
 			logger.LogError("Job failed.");
 		}

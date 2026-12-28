@@ -2,11 +2,10 @@ namespace NLBE_Bot.Tests.EventHandlers;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using NLBE_Bot.Helpers;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.EventHandlers;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
-using NLBE_Bot.Jobs;
 using NLBE_Bot.Services;
 using NSubstitute;
 using System;

@@ -1,6 +1,5 @@
 namespace NLBE_Bot.Tests.Services;
 
-using DSharpPlus.Exceptions;
 using DSharpPlus.Net.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
