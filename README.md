@@ -309,7 +309,9 @@ Invoke-Pester -Path tools.Tests -Output Detailed
 Invoke-ScriptAnalyzer -Path . -Recurse -Settings PSScriptAnalyzerSettings.psd1
 ```
 
-The **CI** workflow (`ci.yml`) runs three reusable workflows: `dotnet.yml` (build and test) and `powershell.yml` side by side, then `sonarcloud.yml`. `powershell.yml` installs the same modules, runs `Invoke-ScriptAnalyzer` (an error fails the build, warnings do not) and every `*.Tests.ps1` under `tools.Tests/` (none is fine) with code coverage of `tools/**/*.ps1`, and uploads the coverage. SonarCloud analyses the PowerShell files itself. Its analysis starts in `dotnet.yml` (`sonarscanner begin`) and ends in `sonarcloud.yml`, which waits for both; see the comments in the workflows.
+The **CI** workflow (`ci.yml`) runs four reusable workflows: `dotnet.yml` (build and test), `powershell.yml` and `windows.yml` side by side, then `sonarcloud.yml`. `powershell.yml` installs the same modules, runs `Invoke-ScriptAnalyzer` (an error fails the build, warnings do not) and every `*.Tests.ps1` under `tools.Tests/` (none is fine) with code coverage of `tools/**/*.ps1`, and uploads the coverage. SonarCloud analyses the PowerShell files itself. Its analysis starts in `dotnet.yml` (`sonarscanner begin`) and ends in `sonarcloud.yml`, which waits for `dotnet.yml` and `powershell.yml`; see the comments in the workflows. `windows.yml` runs the .NET and Pester tests again on Windows, where the bot runs, so the tests that need Windows run too; it reports nothing to SonarCloud.
+
+The **Pull request** workflow (`linked-issue.yml`) checks that a pull request is linked to an issue; see [CONTRIBUTING.md](CONTRIBUTING.md#commits-and-pull-requests).
 
 ### Keeping dependencies up to date
 

@@ -1,6 +1,6 @@
 # Continuous integration for every push to main and every pull request: builds and tests the .NET solution and the
-# PowerShell scripts side by side, then reports both to SonarCloud. Each part is a reusable workflow; the parts share
-# their artifacts because they run in this one workflow run.
+# PowerShell scripts side by side, on Ubuntu and again on Windows, then reports the Ubuntu results to SonarCloud. Each
+# part is a reusable workflow; the parts share their artifacts because they run in this one workflow run.
 
 name: CI
 permissions:
@@ -20,6 +20,9 @@ jobs:
 
   powershell:
     uses: ./.github/workflows/powershell.yml
+
+  windows:
+    uses: ./.github/workflows/windows.yml
 
   sonarcloud:
     needs: [dotnet, powershell]
