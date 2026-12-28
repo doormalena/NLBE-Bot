@@ -18,7 +18,8 @@
 	 4. The right to query, start and stop the one service (-ServiceName), by adding an entry for the account to the
 	    service's security descriptor (sc.exe sdset). Not the right to reconfigure, delete or change the permissions of
 	    the service.
-	 5. The scheduled task 'NLBE-Bot deploy': every 5 minutes and at startup, one instance at a time, 30 minutes at most.
+	 5. The right to log on as a batch job, without which Windows never starts the task.
+	 6. The scheduled task 'NLBE-Bot deploy': every 5 minutes and at startup, one instance at a time, 30 minutes at most.
 
 	What it deliberately does NOT do (#33): the account gets no access to the service profile that holds the bot's user
 	secrets (C:\Windows\ServiceProfiles\<service account>), none to the service's registry key, and no administrator or
@@ -99,6 +100,48 @@ function Invoke-ServiceControl {
 	return [pscustomobject]@{ Output = $output; ExitCode = $LASTEXITCODE }
 }
 
+function Add-BatchLogonRight {
+	<# Gives an account "Log on as a batch job" (SeBatchLogonRight), next to the rights and accounts that are there. Windows has no cmdlet or tool that only adds a right. #>
+	param([string] $Sid)
+	$binarySid = [Security.Principal.SecurityIdentifier]::new($Sid)
+	$bytes = [byte[]]::new($binarySid.BinaryLength)
+	$binarySid.GetBinaryForm($bytes, 0)
+	Add-Type -Namespace NlbeDeploy -Name AccountRights -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)]
+struct ObjectAttributes { public int Length; public IntPtr RootDirectory, ObjectName; public uint Attributes; public IntPtr SecurityDescriptor, SecurityQualityOfService; }
+
+[StructLayout(LayoutKind.Sequential)]
+struct UnicodeString { public ushort Length, MaximumLength; [MarshalAs(UnmanagedType.LPWStr)] public string Buffer; }
+
+[DllImport("advapi32.dll")]
+static extern uint LsaOpenPolicy(IntPtr systemName, ref ObjectAttributes attributes, uint access, out IntPtr policy);
+
+[DllImport("advapi32.dll")]
+static extern uint LsaAddAccountRights(IntPtr policy, byte[] sid, UnicodeString[] rights, uint count);
+
+[DllImport("advapi32.dll")]
+static extern int LsaNtStatusToWinError(uint status);
+
+[DllImport("advapi32.dll")]
+static extern uint LsaClose(IntPtr policy);
+
+// Returns the Windows error code, 0 when it succeeded.
+public static int Add(byte[] sid, string right)
+{
+	ObjectAttributes attributes = new ObjectAttributes();
+	IntPtr policy;
+	uint status = LsaOpenPolicy(IntPtr.Zero, ref attributes, 0x810, out policy); // POLICY_CREATE_ACCOUNT | POLICY_LOOKUP_NAMES
+	if (status != 0) { return LsaNtStatusToWinError(status); }
+	UnicodeString name = new UnicodeString { Buffer = right, Length = (ushort)(right.Length * 2), MaximumLength = (ushort)(right.Length * 2 + 2) };
+	status = LsaAddAccountRights(policy, sid, new[] { name }, 1);
+	LsaClose(policy);
+	return LsaNtStatusToWinError(status);
+}
+'@
+	$code = [NlbeDeploy.AccountRights]::Add($bytes, 'SeBatchLogonRight')
+	if ($code -ne 0) { throw "The right to log on as a batch job could not be given: $([ComponentModel.Win32Exception]::new($code).Message)" }
+}
+
 function Test-ServiceEnvironmentValue {
 	param([string] $Name)
 	if (-not $IsWindows) { return $false }
@@ -159,6 +202,16 @@ function Grant-ServiceControl {
 		else {
 			Write-Step "$MachineAccount already may query, start and stop the service."
 		}
+	}
+}
+
+function Grant-BatchLogon {
+	<# Without this right, Windows registers the task but never starts it: it only gives the right by itself when the task is made in the Task Scheduler window. #>
+	[CmdletBinding(SupportsShouldProcess)]
+	param([string] $Sid, [string] $MachineAccount)
+	if ($PSCmdlet.ShouldProcess($MachineAccount, 'Allow the account to log on as a batch job')) {
+		Add-BatchLogonRight -Sid $Sid
+		Write-Step "Allowed $MachineAccount to log on as a batch job."
 	}
 }
 
@@ -244,12 +297,15 @@ function Install-DeployTask {
 	# 4. The service: query, start and stop only.
 	Grant-ServiceControl -Sid $sid -MachineAccount $machineAccount
 
-	# 5. Warn about secrets this account could read.
+	# 5. The task runs as a batch job.
+	Grant-BatchLogon -Sid $sid -MachineAccount $machineAccount
+
+	# 6. Warn about secrets this account could read.
 	if (Test-ServiceEnvironmentValue $ServiceName) {
 		Write-Warning "The registry key of the service still has an Environment value. Any local user, also $AccountName, can read it. Run tools/service/Set-NlbeServiceAccount.ps1 first: it moves the secrets to the service account's user secrets and removes the value (#33)."
 	}
 
-	# 6. The task.
+	# 7. The task.
 	Register-DeployTask -Bin $bin -MachineAccount $machineAccount -AccountSecret $accountSecret
 
 	Write-Step 'Done. Remaining manual steps (see the README): deny interactive and remote log on for the account, check gh is reachable for it, run the updater once by hand with -WhatIf.'

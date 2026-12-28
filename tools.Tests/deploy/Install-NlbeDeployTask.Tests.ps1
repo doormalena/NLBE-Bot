@@ -56,10 +56,47 @@ Describe 'Install-DeployTask' {
 		Mock New-ScheduledTaskSettingsSet { 'settings' }
 		Mock Register-ScheduledTask { $script:Registered = @{ TaskName = $TaskName; User = $User; RunLevel = $RunLevel; Password = $Password } }
 		Mock Invoke-IcaclsTool { $script:IcaclsExit }
+		Mock Add-BatchLogonRight {}
 		Mock Invoke-ServiceControl {
 			$script:ServiceControlCalls.Add($Arguments)
 			if ($Arguments[0] -eq 'sdshow') { return [pscustomobject]@{ Output = @('', $script:CurrentDescriptor, ''); ExitCode = 0 } }
 			[pscustomobject]@{ Output = @('[SC] SetServiceObjectSecurity SUCCESS'); ExitCode = $script:ServiceControlExit }
+		}
+	}
+
+	Context 'the right to log on as a batch job' {
+		It 'gives it to the account before it registers the task, which Windows does not start without it' {
+			# Arrange.
+			$script:RegisteredBefore = $null
+			Mock Add-BatchLogonRight { $script:RegisteredBefore = [bool] $script:Registered }
+
+			# Act.
+			Install-DeployTask
+
+			# Assert.
+			Should -Invoke Add-BatchLogonRight -Times 1 -Exactly -ParameterFilter { $Sid -eq $script:Sid }
+			$script:RegisteredBefore | Should -BeFalse
+			$script:Registered | Should -Not -BeNullOrEmpty
+		}
+
+		It 'does not register the task when it cannot be given' {
+			# Arrange.
+			Mock Add-BatchLogonRight { throw 'Access is denied.' }
+
+			# Act and assert.
+			{ Install-DeployTask } | Should -Throw '*Access is denied*'
+			$script:Registered | Should -BeNullOrEmpty
+		}
+
+		It 'is not given with -WhatIf' {
+			# Arrange.
+			$script:UserExists = $true
+
+			# Act.
+			Install-DeployTask -WhatIf
+
+			# Assert.
+			Should -Invoke Add-BatchLogonRight -Times 0 -Exactly
 		}
 	}
 
@@ -341,6 +378,11 @@ Describe 'the helpers of the installer' {
 	It 'finds no environment value for a service that does not exist' {
 		# Act and assert.
 		Test-ServiceEnvironmentValue 'NoSuchTestService' | Should -BeFalse
+	}
+
+	It 'does not give the batch logon right to something that is not an account' -Skip:(-not $IsWindows) {
+		# Act and assert.
+		{ Add-BatchLogonRight -Sid 'no SID' } | Should -Throw
 	}
 
 	It 'runs icacls' -Skip:(-not $IsWindows) {
