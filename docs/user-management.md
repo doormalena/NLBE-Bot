@@ -204,7 +204,7 @@ flowchart TD
 | The member has no roles | They never finished registration. |
 | The member has no server nickname | Discord shows their own Discord name, which the bot doesn't tag. The daily nickname check reports it. |
 
-Examples, for a member with the `Nlbe2` role (role name `NLBE2`): `Player`, `[] Player`, `[NLBE] Player`, `[NLBE2]Player`, `[NLBE2 Player` and `NLBE2] Player` all become `[NLBE2] Player`. Without a clan role, `[TAG] Player` stays as it is, and `[NLBE] Player` becomes:
+Examples, for a member with the `Nlbe2` role (role name `NLBE2`): `Player`, `[] Player`, `[NLBE] Player`, `[NLBE2]Player`, `[NLBE2 Player` and `NLBE2] Player` all become `[NLBE2] Player`. Without a clan role, `[TAG] Player` stays as it is, and `[NLBE] Player` or `[NLBE2] Player` becomes:
 
 | In the game | Nickname |
 |---|---|
@@ -215,10 +215,10 @@ Examples, for a member with the `Nlbe2` role (role name `NLBE2`): `Player`, `[] 
 
 ### Removed clan tag
 
-Only members with the clan role may show an NLBE tag. When the bot takes the tag out of a nickname, it tells why:
+Only members with the matching clan role may show the tag `[NLBE]` or `[NLBE2]`. When the bot takes one of them out of a nickname, it tells why, and every text names the tag that was really removed:
 
-- **The member** gets a private message: which tag was removed, that the rules in #regels ask for `[CLAN-NAAM] WOTB-NAAM` with the real clan (or `[] WOTB-NAAM`), that the NLBE tag is only for members with the clan role, what the nickname is now, and, when they do belong to the clan, to ask a moderator to add them to the clan in the game and give them the clan role.
-- **The moderators** get the embed "Clantag verwijderd" in Bot Test, with the old and the new nickname. It is blue when the member got the private message, and orange (⚠️) when it could not be sent, for example because the member blocks private messages: explain it to them yourself.
+- **The member** gets a private message: which tag was removed, that the rules in #regels ask for `[CLAN-NAAM] WOTB-NAAM` with the real clan (or `[] WOTB-NAAM`), that this tag is only for members with the clan role, what the nickname is now, and, when they do belong to the clan, to ask a moderator to add them to the clan in the game and give them the clan role.
+- **The moderators** get the embed "Clantag verwijderd" in Bot Test, with the removed tag and the old and the new nickname. It is blue when the member got the private message, and orange (⚠️) when it could not be sent, for example because the member blocks private messages: explain it to them yourself.
 
 The wording is neutral, because a member whose clan role a moderator takes away gets the same message. Other corrections (another tag for a member with a clan role, a missing bracket, trailing spaces) are only logged. When the nickname cannot be changed, nothing is sent or posted; the error log says why. A second update of the same member that comes in during the removal is skipped, so the change is explained once.
 

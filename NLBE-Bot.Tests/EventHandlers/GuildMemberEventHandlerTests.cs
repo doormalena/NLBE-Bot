@@ -911,12 +911,12 @@ public class GuildMemberEventHandlerTests
 			$"De bot heeft de clantag **[{removedTag}]** uit je bijnaam gehaald. Volgens de regels is je bijnaam **\\[CLAN-NAAM\\] WOTB-NAAM**, met de clan waar je in zit, of **\\[\\] WOTB-NAAM** als je niet in een clan zit. " +
 			$"De tag [{removedTag}] is alleen voor leden met de clanrol, en die heb je op dit moment niet. " +
 			"Je bijnaam is nu **\\[\\_TAG\\_\\] Test\\_Player**.\n\n" +
-			"Hoor je bij deze clan? Vraag dan een moderator om je in het spel aan de clan toe te voegen en je de clanrol op Discord te geven. Daarna zet de bot de tag er vanzelf bij. Zo niet, dan hoef je niets te doen.\n" +
-			"Voor meer informatie, zie het #regels kanaal.\n\n- Testbot");
+			$"Hoor je bij **[{removedTag}]**? Vraag dan een moderator om je in het spel aan de clan toe te voegen en je de clanrol op Discord te geven. Daarna zet de bot de tag er vanzelf bij. Zo niet, dan hoef je niets te doen.\n" +
+			"Voor meer informatie, zie het #regels kanaal.");
 		EmbedOptions report = GetClanTagReport(botTestChannel);
 		Assert.AreEqual("Clantag verwijderd (1)", report.Title);
 		Assert.AreEqual(MessageSeverity.Information, report.Severity);
-		Assert.AreEqual("Dit lid had een NLBE-clantag in de bijnaam, maar niet de clanrol. De bot heeft de tag verwijderd: volgens de regels toont een bijnaam de clan waar iemand in zit. " +
+		Assert.AreEqual($"Dit lid had de clantag [{removedTag}] in de bijnaam, maar niet de bijbehorende clanrol. De bot heeft de tag verwijderd: volgens de regels toont een bijnaam de clan waar iemand in zit. " +
 			"Het lid kreeg een privébericht met uitleg. Hoort het lid wel bij de clan? Voeg de speler dan in het spel toe aan de clan en geef de clanrol op Discord.", report.Description);
 		Assert.AreEqual("Clantagcontrole · 14-12-2026 08:00", report.Footer);
 		CollectionAssert.AreEqual(ClanTagReportColumns, report.Fields.Select(field => field.Name).ToArray());
@@ -993,7 +993,7 @@ public class GuildMemberEventHandlerTests
 		// Assert.
 		EmbedOptions report = GetClanTagReport(botTestChannel);
 		Assert.AreEqual(MessageSeverity.Warning, report.Severity);
-		Assert.AreEqual("Dit lid had een NLBE-clantag in de bijnaam, maar niet de clanrol. De bot heeft de tag verwijderd: volgens de regels toont een bijnaam de clan waar iemand in zit. " +
+		Assert.AreEqual("Dit lid had de clantag [NLBE] in de bijnaam, maar niet de bijbehorende clanrol. De bot heeft de tag verwijderd: volgens de regels toont een bijnaam de clan waar iemand in zit. " +
 			"Het privébericht met uitleg kon niet verstuurd worden; leg het zelf uit. Hoort het lid wel bij de clan? Voeg de speler dan in het spel toe aan de clan en geef de clanrol op Discord.", report.Description);
 		_loggerMock!.Received(1).Log(
 			LogLevel.Warning,
@@ -1126,12 +1126,9 @@ public class GuildMemberEventHandlerTests
 			return true;
 		});
 
-		IDiscordMember bot = Substitute.For<IDiscordMember>();
-		bot.DisplayName.Returns("Testbot");
 		IDiscordChannel botTestChannel = Substitute.For<IDiscordChannel>();
 		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
 		guild.Id.Returns(_options.Value.ServerId);
-		guild.CurrentMember.Returns(bot);
 		guild.GetChannel(BotTestChannelId).Returns(botTestChannel);
 		_handler!.Register(_discordClientMock!, Substitute.For<IBotState>());
 		return (guild, member, botTestChannel);
