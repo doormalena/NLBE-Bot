@@ -80,6 +80,29 @@ public class DeploymentStatusReaderTests
 	}
 
 	[TestMethod]
+	[DataRow("", null)]
+	[DataRow(", \"scriptsFingerprint\": null", null)]
+	[DataRow(", \"scriptsFingerprint\": \"abc\"", "abc")]
+	// Not a text: malformed, but the deployment is still reported.
+	[DataRow(", \"scriptsFingerprint\": 12", "")]
+	[DataRow(", \"scriptsFingerprint\": { \"a\": [1, 2] }", "")]
+	public void Read_KeepsTheStatus_WhateverTheFingerprintIs(string json, string? expected)
+	{
+		// Arrange.
+		File.WriteAllText(_file, ValidJson.TrimEnd().TrimEnd('}') + json + "}");
+		DeploymentStatusReader reader = new(_loggerMock!, _file);
+
+		// Act.
+		DeploymentStatus? status = reader.Read();
+
+		// Assert.
+		Assert.IsNotNull(status);
+		Assert.AreEqual("3.8.32", status.Version);
+		Assert.AreEqual(expected, status.ScriptsFingerprint);
+		VerifyNoWarning();
+	}
+
+	[TestMethod]
 	public void Read_ReadsTheFile_WhenTheUpdaterKeepsItOpen()
 	{
 		// Arrange.

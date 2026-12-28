@@ -138,7 +138,7 @@ Describe 'Get-DeployStatus' {
 		$id = [guid]'6f1c2c9e-0b7a-4c55-9a43-2f0c3e1d8b11'
 		$json = ConvertTo-DeployStatusJson (Get-DeployStatus -Outcome 'updated' -PreviousVersion '3.8.31' -Version '3.8.32' -TimeUtc $time -Id $id)
 		$status = $json | ConvertFrom-Json
-		$status.PSObject.Properties.Name | Should -Be @('id', 'outcome', 'previousVersion', 'version', 'timeUtc', 'reason', 'releaseUrl')
+		$status.PSObject.Properties.Name | Should -Be @('id', 'outcome', 'previousVersion', 'version', 'timeUtc', 'reason', 'releaseUrl', 'scriptsFingerprint')
 		$status.id | Should -Be '6f1c2c9e-0b7a-4c55-9a43-2f0c3e1d8b11'
 		$status.outcome | Should -Be 'updated'
 		$status.previousVersion | Should -Be '3.8.31'
@@ -146,7 +146,12 @@ Describe 'Get-DeployStatus' {
 		$status.reason | Should -BeNullOrEmpty
 		$json | Should -Match '"timeUtc": "2026-12-15T19:21:00Z"'
 		$json | Should -Match '"reason": null'
+		$json | Should -Match '"scriptsFingerprint": null'
 		$status.releaseUrl | Should -Be 'https://github.com/doormalena/NLBE-Bot/releases/tag/v3.8.32'
+	}
+
+	It 'has the fingerprint of the scripts when it is known' {
+		(Get-DeployStatus -Outcome 'updated' -PreviousVersion '3.8.31' -Version '3.8.32' -ScriptsFingerprint 'abc').scriptsFingerprint | Should -Be 'abc'
 	}
 
 	It 'gives a new id each time' {
@@ -176,6 +181,38 @@ Describe 'Get-DeployStatus' {
 		Get-Content $path -Raw | Should -Be 'two'
 		Test-Path "$path.tmp" | Should -BeFalse
 		[IO.File]::ReadAllBytes($path)[0] | Should -Not -Be 0xEF # No byte order mark.
+	}
+}
+
+Describe 'Get-ScriptsFingerprint' {
+	BeforeEach {
+		# The same example as in DeployScriptsCheckTests.cs: the bot must calculate the same value.
+		$script:expected = 'be34b42e7865667c36070dadddb2a885098333d72555744c89b6bd25636069c8'
+		$script:scripts = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+		New-Item -ItemType Directory $script:scripts | Out-Null
+		[IO.File]::WriteAllText((Join-Path $script:scripts 'Deploy-NlbeBot.ps1'), "first`n")
+		[IO.File]::WriteAllText((Join-Path $script:scripts 'NlbeDeploy.Functions.ps1'), "second`r`n")
+	}
+
+	It 'calculates the value the bot calculates for the same files' {
+		Get-ScriptsFingerprint $script:scripts | Should -BeExactly $script:expected
+	}
+
+	It 'only looks at the scripts the updater runs' {
+		[IO.File]::WriteAllText((Join-Path $script:scripts 'Install-NlbeDeployTask.ps1'), 'other')
+		Get-ScriptsFingerprint $script:scripts | Should -BeExactly $script:expected
+	}
+
+	It 'changes when only a line ending changes' {
+		[IO.File]::WriteAllText((Join-Path $script:scripts 'NlbeDeploy.Functions.ps1'), "second`n")
+		$fingerprint = Get-ScriptsFingerprint $script:scripts
+		$fingerprint | Should -MatchExactly '^[0-9a-f]{64}$'
+		$fingerprint | Should -Not -Be $script:expected
+	}
+
+	It 'fails when a script is missing' {
+		Remove-Item (Join-Path $script:scripts 'NlbeDeploy.Functions.ps1')
+		{ Get-ScriptsFingerprint $script:scripts } | Should -Throw '*NlbeDeploy.Functions.ps1*'
 	}
 }
 
@@ -252,6 +289,12 @@ Describe 'Test-PackageEntry' {
 		Test-PackageEntry $script:complete | Should -BeNullOrEmpty
 	}
 
+	It 'accepts a package with the deployment scripts and the entries of their folders' {
+		$scripts = @(Get-ChildItem (Join-Path $PSScriptRoot '../../tools/deploy') -Filter *.ps1 | ForEach-Object { "tools/deploy/$($_.Name)" })
+		$scripts.Count | Should -BeGreaterOrEqual 4
+		Test-PackageEntry ($script:complete + 'tools/' + 'tools/deploy/' + $scripts) | Should -BeNullOrEmpty
+	}
+
 	It 'reports each missing required file' {
 		$problems = Test-PackageEntry ($script:complete | Where-Object { $_ -notin 'NLBE-Bot.dll', 'appsettings.json' })
 		$problems | Should -Contain 'Missing file: NLBE-Bot.dll'
@@ -270,6 +313,12 @@ Describe 'Get-ReplacementPlan' {
 		$plan = Get-ReplacementPlan -PackageFiles 'NLBE-Bot.dll', 'new.dll', 'sub/a.dll' -InstalledFiles 'NLBE-Bot.dll', 'stale.dll', 'sub\a.dll', 'sub\old.dll'
 		$plan.Copy | Should -Be @('NLBE-Bot.dll', 'new.dll', 'sub\a.dll')
 		$plan.Remove | Should -Be @('stale.dll', 'sub\old.dll')
+	}
+
+	It 'copies the deployment scripts of the package, and removes them for a version without them' {
+		$scripts = 'tools\deploy\Deploy-NlbeBot.ps1', 'tools\deploy\NlbeDeploy.Functions.ps1'
+		(Get-ReplacementPlan -PackageFiles (@('NLBE-Bot.dll') + $scripts) -InstalledFiles 'NLBE-Bot.dll').Copy | Should -Be (@('NLBE-Bot.dll') + $scripts)
+		(Get-ReplacementPlan -PackageFiles 'NLBE-Bot.dll' -InstalledFiles (@('NLBE-Bot.dll') + $scripts)).Remove | Should -Be $scripts
 	}
 
 	It 'never touches botstate.json, deploy-status.json, blitzkit-tanks.pb, the Hall of Fame backups or the logs folder' {

@@ -1,5 +1,6 @@
 namespace NLBE_Bot.Models;
 
+using NLBE_Bot.Helpers;
 using System;
 using System.Text.Json.Serialization;
 
@@ -68,5 +69,26 @@ internal sealed class DeploymentStatus
 	public string? ReleaseUrl
 	{
 		get; set;
+	}
+
+	/// <summary>
+	/// The fingerprint of the deployment scripts that ran (64 lowercase hexadecimal characters); <c>null</c> when the updater is
+	/// too old to record it, or could not calculate it. Not validated here: a wrong value must not stop the report.
+	/// </summary>
+	[JsonPropertyName("scriptsFingerprint")]
+	[JsonConverter(typeof(TolerantStringConverter))]
+	public string? ScriptsFingerprint
+	{
+		get; set;
+	}
+
+	/// <summary>
+	/// Whether the version of the release is higher than the one that was running before.
+	/// </summary>
+	public bool IsUpgrade()
+	{
+		return System.Version.TryParse(PreviousVersion, out System.Version? previous)
+			&& System.Version.TryParse(Version, out System.Version? version)
+			&& version > previous;
 	}
 }

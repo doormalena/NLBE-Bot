@@ -193,6 +193,12 @@ public static class Program
 					string statusFile = Path.Combine(hostContext.HostingEnvironment.ContentRootPath, "deploy-status.json");
 					return new DeploymentStatusReader(provider.GetRequiredService<ILogger<DeploymentStatusReader>>(), statusFile);
 				});
+				services.AddSingleton<IDeployScriptsCheck>(provider =>
+				{
+					// The scripts of the release package, only to compare them: never run them from here (see the README).
+					string scriptsFolder = Path.Combine(hostContext.HostingEnvironment.ContentRootPath, "tools", "deploy");
+					return new DeployScriptsCheck(provider.GetRequiredService<ILogger<DeployScriptsCheck>>(), scriptsFolder);
+				});
 				services.AddSingleton<IDiscordMessageUtils, DiscordMessageUtils>();
 				services.AddHttpClient<IPublicIpAddress, PublicIpAddress>();
 				services.AddHttpClient<IAttachmentService, AttachmentService>();

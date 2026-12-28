@@ -248,6 +248,34 @@ public class BotStateTests
 	}
 
 	[TestMethod]
+	public async Task PendingScriptsWarningDeploymentId_IsKept_AfterARestart()
+	{
+		// Arrange.
+		string folder = Directory.CreateTempSubdirectory("botstate-").FullName;
+
+		try
+		{
+			string file = Path.Combine(folder, "botstate.json");
+			BotState state = new(_loggerMock, file, autoSave: false)
+			{
+				PendingScriptsWarningDeploymentId = "id-1"
+			};
+			await state.SaveAsync();
+			BotState restarted = new(_loggerMock, file, autoSave: false);
+
+			// Act.
+			await restarted.LoadAsync();
+
+			// Assert.
+			Assert.AreEqual("id-1", restarted.PendingScriptsWarningDeploymentId);
+		}
+		finally
+		{
+			Directory.Delete(folder, recursive: true);
+		}
+	}
+
+	[TestMethod]
 	public void SetWaitingForModerator_AddsAndRemovesTheMemberOnce()
 	{
 		// Arrange.

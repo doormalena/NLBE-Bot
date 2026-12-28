@@ -41,6 +41,15 @@ internal interface IBotState
 	}
 
 	/// <summary>
+	/// The ID of the deployment for which the warning about outdated deployment scripts still has to be posted in Bot Test;
+	/// <c>null</c> when there is none. Set when the deployment is reported, so the warning also survives a restart.
+	/// </summary>
+	public string? PendingScriptsWarningDeploymentId
+	{
+		get; set;
+	}
+
+	/// <summary>
 	/// When the mastery replays channel was last checked for uploads the bot missed; <c>null</c> before the first check.
 	/// </summary>
 	public DateTimeOffset? LastMissedUploadsCheck
