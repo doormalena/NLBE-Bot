@@ -40,7 +40,10 @@ public class TankCardTests
 	public void ApplyTo_LeavesTheDescriptionAlone_WhenWithoutDetails()
 	{
 		// Arrange.
-		DiscordEmbedBuilder builder = new() { Description = "Description" };
+		DiscordEmbedBuilder builder = new()
+		{
+			Description = "Description"
+		};
 
 		// Act.
 		new TankCard("Tiger I", string.Empty, string.Empty, "Germany").ApplyTo(builder, withDetails: false);

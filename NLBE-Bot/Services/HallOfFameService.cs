@@ -863,7 +863,10 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return new HofBackupResult { Problem = HofUpdateProblem.ForeignMessages };
 		}
 
-		HofBackupResult result = new() { Backup = backup };
+		HofBackupResult result = new()
+		{
+			Backup = backup
+		};
 		List<Func<Task>> changes = [];
 
 		// By position and not by ID: a new tier message moves the content of the others, and nlbe migratehof posts them again.

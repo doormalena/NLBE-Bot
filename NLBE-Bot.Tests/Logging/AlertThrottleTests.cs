@@ -19,7 +19,10 @@ public class AlertThrottleTests
 
 		// Act.
 		bool first = throttle.ShouldPost(alert, Start);
-		bool second = throttle.ShouldPost(alert with { Message = "other values" }, Start.AddMinutes(5));
+		bool second = throttle.ShouldPost(alert with
+		{
+			Message = "other values"
+		}, Start.AddMinutes(5));
 		bool third = throttle.ShouldPost(alert, Start.AddMinutes(16));
 
 		// Assert.

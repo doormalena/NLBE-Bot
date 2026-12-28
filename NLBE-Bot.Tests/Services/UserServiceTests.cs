@@ -106,7 +106,10 @@ public class UserServiceTests
 			Nickname = "Player"
 		};
 		_accountsRepositoryMock!.SearchByNameAsync(SearchType.Exact, "player", 1).Returns([account]);
-		WotbAccountClanInfo? clanInfo = clanTag == null ? null : new() { Clan = new WotbClanInfo { Tag = clanTag } };
+		WotbAccountClanInfo? clanInfo = clanTag == null ? null : new()
+		{
+			Clan = new WotbClanInfo { Tag = clanTag }
+		};
 		_clansRepositoryMock!.GetAccountClanInfoAsync(account.AccountId).Returns(clanInfo);
 
 		// Act.
@@ -432,7 +435,19 @@ public class UserServiceTests
 		{
 			AccountId = 1,
 			Nickname = "Player",
-			Statistics = new() { All = new() { Battles = battles, Wins = wins, DamageDealt = damage }, Rating = new() { Battles = 0 } }
+			Statistics = new()
+			{
+				All = new()
+				{
+					Battles = battles,
+					Wins = wins,
+					DamageDealt = damage
+				},
+				Rating = new()
+				{
+					Battles = 0
+				}
+			}
 		};
 		EmbedOptions? embed = null;
 		await _messageServiceMock!.CreateEmbed(_channelMock!, Arg.Do<EmbedOptions>(o => embed = o));
@@ -968,7 +983,20 @@ public class UserServiceTests
 			new WotbAccountListItem { AccountId = 2, Nickname = "TestTwo" }
 		]);
 		_messageServiceMock!.WaitForReply(_channelMock!, user, Arg.Any<string>(), Arg.Is<IReadOnlyList<string>>(names => names.Count == 2)).Returns(1);
-		WotbAccountInfo chosen = new() { AccountId = 2, Nickname = "TestTwo", Statistics = new() { All = new() { Battles = 10, Wins = 6, DamageDealt = 12000 } } };
+		WotbAccountInfo chosen = new()
+		{
+			AccountId = 2,
+			Nickname = "TestTwo",
+			Statistics = new()
+			{
+				All = new()
+				{
+					Battles = 10,
+					Wins = 6,
+					DamageDealt = 12000
+				}
+			}
+		};
 		_accountsRepositoryMock.GetByIdAsync(2).Returns(chosen);
 
 		// Act.

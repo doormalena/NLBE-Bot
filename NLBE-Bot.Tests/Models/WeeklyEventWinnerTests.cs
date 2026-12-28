@@ -12,7 +12,10 @@ public class WeeklyEventWinnerTests
 		DateTime value = new(2024, 5, 6, 14, 0, 0, DateTimeKind.Utc);
 
 		// Act.
-		WeeklyEventWinner winner = new() { LastEventDate = value };
+		WeeklyEventWinner winner = new()
+		{
+			LastEventDate = value
+		};
 
 		// Assert.
 		Assert.AreEqual(value, winner.LastEventDate);
@@ -26,7 +29,10 @@ public class WeeklyEventWinnerTests
 		DateTime saved = new(2024, 5, 6, 14, 0, 0, DateTimeKind.Unspecified);
 
 		// Act.
-		WeeklyEventWinner winner = new() { LastEventDate = saved };
+		WeeklyEventWinner winner = new()
+		{
+			LastEventDate = saved
+		};
 
 		// Assert.
 		Assert.AreEqual(DateTimeKind.Utc, winner.LastEventDate.Kind);
@@ -40,7 +46,10 @@ public class WeeklyEventWinnerTests
 		DateTime local = new(2024, 5, 6, 14, 0, 0, DateTimeKind.Local);
 
 		// Act.
-		WeeklyEventWinner winner = new() { LastEventDate = local };
+		WeeklyEventWinner winner = new()
+		{
+			LastEventDate = local
+		};
 
 		// Assert.
 		Assert.AreEqual(DateTimeKind.Utc, winner.LastEventDate.Kind);

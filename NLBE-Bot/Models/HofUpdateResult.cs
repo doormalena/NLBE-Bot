@@ -25,16 +25,28 @@ internal enum HofUpdateProblem
 /// </summary>
 internal sealed class HofUpdateResult
 {
-	public HofUpdateProblem Problem { get; init; }
+	public HofUpdateProblem Problem
+	{
+		get; init;
+	}
 
 	/// <summary>The messages that were (or would be) edited.</summary>
-	public int Messages { get; set; }
+	public int Messages
+	{
+		get; set;
+	}
 
 	/// <summary>The messages whose title gets the current tier format.</summary>
-	public int Titles { get; set; }
+	public int Titles
+	{
+		get; set;
+	}
 
 	/// <summary>The messages that could not be read or edited; the log says why.</summary>
-	public int Failed { get; set; }
+	public int Failed
+	{
+		get; set;
+	}
 
 	public List<HofTankRename> Renames { get; } = [];
 
@@ -71,18 +83,30 @@ internal sealed record HofTankRename(int Tier, string OldName, string NewName, b
 /// </summary>
 internal sealed class HofBackupResult
 {
-	public HofUpdateProblem Problem { get; init; }
+	public HofUpdateProblem Problem
+	{
+		get; init;
+	}
 
-	public HofBackup? Backup { get; init; }
+	public HofBackup? Backup
+	{
+		get; init;
+	}
 
 	/// <summary>The backups to choose from in the preview, newest first; the first one has number 1.</summary>
 	public IReadOnlyList<HofBackup> RecentBackups { get; set; } = [];
 
 	/// <summary>The messages that were (or would be) edited, posted or deleted.</summary>
-	public int Messages { get; set; }
+	public int Messages
+	{
+		get; set;
+	}
 
 	/// <summary>The messages that could not be changed; the log says why.</summary>
-	public int Failed { get; set; }
+	public int Failed
+	{
+		get; set;
+	}
 
 	/// <summary>Entries that are in the Hall of Fame now, but not in the backup.</summary>
 	public List<TankHof> LostEntries { get; } = [];

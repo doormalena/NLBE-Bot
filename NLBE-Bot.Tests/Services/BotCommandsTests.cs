@@ -2691,8 +2691,14 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("Tournaments", TournamentDirectorsRoleId);
-		WotbTournamentInfo first = new() { Title = "First" };
-		WotbTournamentInfo second = new() { Title = "Second" };
+		WotbTournamentInfo first = new()
+		{
+			Title = "First"
+		};
+		WotbTournamentInfo second = new()
+		{
+			Title = "Second"
+		};
 		_tournamentServiceMock!.InitialiseTournaments(false).Returns(Task.FromResult<List<WotbTournamentInfo>>([first, second]));
 
 		// Act.
@@ -2709,9 +2715,16 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("Tournaments", TournamentDirectorsRoleId);
-		WotbTournamentInfo single = new() { Title = "Single", RegistrationStartAt = new DateTime(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc) };
+		WotbTournamentInfo single = new()
+		{
+			Title = "Single",
+			RegistrationStartAt = new DateTime(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc)
+		};
 		single.Stages.Add(new WotbTournamentStage { MinTier = 8, MaxTier = 8 });
-		WotbTournamentInfo range = new() { Title = "Range" };
+		WotbTournamentInfo range = new()
+		{
+			Title = "Range"
+		};
 		range.Stages.Add(new WotbTournamentStage { MinTier = 6, MaxTier = 7 });
 		range.Stages.Add(new WotbTournamentStage { MinTier = 9, MaxTier = 10 });
 		_tournamentServiceMock!.InitialiseTournaments(false).Returns(Task.FromResult<List<WotbTournamentInfo>>([single, range, new WotbTournamentInfo { Title = "Plain" }]));
@@ -2749,7 +2762,11 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("Teams", NlbeRoleId);
-		Tier tier = new() { TierNummer = "8", Organisator = "Organizer" };
+		Tier tier = new()
+		{
+			TierNummer = "8",
+			Organisator = "Organizer"
+		};
 		tier.AddDeelnemer("Stored name", 1);
 		List<Tier> tiers = [tier];
 		_guildMock!.GetMemberAsync(1).Returns<IDiscordMember?>(_ => throw new InvalidOperationException("Gone"));
@@ -2768,8 +2785,18 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("Teams", NlbeRoleId);
-		Tier tier8 = new() { TierNummer = ":eight:", Index = 8, Organisator = "Organizer" };
-		Tier tier9 = new() { TierNummer = ":nine:", Index = 9, Organisator = "Organizer" };
+		Tier tier8 = new()
+		{
+			TierNummer = ":eight:",
+			Index = 8,
+			Organisator = "Organizer"
+		};
+		Tier tier9 = new()
+		{
+			TierNummer = ":nine:",
+			Index = 9,
+			Organisator = "Organizer"
+		};
 		List<Tuple<ulong, string>> participants = [];
 
 		for (ulong id = 1; id <= 60; id++)
@@ -3004,7 +3031,12 @@ public class BotCommandsTests
 		_options!.Value.RoleIds.DeputyNlbe = 701;
 		SetupRole(701, "<@&701>");
 		_memberMock!.DisplayName.Returns("[TAG] Moderator_1");
-		WotbAccountInfo account = new() { AccountId = 1, Nickname = "Ghost", LastBattleTime = new DateTime(2026, 3, 3, 22, 30, 0, DateTimeKind.Utc) };
+		WotbAccountInfo account = new()
+		{
+			AccountId = 1,
+			Nickname = "Ghost",
+			LastBattleTime = new DateTime(2026, 3, 3, 22, 30, 0, DateTimeKind.Utc)
+		};
 		SetupConfirmedPlayer("Ghost", account, (false, "JA"));
 		_clansRepositoryMock!.GetAccountClanInfoAsync(1).Returns(new WotbAccountClanInfo { AccountId = 1, JoinedAt = new DateTime(2025, 12, 31, 23, 0, 0, DateTimeKind.Utc), Clan = new WotbClanInfo { Tag = "NLBE" } });
 		_blitzstarsServiceMock!.Get90DayBattles(1).Returns(12);

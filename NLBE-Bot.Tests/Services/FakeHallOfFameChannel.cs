@@ -118,7 +118,10 @@ internal sealed class FakeHallOfFameChannel
 		return WriteAsync(() =>
 		{
 			int index = IndexOf(id);
-			_messages[index] = _messages[index] with { Embed = AsStoredByDiscord(embed) };
+			_messages[index] = _messages[index] with
+			{
+				Embed = AsStoredByDiscord(embed)
+			};
 		});
 	}
 

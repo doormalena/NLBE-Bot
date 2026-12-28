@@ -17,7 +17,13 @@ public class HofMigrationTextTests
 	{
 		// Arrange.
 		HofMigrationPreview migration = new(4, foreignMessages);
-		HofRestoreResult restore = new() { Restored = restored, UploadsProcessed = uploadsProcessed, AlreadyPresent = 3, UploadsSkipped = 2 };
+		HofRestoreResult restore = new()
+		{
+			Restored = restored,
+			UploadsProcessed = uploadsProcessed,
+			AlreadyPresent = 3,
+			UploadsSkipped = 2
+		};
 
 		// Act.
 		bool result = HofMigrationText.HasChanges(migration, restore);
@@ -30,7 +36,15 @@ public class HofMigrationTextTests
 	public void Preview_ListsTheEntriesAndUploads_AndAsksForConfirmation()
 	{
 		// Arrange.
-		HofRestoreResult restore = new() { Restored = 1, AlreadyPresent = 2, NotGoodEnough = 3, Failed = 4, UploadsProcessed = 1, UploadsSkipped = 5 };
+		HofRestoreResult restore = new()
+		{
+			Restored = 1,
+			AlreadyPresent = 2,
+			NotGoodEnough = 3,
+			Failed = 4,
+			UploadsProcessed = 1,
+			UploadsSkipped = 5
+		};
 		restore.RestoredEntries.Add(new HofRestoredEntry(new TankHof(ReplayLink, "MARABUNTA_J4F", "T34", 2242, 5), 1));
 		restore.MissedUploads.Add(new HofMissedUpload("Player_One", new DateTimeOffset(2026, 12, 8, 20, 15, 0, TimeSpan.Zero), "battle.wotbreplay"));
 
@@ -64,7 +78,10 @@ public class HofMigrationTextTests
 	public void Preview_CountsTheRest_WhenThereAreMoreThanTenItems()
 	{
 		// Arrange.
-		HofRestoreResult restore = new() { Restored = 12 };
+		HofRestoreResult restore = new()
+		{
+			Restored = 12
+		};
 
 		for (int i = 1; i <= 12; i++)
 		{
@@ -84,7 +101,10 @@ public class HofMigrationTextTests
 	public void Preview_FitsInOneDiscordMessage_AndKeepsTheConfirmation()
 	{
 		// Arrange.
-		HofRestoreResult restore = new() { Restored = 10 };
+		HofRestoreResult restore = new()
+		{
+			Restored = 10
+		};
 
 		for (int i = 1; i <= 10; i++)
 		{
@@ -104,7 +124,15 @@ public class HofMigrationTextTests
 	public void Summary_ReportsAllCounts()
 	{
 		// Arrange.
-		HofRestoreResult restore = new() { Restored = 1, AlreadyPresent = 2, NotGoodEnough = 3, Failed = 4, UploadsProcessed = 5, UploadsSkipped = 6 };
+		HofRestoreResult restore = new()
+		{
+			Restored = 1,
+			AlreadyPresent = 2,
+			NotGoodEnough = 3,
+			Failed = 4,
+			UploadsProcessed = 5,
+			UploadsSkipped = 6
+		};
 
 		// Act.
 		string result = HofMigrationText.Summary(restore);

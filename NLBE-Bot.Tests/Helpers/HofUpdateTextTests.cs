@@ -14,7 +14,12 @@ public class HofUpdateTextTests
 	public void UpdatePreview_ShowsEveryKindOfChange_AndAsksForConfirmation()
 	{
 		// Arrange.
-		HofUpdateResult update = new() { Messages = 3, Titles = 2, Failed = 1 };
+		HofUpdateResult update = new()
+		{
+			Messages = 3,
+			Titles = 2,
+			Failed = 1
+		};
 		update.Renames.Add(new HofTankRename(10, "Object 140", "Obj. 140", IsMerged: true));
 		update.Renames.Add(new HofTankRename(8, "M26 Pershing", "Pershing", IsMerged: false));
 		update.NotRenamed.Add(new HofTankRename(9, "Object 430", "Obj. 430", IsMerged: false));
@@ -40,7 +45,10 @@ public class HofUpdateTextTests
 	public void UpdatePreview_FitsInADiscordMessage_WithManyChanges()
 	{
 		// Arrange.
-		HofUpdateResult update = new() { Messages = 10 };
+		HofUpdateResult update = new()
+		{
+			Messages = 10
+		};
 		update.Renames.AddRange(Enumerable.Range(1, 200).Select(i => new HofTankRename(10, new string('a', 90) + i, new string('b', 90), IsMerged: false)));
 
 		// Act.
@@ -55,7 +63,11 @@ public class HofUpdateTextTests
 	public void RestorePreview_WarnsForTheEntriesThatDisappear()
 	{
 		// Arrange.
-		HofBackupResult restore = new() { Backup = new HofBackup(DateTimeOffset.Now, "nlbe updatehof", []), Messages = 4 };
+		HofBackupResult restore = new()
+		{
+			Backup = new HofBackup(DateTimeOffset.Now, "nlbe updatehof", []),
+			Messages = 4
+		};
 		restore.LostEntries.Add(Entry);
 
 		// Act.
