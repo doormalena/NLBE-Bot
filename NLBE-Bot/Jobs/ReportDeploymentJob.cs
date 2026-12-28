@@ -7,6 +7,7 @@ using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 /// <summary>
@@ -19,6 +20,19 @@ internal class ReportDeploymentJob(IDeploymentStatusReader reader,
 								IBotState botState,
 								ILogger<ReportDeploymentJob> logger) : IReportDeploymentJob
 {
+	/// <summary>
+	/// The reason codes the updater writes, with their text in the message.
+	/// </summary>
+	private static readonly Dictionary<string, string> _dutchReasons = new(StringComparer.Ordinal)
+	{
+		["not-ready"] = "de nieuwe versie startte niet",
+		["attestation-failed"] = "de herkomst van het pakket kon niet worden gecontroleerd",
+		["requirements-not-met"] = "de server voldoet niet aan de eisen van de nieuwe versie",
+		["download-failed"] = "het pakket kon niet worden gedownload",
+		["package-invalid"] = "het pakket is onvolledig of ongeldig",
+		["install-failed"] = "de installatie is mislukt",
+	};
+
 	private readonly IDeploymentStatusReader _reader = reader ?? throw new ArgumentNullException(nameof(reader));
 	private readonly IBotState _botState = botState ?? throw new ArgumentNullException(nameof(botState));
 	private readonly ILogger<ReportDeploymentJob> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -104,38 +118,35 @@ internal class ReportDeploymentJob(IDeploymentStatusReader reader,
 		}
 	}
 
+	/// <summary>
+	/// The text without the symbol of a failure, which <see cref="MessageStyle"/> adds.
+	/// </summary>
 	internal static string BuildMessage(DeploymentStatus status)
 	{
+		DeploymentLinks links = new(status);
+		string previousVersion = links.Version(status.PreviousVersion);
+		string version = links.Version(status.Version);
+
 		return status.Outcome switch
 		{
-			DeploymentStatus.Updated => "\u2705 Bijgewerkt van v" + status.PreviousVersion + " naar v" + status.Version + "." + ReleaseLink(status.ReleaseUrl),
-			DeploymentStatus.RolledBack => "De update naar v" + status.Version + " is mislukt (" + DutchReason(status.Reason) + "). Teruggezet naar v" + status.PreviousVersion + ".",
-			_ => "Update naar v" + status.Version + " niet ge\u00EFnstalleerd: " + DutchReason(status.Reason) + ". v" + status.PreviousVersion + " blijft draaien.",
+			DeploymentStatus.Updated => "\u2705 Bijgewerkt van " + previousVersion + " naar " + version + "." + links.ComparisonLine(),
+			DeploymentStatus.RolledBack => "De update naar " + version + " is mislukt (" + DutchReason(status.Reason) + "). Teruggezet naar " + previousVersion + "." + links.IssueLine(KnownReason(status.Reason)),
+			_ => "Update naar " + version + " niet ge\u00EFnstalleerd: " + DutchReason(status.Reason) + ". " + previousVersion + " blijft draaien.",
 		};
-	}
-
-	/// <summary>
-	/// The link is only shown for an https address, and between angle brackets so Discord does not add a second preview.
-	/// </summary>
-	private static string ReleaseLink(string? url)
-	{
-		return Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && uri.Scheme == Uri.UriSchemeHttps
-			? "\n<" + uri.AbsoluteUri + ">"
-			: string.Empty;
 	}
 
 	internal static string DutchReason(string? reason)
 	{
-		return reason switch
-		{
-			"not-ready" => "de nieuwe versie startte niet",
-			"attestation-failed" => "de herkomst van het pakket kon niet worden gecontroleerd",
-			"requirements-not-met" => "de server voldoet niet aan de eisen van de nieuwe versie",
-			"download-failed" => "het pakket kon niet worden gedownload",
-			"package-invalid" => "het pakket is onvolledig of ongeldig",
-			"install-failed" => "de installatie is mislukt",
-			_ => "onbekende reden",
-		};
+		return reason != null && _dutchReasons.TryGetValue(reason, out string? text) ? text : "onbekende reden";
+	}
+
+	/// <summary>
+	/// The reason code when it is one the updater can write, else <c>null</c>: the reader does not check it, so another value must
+	/// not end up in a public issue.
+	/// </summary>
+	private static string? KnownReason(string? reason)
+	{
+		return reason != null && _dutchReasons.ContainsKey(reason) ? reason : null;
 	}
 
 	/// <summary>
