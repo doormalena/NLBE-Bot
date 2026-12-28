@@ -13,9 +13,12 @@ using System.Threading.Tasks;
 /// <summary>
 /// Reports the outcome of a deployment (<see cref="DeploymentStatus"/>, written by the updater) in the Bot Test channel,
 /// once per deployment: the ID is stored in <see cref="IBotState.LastReportedDeploymentId"/> after the post succeeded, so a
-/// failed post is retried on a later heartbeat and a reported deployment is never reported again, also after a restart.
+/// failed post is retried on a later heartbeat and a reported deployment is never reported again, also after a restart. When the
+/// updater ran older deployment scripts than those of the new version (<see cref="IDeployScriptsCheck"/>), a warning follows; it
+/// has its own ID in <see cref="IBotState.PendingScriptsWarningDeploymentId"/>, so it is retried without repeating the report.
 /// </summary>
 internal class ReportDeploymentJob(IDeploymentStatusReader reader,
+								IDeployScriptsCheck scriptsCheck,
 								IOptions<BotOptions> options,
 								IBotState botState,
 								ILogger<ReportDeploymentJob> logger) : IReportDeploymentJob
@@ -34,6 +37,7 @@ internal class ReportDeploymentJob(IDeploymentStatusReader reader,
 	};
 
 	private readonly IDeploymentStatusReader _reader = reader ?? throw new ArgumentNullException(nameof(reader));
+	private readonly IDeployScriptsCheck _scriptsCheck = scriptsCheck ?? throw new ArgumentNullException(nameof(scriptsCheck));
 	private readonly IBotState _botState = botState ?? throw new ArgumentNullException(nameof(botState));
 	private readonly ILogger<ReportDeploymentJob> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
@@ -51,46 +55,75 @@ internal class ReportDeploymentJob(IDeploymentStatusReader reader,
 	{
 		DeploymentStatus? status = _reader.Read();
 
-		if (status == null || status.Id == _botState.LastReportedDeploymentId)
+		if (status == null || (status.Id != _botState.LastReportedDeploymentId && !await ReportAsync(guild, status)))
 		{
 			return;
 		}
 
-		IDiscordChannel? channel = guild.GetChannel(_options.ChannelIds.BotTest);
-
-		if (channel == null)
+		if (status.Id == _botState.PendingScriptsWarningDeploymentId)
 		{
-			LogFailureOnce(status.Id, null);
-			return;
+			await WarnAboutScriptsAsync(guild, status);
 		}
-
-		MessageSeverity severity = status.Outcome == DeploymentStatus.Updated ? MessageSeverity.Information : MessageSeverity.Error;
-		IDiscordEmbed embed = MessageStyle.CreateEmbed(severity, BuildMessage(status));
-
-		try
-		{
-			await channel.SendMessageAsync(embed);
-		}
-		catch (Exception ex)
-		{
-			LogFailureOnce(status.Id, ex);
-			return;
-		}
-
-		_botState.LastReportedDeploymentId = status.Id;
-		_failureLoggedFor = null;
-		LogOutcome(status);
 	}
 
-	private void LogFailureOnce(string id, Exception? ex)
+	private async Task<bool> ReportAsync(IDiscordGuild guild, DeploymentStatus status)
 	{
-		if (_failureLoggedFor == id)
+		MessageSeverity severity = status.Outcome == DeploymentStatus.Updated ? MessageSeverity.Information : MessageSeverity.Error;
+
+		if (!await PostAsync(guild, status.Id, MessageStyle.CreateEmbed(severity, BuildMessage(status)), "the outcome"))
 		{
-			return;
+			return false;
 		}
 
-		_failureLoggedFor = id;
-		_logger.LogWarning(ex, "Deployment {DeploymentId} not reported yet: the Bot Test channel {ChannelId} is missing or the message could not be posted; it is retried on a later heartbeat.", id, _options.ChannelIds.BotTest);
+		// First the warning, then the reported ID: a crash in between then never loses the warning.
+		_botState.PendingScriptsWarningDeploymentId = _scriptsCheck.AreOutdated(status) ? status.Id : null;
+		_botState.LastReportedDeploymentId = status.Id;
+		LogOutcome(status);
+		return true;
+	}
+
+	/// <summary>
+	/// A message of its own, posted after the report. Only the deployment that was reported by this bot version or a later one can
+	/// have a pending warning, so an update of the bot never warns about a deployment from before it.
+	/// </summary>
+	private async Task WarnAboutScriptsAsync(IDiscordGuild guild, DeploymentStatus status)
+	{
+		if (await PostAsync(guild, status.Id, MessageStyle.CreateEmbed(MessageSeverity.Warning, BuildScriptsWarning(status)), "the warning about the deployment scripts"))
+		{
+			_botState.PendingScriptsWarningDeploymentId = null;
+			_logger.LogInformation("Warned in Bot Test that the deployment scripts of the server are outdated ({DeploymentId}).", status.Id);
+		}
+	}
+
+	/// <summary>
+	/// Posts in Bot Test. A failure is logged once until a post succeeds, because it is retried on every heartbeat.
+	/// </summary>
+	private async Task<bool> PostAsync(IDiscordGuild guild, string id, IDiscordEmbed embed, string subject)
+	{
+		Exception? failure = null;
+		IDiscordChannel? channel = guild.GetChannel(_options.ChannelIds.BotTest);
+
+		if (channel != null)
+		{
+			try
+			{
+				await channel.SendMessageAsync(embed);
+				_failureLoggedFor = null;
+				return true;
+			}
+			catch (Exception ex)
+			{
+				failure = ex;
+			}
+		}
+
+		if (_failureLoggedFor != id)
+		{
+			_failureLoggedFor = id;
+			_logger.LogWarning(failure, "Deployment {DeploymentId} not reported yet ({Subject}): the Bot Test channel {ChannelId} is missing or the message could not be posted; it is retried on a later heartbeat.", id, subject, _options.ChannelIds.BotTest);
+		}
+
+		return false;
 	}
 
 	private void LogOutcome(DeploymentStatus status)
@@ -135,6 +168,15 @@ internal class ReportDeploymentJob(IDeploymentStatusReader reader,
 			DeploymentStatus.RolledBack => "De update naar " + version + " is mislukt (" + DutchReason(status.Reason) + "). Teruggezet naar " + previousVersion + "." + links.IssueLine(KnownReason(status.Reason)),
 			_ => "Update naar " + version + " niet ge\u00EFnstalleerd: " + DutchReason(status.Reason) + ". " + previousVersion + " blijft draaien.",
 		};
+	}
+
+	/// <summary>
+	/// The text without the symbol of a warning, which <see cref="MessageStyle"/> adds.
+	/// </summary>
+	internal static string BuildScriptsWarning(DeploymentStatus status)
+	{
+		DeploymentLinks links = new(status);
+		return "De deployscripts op de server zijn ouder dan die van " + links.Version(status.Version) + ". Een beheerder moet `Update-NlbeDeployScripts.ps1` uitvoeren." + links.UpdaterReadmeLine();
 	}
 
 	internal static string DutchReason(string? reason)

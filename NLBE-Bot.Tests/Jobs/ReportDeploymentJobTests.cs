@@ -3,6 +3,7 @@ namespace NLBE_Bot.Tests.Jobs;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
+using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Jobs;
 using NLBE_Bot.Models;
@@ -20,9 +21,12 @@ public partial class ReportDeploymentJobTests
 	private const string NewVersionLink = "[v3.8.32](https://github.com/example/example/releases/tag/v3.8.32)";
 	private const string UpdatedMessage = "\u2705 Bijgewerkt van " + OldVersionLink + " naar " + NewVersionLink + ".\n[Alle wijzigingen](https://github.com/example/example/compare/v3.8.31...v3.8.32)";
 
+	private const string ScriptsWarning = "De deployscripts op de server zijn ouder dan die van " + NewVersionLink + ". Een beheerder moet `Update-NlbeDeployScripts.ps1` uitvoeren.\n[Uitleg](https://github.com/example/example/blob/v3.8.32/README.md#automatic-updates)";
+
 	private static readonly DateTime Now = new(2026, 12, 15, 19, 30, 0, DateTimeKind.Utc);
 
 	private IDeploymentStatusReader? _readerMock;
+	private IDeployScriptsCheck? _scriptsCheckMock;
 	private IBotState? _botStateMock;
 	private ILogger<ReportDeploymentJob>? _loggerMock;
 	private IDiscordGuild? _guildMock;
@@ -41,13 +45,14 @@ public partial class ReportDeploymentJobTests
 			}
 		});
 		_readerMock = Substitute.For<IDeploymentStatusReader>();
+		_scriptsCheckMock = Substitute.For<IDeployScriptsCheck>();
 		_botStateMock = Substitute.For<IBotState>();
 		_loggerMock = Substitute.For<ILogger<ReportDeploymentJob>>();
 		_guildMock = Substitute.For<IDiscordGuild>();
 		_channelMock = Substitute.For<IDiscordChannel>();
 		_guildMock.GetChannel(BotTestChannelId).Returns(_channelMock);
 
-		_job = new(_readerMock, options, _botStateMock, _loggerMock)
+		_job = new(_readerMock, _scriptsCheckMock, options, _botStateMock, _loggerMock)
 		{
 			RunningVersion = "3.8.32+Sha.ed3470a"
 		};
@@ -75,10 +80,11 @@ public partial class ReportDeploymentJobTests
 		options.Value.Returns(new BotOptions());
 
 		// Act & Assert.
-		Assert.ThrowsExactly<ArgumentNullException>(() => new ReportDeploymentJob(null!, options, _botStateMock!, _loggerMock!));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new ReportDeploymentJob(_readerMock!, null!, _botStateMock!, _loggerMock!));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new ReportDeploymentJob(_readerMock!, options, null!, _loggerMock!));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new ReportDeploymentJob(_readerMock!, options, _botStateMock!, null!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ReportDeploymentJob(_readerMock!, null!, options, _botStateMock!, _loggerMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ReportDeploymentJob(null!, _scriptsCheckMock!, options, _botStateMock!, _loggerMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ReportDeploymentJob(_readerMock!, _scriptsCheckMock!, null!, _botStateMock!, _loggerMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ReportDeploymentJob(_readerMock!, _scriptsCheckMock!, options, null!, _loggerMock!));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new ReportDeploymentJob(_readerMock!, _scriptsCheckMock!, options, _botStateMock!, null!));
 	}
 
 	[TestMethod]
@@ -89,7 +95,7 @@ public partial class ReportDeploymentJobTests
 		options.Value.Returns(new BotOptions());
 
 		// Act.
-		ReportDeploymentJob job = new(_readerMock!, options, _botStateMock!, _loggerMock!);
+		ReportDeploymentJob job = new(_readerMock!, _scriptsCheckMock!, options, _botStateMock!, _loggerMock!);
 
 		// Assert.
 		Assert.AreEqual(Constants.Version, job.RunningVersion);
@@ -143,7 +149,7 @@ public partial class ReportDeploymentJobTests
 	{
 		// Arrange.
 		_readerMock!.Read().Returns(Status(DeploymentStatus.RolledBack, "not-ready"));
-		_job = new(_readerMock, Options(), _botStateMock!, _loggerMock!)
+		_job = new(_readerMock, _scriptsCheckMock!, Options(), _botStateMock!, _loggerMock!)
 		{
 			RunningVersion = "3.8.31"
 		};
@@ -164,7 +170,7 @@ public partial class ReportDeploymentJobTests
 	{
 		// Arrange.
 		_readerMock!.Read().Returns(Status(DeploymentStatus.Refused, "attestation-failed"));
-		_job = new(_readerMock, Options(), _botStateMock!, _loggerMock!)
+		_job = new(_readerMock, _scriptsCheckMock!, Options(), _botStateMock!, _loggerMock!)
 		{
 			RunningVersion = "3.8.31"
 		};
@@ -183,7 +189,7 @@ public partial class ReportDeploymentJobTests
 	{
 		// Arrange.
 		_readerMock!.Read().Returns(Status(DeploymentStatus.Updated));
-		_job = new(_readerMock, Options(), _botStateMock!, _loggerMock!)
+		_job = new(_readerMock, _scriptsCheckMock!, Options(), _botStateMock!, _loggerMock!)
 		{
 			RunningVersion = "3.8.30"
 		};
@@ -244,6 +250,129 @@ public partial class ReportDeploymentJobTests
 		// Assert.
 		_botStateMock!.DidNotReceiveWithAnyArgs().LastReportedDeploymentId = default;
 		_loggerMock!.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString()!.Contains("not reported yet")), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task Execute_PostsOneWarningAfterTheReport_WhenTheScriptsAreOutdated()
+	{
+		// Arrange.
+		ArrangeOutdatedScripts();
+
+		// Act.
+		await _job!.Execute(_guildMock!, Now);
+		await _job.Execute(_guildMock!, Now);
+
+		// Assert.
+		Received.InOrder(() =>
+		{
+			_channelMock!.SendMessageAsync(EmbedArg.Is(MessageSeverity.Information, UpdatedMessage));
+			_channelMock.SendMessageAsync(EmbedArg.Is(MessageSeverity.Warning, ScriptsWarning));
+		});
+		await _channelMock!.Received(2).SendMessageAsync(Arg.Any<IDiscordEmbed>());
+		Assert.IsNull(_botStateMock!.PendingScriptsWarningDeploymentId);
+	}
+
+	[TestMethod]
+	public async Task Execute_PostsNoWarning_WhenTheScriptsAreCurrent()
+	{
+		// Arrange.
+		_readerMock!.Read().Returns(Status(DeploymentStatus.Updated));
+		_botStateMock!.PendingScriptsWarningDeploymentId = "id-0"; // Of an earlier deployment, never posted.
+
+		// Act.
+		await _job!.Execute(_guildMock!, Now);
+
+		// Assert.
+		await _channelMock!.Received(1).SendMessageAsync(Arg.Any<IDiscordEmbed>());
+		Assert.IsNull(_botStateMock.PendingScriptsWarningDeploymentId);
+	}
+
+	[TestMethod]
+	public async Task Execute_PostsNoWarning_WhenTheDeploymentWasReportedByAnOlderVersion()
+	{
+		// Arrange.
+		ArrangeOutdatedScripts();
+		_botStateMock!.LastReportedDeploymentId = "id-1";
+
+		// Act.
+		await _job!.Execute(_guildMock!, Now);
+
+		// Assert.
+		await _channelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task Execute_OnlyRetriesTheWarning_WhenTheReportSucceededAndTheWarningFailed(bool restart)
+	{
+		// Arrange.
+		ArrangeOutdatedScripts();
+		int failures = 2;
+		_channelMock!.SendMessageAsync(EmbedArg.Is(MessageSeverity.Warning, ScriptsWarning))
+			.Returns(_ => failures-- > 0 ? Task.FromException<IDiscordMessage>(new InvalidOperationException("no network")) : Task.FromResult(Substitute.For<IDiscordMessage>()));
+
+		// Act.
+		await _job!.Execute(_guildMock!, Now);
+		await _job.Execute(_guildMock!, Now);
+		ReportDeploymentJob later = restart ? new(_readerMock!, _scriptsCheckMock!, Options(), _botStateMock!, _loggerMock!) : _job;
+		await later.Execute(_guildMock!, Now);
+		await later.Execute(_guildMock!, Now);
+
+		// Assert.
+		await _channelMock.Received(1).SendMessageAsync(EmbedArg.Is(MessageSeverity.Information, UpdatedMessage));
+		await _channelMock.Received(3).SendMessageAsync(EmbedArg.Is(MessageSeverity.Warning, ScriptsWarning));
+		VerifyLogged(LogLevel.Warning, "not reported yet (the warning about the deployment scripts)");
+	}
+
+	[TestMethod]
+	public async Task Execute_PostsBothOnce_WhenTheReportFailedFirst()
+	{
+		// Arrange.
+		ArrangeOutdatedScripts();
+		int failures = 1;
+		_channelMock!.SendMessageAsync(EmbedArg.Is(MessageSeverity.Information, UpdatedMessage))
+			.Returns(_ => failures-- > 0 ? Task.FromException<IDiscordMessage>(new InvalidOperationException("no network")) : Task.FromResult(Substitute.For<IDiscordMessage>()));
+
+		// Act.
+		await _job!.Execute(_guildMock!, Now);
+		int warningsAfterTheFailure = CountWarnings();
+		await _job.Execute(_guildMock!, Now);
+		await _job.Execute(_guildMock!, Now);
+
+		// Assert.
+		Assert.AreEqual(0, warningsAfterTheFailure);
+		Assert.AreEqual(1, CountWarnings());
+		await _channelMock.Received(2).SendMessageAsync(EmbedArg.Is(MessageSeverity.Information, UpdatedMessage));
+	}
+
+	[TestMethod]
+	public async Task Execute_RemembersTheWarningBeforeTheReport_SoACrashInBetweenLosesNothing()
+	{
+		// Arrange.
+		ArrangeOutdatedScripts();
+
+		// Act.
+		await _job!.Execute(_guildMock!, Now);
+
+		// Assert.
+		Received.InOrder(() =>
+		{
+			_botStateMock!.PendingScriptsWarningDeploymentId = "id-1";
+			_botStateMock.LastReportedDeploymentId = "id-1";
+			_botStateMock.PendingScriptsWarningDeploymentId = null;
+		});
+	}
+
+	[TestMethod]
+	public void BuildScriptsWarning_HasNoLinks_WhenTheReleaseUrlIsNotTheExpectedAddress()
+	{
+		// Arrange.
+		DeploymentStatus status = Status(DeploymentStatus.Updated);
+		status.ReleaseUrl = "https://example.org/";
+
+		// Act & Assert.
+		Assert.AreEqual("De deployscripts op de server zijn ouder dan die van v3.8.32. Een beheerder moet `Update-NlbeDeployScripts.ps1` uitvoeren.", ReportDeploymentJob.BuildScriptsWarning(status));
 	}
 
 	[TestMethod]
@@ -473,6 +602,18 @@ public partial class ReportDeploymentJobTests
 
 	[GeneratedRegex(@"\n\[Maak een issue aan\]\(https://github\.com/example/example/issues/new\?title=(?<title>[^&()\s]+)&body=(?<body>[^&()\s]+)\)\z")]
 	private static partial Regex IssueLinkPattern();
+
+	private void ArrangeOutdatedScripts()
+	{
+		DeploymentStatus status = Status(DeploymentStatus.Updated);
+		_readerMock!.Read().Returns(status);
+		_scriptsCheckMock!.AreOutdated(status).Returns(true);
+	}
+
+	private int CountWarnings()
+	{
+		return _channelMock!.ReceivedCalls().Count(call => call.GetArguments()[0] is IDiscordEmbed embed && embed.Description == MessageStyle.AddSymbol(MessageSeverity.Warning, ScriptsWarning));
+	}
 
 	private static IOptions<BotOptions> Options()
 	{

@@ -116,6 +116,24 @@ jobs:
       # botstate.json and its previous version (.bak) are the bot's own state; a copy would replace it in a manual update.
       run: test -z "$(find publish -iname 'deploy-status*.json' -o -iname 'botstate.json*')"
 
+    - name: "Add the deployment scripts"
+      # The bot compares them with the scripts the updater ran, and warns in Bot Test when those are older. They are never
+      # run from the program folder.
+      run: |
+        mkdir -p publish/tools/deploy
+        cp tools/deploy/*.ps1 publish/tools/deploy/
+
+    - name: "Check the package has the deployment scripts"
+      run: |
+        missing=0
+        for script in Deploy-NlbeBot.ps1 NlbeDeploy.Functions.ps1 Install-NlbeDeployTask.ps1 Update-NlbeDeployScripts.ps1; do
+          if [ ! -s "publish/tools/deploy/$script" ]; then
+            echo "::error::The package has no tools/deploy/$script."
+            missing=1
+          fi
+        done
+        exit $missing
+
     - name: "Create package"
       run: cd publish && zip -r "../NLBE-Bot-$GitVersion_MajorMinorPatch-win-x64.zip" .
 

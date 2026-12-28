@@ -848,6 +848,65 @@ Describe 'Invoke-DeployMain' {
 		}
 	}
 
+	Context 'the deployment scripts' {
+		BeforeEach {
+			$script:Fingerprint = Get-ScriptsFingerprint (Split-Path $script:DeployScript -Parent)
+			Initialize-Release '1.0.5' -Extra @{ 'tools/deploy/Deploy-NlbeBot.ps1' = 'new' }
+		}
+
+		It 'installs the scripts of the package in the program folder and records the fingerprint of its own scripts' {
+			# Act.
+			$exit = Invoke-DeployMain
+
+			# Assert.
+			$exit | Should -Be 0
+			Get-Content -LiteralPath (Join-Path $script:Fx.Install 'tools/deploy/Deploy-NlbeBot.ps1') -Raw | Should -Be 'new'
+			$script:Fingerprint | Should -MatchExactly '^[0-9a-f]{64}$'
+			(Get-DeployStatusFile).scriptsFingerprint | Should -BeExactly $script:Fingerprint
+		}
+
+		It 'records the fingerprint after a refusal' {
+			# Arrange.
+			$script:GhExit = 1
+
+			# Act.
+			$exit = Invoke-DeployMain
+
+			# Assert.
+			$exit | Should -Be 3
+			(Get-DeployStatusFile).scriptsFingerprint | Should -BeExactly $script:Fingerprint
+		}
+
+		It 'records the fingerprint after a rollback, which removes the scripts of the new package' {
+			# Arrange.
+			$script:Broken = @('1.0.5')
+
+			# Act.
+			$exit = Invoke-DeployMain
+
+			# Assert.
+			$exit | Should -Be 4
+			(Get-DeployStatusFile).scriptsFingerprint | Should -BeExactly $script:Fingerprint
+			Test-Path (Join-Path $script:Fx.Install 'tools') | Should -BeFalse
+		}
+
+		It 'finishes the update without a fingerprint when it cannot be calculated' {
+			# Arrange.
+			Mock Get-ScriptsFingerprint { throw 'The file is locked.' }
+
+			# Act.
+			$exit = Invoke-DeployMain
+
+			# Assert.
+			$exit | Should -Be 0
+			$status = Get-DeployStatusFile
+			$status.outcome | Should -Be 'updated'
+			$status.PSObject.Properties.Name | Should -Contain 'scriptsFingerprint'
+			$status.scriptsFingerprint | Should -BeNullOrEmpty
+			Get-DeployLogText | Should -Match '\[WRN\] Deploy: The fingerprint of the deployment scripts could not be calculated: The file is locked\.'
+		}
+	}
+
 	Context 'the run itself' {
 		It 'stops with exit code 9 while another run holds the lock' {
 			# Arrange.

@@ -20,7 +20,8 @@
 	    hof-backups\ and logs\ are never touched.
 	 5. Starts the service and waits for the bot's ready line of the new version in its log. When it does not appear in
 	    time, restores the backup and starts the previous version again.
-	 6. Writes the outcome to deploy-status.json in the program folder; the bot reports it in Bot Test.
+	 6. Writes the outcome to deploy-status.json in the program folder, with a fingerprint of the scripts that ran; the bot
+	    reports it in Bot Test, and warns when these scripts are older than those of the new version.
 
 	Everything is logged to <InstallFolder>\logs\nlbe-deploy-yyyyMMdd.log in the format of the bot's own log files
 	(kept for 30 days). The updater's state (failed versions) is kept in -StateFolder, not in the program folder.
@@ -98,6 +99,7 @@ $ErrorActionPreference = 'Stop'
 $script:MaxDownloadFailures = 3
 $script:LogFolder = Join-Path $InstallFolder 'logs'
 $script:DryRun = [bool] $WhatIfPreference
+$script:ScriptsFingerprint = $null
 
 # Small wrappers around the machine, so the tests can replace them.
 
@@ -331,9 +333,20 @@ function Backup-ProgramFolder {
 
 function Write-StatusFile {
 	param([string] $Outcome, [string] $PreviousVersion, [string] $NewVersion, [string] $Reason)
-	$status = Get-DeployStatus -Outcome $Outcome -PreviousVersion $PreviousVersion -Version $NewVersion -Reason $Reason
+	$status = Get-DeployStatus -Outcome $Outcome -PreviousVersion $PreviousVersion -Version $NewVersion -Reason $Reason -ScriptsFingerprint $script:ScriptsFingerprint
 	Write-FileAtomic -Path (Join-Path $InstallFolder 'deploy-status.json') -Content (ConvertTo-DeployStatusJson $status)
 	Write-DeployLog Information "Wrote deploy-status.json: $Outcome $PreviousVersion -> $NewVersion$(if ($Reason) { " ($Reason)" })."
+}
+
+function Initialize-ScriptsFingerprint {
+	<# Remembers which scripts this run uses, for deploy-status.json. A failure never stops the deployment. #>
+	$script:ScriptsFingerprint = $null
+	try {
+		$script:ScriptsFingerprint = Get-ScriptsFingerprint $PSScriptRoot
+	}
+	catch {
+		Write-DeployLog Warning "The fingerprint of the deployment scripts could not be calculated: $($_.Exception.Message)"
+	}
 }
 
 function Invoke-AttestationVerification {
@@ -660,6 +673,7 @@ function Invoke-Deployment {
 		Write-DeployLog Information "Would deploy v$($context.New)."
 		return 0
 	}
+	Initialize-ScriptsFingerprint
 	foreach ($phase in 'Receive-Package', 'Confirm-Attestation', 'Confirm-Package', 'Confirm-Requirement', 'Install-NewVersion') {
 		if (-not (& $phase $context)) { return $context.Exit }
 	}

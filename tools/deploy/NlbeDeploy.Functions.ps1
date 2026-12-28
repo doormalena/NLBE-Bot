@@ -170,6 +170,7 @@ function Get-DeployStatus {
 		[Parameter(Mandatory)] [string] $PreviousVersion,
 		[Parameter(Mandatory)] [string] $Version,
 		[string] $Reason,
+		[string] $ScriptsFingerprint,
 		[datetime] $TimeUtc = [datetime]::UtcNow,
 		[guid] $Id = [guid]::NewGuid()
 	)
@@ -184,7 +185,22 @@ function Get-DeployStatus {
 		timeUtc = $TimeUtc.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
 		reason = if ($Reason) { $Reason } else { $null }
 		releaseUrl = "https://github.com/$script:Repository/releases/tag/v$Version"
+		scriptsFingerprint = if ($ScriptsFingerprint) { $ScriptsFingerprint } else { $null }
 	}
+}
+
+function Get-ScriptsFingerprint {
+	<#
+		The fingerprint of the scripts the updater runs, for deploy-status.json: the SHA-256 (lowercase hex) of the text with
+		one line '<name> <SHA-256 of the file>' per script, in this order and each ended by LF. The bot calculates the same
+		for the scripts in its package (DeployScriptsCheck.cs), so change both together.
+	#>
+	param([Parameter(Mandatory)] [string] $Folder)
+	$text = ''
+	foreach ($name in 'Deploy-NlbeBot.ps1', 'NlbeDeploy.Functions.ps1') {
+		$text += "$name $((Get-FileHash -LiteralPath (Join-Path $Folder $name) -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant())`n"
+	}
+	return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
 }
 
 function ConvertTo-DeployStatusJson {
