@@ -23,7 +23,7 @@ After a package change, run `dotnet restore` and commit the changed `packages.lo
 2. Make the smallest change that makes it pass.
 3. Clean up, with all tests passing.
 
-Show the failing run in the pull request. When a new or corrected test passes right away, break the code temporarily to prove that the test can fail. A change without behavior, such as documentation, needs no new test.
+Show the failing run in the pull request, under "Validation". When a new or corrected test passes right away, break the code temporarily to prove that the test can fail. A change without behavior, such as documentation, needs no new test.
 
 Name a test `Method_ExpectedBehavior_WhenCondition` and mark its parts with `// Arrange.`, `// Act.` and `// Assert.`.
 
