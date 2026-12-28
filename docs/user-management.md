@@ -217,7 +217,7 @@ Examples, for a member with the `Nlbe2` role (role name `NLBE2`): `Player`, `[] 
 
 Only members with the clan role may show an NLBE tag. When the bot takes the tag out of a nickname, it tells why:
 
-- **The member** gets a private message: which tag was removed, that the server rules only allow it with the clan role, what the nickname is now, and to ask a moderator for the role when they do belong to the clan.
+- **The member** gets a private message: which tag was removed, that the rules in #regels ask for `[CLAN-NAAM] WOTB-NAAM` with the real clan (or `[] WOTB-NAAM`), that the NLBE tag is only for members with the clan role, what the nickname is now, and to ask a moderator for the role when they do belong to the clan.
 - **The moderators** get the embed "Clantag verwijderd" in Bot Test, with the old and the new nickname. It is blue when the member got the private message, and orange (⚠️) when it could not be sent, for example because the member blocks private messages: explain it to them yourself.
 
 The wording is neutral, because a member whose clan role a moderator takes away gets the same message. Other corrections (another tag for a member with a clan role, a missing bracket, trailing spaces) are only logged. When the nickname cannot be changed, nothing is sent or posted; the error log says why. A second update of the same member that comes in during the removal is skipped, so the change is explained once.

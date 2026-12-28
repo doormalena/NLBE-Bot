@@ -907,14 +907,15 @@ public class GuildMemberEventHandlerTests
 		await _userServiceMock.ReceivedWithAnyArgs(1).ChangeMemberNickname(default!, default!);
 		await member.Received(1).SendMessageAsync(
 			"Hallo \\[\\_TAG\\_\\] Test\\_Player,\n\n" +
-			$"De bot heeft de clantag **[{removedTag}]** uit je bijnaam gehaald. Volgens de serverregels mag je die tag alleen dragen als je de bijbehorende clanrol hebt, en die heb je op dit moment niet. " +
+			$"De bot heeft de clantag **[{removedTag}]** uit je bijnaam gehaald. Volgens de regels is je bijnaam **\\[CLAN-NAAM\\] WOTB-NAAM**, met de clan waar je in zit, of **\\[\\] WOTB-NAAM** als je niet in een clan zit. " +
+			$"De tag [{removedTag}] is alleen voor leden met de clanrol, en die heb je op dit moment niet. " +
 			"Je bijnaam is nu **\\[\\_TAG\\_\\] Test\\_Player**.\n\n" +
 			"Hoor je bij deze clan? Vraag dan een moderator om de clanrol; daarna zet de bot de tag er vanzelf bij. Zo niet, dan hoef je niets te doen.\n" +
 			"Voor meer informatie, zie het #regels kanaal.\n\n- Testbot");
 		EmbedOptions report = GetClanTagReport(botTestChannel);
 		Assert.AreEqual("Clantag verwijderd (1)", report.Title);
 		Assert.AreEqual(MessageSeverity.Information, report.Severity);
-		Assert.AreEqual("Dit lid had een NLBE-clantag in de bijnaam, maar niet de clanrol. Volgens de serverregels heeft de bot de tag verwijderd. " +
+		Assert.AreEqual("Dit lid had een NLBE-clantag in de bijnaam, maar niet de clanrol. De bot heeft de tag verwijderd: volgens de regels toont een bijnaam de clan waar iemand in zit. " +
 			"Het lid kreeg een privébericht met uitleg. Hoort het lid wel bij de clan? Geef dan de clanrol.", report.Description);
 		Assert.AreEqual("Clantagcontrole · 14-12-2026 08:00", report.Footer);
 		CollectionAssert.AreEqual(new[] { "Lid", "Oude bijnaam", "Nieuwe bijnaam" }, report.Fields.Select(field => field.Name).ToArray());
@@ -991,7 +992,7 @@ public class GuildMemberEventHandlerTests
 		// Assert.
 		EmbedOptions report = GetClanTagReport(botTestChannel);
 		Assert.AreEqual(MessageSeverity.Warning, report.Severity);
-		Assert.AreEqual("Dit lid had een NLBE-clantag in de bijnaam, maar niet de clanrol. Volgens de serverregels heeft de bot de tag verwijderd. " +
+		Assert.AreEqual("Dit lid had een NLBE-clantag in de bijnaam, maar niet de clanrol. De bot heeft de tag verwijderd: volgens de regels toont een bijnaam de clan waar iemand in zit. " +
 			"Het privébericht met uitleg kon niet verstuurd worden; leg het zelf uit. Hoort het lid wel bij de clan? Geef dan de clanrol.", report.Description);
 		_loggerMock!.Received(1).Log(
 			LogLevel.Warning,

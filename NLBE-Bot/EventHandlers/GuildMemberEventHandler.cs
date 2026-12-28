@@ -529,7 +529,8 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	{
 		string botName = guild.CurrentMember?.DisplayName ?? VerifyServerNicknamesJob.DefaultBotName;
 		return $"Hallo {InGameName.Format(InGameName.FromDisplayName(newNickname))},\n\n" +
-			$"De bot heeft de clantag **[{removedClanTag}]** uit je bijnaam gehaald. Volgens de serverregels mag je die tag alleen dragen als je de bijbehorende clanrol hebt, en die heb je op dit moment niet. " +
+			$"De bot heeft de clantag **[{removedClanTag}]** uit je bijnaam gehaald. Volgens de regels is je bijnaam **\\[CLAN-NAAM\\] WOTB-NAAM**, met de clan waar je in zit, of **\\[\\] WOTB-NAAM** als je niet in een clan zit. " +
+			$"De tag [{removedClanTag}] is alleen voor leden met de clanrol, en die heb je op dit moment niet. " +
 			$"Je bijnaam is nu **{InGameName.Format(newNickname)}**.\n\n" +
 			"Hoor je bij deze clan? Vraag dan een moderator om de clanrol; daarna zet de bot de tag er vanzelf bij. Zo niet, dan hoef je niets te doen.\n" +
 			$"Voor meer informatie, zie het #regels kanaal.\n\n- {botName}";
@@ -549,7 +550,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			? "Het lid kreeg een privébericht met uitleg."
 			: "Het privébericht met uitleg kon niet verstuurd worden; leg het zelf uit.";
 		MemberReport report = new("Clantag verwijderd",
-			"Dit lid had een NLBE-clantag in de bijnaam, maar niet de clanrol. Volgens de serverregels heeft de bot de tag verwijderd. " +
+			"Dit lid had een NLBE-clantag in de bijnaam, maar niet de clanrol. De bot heeft de tag verwijderd: volgens de regels toont een bijnaam de clan waar iemand in zit. " +
 			$"{explanation} Hoort het lid wel bij de clan? Geef dan de clanrol.",
 			["Lid", "Oude bijnaam", "Nieuwe bijnaam"])
 		{
