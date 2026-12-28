@@ -10,11 +10,19 @@
 
 ## Validation
 
-<!-- Check what you did, with the result. Leave open what still has to be checked. For a change in behavior, show the failing run (test, expected, was). -->
+<!-- One line per check, concrete enough for a reviewer to repeat it. Not "tested", but which situation, how, and the result. Only tick what was really done on the final version of this change. -->
 
-- [ ] The new or changed test failed before the change:
-- [ ] All tests pass.
-- [ ] Tried on a Discord test server:
+**Validated**
+
+- [ ] Failing test before the change: `test name`, expected ..., was ...
+- [ ] Automated tests after the change: ... passed, ... failed
+- [ ] Situation: how it was checked, and the result
+
+**Still to validate**
+
+<!-- What was not checked, how to check it, who does it, and whether that is before the merge, before the release or after it. Nothing left? Write "Nothing". -->
+
+- [ ] Situation: how to check it, by whom, before the merge / before the release / after the release
 
 ## Impact
 
