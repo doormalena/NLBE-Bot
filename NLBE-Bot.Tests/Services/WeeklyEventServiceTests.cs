@@ -1023,8 +1023,8 @@ public class WeeklyEventServiceTests
 		string result = await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
 
 		// Assert.
+		Assert.AreEqual("Je staat nu op **plek 2** in de top 10 van het wekelijkse event!", result);
 		Assert.AreEqual("Winner", _service.WeeklyEvent!.TopDamage[1].Player);
-		Assert.AreEqual("Winner", _service.WeeklyEvent.TopDamage[1].Player);
 	}
 
 	[TestMethod]
