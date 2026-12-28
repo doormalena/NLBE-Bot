@@ -113,13 +113,14 @@ In a new PowerShell window, `gh --version` must work and `where.exe gh` must sho
 - copies the scripts to `<StateFolder>\bin`, where only administrators can write, so the account cannot change the code the task runs;
 - gives the account **Modify** on `<InstallFolder>`, `<BackupFolder>` and `<StateFolder>`, and nothing else;
 - adds an entry for the account to the service's security descriptor (`sc.exe sdset`), allowing it to query, start and stop that one service (`CCLCSWRPWPLOCRRC`), not to reconfigure, delete or change the permissions of it;
+- gives the account the right *Log on as a batch job*, without which Windows never starts the task;
 - registers the task `NLBE-Bot deploy` (every 5 minutes and at startup, one instance at a time, 30 minutes at most) to run as that account.
 
 The account has **no access to the bot's secrets** ([#33](https://github.com/doormalena/NLBE-Bot/issues/33)): not to the service account's profile with the user secrets (`Set-NlbeServiceAccount.ps1` restricts it to SYSTEM, the administrators and `NT SERVICE\NLBE-Bot`), and the service's registry key must not hold an `Environment` value with them, because any local user can read that (the script warns when it does; run `Set-NlbeServiceAccount.ps1` first). The updater itself uses no secrets: only public GitHub data. It works the same when the service runs as `NT SERVICE\NLBE-Bot`: the updater only queries, starts and stops the service, which is allowed by the service's own security descriptor and not by the account it runs as, and the files it writes in `<InstallFolder>` get the Modify rights of both accounts through inheritance.
 
 Steps to do by hand, because they are risky to automate:
 
-1. Deny the account interactive and remote sign-in: in the Local Security Policy under *User Rights Assignment*, add it to *Deny log on locally* and *Deny log on through Remote Desktop Services*. If your policy denies batch logons, it needs *Log on as a batch job* (the task runs as a batch job).
+1. Deny the account interactive and remote sign-in: in the Local Security Policy under *User Rights Assignment*, add it to *Deny log on locally* and *Deny log on through Remote Desktop Services*. The account must keep *Log on as a batch job*, and must not be covered by *Deny log on as a batch job*. In a domain, a group policy that sets one of these rights replaces the local setting at its next refresh; add the account in that policy then.
 2. Check that `gh` works for the account: it must be in the PATH of all users and needs no sign-in. The updater keeps `gh`'s cache in `<StateFolder>\gh`.
 3. Run the updater once by hand with `-WhatIf` as that account (or as an administrator), and look at the log.
 

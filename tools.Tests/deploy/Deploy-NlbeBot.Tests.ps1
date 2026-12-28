@@ -1128,9 +1128,38 @@ Describe 'the wrappers around the machine' {
 		{ Get-ServiceObject } | Should -Throw
 	}
 
-	It 'reports no process for a service that does not exist' -Skip:(-not $IsWindows) {
+	It 'reads the process of the service with sc.exe, which the limited account of the scheduled task may run' {
+		# Arrange.
+		Mock Invoke-ServiceControl {
+			[pscustomobject]@{ Output = @('', 'SERVICE_NAME: NoSuchTestService', '        STATE              : 4  RUNNING', '        PID                : 4242', '        FLAGS              :'); ExitCode = 0 }
+		}
+
 		# Act and assert.
-		Get-ServiceProcessId | Should -Be 0
+		Get-ServiceProcessId | Should -Be 4242
+		Should -Invoke Invoke-ServiceControl -Times 1 -Exactly -ParameterFilter { ($Arguments -join ' ') -eq 'queryex NoSuchTestService' }
+	}
+
+	It 'fails when the process of the service cannot be read: <Name>' -ForEach @(
+		@{ Name = 'access denied'; Lines = @('[SC] OpenService FAILED 5:', '', 'Access is denied.'); Code = 5 }
+		@{ Name = 'no process ID in the output'; Lines = @('SERVICE_NAME: NoSuchTestService'); Code = 0 }
+	) {
+		# Arrange.
+		Mock Invoke-ServiceControl { [pscustomobject]@{ Output = $Lines; ExitCode = $Code } }
+
+		# Act and assert.
+		{ Get-ServiceProcessId } | Should -Throw "*process of the service NoSuchTestService*exit code $Code*"
+	}
+
+	It 'reports the exit code and the output of sc.exe' {
+		# Arrange: a stand-in, because sc.exe does not exist on every platform.
+		function sc.exe { "arguments: $args"; $global:LASTEXITCODE = 1060 }
+
+		# Act.
+		$result = Invoke-ServiceControl @('queryex', 'NoSuchTestService')
+
+		# Assert.
+		$result.ExitCode | Should -Be 1060
+		$result.Output | Should -Be 'arguments: queryex NoSuchTestService'
 	}
 
 	It 'tells whether a process runs' {
