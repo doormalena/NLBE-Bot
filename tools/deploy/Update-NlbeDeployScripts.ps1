@@ -258,6 +258,17 @@ function Assert-ScriptFolder {
 	}
 }
 
+function Get-TaskScriptFolder {
+	<# The folder with the scheduled task's copy of the scripts, or nothing when there is none to update. #>
+	if (-not $StateFolder) {
+		Write-Step '-StateFolder was not given: the copy of the scheduled task is not checked, nor whether a deployment is running.'
+		return
+	}
+	$bin = Join-Path $StateFolder 'bin'
+	if (Test-Path -LiteralPath $bin) { return $bin }
+	Write-Step "$StateFolder has no bin folder, so the scheduled task is not installed; only $Folder is checked."
+}
+
 function Get-ScriptTarget {
 	<# The folders to update, each with the scripts of the release that belong there and the ones that differ. #>
 	param([object[]] $Scripts, [string] $Bin)
@@ -339,6 +350,17 @@ function Write-TargetReport {
 	Write-Step "$($Target.Path): $($parts -join '; ')."
 }
 
+function Write-UpdateReport {
+	<# Says per folder what changed, and whether the installer has to run again. #>
+	param([object[]] $Targets, [object[]] $Approved, [string] $Bin)
+	foreach ($target in $Targets) {
+		Write-TargetReport -Target $target -Verb $(if ($target -in $Approved) { 'updated' } else { 'would update' })
+	}
+	if ($Targets[0].Changes.Name -contains $script:InstallerScript -and ($Bin -or -not $StateFolder)) {
+		Write-Step "$script:InstallerScript changed: if the scheduled task is installed, run it again with the same parameters as before (see the README)."
+	}
+}
+
 function Lock-Deployment {
 	<# Takes the lock of the updater, so no deployment runs while its scripts are replaced. #>
 	try {
@@ -356,14 +378,7 @@ function Update-DeployScript {
 		throw 'Run this script from an elevated PowerShell 7 on Windows (or use -WhatIf).'
 	}
 	Assert-ScriptFolder
-	$bin = if ($StateFolder) { Join-Path $StateFolder 'bin' }
-	if ($bin -and -not (Test-Path -LiteralPath $bin)) {
-		Write-Step "$StateFolder has no bin folder, so the scheduled task is not installed; only $Folder is checked."
-		$bin = $null
-	}
-	elseif (-not $bin) {
-		Write-Step '-StateFolder was not given: the copy of the scheduled task is not checked, nor whether a deployment is running.'
-	}
+	$bin = Get-TaskScriptFolder
 
 	$release = Get-RequestedRelease
 	$scripts = @(Get-VerifiedScript $release)
@@ -383,13 +398,7 @@ function Update-DeployScript {
 	finally {
 		if ($lock) { $lock.Dispose() }
 	}
-
-	foreach ($target in $targets) {
-		Write-TargetReport -Target $target -Verb $(if ($target -in $approved) { 'updated' } else { 'would update' })
-	}
-	if ($targets[0].Changes.Name -contains $script:InstallerScript -and ($bin -or -not $StateFolder)) {
-		Write-Step "$script:InstallerScript changed: if the scheduled task is installed, run it again with the same parameters as before (see the README)."
-	}
+	Write-UpdateReport -Targets $targets -Approved $approved -Bin $bin
 }
 
 # The tests dot-source this file to reach the functions; only a real run updates the scripts.
