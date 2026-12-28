@@ -5,6 +5,7 @@ using DSharpPlus.Exceptions;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using System;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
@@ -70,4 +71,27 @@ public class DiscordGuildWrapperTests
 		// Assert.
 		Assert.AreSame(failure, thrown);
 	}
+
+	[TestMethod]
+	public async Task GetMemberAsync_AsksTheGuildForTheMember()
+	{
+		// Arrange.
+		// DSharpPlus entities have no public constructor; a member in its cache needs no call to Discord.
+		DiscordGuild guild = (DiscordGuild) RuntimeHelpers.GetUninitializedObject(typeof(DiscordGuild));
+		DiscordMember member = (DiscordMember) RuntimeHelpers.GetUninitializedObject(typeof(DiscordMember));
+		CachedMembers(guild) = new ConcurrentDictionary<ulong, DiscordMember>
+		{
+			[UserId] = member
+		};
+		DiscordGuildWrapper wrapper = new(guild);
+
+		// Act.
+		IDiscordMember? result = await wrapper.GetMemberAsync(UserId);
+
+		// Assert.
+		Assert.IsNotNull(result);
+	}
+
+	[UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_members")]
+	private static extern ref ConcurrentDictionary<ulong, DiscordMember> CachedMembers(DiscordGuild guild);
 }

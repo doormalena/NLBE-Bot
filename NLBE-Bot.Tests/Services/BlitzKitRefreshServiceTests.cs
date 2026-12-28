@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 using NLBE_Bot.Services;
 using NSubstitute;
 using System;
-using System.Threading;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Interfaces;
 
@@ -50,7 +49,10 @@ public class BlitzKitRefreshServiceTests
 
 			return refreshes == 1 ? Task.FromException(new InvalidOperationException("unexpected")) : Task.CompletedTask;
 		});
-		using BlitzKitRefreshService service = new(_repositoryMock, _loggerMock) { CheckInterval = TimeSpan.FromMilliseconds(1) };
+		using BlitzKitRefreshService service = new(_repositoryMock, _loggerMock)
+		{
+			CheckInterval = TimeSpan.FromMilliseconds(1)
+		};
 
 		// Act.
 		await service.StartAsync(TestContext.CancellationToken);

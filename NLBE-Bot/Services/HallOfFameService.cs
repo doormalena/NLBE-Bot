@@ -478,7 +478,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	/// <summary>
 	/// The tanks of a tier message: as kept in the snapshot, or read from the message (and then kept in the snapshot).
 	/// </summary>
-	private List<Tuple<string, List<TankHof>>> GetTanks(IDiscordMessage message, int tier, HofSnapshot snapshot)
+	private static List<Tuple<string, List<TankHof>>> GetTanks(IDiscordMessage message, int tier, HofSnapshot snapshot)
 	{
 		if (!snapshot.TryGetTanks(message.Id, out List<Tuple<string, List<TankHof>>> tanks))
 		{
@@ -617,7 +617,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return [.. messages.Reverse().Where(message => GetTierOrZero(message) == tier)];
 	}
 
-	public List<Tuple<string, List<TankHof>>> ConvertHOFMessageToTupleListAsync(IDiscordMessage message, int TIER)
+	public static List<Tuple<string, List<TankHof>>> ConvertHOFMessageToTupleListAsync(IDiscordMessage message, int TIER)
 	{
 		IDiscordEmbed? embed = message.Embeds?.FirstOrDefault(embed => embed.Fields != null && embed.Fields.Count > 0);
 
@@ -1067,7 +1067,10 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return new HofBackupResult { Problem = HofUpdateProblem.ForeignMessages };
 		}
 
-		HofBackupResult result = new() { Backup = backup };
+		HofBackupResult result = new()
+		{
+			Backup = backup
+		};
 		List<(HofBackupMessage Saved, Func<Task> Change)> changes = [];
 
 		// By position and not by ID: a new tier message moves the content of the others, and nlbe migratehof posts them again.

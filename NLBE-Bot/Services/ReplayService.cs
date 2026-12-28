@@ -95,7 +95,10 @@ internal class ReplayService(ILogger<ReplayService> logger,
 		catch (Exception ex)
 		{
 			_logger.LogWarning(ex, "The tank card of {TankName} could not be built; the replay only shows the name and the tier.", vehicle.Name);
-			return TankCard.Unknown(vehicle.Name) with { Details = TierText.Format(vehicle.Tier) };
+			return TankCard.Unknown(vehicle.Name) with
+			{
+				Details = TierText.Format(vehicle.Tier)
+			};
 		}
 	}
 
@@ -164,7 +167,7 @@ internal class ReplayService(ILogger<ReplayService> logger,
 	/// <summary>
 	/// The map name, linking to the page about the map.
 	/// </summary>
-	private string FormatMap(MapInfo? map)
+	private static string FormatMap(MapInfo? map)
 	{
 		if (map == null || map.PageUrl.Length == 0)
 		{

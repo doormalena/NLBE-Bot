@@ -588,7 +588,16 @@ public class WeeklyEventServiceTests
 		_weeklyEventChannelMock!.GetMessagesAsync(1).Returns([message]);
 		_vehiclesRepositoryMock!.GetByIdAsync(5).Returns(new WotbVehicle() { TankId = 5, Name = "Tiger I" });
 		DateTime start = WeeklyEvent.LastWeeklyReset(message.CreationTimestamp.UtcDateTime);
-		WotInspectorBattle battle = new() { Id = "battle", PlayerName = "Winner", DetailsUrl = "https://replay", VehicleDescr = 5, DamageMade = 2500, RoomType = 1, BattleStartTime = start.AddHours(1) };
+		WotInspectorBattle battle = new()
+		{
+			Id = "battle",
+			PlayerName = "Winner",
+			DetailsUrl = "https://replay",
+			VehicleDescr = 5,
+			DamageMade = 2500,
+			RoomType = 1,
+			BattleStartTime = start.AddHours(1)
+		};
 
 		// Act.
 		await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
@@ -769,7 +778,7 @@ public class WeeklyEventServiceTests
 
 		// Assert.
 		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Any<IDiscordEmbed>());
-		await _generalChannelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await _generalChannelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default!, default!);
 		IDiscordEmbed embed = (IDiscordEmbed) _generalChannelMock!.ReceivedCalls().Single(call => call.GetArguments().FirstOrDefault() is IDiscordEmbed).GetArguments()[0]!;
 		Assert.AreEqual("\uD83C\uDF89 Nieuw wekelijks event: de Tiger I!", embed.Title);
 		Assert.AreEqual(Constants.WEEKLY_EVENT_COLOR.Value, embed.Inner.Color.Value.Value);
@@ -1014,8 +1023,8 @@ public class WeeklyEventServiceTests
 		string result = await _service!.GetStringForWeeklyEvent(_guildMock!, battle);
 
 		// Assert.
+		Assert.AreEqual("Je staat nu op **plek 2** in de top 10 van het wekelijkse event!", result);
 		Assert.AreEqual("Winner", _service.WeeklyEvent!.TopDamage[1].Player);
-		Assert.AreEqual("Winner", _service.WeeklyEvent.TopDamage[1].Player);
 	}
 
 	[TestMethod]
@@ -1039,7 +1048,16 @@ public class WeeklyEventServiceTests
 		_weeklyEventChannelMock!.GetMessagesAsync(1).Returns([message]);
 		await _service!.ReadWeeklyEvent(_guildMock!);
 		_vehiclesRepositoryMock!.GetByIdAsync(5).Returns(new WotbVehicle() { TankId = 5, Name = "Tiger I" });
-		WotInspectorBattle battle = new() { Id = "battle", PlayerName = "Winner", DetailsUrl = "https://replay", VehicleDescr = 5, DamageMade = 2500, RoomType = 1, BattleStartTime = _service.WeeklyEvent!.StartDate.AddHours(1) };
+		WotInspectorBattle battle = new()
+		{
+			Id = "battle",
+			PlayerName = "Winner",
+			DetailsUrl = "https://replay",
+			VehicleDescr = 5,
+			DamageMade = 2500,
+			RoomType = 1,
+			BattleStartTime = _service.WeeklyEvent!.StartDate.AddHours(1)
+		};
 
 		// Act.
 		await _service.GetStringForWeeklyEvent(_guildMock!, battle);

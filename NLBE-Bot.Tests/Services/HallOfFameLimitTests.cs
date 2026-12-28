@@ -57,7 +57,14 @@ public class HallOfFameLimitTests
 		IHofBackupStore backupStoreMock = Substitute.For<IHofBackupStore>();
 		backupStoreMock.SaveAsync(Arg.Any<HofBackup>()).Returns(true);
 
-		BotOptions options = new() { BotUserId = BotUserId, ChannelIds = new() { HallOfFame = HallOfFameChannelId } };
+		BotOptions options = new()
+		{
+			BotUserId = BotUserId,
+			ChannelIds = new()
+			{
+				HallOfFame = HallOfFameChannelId
+			}
+		};
 		_service = new HallOfFameService(_loggerMock, Options.Create(options), new DiscordMessageUtils(discordClientMock), messageServiceMock,
 										 Substitute.For<IReplayService>(), _vehiclesRepositoryMock, backupStoreMock);
 	}
@@ -427,7 +434,7 @@ public class HallOfFameLimitTests
 		message.CreateReactionAsync(Arg.Any<IDiscordEmoji>()).ThrowsAsync(new HttpRequestException("offline"));
 
 		// Act.
-		bool isEdited = await _service.EditHOFMessage(message, _service.ConvertHOFMessageToTupleListAsync(message, 8));
+		bool isEdited = await _service.EditHOFMessage(message, HallOfFameService.ConvertHOFMessageToTupleListAsync(message, 8));
 
 		// Assert.
 		Assert.IsFalse(isEdited);
@@ -467,7 +474,7 @@ public class HallOfFameLimitTests
 	private List<string> ReadScores(int tier)
 	{
 		return [.. _service.GetTierMessages(tier, _hallOfFame.Read())
-			.SelectMany(message => _service.ConvertHOFMessageToTupleListAsync(message, tier) ?? [])
+			.SelectMany(message => HallOfFameService.ConvertHOFMessageToTupleListAsync(message, tier) ?? [])
 			.SelectMany(tank => tank.Item2.Select(entry => $"{tank.Item1}: {entry.Speler} {entry.Damage}"))];
 	}
 
@@ -512,7 +519,10 @@ public class HallOfFameLimitTests
 		}
 
 		int missing = length - TierText.Format(tier).Length - fields.Sum(field => field.Name.Length + field.Value.Length);
-		DiscordEmbedBuilder builder = new() { Title = TierText.Format(tier) };
+		DiscordEmbedBuilder builder = new()
+		{
+			Title = TierText.Format(tier)
+		};
 
 		for (int i = 0; i < fields.Count; i++)
 		{
@@ -527,7 +537,10 @@ public class HallOfFameLimitTests
 
 	private static DiscordEmbedWrapper CreateEmbed(int tier, params (string Tank, (string Player, int Replay, int Damage)[] Entries)[] tanks)
 	{
-		DiscordEmbedBuilder builder = new() { Title = TierText.Format(tier) };
+		DiscordEmbedBuilder builder = new()
+		{
+			Title = TierText.Format(tier)
+		};
 
 		foreach ((string tank, (string Player, int Replay, int Damage)[] entries) in tanks)
 		{

@@ -850,11 +850,17 @@ public class TournamentServiceTests
 		bobMember.DisplayName.Returns("Bob");
 		guild.GetMemberAsync(12).Returns(bobMember);
 		guild.GetMemberAsync(13).Returns<IDiscordMember?>(_ => throw new InvalidOperationException("Gone."));
-		Tier first = new() { Organisator = "Org" };
+		Tier first = new()
+		{
+			Organisator = "Org"
+		};
 		first.AddDeelnemer("Zoe", 11);
 		first.AddDeelnemer("Bob", 12);
 		first.AddDeelnemer("Gone", 13);
-		Tier second = new() { Organisator = "Org" };
+		Tier second = new()
+		{
+			Organisator = "Org"
+		};
 		second.AddDeelnemer("Bob", 12);
 		second.AddDeelnemer("Org", 14);
 
@@ -896,7 +902,10 @@ public class TournamentServiceTests
 	{
 		// Arrange.
 		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
-		Tier team = new() { Organisator = "[NLBE] Org_1" };
+		Tier team = new()
+		{
+			Organisator = "[NLBE] Org_1"
+		};
 		team.AddDeelnemer(@"\[ZZZ\] Alice", 11);
 		team.AddDeelnemer(@"**\[NLBE2\] Org\_1**", 14);
 		team.AddDeelnemer("Zoe", 0);

@@ -8,7 +8,6 @@ using NLBE_Bot;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
-using NLBE_Bot.Jobs;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using System;
@@ -330,6 +329,6 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	/// </summary>
 	internal static bool IsReconnectedByDSharpPlus(int closeCode)
 	{
-		return closeCode < 4001 || closeCode >= 5000;
+		return closeCode is < 4001 or >= 5000;
 	}
 }

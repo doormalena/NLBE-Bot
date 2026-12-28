@@ -61,7 +61,13 @@ public class DiscordAlertServiceTests
 	public async Task ProcessAsync_PostsEmbedInBotTestChannel_WhenNoChannelIsConfigured()
 	{
 		// Arrange.
-		Alert alert = AlertThrottleTests.CreateAlert("Replay failed.") with { Event = "MessageCreated", CorrelationId = "abcd1234", ExceptionType = "HttpRequestException", ExceptionMessage = "timeout" };
+		Alert alert = AlertThrottleTests.CreateAlert("Replay failed.") with
+		{
+			Event = "MessageCreated",
+			CorrelationId = "abcd1234",
+			ExceptionType = "HttpRequestException",
+			ExceptionMessage = "timeout"
+		};
 
 		// Act.
 		await _service!.ProcessAsync(alert, Now);
@@ -157,7 +163,10 @@ public class DiscordAlertServiceTests
 	{
 		// Arrange.
 		// Discord rejects an embed field value over 1024 characters.
-		_queue!.TryEnqueue(AlertThrottleTests.CreateAlert("Failed.") with { CorrelationId = new string('x', 2000) });
+		_queue!.TryEnqueue(AlertThrottleTests.CreateAlert("Failed.") with
+		{
+			CorrelationId = new string('x', 2000)
+		});
 
 		// Act.
 		await _service!.ProcessNextAsync(TimeSpan.FromMinutes(1), CancellationToken.None);
@@ -331,9 +340,17 @@ public class DiscordAlertServiceTests
 	{
 		// Arrange.
 		_connectionState!.SetDisconnected(Now);
-		Alert alert = AlertThrottleTests.CreateAlert("Socket error.") with { Event = "Heartbeated", CorrelationId = "abcd1234", ExceptionType = "HttpRequestException" };
+		Alert alert = AlertThrottleTests.CreateAlert("Socket error.") with
+		{
+			Event = "Heartbeated",
+			CorrelationId = "abcd1234",
+			ExceptionType = "HttpRequestException"
+		};
 		_service!.Keep(alert);
-		_service.Keep(alert with { Message = "Socket error again." });
+		_service.Keep(alert with
+		{
+			Message = "Socket error again."
+		});
 		_service.Keep(AlertThrottleTests.CreateAlert("Other failure.", LogLevel.Warning));
 		_connectionState.SetConnected(Now.AddSeconds(30));
 

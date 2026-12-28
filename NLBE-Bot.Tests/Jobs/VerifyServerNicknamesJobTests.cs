@@ -1,7 +1,6 @@
 namespace NLBE_Bot.Tests.Jobs;
 
 using DSharpPlus;
-using DSharpPlus.Entities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;

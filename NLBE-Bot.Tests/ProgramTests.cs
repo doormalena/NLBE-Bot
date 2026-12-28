@@ -5,13 +5,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using NSubstitute;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
-using NLBE_Bot.Jobs;
 using NLBE_Bot.Logging;
 using NLBE_Bot.Services;
+using NSubstitute;
 using Serilog.Extensions.Logging;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Repositories;
@@ -23,7 +22,10 @@ public class ProgramTests
 	public void CreateDiscordConfiguration_ReconnectsIndefinitely()
 	{
 		// Arrange.
-		BotOptions options = new() { DiscordToken = "dummy-token" };
+		BotOptions options = new()
+		{
+			DiscordToken = "dummy-token"
+		};
 		ILoggerFactory loggerFactory = Substitute.For<ILoggerFactory>();
 
 		// Act.

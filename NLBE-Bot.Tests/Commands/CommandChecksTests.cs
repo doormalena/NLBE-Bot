@@ -192,7 +192,10 @@ public class CommandChecksTests
 	{
 		// Arrange.
 		RequireBotRolesAttribute check = new(BotRole.DeputyNlbe2);
-		RoleIdsOptions roleIds = new() { DeputyNlbe2 = 0 };
+		RoleIdsOptions roleIds = new()
+		{
+			DeputyNlbe2 = 0
+		};
 
 		// Act.
 		bool allowed = check.IsAllowed(CreateMember(0), roleIds);

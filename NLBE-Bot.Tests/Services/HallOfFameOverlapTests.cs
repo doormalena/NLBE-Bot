@@ -124,7 +124,7 @@ public class HallOfFameOverlapTests
 		_guildMock.GetMemberAsync(FormerMemberId).Returns(async _ =>
 		{
 			await UploadAsync("Bob", 4500);
-			return (IDiscordMember?) null;
+			return null;
 		});
 
 		// Act.
@@ -265,7 +265,7 @@ public class HallOfFameOverlapTests
 	private void AssertPlayers(params string[] expected)
 	{
 		IDiscordMessage message = _service.GetTierMessages(8, _hallOfFame.Read()).Single();
-		string[] actual = [.. _service.ConvertHOFMessageToTupleListAsync(message, 8).SelectMany(tank => tank.Item2).Select(entry => entry.Speler)];
+		string[] actual = [.. HallOfFameService.ConvertHOFMessageToTupleListAsync(message, 8).SelectMany(tank => tank.Item2).Select(entry => entry.Speler)];
 		CollectionAssert.AreEqual(expected, actual, $"The Hall of Fame has: {string.Join(", ", actual)}.");
 	}
 
