@@ -169,7 +169,7 @@ The daily nickname check asks a member whose nickname matches no WoTB player by 
 
 ### Removed clan tags
 
-The rules in #regels ask for a nickname with the clan a member is really in. The bot therefore only accepts the tag `[NLBE]` or `[NLBE2]` with the matching clan role; the rules do not mention that role. When a member without that role puts the tag in their nickname, or loses the role, the bot replaces it by the tag of their clan in the game, explains it to them by private message, and posts "Clantag verwijderd" in Bot Test with the old and the new nickname. A blue message needs no action. An orange one means that the private message could not be sent: explain it to the member yourself. If the member does belong to the clan, give them the clan role; the bot then puts the tag back. See [Removed clan tag](user-management.md#removed-clan-tag).
+The rules in #regels ask for a nickname with the clan a member is really in. The bot therefore only accepts the tag `[NLBE]` or `[NLBE2]` with the matching clan role; the rules do not mention that role. When a member without that role puts the tag in their nickname, or loses the role, the bot replaces it by the tag of their clan in the game, explains it to them by private message, and posts "Clantag verwijderd" in Bot Test with the old and the new nickname. A blue message needs no action. An orange one means that the private message could not be sent: explain it to the member yourself. If the member does belong to the clan, add the player to the clan in the game (if they are not in it yet) and give them the clan role; the bot then puts the tag back. With only the role, the daily check reports "Clanrol wijkt af". See [Removed clan tag](user-management.md#removed-clan-tag).
 
 ### Colours of the messages
 
