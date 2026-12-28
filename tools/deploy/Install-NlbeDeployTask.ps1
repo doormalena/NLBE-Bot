@@ -19,12 +19,13 @@
 	    service's security descriptor (sc.exe sdset). Not the right to reconfigure, delete or change the permissions of
 	    the service.
 	 5. The right to log on as a batch job, without which Windows never starts the task.
-	 6. The scheduled task 'NLBE-Bot deploy': every 5 minutes and at startup, one instance at a time, 30 minutes at most.
+	 6. The scheduled task 'NLBE-Bot deploy': every 5 minutes and at startup, at normal priority, one instance at
+	    a time, 30 minutes at most.
 
 	What it deliberately does NOT do (#33): the account gets no access to the service profile that holds the bot's user
 	secrets (C:\Windows\ServiceProfiles\<service account>), none to the service's registry key, and no administrator or
-	service-account rights. It warns when the service's registry key still has an Environment value (the secrets of
-	before #33): any local user can read that, so move the secrets first.
+	service-account rights. It warns when the Environment value in the service's registry key can hold secrets (as before
+	#33): any local user can read that, so move the secrets first. A value with only APPDATA, a folder path, is fine.
 
 	Needs: PowerShell 7 (the task runs pwsh), the GitHub CLI (gh) installed for all users and in the PATH of the account,
 	and the bot already installed as a service (see the README).
@@ -72,6 +73,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'NlbeDeploy.Functions.ps1')
+
+# Normal. Without it, Windows uses 7 (background), and the bot is offline longer when the server is busy during an update.
+$script:TaskPriority = 4
 
 function Write-Step {
 	param([string] $Message)
@@ -150,10 +154,21 @@ public static int Add(string account, string right)
 	if ($code -ne 0) { throw "The right to log on as a batch job could not be given: $([ComponentModel.Win32Exception]::new($code).Message)" }
 }
 
-function Test-ServiceEnvironmentValue {
+function Get-ServiceEnvironmentEntry {
+	<# The 'NAME=value' entries of the Environment value in the registry key of the service. They can hold secrets: never show them. #>
 	param([string] $Name)
-	if (-not $IsWindows) { return $false }
-	return [bool] (Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$Name" -Name Environment -ErrorAction SilentlyContinue)
+	if (-not $IsWindows) { return }
+	return (Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$Name" -Name Environment -ErrorAction SilentlyContinue).Environment
+}
+
+function Get-PossibleSecretName {
+	<# The names of the entries that can hold a secret: all, except APPDATA, which only holds the folder of the user secrets. Text without a name can be a secret itself, so it is not shown. #>
+	param([string[]] $Entry)
+	foreach ($item in $Entry | Where-Object { $_ }) {
+		$name, $value = $item -split '=', 2
+		if ($null -eq $value) { 'an entry without a name' }
+		elseif ($name -ne 'APPDATA') { $name }
+	}
 }
 
 function Get-RandomPassword {
@@ -237,7 +252,7 @@ function Register-DeployTask {
 			(New-ScheduledTaskTrigger -AtStartup),
 			(New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5))
 		)
-		$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 30) `
+		$settings = New-ScheduledTaskSettingsSet -Priority $script:TaskPriority -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 30) `
 			-StartWhenAvailable -RunOnlyIfNetworkAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 		Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -Settings $settings `
 			-User $MachineAccount -Password $AccountSecret -RunLevel Limited -Force | Out-Null
@@ -309,8 +324,9 @@ function Install-DeployTask {
 	Grant-BatchLogon -Sid $sid -MachineAccount $machineAccount
 
 	# 6. Warn about secrets this account could read.
-	if (Test-ServiceEnvironmentValue $ServiceName) {
-		Write-Warning "The registry key of the service still has an Environment value. Any local user, also $AccountName, can read it. Run tools/service/Set-NlbeServiceAccount.ps1 first: it moves the secrets to the service account's user secrets and removes the value (#33)."
+	$possibleSecrets = @(Get-PossibleSecretName (Get-ServiceEnvironmentEntry $ServiceName))
+	if ($possibleSecrets) {
+		Write-Warning "The Environment value in the registry key of the service can hold secrets ($($possibleSecrets -join ', ')). Any local user, also $AccountName, can read it. Run tools/service/Set-NlbeServiceAccount.ps1 first: it moves the secrets to the service account's user secrets and removes the value (#33)."
 	}
 
 	# 7. The task.
