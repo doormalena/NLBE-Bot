@@ -9,7 +9,6 @@ using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
-using NLBE_Bot.Jobs;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using System;
@@ -488,9 +487,9 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 				return; // The reason was logged.
 			}
 
-			bool explained = await TrySendPrivateMessageAsync(member, CreateClanTagRemovedMessage(guild, removedClanTag, newNickname));
+			bool explained = await TrySendPrivateMessageAsync(member, CreateClanTagRemovedMessage(removedClanTag, newNickname));
 			_logger.LogInformation("Removed clan tag {ClanTag} from the nickname of {Username}, who does not have the clan role; private message sent: {PrivateMessageSent}.", removedClanTag, member.Username, explained);
-			await ReportRemovedClanTagAsync(guild, member, oldNickname, newNickname, explained);
+			await ReportRemovedClanTagAsync(guild, member, removedClanTag, oldNickname, newNickname, explained);
 		}
 		finally
 		{
@@ -525,21 +524,20 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		return nicknameWithoutTag;
 	}
 
-	private static string CreateClanTagRemovedMessage(IDiscordGuild guild, string removedClanTag, string newNickname)
+	private static string CreateClanTagRemovedMessage(string removedClanTag, string newNickname)
 	{
-		string botName = guild.CurrentMember?.DisplayName ?? VerifyServerNicknamesJob.DefaultBotName;
 		return $"Hallo {InGameName.Format(InGameName.FromDisplayName(newNickname))},\n\n" +
 			$"De bot heeft de clantag **[{removedClanTag}]** uit je bijnaam gehaald. Volgens de regels is je bijnaam **\\[CLAN-NAAM\\] WOTB-NAAM**, met de clan waar je in zit, of **\\[\\] WOTB-NAAM** als je niet in een clan zit. " +
 			$"De tag [{removedClanTag}] is alleen voor leden met de clanrol, en die heb je op dit moment niet. " +
 			$"Je bijnaam is nu **{InGameName.Format(newNickname)}**.\n\n" +
-			"Hoor je bij deze clan? Vraag dan een moderator om je in het spel aan de clan toe te voegen en je de clanrol op Discord te geven. Daarna zet de bot de tag er vanzelf bij. Zo niet, dan hoef je niets te doen.\n" +
-			$"Voor meer informatie, zie het #regels kanaal.\n\n- {botName}";
+			$"Hoor je bij **[{removedClanTag}]**? Vraag dan een moderator om je in het spel aan de clan toe te voegen en je de clanrol op Discord te geven. Daarna zet de bot de tag er vanzelf bij. Zo niet, dan hoef je niets te doen.\n" +
+			"Voor meer informatie, zie het #regels kanaal.";
 	}
 
 	/// <summary>
 	/// Tells the moderators in Bot Test why the nickname changed; a warning when they have to explain it to the member themselves.
 	/// </summary>
-	private async Task ReportRemovedClanTagAsync(IDiscordGuild guild, IDiscordMember member, string oldNickname, string newNickname, bool explained)
+	private async Task ReportRemovedClanTagAsync(IDiscordGuild guild, IDiscordMember member, string removedClanTag, string oldNickname, string newNickname, bool explained)
 	{
 		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel))
 		{
@@ -550,7 +548,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			? "Het lid kreeg een privébericht met uitleg."
 			: "Het privébericht met uitleg kon niet verstuurd worden; leg het zelf uit.";
 		MemberReport report = new("Clantag verwijderd",
-			"Dit lid had een NLBE-clantag in de bijnaam, maar niet de clanrol. De bot heeft de tag verwijderd: volgens de regels toont een bijnaam de clan waar iemand in zit. " +
+			$"Dit lid had de clantag [{removedClanTag}] in de bijnaam, maar niet de bijbehorende clanrol. De bot heeft de tag verwijderd: volgens de regels toont een bijnaam de clan waar iemand in zit. " +
 			$"{explanation} Hoort het lid wel bij de clan? Voeg de speler dan in het spel toe aan de clan en geef de clanrol op Discord.",
 			["Lid", "Oude bijnaam", "Nieuwe bijnaam"])
 		{

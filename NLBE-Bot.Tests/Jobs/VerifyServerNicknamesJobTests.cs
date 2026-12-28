@@ -436,33 +436,16 @@ public class VerifyServerNicknamesJobTests
 	}
 
 	[TestMethod]
-	public async Task Execute_SignsPrivateMessageWithBotNickname_WhenBotMemberIsKnown()
+	public async Task Execute_SendsThePrivateMessageWithoutASignature_WhenTheNicknameMatchesNoPlayer()
 	{
 		// Arrange.
-		IDiscordMember botMember = Substitute.For<IDiscordMember>();
-		botMember.DisplayName.Returns("[NLBE] NLBE-Bot");
-		_guildMock!.CurrentMember.Returns(botMember);
 		IDiscordMember member = ArrangeMemberWithoutMatchingPlayer();
 
 		// Act.
-		await _job!.Execute(_guildMock, DateTime.Today);
+		await _job!.Execute(_guildMock!, DateTime.Today);
 
 		// Assert.
-		await _messageServcieMock!.Received(1).SendPrivateMessage(member, _guildMock.Name, Arg.Is<string>(s => s.EndsWith("\n- [NLBE] NLBE-Bot")));
-	}
-
-	[TestMethod]
-	public async Task Execute_SignsPrivateMessageWithDefaultBotName_WhenBotMemberIsUnknown()
-	{
-		// Arrange.
-		_guildMock!.CurrentMember.Returns((IDiscordMember?) null);
-		IDiscordMember member = ArrangeMemberWithoutMatchingPlayer();
-
-		// Act.
-		await _job!.Execute(_guildMock, DateTime.Today);
-
-		// Assert.
-		await _messageServcieMock!.Received(1).SendPrivateMessage(member, _guildMock.Name, Arg.Is<string>(s => s.EndsWith("\n- " + VerifyServerNicknamesJob.DefaultBotName)));
+		await _messageServcieMock!.Received(1).SendPrivateMessage(member, _guildMock!.Name, Arg.Is<string>(s => s.EndsWith("\n\nAlvast bedankt!")));
 	}
 
 	private static readonly DateTime CheckTime = new(2026, 12, 20, 0, 5, 0);

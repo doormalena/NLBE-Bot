@@ -19,11 +19,6 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 								 ILogger<VerifyServerNicknamesJob> logger) : IVerifyServerNicknamesJob
 {
 	/// <summary>
-	/// Signs the private message when the bot's own member is not known in the guild.
-	/// </summary>
-	internal const string DefaultBotName = "NLBE-Bot";
-
-	/// <summary>
 	/// How long a failed check waits before it runs again, so a lasting failure is not repeated on every heartbeat.
 	/// </summary>
 	internal static readonly TimeSpan RetryDelay = TimeSpan.FromHours(1);
@@ -386,8 +381,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 
 	private async Task<bool> SendPrivateMessageToUpdateNickname(IDiscordMember member, IDiscordGuild guild)
 	{
-		string botName = guild.CurrentMember?.DisplayName ?? DefaultBotName;
-		string message = $"Hallo {InGameName.Format(member)},\n\nVoor iedere gebruiker in de NLBE discord server wordt gecontroleerd of de ingestelde bijnaam overeenkomt met je WoTB spelersnaam.\nHelaas is dit voor jou niet het geval.\nWil je dit aanpassen?\nVoor meer informatie, zie het #regels kanaal.\n\nAlvast bedankt!\n- {botName}";
+		string message = $"Hallo {InGameName.Format(member)},\n\nVoor iedere gebruiker in de NLBE discord server wordt gecontroleerd of de ingestelde bijnaam overeenkomt met je WoTB spelersnaam.\nHelaas is dit voor jou niet het geval.\nWil je dit aanpassen?\nVoor meer informatie, zie het #regels kanaal.\n\nAlvast bedankt!";
 		return await _messageService.SendPrivateMessage(member, guild.Name, message) != null;
 	}
 
