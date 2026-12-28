@@ -478,7 +478,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	/// <summary>
 	/// The tanks of a tier message: as kept in the snapshot, or read from the message (and then kept in the snapshot).
 	/// </summary>
-	private List<Tuple<string, List<TankHof>>> GetTanks(IDiscordMessage message, int tier, HofSnapshot snapshot)
+	private static List<Tuple<string, List<TankHof>>> GetTanks(IDiscordMessage message, int tier, HofSnapshot snapshot)
 	{
 		if (!snapshot.TryGetTanks(message.Id, out List<Tuple<string, List<TankHof>>> tanks))
 		{

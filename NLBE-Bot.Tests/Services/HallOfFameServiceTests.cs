@@ -2501,7 +2501,7 @@ public class HallOfFameServiceTests
 		return message;
 	}
 
-	private List<Tuple<string, List<TankHof>>> ReadModifiedHallOfFame(IDiscordMessage tierMessage, int tier)
+	private static List<Tuple<string, List<TankHof>>> ReadModifiedHallOfFame(IDiscordMessage tierMessage, int tier)
 	{
 		return HallOfFameService.ConvertHOFMessageToTupleListAsync(AsReceivedFromDiscord(GetModifiedEmbed(tierMessage)), tier);
 	}
