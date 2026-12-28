@@ -3,7 +3,6 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>WorldOfTanksBlitzApi</RootNamespace>
-	<Nullable>enable</Nullable>
     <!-- For the lock file: see NLBE-Bot.csproj. -->
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>

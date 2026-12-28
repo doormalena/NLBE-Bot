@@ -26,6 +26,8 @@ indent_style = space
 # None configured for now.
 
 # Code style rules: https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/style-rules.
+# A severity after an option (such as `true:silent`) wins over `dotnet_diagnostic.<rule>.severity` in a build, so leave it out
+# for the rules below: with it, the build does not check them.
 ## Language rules.
 ### `this` and `Me` preferences.
 dotnet_diagnostic.IDE0003.severity = error
@@ -136,7 +138,7 @@ csharp_style_prefer_tuple_swap = true # Default.
 ### Namespace declaration preferences.
 dotnet_diagnostic.IDE0160.severity = none
 dotnet_diagnostic.IDE0161.severity = error
-csharp_style_namespace_declarations = file_scoped:silent
+csharp_style_namespace_declarations = file_scoped
 
 ### Null-checking preferences.
 #### Use throw expression.
@@ -174,36 +176,36 @@ csharp_style_var_elsewhere = false # Default.
 ### Expression-bodied-members.
 #### Use expression body for constructors.
 dotnet_diagnostic.IDE0021.severity = error
-csharp_style_expression_bodied_constructors = false:silent# Default.
+csharp_style_expression_bodied_constructors = false # Default.
 
 #### Use expression body for methods.
 dotnet_diagnostic.IDE0022.severity = error
-csharp_style_expression_bodied_methods = false:silent# Default.
+csharp_style_expression_bodied_methods = false # Default.
 
 #### Use expression body for operators.
 dotnet_diagnostic.IDE0023.severity = error
 dotnet_diagnostic.IDE0024.severity = error
-csharp_style_expression_bodied_operators = false:silent# Default.
+csharp_style_expression_bodied_operators = false # Default.
 
 #### Use expression body for properties.
 dotnet_diagnostic.IDE0025.severity = error
-csharp_style_expression_bodied_properties = true:silent# Default.
+csharp_style_expression_bodied_properties = true # Default.
 
 #### Use expression body for indexers.
 dotnet_diagnostic.IDE0026.severity = error
-csharp_style_expression_bodied_indexers = true:silent# Default.
+csharp_style_expression_bodied_indexers = true # Default.
 
 #### Use expression body for accessors.
 dotnet_diagnostic.IDE0027.severity = error
-csharp_style_expression_bodied_accessors = true:silent# Default.
+csharp_style_expression_bodied_accessors = true # Default.
 
 #### Use expression body for lambdas.
 dotnet_diagnostic.IDE0053.severity = error
-csharp_style_expression_bodied_lambdas = true:silent# Default.
+csharp_style_expression_bodied_lambdas = true # Default.
 
 #### Use expression body for local functions.
 dotnet_diagnostic.IDE0061.severity = error
-csharp_style_expression_bodied_local_functions = false:silent# Default.
+csharp_style_expression_bodied_local_functions = false # Default.
 
 ### Pattern matching preferences.
 #### Use pattern matching to avoid `as` followed by a `null` check.
@@ -234,15 +236,15 @@ csharp_style_prefer_extended_property_pattern = true # Default.
 ### Code block preferences.
 #### Add braces.
 dotnet_diagnostic.IDE0011.severity = error
-csharp_prefer_braces = true:silent# Default.
+csharp_prefer_braces = true # Default.
 
 #### Use simple `using` statement.
 dotnet_diagnostic.IDE0063.severity = error
-csharp_prefer_simple_using_statement = true:suggestion# Default.
+csharp_prefer_simple_using_statement = true # Default.
 
 ### `using` directive placement.
 dotnet_diagnostic.IDE0065.severity = error
-csharp_using_directive_placement = inside_namespace:silent
+csharp_using_directive_placement = inside_namespace
 
 ### Require file header.
 dotnet_diagnostic.IDE0073.severity = error
@@ -423,5 +425,5 @@ dotnet_naming_style.pascal_case.required_suffix =
 dotnet_naming_style.pascal_case.word_separator = 
 dotnet_naming_style.pascal_case.capitalization = pascal_case
 dotnet_style_operator_placement_when_wrapping = beginning_of_line
-dotnet_style_coalesce_expression = true:suggestion
-dotnet_style_null_propagation = true:suggestion
+dotnet_style_coalesce_expression = true
+dotnet_style_null_propagation = true
