@@ -27,6 +27,8 @@ public class HallOfFameLimitTests
 	private const string NewTank = "New tank";
 	private static readonly int[] Tier8 = [8];
 	private static readonly int[] Tier9 = [9];
+	private static readonly int[] Tiers9And8 = [9, 8];
+	private static readonly int[] Tiers8And9 = [8, 9];
 
 	private DiscordClient _realDiscordClient = null!;
 	private IDiscordGuild _guildMock = null!;
@@ -278,7 +280,7 @@ public class HallOfFameLimitTests
 	public async Task UpdateTanksAndTitles_KeepsEveryScore_WhenALongerNameDoesNotFit()
 	{
 		// Arrange. Both tiers need a new message, which moves the tiers below it.
-		foreach (int tier in new[] { 9, 8 })
+		foreach (int tier in Tiers9And8)
 		{
 			_hallOfFame.Add(CreateTier(tier, tanks: 14, length: 5995));
 		}
@@ -301,7 +303,7 @@ public class HallOfFameLimitTests
 		// Assert.
 		Assert.AreEqual(0, result.Failed);
 		Assert.AreEqual(2, result.Messages);
-		CollectionAssert.AreEqual(new[] { 9, 8 }, result.Renames.Select(rename => rename.Tier).ToArray());
+		CollectionAssert.AreEqual(Tiers9And8, result.Renames.Select(rename => rename.Tier).ToArray());
 		AssertTiers(9, 9, 8, 8, 7);
 		AssertScores(9, tier9);
 		AssertScores(8, tier8);
@@ -312,7 +314,7 @@ public class HallOfFameLimitTests
 	public async Task RestoreBackup_PutsBackTheLongLinks_OfAFullMessageInAnOldBackup()
 	{
 		// Arrange.
-		IDiscordEmbed old = CreateTier(8, tanks: 9, length: 6000, query: LongQuery);
+		DiscordEmbedWrapper old = CreateTier(8, tanks: 9, length: 6000, query: LongQuery);
 		HofBackup backup = new(DateTimeOffset.UnixEpoch, "test",
 			[new HofBackupMessage(1, old.Title, string.Empty, [.. old.Fields.Select(field => new HofBackupField(field.Name, field.Value, field.Inline))])]);
 		_hallOfFame.Add(old);
@@ -351,7 +353,7 @@ public class HallOfFameLimitTests
 	public async Task RenamePlayer_KeepsEveryScore_WhenTheLongerNameDoesNotFit()
 	{
 		// Arrange.
-		foreach (int tier in new[] { 9, 8 })
+		foreach (int tier in Tiers9And8)
 		{
 			_hallOfFame.Add(CreateTier(tier, tanks: 14, length: 5995, player: "Alice"));
 		}
@@ -366,7 +368,7 @@ public class HallOfFameLimitTests
 
 		// Assert.
 		Assert.IsEmpty(change.FailedTiers);
-		CollectionAssert.AreEqual(new[] { 8, 9 }, change.ChangedTiers.ToArray());
+		CollectionAssert.AreEqual(Tiers8And9, change.ChangedTiers.ToArray());
 		AssertTiers(9, 9, 8, 8, 7);
 		AssertScores(9, tier9);
 		AssertScores(8, tier8);

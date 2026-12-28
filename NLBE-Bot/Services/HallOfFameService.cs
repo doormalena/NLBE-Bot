@@ -379,9 +379,9 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return tierMessages.Exists(other => other != message && other.Tanks.Exists(otherTank => HasSameName(otherTank, tank) && MakesRedundant(otherTank.Item2, tank.Item2)));
 	}
 
-	private static bool HasSameName(Tuple<string, List<TankHof>> tank, Tuple<string, List<TankHof>> other)
+	private static bool HasSameName(Tuple<string, List<TankHof>> first, Tuple<string, List<TankHof>> second)
 	{
-		return string.Equals(tank.Item1, other.Item1, StringComparison.OrdinalIgnoreCase);
+		return string.Equals(first.Item1, second.Item1, StringComparison.OrdinalIgnoreCase);
 	}
 
 	/// <summary>
