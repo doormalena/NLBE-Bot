@@ -24,7 +24,7 @@ BeforeAll {
 	function Register-ScheduledTask { [CmdletBinding()] param([string] $TaskName, $Action, $Trigger, $Settings, [string] $User, [string] $Password, [string] $RunLevel, [switch] $Force) }
 	function New-ScheduledTaskAction { [CmdletBinding()] param([string] $Execute, [string] $Argument, [string] $WorkingDirectory) }
 	function New-ScheduledTaskTrigger { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)] $Rest) }
-	function New-ScheduledTaskSettingsSet { [CmdletBinding()] param([Parameter(ValueFromRemainingArguments)] $Rest) }
+	function New-ScheduledTaskSettingsSet { [CmdletBinding()] param([int] $Priority, [Parameter(ValueFromRemainingArguments)] $Rest) }
 }
 
 Describe 'Install-DeployTask' {
@@ -45,7 +45,7 @@ Describe 'Install-DeployTask' {
 		Mock Write-Step {}
 		Mock Write-Warning {}
 		Mock Test-Administrator { $true }
-		Mock Test-ServiceEnvironmentValue { $false }
+		Mock Get-ServiceEnvironmentEntry {}
 		Mock Get-Service { [pscustomobject]@{ Name = 'TestService' } }
 		Mock Get-LocalUser { if ($script:UserExists) { [pscustomobject]@{ SID = [pscustomobject]@{ Value = $script:Sid } } } }
 		Mock New-LocalUser { $script:UserExists = $true }
@@ -164,6 +164,14 @@ Describe 'Install-DeployTask' {
 			Should -Invoke New-ScheduledTaskTrigger -Times 2 -Exactly
 		}
 
+		It 'runs the task at a normal priority, not at the background priority Windows uses by default' {
+			# Act.
+			Install-DeployTask
+
+			# Assert.
+			Should -Invoke New-ScheduledTaskSettingsSet -Times 1 -Exactly -ParameterFilter { $Priority -eq 4 }
+		}
+
 		It 'does not warn when the service has no secrets in its registry key' {
 			# Act.
 			Install-DeployTask
@@ -200,15 +208,27 @@ Describe 'Install-DeployTask' {
 	}
 
 	Context 'a warning' {
-		It 'warns when the registry key of the service still holds the secrets' {
+		It 'warns when the registry key of the service can hold a secret, with the name and without the value' {
 			# Arrange.
-			Mock Test-ServiceEnvironmentValue { $true }
+			Mock Get-ServiceEnvironmentEntry { 'APPDATA=C:\Profile'; 'NLBEBot__DiscordToken=s3cret=='; 'l00se' }
 
 			# Act.
 			Install-DeployTask
 
 			# Assert.
-			Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -like '*still has an Environment value*' }
+			Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter { $Message -like '*(NLBEBot__DiscordToken, an entry without a name)*' }
+			Should -Invoke Write-Warning -Times 0 -Exactly -ParameterFilter { $Message -match 's3cret|l00se|APPDATA' }
+		}
+
+		It 'does not warn when the registry key of the service only holds the folder of its settings' {
+			# Arrange.
+			Mock Get-ServiceEnvironmentEntry { 'APPDATA=C:\Profile' }
+
+			# Act.
+			Install-DeployTask
+
+			# Assert.
+			Should -Invoke Write-Warning -Times 0 -Exactly
 		}
 	}
 
@@ -377,7 +397,7 @@ Describe 'the helpers of the installer' {
 
 	It 'finds no environment value for a service that does not exist' {
 		# Act and assert.
-		Test-ServiceEnvironmentValue 'NoSuchTestService' | Should -BeFalse
+		Get-ServiceEnvironmentEntry 'NoSuchTestService' | Should -BeNullOrEmpty
 	}
 
 	It 'does not give the batch logon right to something that is not an account' {

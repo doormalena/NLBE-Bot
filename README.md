@@ -114,9 +114,9 @@ In a new PowerShell window, `gh --version` must work and `where.exe gh` must sho
 - gives the account **Modify** on `<InstallFolder>`, `<BackupFolder>` and `<StateFolder>`, and nothing else;
 - adds an entry for the account to the service's security descriptor (`sc.exe sdset`), allowing it to query, start and stop that one service (`CCLCSWRPWPLOCRRC`), not to reconfigure, delete or change the permissions of it;
 - gives the account the right *Log on as a batch job*, without which Windows never starts the task;
-- registers the task `NLBE-Bot deploy` (every 5 minutes and at startup, one instance at a time, 30 minutes at most) to run as that account.
+- registers the task `NLBE-Bot deploy` (every 5 minutes and at startup, at normal priority, one instance at a time, 30 minutes at most) to run as that account.
 
-The account has **no access to the bot's secrets** ([#33](https://github.com/doormalena/NLBE-Bot/issues/33)): not to the service account's profile with the user secrets (`Set-NlbeServiceAccount.ps1` restricts it to SYSTEM, the administrators and `NT SERVICE\NLBE-Bot`), and the service's registry key must not hold an `Environment` value with them, because any local user can read that (the script warns when it does; run `Set-NlbeServiceAccount.ps1` first). The updater itself uses no secrets: only public GitHub data. It works the same when the service runs as `NT SERVICE\NLBE-Bot`: the updater only queries, starts and stops the service, which is allowed by the service's own security descriptor and not by the account it runs as, and the files it writes in `<InstallFolder>` get the Modify rights of both accounts through inheritance.
+The account has **no access to the bot's secrets** ([#33](https://github.com/doormalena/NLBE-Bot/issues/33)): not to the service account's profile with the user secrets (`Set-NlbeServiceAccount.ps1` restricts it to SYSTEM, the administrators and `NT SERVICE\NLBE-Bot`), and the service's registry key must not hold an `Environment` value with them, because any local user can read that (the script warns when it can hold a secret, and names the settings; run `Set-NlbeServiceAccount.ps1` first). A value with only `APPDATA`, the folder of the user secrets, is fine. The updater itself uses no secrets: only public GitHub data. It works the same when the service runs as `NT SERVICE\NLBE-Bot`: the updater only queries, starts and stops the service, which is allowed by the service's own security descriptor and not by the account it runs as, and the files it writes in `<InstallFolder>` get the Modify rights of both accounts through inheritance.
 
 Steps to do by hand, because they are risky to automate:
 
@@ -151,7 +151,17 @@ It takes the scripts from the latest release, or from the one named by `-Version
 - updates the scripts in its own folder (or `-Folder`) and, when the scheduled task is installed, the copy in `<StateFolder>\bin`. The access rights stay the same, and a script that the release does not have is left alone;
 - keeps the previous scripts in `previous-scripts\` in its own folder, and puts everything back when a replacement fails;
 - stops when a deployment is running (only with `-StateFolder`);
-- says when `Install-NlbeDeployTask.ps1` changed. Run that script again then, with the same parameters as before.
+- says when `Install-NlbeDeployTask.ps1` changed. Run that script again then, as described below.
+
+**Running the installer again** gives the account a new password and registers the task again. Switch the task off first and wait until no update is running, so an update is not interrupted. In an elevated PowerShell 7:
+
+```pwsh
+Disable-ScheduledTask -TaskName 'NLBE-Bot deploy'
+# Switching the task off does not stop an update that is running: wait for it.
+while (Get-Process pwsh -IncludeUserName | Where-Object UserName -like '*\svc-nlbe-deploy') { Start-Sleep 2 }
+```
+
+Then run `Install-NlbeDeployTask.ps1` with the same parameters as before. It switches the task on again.
 
 The script reads the scripts from the tag of a release, so a change to them on `main` reaches the server only with the next release. Merge a change that the server needs soon without the `no-release` scope, or release it by running the **Release** workflow by hand (see [Merging without a release](#merging-without-a-release)).
 
