@@ -888,6 +888,7 @@ public class GuildMemberEventHandlerTests
 	private const ulong Nlbe2RoleId = 7002;
 	private const ulong MembersRoleId = 7003;
 	private const ulong BotTestChannelId = 7004;
+	private static readonly string[] ClanTagReportColumns = ["Lid", "Oude bijnaam", "Nieuwe bijnaam"];
 
 	[TestMethod]
 	[DataRow("[NLBE] Test_Player", "NLBE")]
@@ -918,7 +919,7 @@ public class GuildMemberEventHandlerTests
 		Assert.AreEqual("Dit lid had een NLBE-clantag in de bijnaam, maar niet de clanrol. De bot heeft de tag verwijderd: volgens de regels toont een bijnaam de clan waar iemand in zit. " +
 			"Het lid kreeg een privébericht met uitleg. Hoort het lid wel bij de clan? Voeg de speler dan in het spel toe aan de clan en geef de clanrol op Discord.", report.Description);
 		Assert.AreEqual("Clantagcontrole · 14-12-2026 08:00", report.Footer);
-		CollectionAssert.AreEqual(new[] { "Lid", "Oude bijnaam", "Nieuwe bijnaam" }, report.Fields.Select(field => field.Name).ToArray());
+		CollectionAssert.AreEqual(ClanTagReportColumns, report.Fields.Select(field => field.Name).ToArray());
 		CollectionAssert.AreEqual(new[] { "<@42>", MemberReport.Text(nickname), MemberReport.Text("[_TAG_] Test_Player") }, report.Fields.Select(field => field.Value).ToArray());
 	}
 
