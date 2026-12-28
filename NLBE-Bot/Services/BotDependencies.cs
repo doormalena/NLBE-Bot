@@ -1,7 +1,6 @@
 namespace NLBE_Bot.Services;
 
 using NLBE_Bot.Interfaces;
-using NLBE_Bot.Jobs;
 using System;
 using WorldOfTanksBlitzApi.Interfaces;
 

@@ -124,7 +124,7 @@ public class HallOfFameOverlapTests
 		_guildMock.GetMemberAsync(FormerMemberId).Returns(async _ =>
 		{
 			await UploadAsync("Bob", 4500);
-			return (IDiscordMember?) null;
+			return null;
 		});
 
 		// Act.

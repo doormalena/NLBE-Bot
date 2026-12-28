@@ -238,10 +238,11 @@ public class BotStateTests
 	public void LastReportedDeploymentId_GetSet_Works()
 	{
 		// Arrange.
-		BotState state = new(_loggerMock, Path.GetTempFileName(), autoSave: false);
-
-		// Act.
-		state.LastReportedDeploymentId = "id-1";
+		BotState state = new(_loggerMock, Path.GetTempFileName(), autoSave: false)
+		{
+			// Act.
+			LastReportedDeploymentId = "id-1"
+		};
 
 		// Assert.
 		Assert.AreEqual("id-1", state.LastReportedDeploymentId);

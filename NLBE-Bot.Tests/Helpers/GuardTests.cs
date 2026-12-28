@@ -15,7 +15,7 @@ public class GuardTests
 		logger.IsEnabled(Arg.Any<LogLevel>()).Returns(true);
 
 		// Act.
-		bool isNull = Guard.ReturnIfNull<string>(null, logger, "Test channel", out string result);
+		bool isNull = Guard.ReturnIfNull(null, logger, "Test channel", out string result);
 
 		// Assert.
 		Assert.IsTrue(isNull);

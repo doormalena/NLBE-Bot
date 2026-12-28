@@ -87,8 +87,8 @@ internal sealed class DeploymentStatus
 	/// </summary>
 	public bool IsUpgrade()
 	{
-		return System.Version.TryParse(PreviousVersion, out System.Version? previous)
-			&& System.Version.TryParse(Version, out System.Version? version)
+		return System.Version.TryParse(PreviousVersion, out Version? previous)
+			&& System.Version.TryParse(Version, out Version? version)
 			&& version > previous;
 	}
 }

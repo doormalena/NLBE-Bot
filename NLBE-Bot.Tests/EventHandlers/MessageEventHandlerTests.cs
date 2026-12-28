@@ -1163,7 +1163,7 @@ public class MessageEventHandlerTests
 		// Assert.
 		await rules.Message.Received(1).DeleteReactionAsync(rules.Emoji, rules.User);
 		await rules.Member.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
-		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default!, default!);
 		_loggerMock.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
@@ -1187,7 +1187,7 @@ public class MessageEventHandlerTests
 		// Assert.
 		await rules.Message.Received(1).DeleteReactionAsync(rules.Emoji, rules.User);
 		await rules.Member.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
-		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default!, default!);
 		_loggerMock.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
@@ -1248,7 +1248,7 @@ public class MessageEventHandlerTests
 		// Assert.
 		await rules.Message.Received(1).DeleteReactionAsync(rules.Emoji, rules.User);
 		await rules.Member.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
-		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default!, default!);
 		_loggerMock.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),

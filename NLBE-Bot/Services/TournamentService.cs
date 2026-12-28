@@ -1,7 +1,6 @@
 namespace NLBE_Bot.Services;
 
 using DSharpPlus.Entities;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot.Configuration;

@@ -1,6 +1,5 @@
 namespace NLBE_Bot.Tests.Helpers;
 
-using DSharpPlus.Entities;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;

@@ -1,7 +1,6 @@
 namespace NLBE_Bot.Tests.Services;
 
 using NLBE_Bot.Interfaces;
-using NLBE_Bot.Jobs;
 using NLBE_Bot.Services;
 using NSubstitute;
 using System;

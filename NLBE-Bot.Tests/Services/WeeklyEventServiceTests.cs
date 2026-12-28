@@ -778,7 +778,7 @@ public class WeeklyEventServiceTests
 
 		// Assert.
 		await _generalChannelMock!.Received(1).SendMessageAsync(Arg.Any<IDiscordEmbed>());
-		await _generalChannelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await _generalChannelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default!, default!);
 		IDiscordEmbed embed = (IDiscordEmbed) _generalChannelMock!.ReceivedCalls().Single(call => call.GetArguments().FirstOrDefault() is IDiscordEmbed).GetArguments()[0]!;
 		Assert.AreEqual("\uD83C\uDF89 Nieuw wekelijks event: de Tiger I!", embed.Title);
 		Assert.AreEqual(Constants.WEEKLY_EVENT_COLOR.Value, embed.Inner.Color.Value.Value);

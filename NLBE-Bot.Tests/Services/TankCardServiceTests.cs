@@ -219,7 +219,7 @@ public class TankCardServiceTests
 	public async Task GetCardAsync_ReturnsTheNameOnlyAndLogsWarning_WhenTheTankIsNotInTheVehicleList(bool listMissing, string loaded)
 	{
 		// Arrange.
-		_vehiclesRepositoryMock!.GetAllAsync().Returns(listMissing ? null : new Dictionary<string, WotbVehicle>());
+		_vehiclesRepositoryMock!.GetAllAsync().Returns(listMissing ? null : []);
 
 		// Act.
 		TankCard card = await _service!.GetCardAsync("Nonexistent");

@@ -111,7 +111,7 @@ public class HallOfFameServiceTests
 		_replyMessageMock.Content.Returns("reply");
 
 		_replayServiceMock.GetReplayCard(default!, default!).ReturnsForAnyArgs(call => new EmbedOptions { Title = "Tiger II", Description = call.ArgAt<string>(2) });
-		_messageServiceMock.SaySomethingWentWrong(default!, default!, default!, default(string)!, default).ReturnsForAnyArgs(_replyMessageMock);
+		_messageServiceMock.SaySomethingWentWrong(default!, default!, default!, default!, default).ReturnsForAnyArgs(_replyMessageMock);
 		_messageServiceMock.SayCannotBePlayedAt(default!, default!, default!, default!).ReturnsForAnyArgs(_replyMessageMock);
 		_messageServiceMock.SendMessage(default!, default, default!, default!, default).ReturnsForAnyArgs(_replyMessageMock);
 		_messageServiceMock.CreateEmbed(default!, default!, default).ReturnsForAnyArgs(_replyMessageMock);
@@ -553,7 +553,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		Assert.AreEqual("Bob", ReadModifiedHallOfFame(newTier8, 8).Single().Item2.Single().Speler);
-		await _messageServiceMock.DidNotReceiveWithAnyArgs().SaySomethingWentWrong(default!, default!, default!, default(string)!, default);
+		await _messageServiceMock.DidNotReceiveWithAnyArgs().SaySomethingWentWrong(default!, default!, default!, default!, default);
 	}
 
 	[TestMethod]
@@ -572,8 +572,8 @@ public class HallOfFameServiceTests
 		string[] expectedPlayers = ["Alice", "Bob"];
 		CollectionAssert.AreEqual(expectedPlayers, ReadModifiedHallOfFame(tier8, 8).Single().Item2.Select(entry => entry.Speler).ToArray());
 		Assert.AreEqual("Tier VIII", GetModifiedEmbed(tier8).Title);
-		await tier7.DidNotReceiveWithAnyArgs().ModifyAsync(default(IDiscordEmbed)!);
-		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await tier7.DidNotReceiveWithAnyArgs().ModifyAsync(default!);
+		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default!, default!);
 	}
 
 	[TestMethod]
@@ -668,7 +668,7 @@ public class HallOfFameServiceTests
 		await HandleAsync();
 
 		// Assert.
-		await tierMessage.DidNotReceiveWithAnyArgs().ModifyAsync(default(IDiscordEmbed)!);
+		await tierMessage.DidNotReceiveWithAnyArgs().ModifyAsync(default!);
 		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE", "**Het bericht van de tier van de replay kon niet gevonden worden! De bot probeert het later nog een keer.**", MessageSeverity.Error);
 		_loggerMock.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Is<object>(v => v.ToString()!.Contains("nlbe migratehof")), null, Arg.Any<Func<object, Exception?, string>>());
 	}
@@ -694,7 +694,7 @@ public class HallOfFameServiceTests
 		// Assert.
 		Assert.AreEqual(new HofMigrationPreview(2, 1), result);
 		await tier10.DidNotReceive().DeleteAsync();
-		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default!, default!);
 	}
 
 	[TestMethod]
@@ -747,7 +747,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		Assert.AreEqual(0, result);
-		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default!, default!);
 		await tier10.DidNotReceive().DeleteAsync();
 	}
 
@@ -1257,10 +1257,10 @@ public class HallOfFameServiceTests
 		_backupStoreMock.SaveAsync(Arg.Any<HofBackup>()).Returns(false);
 
 		// Act.
-		Func<Task> act = () => ChangeHallOfFameAsync(command);
+		Task act() => ChangeHallOfFameAsync(command);
 
 		// Assert.
-		await Assert.ThrowsExactlyAsync<HofBackupFailedException>(act);
+		await Assert.ThrowsExactlyAsync<HofBackupFailedException>( act);
 		Assert.IsEmpty(calls);
 	}
 
@@ -2022,8 +2022,8 @@ public class HallOfFameServiceTests
 		Assert.AreEqual(1, result.UploadsProcessed);
 		Assert.AreEqual("battle.wotbreplay", result.MissedUploads.Single().FileName);
 		Assert.AreEqual("[NLBE] Player_One", result.MissedUploads.Single().PlayerName);
-		await tierMessage.DidNotReceiveWithAnyArgs().ModifyAsync(default(IDiscordEmbed)!);
-		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await tierMessage.DidNotReceiveWithAnyArgs().ModifyAsync(default!);
+		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default!, default!);
 		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!, default!);
 		await _messageServiceMock.DidNotReceiveWithAnyArgs().ConfirmCommandExecuting(default!);
 	}
@@ -2041,7 +2041,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, result!.Restored);
-		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default(string)!, default(IDiscordEmbed)!);
+		await _hallOfFameChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default!, default!);
 	}
 
 	[TestMethod]
