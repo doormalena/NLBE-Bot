@@ -1840,7 +1840,7 @@ public class BotCommandsTests
 		SetCommand("RemovePlayerHOF", DeputyRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
 		string storedName = "bad" + Constants.UNDERSCORE_REPLACEMENT_CHAR + "player";
-		_hallOfFameServiceMock!.RemovePlayer(hofChannel, storedName).Returns([7]);
+		_hallOfFameServiceMock!.RemovePlayer(hofChannel, storedName).Returns(new HofPlayerChange([7], []));
 
 		// Act.
 		await _commands!.HandleRemovePlayerFromHOF(_ctxMock!, "bad_player");
@@ -1858,7 +1858,7 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("RemovePlayerHOF", DiscordAdminRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
-		_hallOfFameServiceMock!.RemovePlayer(hofChannel, "Good").Returns([]);
+		_hallOfFameServiceMock!.RemovePlayer(hofChannel, "Good").Returns(new HofPlayerChange([], []));
 
 		// Act.
 		await _commands!.HandleRemovePlayerFromHOF(_ctxMock!, "Good");
@@ -1876,7 +1876,7 @@ public class BotCommandsTests
 		SetCommand("RenamePlayerHOF", DeputyRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
 		string newName = "new" + Constants.UNDERSCORE_REPLACEMENT_CHAR + "name";
-		_hallOfFameServiceMock!.RenamePlayer(hofChannel, "old", newName).Returns([8, 10]);
+		_hallOfFameServiceMock!.RenamePlayer(hofChannel, "old", newName).Returns(new HofPlayerChange([8, 10], []));
 
 		// Act.
 		await _commands!.HandleRenamePlayerHOF(_ctxMock!, "old", "new_name");
@@ -1894,13 +1894,53 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("RenamePlayerHOF", DeputyRoleId);
 		IDiscordChannel hofChannel = SetupHallOfFameChannel();
-		_hallOfFameServiceMock!.RenamePlayer(hofChannel, "missing", "new").Returns([]);
+		_hallOfFameServiceMock!.RenamePlayer(hofChannel, "missing", "new").Returns(new HofPlayerChange([], []));
 
 		// Act.
 		await _commands!.HandleRenamePlayerHOF(_ctxMock!, "missing", "new");
 
 		// Assert.
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Persoon met `missing` als naam komt niet voor in de HOF.**", MessageSeverity.Warning);
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
+	}
+
+	[TestMethod]
+	public async Task HandleRemovePlayerFromHOF_ShouldReportTheTiersThatFailed()
+	{
+		// Arrange.
+		SetCommand("RemovePlayerHOF", DeputyRoleId);
+		IDiscordChannel hofChannel = SetupHallOfFameChannel();
+		_hallOfFameServiceMock!.RemovePlayer(hofChannel, "Alice").Returns(new HofPlayerChange([7], [9]));
+
+		// Act.
+		await _commands!.HandleRemovePlayerFromHOF(_ctxMock!, "Alice");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Alice werd verwijderd uit tier VII**", MessageSeverity.Information);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Tier IX kon niet (helemaal) aangepast worden, dus Alice kan daar nog in staan.** Zie het log en voer het commando later nog eens uit.", MessageSeverity.Error);
+		await AssertOnlyFailureConfirmed();
+	}
+
+	[TestMethod]
+	public async Task HandleRenamePlayerHOF_ShouldReportTheFailure_WhenNoTierCouldBeChanged()
+	{
+		// Arrange.
+		SetCommand("RenamePlayerHOF", DeputyRoleId);
+		IDiscordChannel hofChannel = SetupHallOfFameChannel();
+		_hallOfFameServiceMock!.RenamePlayer(hofChannel, "Alice", "Eve").Returns(new HofPlayerChange([], [9]));
+
+		// Act.
+		await _commands!.HandleRenamePlayerHOF(_ctxMock!, "Alice", "Eve");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Tier IX kon niet (helemaal) aangepast worden, dus Alice kan daar nog in staan.** Zie het log en voer het commando later nog eens uit.", MessageSeverity.Error);
+		await _messageServiceMock!.DidNotReceive().SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(text => text!.Contains("komt niet voor")), Arg.Any<MessageSeverity>());
+		await AssertOnlyFailureConfirmed();
+	}
+
+	private async Task AssertOnlyFailureConfirmed()
+	{
 		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}

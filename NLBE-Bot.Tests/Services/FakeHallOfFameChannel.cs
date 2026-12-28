@@ -11,6 +11,11 @@ using NSubstitute;
 /// </summary>
 internal sealed class FakeHallOfFameChannel
 {
+	/// <summary>
+	/// The most characters Discord accepts in the embeds of one message.
+	/// </summary>
+	public const int MaxMessageLength = 6000;
+
 	private sealed record StoredMessage(ulong Id, ulong AuthorId, IDiscordEmbed Embed);
 
 	private readonly Lock _lock = new();
@@ -18,6 +23,8 @@ internal sealed class FakeHallOfFameChannel
 	private readonly ulong _botUserId;
 	private ulong _lastId;
 	private int _writesBeforeHold;
+	private int _writesBeforeFailure = -1;
+	private bool _isFailedWriteApplied;
 	private TaskCompletionSource? _reached;
 	private TaskCompletionSource? _release;
 
@@ -59,6 +66,35 @@ internal sealed class FakeHallOfFameChannel
 	}
 
 	/// <summary>
+	/// The messages that refuse every edit.
+	/// </summary>
+	public HashSet<ulong> RefusedMessages { get; } = [];
+
+	/// <summary>
+	/// Lets one write fail.
+	/// </summary>
+	/// <param name="writesBefore">The number of writes that go through first.</param>
+	/// <param name="isApplied">Whether Discord made the change after all, as when only its answer is lost.</param>
+	public void FailWrite(int writesBefore, bool isApplied = false)
+	{
+		_writesBeforeFailure = writesBefore;
+		_isFailedWriteApplied = isApplied;
+	}
+
+	/// <summary>
+	/// The length of an embed as Discord counts it: title, description, field names and values, footer and author, each trimmed.
+	/// </summary>
+	public static int GetLength(IDiscordEmbed embed)
+	{
+		string?[] texts =
+		[
+			embed.Title, embed.Description, embed.Inner.Footer?.Text, embed.Inner.Author?.Name,
+			.. embed.Fields.SelectMany(field => new[] { field.Name, field.Value })
+		];
+		return texts.Sum(text => text?.Trim().Length ?? 0);
+	}
+
+	/// <summary>
 	/// Holds a write (a sent, changed or deleted message) until <paramref name="release"/> completes.
 	/// </summary>
 	/// <param name="writesBefore">The number of writes that go through first.</param>
@@ -89,13 +125,27 @@ internal sealed class FakeHallOfFameChannel
 
 		lock (_lock)
 		{
-			write();
+			bool isFailing = _writesBeforeFailure-- == 0;
+
+			if (!isFailing || _isFailedWriteApplied)
+			{
+				write();
+			}
+
+			if (isFailing)
+			{
+				throw new HttpRequestException("Discord did not answer.");
+			}
 		}
 	}
 
 	private async Task<IDiscordMessage> SendAsync(IDiscordEmbed embed)
 	{
-		await WriteAsync(() => Add(embed));
+		await WriteAsync(() =>
+		{
+			RefuseWhenTooLong(embed);
+			Add(embed);
+		});
 		return Read()[0];
 	}
 
@@ -117,9 +167,25 @@ internal sealed class FakeHallOfFameChannel
 	{
 		return WriteAsync(() =>
 		{
+			if (RefusedMessages.Contains(id))
+			{
+				throw new InvalidOperationException("Bad request: 400");
+			}
+
+			RefuseWhenTooLong(embed);
 			int index = IndexOf(id);
 			_messages[index] = _messages[index] with { Embed = AsStoredByDiscord(embed) };
 		});
+	}
+
+	private static void RefuseWhenTooLong(IDiscordEmbed embed)
+	{
+		int length = GetLength(embed);
+
+		if (length > MaxMessageLength)
+		{
+			throw new InvalidOperationException($"Bad request: 400 (the embed has {length} of {MaxMessageLength} characters)");
+		}
 	}
 
 	private int IndexOf(ulong id)
@@ -135,7 +201,8 @@ internal sealed class FakeHallOfFameChannel
 	{
 		DiscordEmbedBuilder builder = new()
 		{
-			Title = embed.Title
+			Title = embed.Title,
+			Description = embed.Description
 		};
 
 		foreach (DiscordEmbedField field in embed.Fields ?? [])
