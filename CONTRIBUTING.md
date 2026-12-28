@@ -29,7 +29,7 @@ Name a test `Method_ExpectedBehavior_WhenCondition` and mark its parts with `// 
 
 ## Code and text
 
-- `.editorconfig` sets the code style; many rules are errors.
+- `.editorconfig` sets the code style, and the build checks it. `dotnet format` corrects most violations. On GitHub every other warning fails the build too, so fix the warnings you see locally.
 - The bot's messages are in Dutch. Code, logs and documentation are in English.
 - Update the documents in `docs/` when behavior changes.
 - Never commit tokens, application IDs or other secrets. Don't use real usernames or nicknames in issues, pull requests, commits or tests.

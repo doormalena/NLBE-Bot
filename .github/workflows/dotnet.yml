@@ -49,6 +49,7 @@ jobs:
       run: dotnet restore --locked-mode
 
     - name: "Build"
+      # SonarScanner turns TreatWarningsAsErrors off in this build, so warnings only fail the Release workflow (package job).
       run: >-
         dotnet build --no-restore --no-incremental
         -p:Version=${{ env.GitVersion_SemVer }}

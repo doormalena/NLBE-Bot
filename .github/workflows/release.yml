@@ -86,9 +86,13 @@ jobs:
       # Fails when a packages.lock.json is out of date.
       run: dotnet restore --locked-mode
 
+    - name: "Build"
+      # Warnings are errors here (Directory.Build.props). The build in dotnet.yml can't do that: SonarScanner turns it off.
+      run: dotnet build --no-restore
+
     - name: "Test"
       # A test that runs longer than 5 minutes is treated as hung: the run fails and a dump is written.
-      run: dotnet test --no-restore --blame-hang-timeout 5m
+      run: dotnet test --no-build --blame-hang-timeout 5m
 
     - name: "Upload hang dumps"
       if: failure()

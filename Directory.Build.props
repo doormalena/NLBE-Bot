@@ -1,0 +1,33 @@
+<Project>
+
+  <!-- The settings that all projects share. -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+
+    <!-- Checks the style rules of .editorconfig in every build; without it only the IDE does. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+
+    <!--
+      A build only checks IDE0005 (unused usings) when it generates the XML documentation file. The documentation is not
+      complete and nobody reads that file, so missing comments (CS1591) and parameters (CS1573) are not reported and the
+      file stays out of the release package. Mistakes in the comments, such as a broken cref, are reported.
+    -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
+
+  <!--
+    Warnings fail the build on GitHub, not on your own computer. NuGet audit warnings (NU19xx) stay warnings: a newly
+    published vulnerability in a package, or an unavailable audit source, must not block an unrelated change or a release.
+  -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1900;NU1901;NU1902;NU1903;NU1904;NU1905</WarningsNotAsErrors>
+  </PropertyGroup>
+
+  <!--
+    Not here: TargetFramework, and the lock file settings, which only the projects with a packages.lock.json have.
+    Never set RestoreLockedMode here or in a project: Dependabot would drop its updates.
+  -->
+</Project>
