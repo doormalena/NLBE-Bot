@@ -132,6 +132,26 @@ Steps to do by hand, because they are risky to automate:
 
 Releases from before attestations existed cannot be verified and are refused; add `-AllowUnattested` (only with `-Version`, logged as a warning) when you trust that version. The backups in `<BackupFolder>` (`NLBE-Bot-v<version>-<time>`) hold the whole program folder except `logs\`. A release that is refused or rolled back is reported in Bot Test and stays in the updater's list of failed versions until a newer release appears.
 
+**Updating the deployment scripts:** the scripts are not part of the release package, and the updater never replaces its own code. When a release changes them, an administrator updates the copy on the server with `Update-NlbeDeployScripts.ps1`. The first time, copy `tools\deploy\` of the repository to the server by hand, to a folder where only administrators can write: outside `<InstallFolder>` and `<StateFolder>`, because the updater's account can write there. After that, the script also updates itself. In an elevated PowerShell 7, from that folder:
+
+```pwsh
+# Look first: -WhatIf verifies the release and shows which scripts would change.
+.\Update-NlbeDeployScripts.ps1 -StateFolder <StateFolder> -WhatIf
+# Then run it for real (it is safe to repeat).
+.\Update-NlbeDeployScripts.ps1 -StateFolder <StateFolder>
+```
+
+It takes the scripts from the latest release, or from the one named by `-Version`. Before it changes anything, it verifies the attestation of that release's package for the commit of the release (it needs the GitHub CLI, no sign-in), and checks each script against that commit. It then:
+
+- updates the scripts in its own folder (or `-Folder`) and, when the scheduled task is installed, the copy in `<StateFolder>\bin`. The access rights stay the same, and a script that the release does not have is left alone;
+- keeps the previous scripts in `previous-scripts\` in its own folder, and puts everything back when a replacement fails;
+- stops when a deployment is running (only with `-StateFolder`);
+- says when `Install-NlbeDeployTask.ps1` changed. Run that script again then, with the same parameters as before.
+
+The script reads the scripts from the tag of a release, so a change to them on `main` reaches the server only with the next release. Merge a change that the server needs soon without the `no-release` scope, or release it by running the **Release** workflow by hand (see [Merging without a release](#merging-without-a-release)).
+
+It never touches the bot, its service or the scheduled task. Do not use `-Version` to go back to old scripts without a reason: they can lack a check or a protection that a newer release relies on.
+
 ## Configuration
 
 Settings are read from `appsettings.json`, then `appsettings.{Environment}.json`, then environment variables. The Windows service runs in the `Production` environment. The bot validates its configuration on startup and refuses to start, naming the setting, when a required value is missing.
