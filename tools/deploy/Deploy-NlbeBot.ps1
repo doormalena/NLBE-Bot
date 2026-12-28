@@ -109,10 +109,25 @@ function Get-ServiceObject {
 	return Get-Service -Name $ServiceName -ErrorAction Stop
 }
 
+function Invoke-ServiceControl {
+	<# Runs sc.exe; returns the output lines and the exit code. #>
+	param([string[]] $Arguments)
+	$output = @(& sc.exe @Arguments)
+	return [pscustomobject]@{ Output = $output; ExitCode = $LASTEXITCODE }
+}
+
 function Get-ServiceProcessId {
-	<# The ID of the service's process from the service control manager (0 when it has none); needs only the right to query the service. #>
-	$service = Get-CimInstance -ClassName Win32_Service -Filter "Name='$($ServiceName -replace "'", "\'")'" -ErrorAction Stop
-	return [int] $service.ProcessId
+	<#
+		The ID of the service's process (0 when it has none). It comes from sc.exe, which needs only the right to query this
+		service. Win32_Service needs the right to list all services, which Windows gives to administrators and to accounts
+		that are signed in, but not to the account of a scheduled task.
+	#>
+	$result = Invoke-ServiceControl @('queryex', $ServiceName)
+	$line = $result.Output | Where-Object { $_ -match '^\s*PID\s*:\s*\d+\s*$' } | Select-Object -First 1
+	if ($result.ExitCode -ne 0 -or -not $line) {
+		throw "The process of the service $ServiceName could not be read (sc.exe exit code $($result.ExitCode)): $(($result.Output | Where-Object { $_ }) -join ' ')"
+	}
+	return [int] ($line -replace '\D')
 }
 
 function Test-ProcessRunning {
