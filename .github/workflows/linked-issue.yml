@@ -1,0 +1,42 @@
+# Checks that every pull request to main is linked to an issue: "Fixes #12" or "Related to #12" in its description. Pull
+# requests of Dependabot and those with the label no-issue pass without one. See tools/pull-request/Test-LinkedIssue.ps1.
+#
+# It is separate from ci.yml because it also runs when the description or a label changes, which needs no new build.
+#
+# "Linked issue" is a required check on main, so keep the name of the job, and don't add a filter on paths: a required
+# check that never starts blocks the merge.
+
+name: Pull request
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+on:
+  pull_request:
+    branches: [ "main" ]
+    types: [ opened, reopened, synchronize, edited, labeled, unlabeled ]
+
+# Runs for the same commit go one after another, so the newest, which reads the pull request last, also finishes last.
+# A running check is not cancelled; GitHub only drops a waiting one when a newer one takes its place.
+concurrency:
+  group: linked-issue-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
+jobs:
+  linked-issue:
+    name: "Linked issue"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: "Check the link to an issue"
+      # The script reads the description, which is untrusted input, from the API: it is never part of a command.
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPOSITORY: ${{ github.repository }}
+        NUMBER: ${{ github.event.pull_request.number }}
+      run: ./tools/pull-request/Test-LinkedIssue.ps1 -Repository $env:REPOSITORY -Number $env:NUMBER
