@@ -2131,21 +2131,23 @@ internal class BotCommands(IDiscordClient discordClient,
 			naam = naam.Replace(Constants.UNDERSCORE_REPLACEMENT_CHAR, '_');
 			naam = naam.Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
 
-			List<int> changedTiers = await _hallOfFameService.RemovePlayer(hallOfFameChannel, naam);
-			bool foundAtLeastOnce = changedTiers.Count > 0;
+			HofPlayerChange change = await _hallOfFameService.RemovePlayer(hallOfFameChannel, naam);
+			bool foundAtLeastOnce = change.ChangedTiers.Count > 0 || change.FailedTiers.Count > 0;
 
-			foreach (int tier in changedTiers)
+			foreach (int tier in change.ChangedTiers)
 			{
 				_logger.LogInformation("Removed {PlayerName} from the tier {Tier} Hall of Fame.", naam, tier);
 				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + naam + " werd verwijderd uit tier " + TierText.ToRoman(tier) + "**", MessageSeverity.Information);
 			}
+
+			await SayFailedTiers(ctx, caller, naam, change.FailedTiers);
 
 			if (!foundAtLeastOnce)
 			{
 				_logger.LogInformation("{PlayerName} does not appear in the Hall of Fame; nothing removed.", naam);
 				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Persoon met `" + naam + "` als naam komt niet voor in de HOF.**", MessageSeverity.Warning);
 			}
-			await ConfirmOutcome(ctx, foundAtLeastOnce);
+			await ConfirmOutcome(ctx, foundAtLeastOnce && change.FailedTiers.Count == 0);
 		});
 	}
 
@@ -2175,22 +2177,35 @@ internal class BotCommands(IDiscordClient discordClient,
 			oldName = oldName.Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
 			niewe_naam = niewe_naam.Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
 
-			List<int> changedTiers = await _hallOfFameService.RenamePlayer(hallOfFameChannel, oldName, niewe_naam);
-			bool foundAtLeastOnce = changedTiers.Count > 0;
+			HofPlayerChange change = await _hallOfFameService.RenamePlayer(hallOfFameChannel, oldName, niewe_naam);
+			bool foundAtLeastOnce = change.ChangedTiers.Count > 0 || change.FailedTiers.Count > 0;
 
-			foreach (int tier in changedTiers)
+			foreach (int tier in change.ChangedTiers)
 			{
 				_logger.LogInformation("Renamed {OldName} to {NewName} in the tier {Tier} Hall of Fame.", oldName, niewe_naam, tier);
 				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + oldName + " werd veranderd naar " + niewe_naam + " in tier " + TierText.ToRoman(tier) + "**", MessageSeverity.Information);
 			}
+
+			await SayFailedTiers(ctx, caller, oldName, change.FailedTiers);
 
 			if (!foundAtLeastOnce)
 			{
 				_logger.LogInformation("{OldName} does not appear in the Hall of Fame; nothing renamed.", oldName);
 				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Persoon met `" + oldName + "` als naam komt niet voor in de HOF.**", MessageSeverity.Warning);
 			}
-			await ConfirmOutcome(ctx, foundAtLeastOnce);
+			await ConfirmOutcome(ctx, foundAtLeastOnce && change.FailedTiers.Count == 0);
 		});
+	}
+
+	private async Task SayFailedTiers(IDiscordCommandContext ctx, IDiscordMember caller, string playerName, IReadOnlyList<int> failedTiers)
+	{
+		foreach (int tier in failedTiers)
+		{
+			// The service logged the error itself.
+			_logger.LogWarning("The tier {Tier} Hall of Fame could not be changed (completely) for {PlayerName}.", tier, playerName);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name,
+				$"**Tier {TierText.ToRoman(tier)} kon niet (helemaal) aangepast worden, dus {playerName} kan daar nog in staan.** Zie het log en voer het commando later nog eens uit.", MessageSeverity.Error);
+		}
 	}
 
 	[Command("hof")]

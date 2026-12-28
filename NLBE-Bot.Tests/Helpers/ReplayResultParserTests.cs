@@ -92,7 +92,7 @@ public class ReplayResultParserTests
 		// Assert.
 		Assert.IsNotNull(result?.Entry);
 		Assert.AreEqual(2, result.Position);
-		Assert.AreEqual(Link + "?battle_type=0&map_id=2", result.Entry.Link);
+		Assert.AreEqual(Link, result.Entry.Link); // Without the query, which WotInspector does not need.
 		Assert.AreEqual("Bob_1", result.Entry.Speler);
 		Assert.AreEqual("Tiger II", result.Entry.Tank);
 		Assert.AreEqual(8, result.Entry.Tier);

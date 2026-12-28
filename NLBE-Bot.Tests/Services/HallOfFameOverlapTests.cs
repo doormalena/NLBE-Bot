@@ -165,14 +165,14 @@ public class HallOfFameOverlapTests
 		Task held = _hallOfFame.HoldWrite(release);
 
 		// Act.
-		Task<List<int>> removal = _service.RemovePlayer(_hallOfFame.Channel, "Alice");
+		Task<HofPlayerChange> removal = _service.RemovePlayer(_hallOfFame.Channel, "Alice");
 		await held;
 		Task upload = UploadAsync("Bob", 4500);
 		release.SetResult();
 		await Task.WhenAll(removal, upload);
 
 		// Assert.
-		CollectionAssert.AreEqual(Tier8, await removal);
+		CollectionAssert.AreEqual(Tier8, (await removal).ChangedTiers.ToList());
 		AssertPlayers("Dave", "Bob");
 	}
 
@@ -186,14 +186,14 @@ public class HallOfFameOverlapTests
 		Task held = _hallOfFame.HoldWrite(release);
 
 		// Act.
-		Task<List<int>> renaming = _service.RenamePlayer(_hallOfFame.Channel, "Alice", "Eve");
+		Task<HofPlayerChange> renaming = _service.RenamePlayer(_hallOfFame.Channel, "Alice", "Eve");
 		await held;
 		Task upload = UploadAsync("Bob", 4500);
 		release.SetResult();
 		await Task.WhenAll(renaming, upload);
 
 		// Assert.
-		CollectionAssert.AreEqual(Tier8, await renaming);
+		CollectionAssert.AreEqual(Tier8, (await renaming).ChangedTiers.ToList());
 		AssertPlayers("Bob", "Eve");
 	}
 
@@ -206,12 +206,14 @@ public class HallOfFameOverlapTests
 		_hallOfFame.Add(CreateTierEmbed(TierText.Format(8), (Tank, "Alice", 4000)));
 
 		// Act.
-		List<int> removed = await _service.RemovePlayer(_hallOfFame.Channel, playerName);
-		List<int> renamed = await _service.RenamePlayer(_hallOfFame.Channel, playerName, "Eve");
+		HofPlayerChange removed = await _service.RemovePlayer(_hallOfFame.Channel, playerName);
+		HofPlayerChange renamed = await _service.RenamePlayer(_hallOfFame.Channel, playerName, "Eve");
 
 		// Assert.
-		Assert.IsEmpty(removed);
-		Assert.IsEmpty(renamed);
+		Assert.IsEmpty(removed.ChangedTiers);
+		Assert.IsEmpty(removed.FailedTiers);
+		Assert.IsEmpty(renamed.ChangedTiers);
+		Assert.IsEmpty(renamed.FailedTiers);
 		AssertPlayers("Alice");
 	}
 

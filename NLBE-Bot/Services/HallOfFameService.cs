@@ -12,7 +12,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Interfaces;
@@ -44,6 +43,11 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	private readonly IReplayService _replayService = replayService ?? throw new ArgumentNullException(nameof(replayService));
 	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
 	private readonly IHofBackupStore _backupStore = backupStore ?? throw new ArgumentNullException(nameof(backupStore));
+
+	/// <summary>
+	/// A message of a tier with its tanks, which a change adapts before it writes them.
+	/// </summary>
+	private sealed record TierMessage(IDiscordMessage Message, List<Tuple<string, List<TankHof>>> Tanks);
 
 	/// <summary>
 	/// The uploads being checked right now, by message ID.
@@ -239,32 +243,27 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	private async Task<HofEntryResult> AddEntryToTier(IDiscordGuild guild, TankHof entry, string replayId, HofSnapshot snapshot)
 	{
-		IDiscordMessage? message = await GetHOFMessage(guild, entry, snapshot);
-
-		if (message == null && (!snapshot.IsPreview || snapshot.Messages == null))
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, HallOfFameChannelName, out IDiscordChannel hallOfFameChannel) ||
+			await ReadTier(hallOfFameChannel, entry.Tier, snapshot) is not { } tierMessages)
 		{
 			return new HofEntryResult(HofEntryStatus.NoTierMessage);
 		}
 
-		// In a preview, a tank that fits in no tier message would get a new one.
-		List<Tuple<string, List<TankHof>>> tierHOF = message == null ? [] : GetTanks(message, entry.Tier, snapshot);
+		if (!snapshot.IsPreview && !await RemoveDoubleTanks(entry.Tier, tierMessages))
+		{
+			snapshot.Invalidate();
+			return new HofEntryResult(HofEntryStatus.EditFailed);
+		}
 
-		if (ContainsReplay(tierHOF, replayId))
+		if (tierMessages.Exists(message => ContainsReplay(message.Tanks, replayId)))
 		{
 			return new HofEntryResult(HofEntryStatus.AlreadyPresent);
 		}
 
-		Tuple<string, List<TankHof>>? tank = FindTank(tierHOF, entry);
+		TierMessage? target = tierMessages.Find(message => FindTank(message.Tanks, entry) != null);
+		Tuple<string, List<TankHof>> tank = target == null ? new(entry.Tank, []) : FindTank(target.Tanks, entry)!;
 
-		if (tank == null)
-		{
-			tank = new Tuple<string, List<TankHof>>(entry.Tank, []);
-			tierHOF.Add(tank);
-		}
-
-		bool isFull = tank.Item2.Count == Constants.HOF_AMOUNT_PER_TANK;
-
-		if (isFull)
+		if (tank.Item2.Count == Constants.HOF_AMOUNT_PER_TANK)
 		{
 			int lowestDamage = tank.Item2.Min(hof => hof.Damage);
 
@@ -274,30 +273,206 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			}
 		}
 
-		tank.Item2.Add(entry);
-		List<TankHof> sortedEntries = SortByDamageDescending(tank.Item2);
-
-		if (isFull)
-		{
-			sortedEntries.RemoveAt(sortedEntries.Count - 1);
-		}
-
+		List<TankHof> sortedEntries = [.. SortByDamageDescending(tank.Item2.Append(entry)).Take(Constants.HOF_AMOUNT_PER_TANK)];
 		tank.Item2.Clear();
 		tank.Item2.AddRange(sortedEntries);
 		int position = UpdatePlaces(tank.Item2, entry.Link);
 
-		if (snapshot.IsPreview || message == null)
+		target ??= await AddTank(hallOfFameChannel, entry.Tier, tank, tierMessages, snapshot);
+
+		if (snapshot.IsPreview)
 		{
-			return new HofEntryResult(HofEntryStatus.Added, position);
+			return new HofEntryResult(HofEntryStatus.Added, position); // A tank that fits in no tier message would get a new one.
 		}
 
-		if (!await EditHOFMessage(message, tierHOF))
+		if (target == null)
 		{
-			snapshot.Invalidate(); // The tanks in the snapshot no longer match the message.
+			return new HofEntryResult(HofEntryStatus.NoTierMessage);
+		}
+
+		if (!await WriteTanks(hallOfFameChannel, entry.Tier, target, tierMessages, tank))
+		{
+			snapshot.Invalidate(); // The tanks in the snapshot no longer match the messages.
 			return new HofEntryResult(HofEntryStatus.EditFailed);
 		}
 
 		return new HofEntryResult(HofEntryStatus.Added, position);
+	}
+
+	/// <summary>
+	/// Adds a new tank to the first message of the tier that has room for it, or to a new message. Does not write its tanks yet.
+	/// </summary>
+	/// <returns><c>null</c> when there is no room in a preview, or when no message could be created.</returns>
+	private async Task<TierMessage?> AddTank(IDiscordChannel hallOfFameChannel, int tier, Tuple<string, List<TankHof>> tank, List<TierMessage> tierMessages, HofSnapshot snapshot)
+	{
+		TierMessage? target = tierMessages.Find(message => HasRoomFor(message, tank, tier));
+
+		if (target == null && !snapshot.IsPreview)
+		{
+			target = await CreateTierMessage(hallOfFameChannel, tier);
+			snapshot.Invalidate(); // The lower tiers were moved, so the messages in the snapshot are outdated.
+		}
+
+		target?.Tanks.Add(tank);
+		return target;
+	}
+
+	/// <summary>
+	/// The messages of a tier with their tanks, oldest first; <c>null</c> when the channel cannot be read or changed.
+	/// </summary>
+	private async Task<List<TierMessage>?> ReadTier(IDiscordChannel hallOfFameChannel, int tier, HofSnapshot snapshot)
+	{
+		snapshot.Messages ??= await hallOfFameChannel.GetMessagesAsync(HofMessageHistoryLimit);
+
+		if (snapshot.Messages == null)
+		{
+			return null;
+		}
+
+		// A preview runs before the migration, which reposts the messages of another bot.
+		if (!snapshot.IsPreview && snapshot.Messages.Any(message => IsHOFMessage(message) && !IsOwnMessage(message)))
+		{
+			// Discord only lets a bot edit its own messages, e.g. after the bot application was replaced.
+			_logger.LogError("The Hall of Fame channel contains tier messages posted by another bot, which this bot can't edit. Run `nlbe migratehof` to repost them.");
+			return null;
+		}
+
+		return [.. GetTierMessages(tier, snapshot.Messages).Select(message => new TierMessage(message, GetTanks(message, tier, snapshot)))];
+	}
+
+	/// <summary>
+	/// Removes a tank that is in two messages of the tier, which happens when moving it to another message failed halfway. Only
+	/// removes the one whose scores the other one has too, or that no longer get a place next to the others.
+	/// </summary>
+	/// <returns><c>false</c> when a message could not be edited. It is not known then whether it still has the tank, so nothing else
+	/// may be changed until the messages are read again.</returns>
+	private async Task<bool> RemoveDoubleTanks(int tier, List<TierMessage> tierMessages)
+	{
+		// The fullest message first, so it gets room; otherwise the newest one, which is the copy.
+		foreach (TierMessage message in tierMessages.AsEnumerable().Reverse().OrderByDescending(message => GetLength(tier, message.Tanks)).ToList())
+		{
+			List<Tuple<string, List<TankHof>>> doubles = message.Tanks.FindAll(tank => IsInAnotherMessage(tank, message, tierMessages));
+
+			if (doubles.Count == 0)
+			{
+				continue;
+			}
+
+			message.Tanks.RemoveAll(doubles.Contains);
+
+			if (!await EditHOFMessage(message.Message, message.Tanks))
+			{
+				return false;
+			}
+
+			_logger.LogInformation("Removed {TankCount} tank(s) from Hall of Fame message {MessageId} that another message of tier {Tier} has too.", doubles.Count, message.Message.Id, tier);
+		}
+
+		return true;
+	}
+
+	/// <summary>
+	/// Whether another message of the tier has the tank too, with scores that make this one redundant.
+	/// </summary>
+	private static bool IsInAnotherMessage(Tuple<string, List<TankHof>> tank, TierMessage message, List<TierMessage> tierMessages)
+	{
+		return tierMessages.Exists(other => other != message && other.Tanks.Exists(otherTank => HasSameName(otherTank, tank) && MakesRedundant(otherTank.Item2, tank.Item2)));
+	}
+
+	private static bool HasSameName(Tuple<string, List<TankHof>> first, Tuple<string, List<TankHof>> second)
+	{
+		return string.Equals(first.Item1, second.Item1, StringComparison.OrdinalIgnoreCase);
+	}
+
+	/// <summary>
+	/// Whether <paramref name="copy"/> has nothing to add to <paramref name="entries"/>.
+	/// </summary>
+	private static bool MakesRedundant(List<TankHof> entries, List<TankHof> copy)
+	{
+		bool isFull = entries.Count >= Constants.HOF_AMOUNT_PER_TANK;
+		return copy.TrueForAll(entry => ContainsReplay(entries, GetReplayId(entry.Link)) || (isFull && entries.TrueForAll(other => other.Damage >= entry.Damage)));
+	}
+
+	/// <summary>
+	/// Writes the tanks of a tier message. When they don't fit, some of them move to other messages of the tier. These are written first,
+	/// so a failure never loses a score: at worst a tank is in both messages, until <see cref="RemoveDoubleTanks"/> removes one.
+	/// </summary>
+	/// <param name="tierMessages">All messages of the tier, with their tanks as they are or will be; a new message is added to it.</param>
+	/// <param name="changedTank">A tank that must not move: when something fails, its new score is in no message instead of in one of the two.</param>
+	private async Task<bool> WriteTanks(IDiscordChannel hallOfFameChannel, int tier, TierMessage target, List<TierMessage> tierMessages, Tuple<string, List<TankHof>>? changedTank = null)
+	{
+		target.Tanks.RemoveAll(tank => tank.Item2.Count == 0);
+		List<Tuple<string, List<TankHof>>> remaining = [.. target.Tanks];
+
+		while (GetLength(tier, remaining) > EmbedLength.Max && remaining.FindLast(tank => tank != changedTank) is { } tank)
+		{
+			_logger.LogInformation("Hall of Fame message {MessageId} of tier {Tier} would get {Length} of {MaxLength} characters; moving the {VehicleName} to another message.",
+				target.Message.Id, tier, GetLength(tier, remaining), EmbedLength.Max, tank.Item1);
+
+			if (!await MoveTank(hallOfFameChannel, tier, tank, target, tierMessages))
+			{
+				return false;
+			}
+
+			remaining.Remove(tank);
+		}
+
+		if (!await EditHOFMessage(target.Message, remaining))
+		{
+			return false;
+		}
+
+		target.Tanks.Clear();
+		target.Tanks.AddRange(remaining);
+		return true;
+	}
+
+	/// <summary>
+	/// Adds the tank to another message of the tier that has room for it, or to a new one. Does not remove it from <paramref name="source"/>.
+	/// </summary>
+	private async Task<bool> MoveTank(IDiscordChannel hallOfFameChannel, int tier, Tuple<string, List<TankHof>> tank, TierMessage source, List<TierMessage> tierMessages)
+	{
+		if (IsInAnotherMessage(tank, source, tierMessages))
+		{
+			return true; // Moved before, but it could not be removed from the source then.
+		}
+
+		TierMessage? destination = tierMessages.Find(message => message != source && !message.Tanks.Exists(other => HasSameName(other, tank)) && HasRoomFor(message, tank, tier));
+
+		if (destination == null)
+		{
+			destination = await CreateTierMessage(hallOfFameChannel, tier);
+
+			if (destination == null)
+			{
+				return false;
+			}
+
+			tierMessages.Add(destination);
+		}
+
+		destination.Tanks.Add(tank);
+
+		if (await EditHOFMessage(destination.Message, destination.Tanks))
+		{
+			return true;
+		}
+
+		destination.Tanks.Remove(tank);
+		return false;
+	}
+
+	private static bool HasRoomFor(TierMessage message, Tuple<string, List<TankHof>> tank, int tier)
+	{
+		return message.Tanks.Count < MaxFieldsPerEmbed && GetLength(tier, [.. message.Tanks, tank]) <= EmbedLength.Max;
+	}
+
+	/// <summary>
+	/// The length of a tier message with these tanks, as Discord counts it.
+	/// </summary>
+	private static int GetLength(int tier, List<Tuple<string, List<TankHof>>> tanks)
+	{
+		return EmbedLength.Of([TierText.Format(tier), .. tanks.SelectMany(tank => new[] { tank.Item1, FormatEntries(tank.Item2) })]);
 	}
 
 	/// <summary>
@@ -325,7 +500,12 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 	private static bool ContainsReplay(List<Tuple<string, List<TankHof>>> tierHOF, string replayId)
 	{
-		return tierHOF.Any(tank => tank.Item2.Any(hof => GetReplayId(hof.Link) == replayId));
+		return tierHOF.Exists(tank => ContainsReplay(tank.Item2, replayId));
+	}
+
+	private static bool ContainsReplay(List<TankHof> entries, string replayId)
+	{
+		return entries.Exists(entry => GetReplayId(entry.Link) == replayId);
 	}
 
 	/// <summary>
@@ -372,58 +552,38 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return [.. entries.OrderBy(x => x.Damage).Reverse()];
 	}
 
-	private async Task<IDiscordMessage?> GetHOFMessage(IDiscordGuild guild, TankHof entry, HofSnapshot snapshot)
+	/// <summary>
+	/// Creates an empty message for the tier, below the ones it has.
+	/// </summary>
+	/// <returns><c>null</c> when that failed; the error is logged.</returns>
+	private async Task<TierMessage?> CreateTierMessage(IDiscordChannel hallOfFameChannel, int tier)
 	{
-		int tier = entry.Tier;
+		_version++;
 
-		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, HallOfFameChannelName, out IDiscordChannel hallOfFameChannel))
+		try
 		{
+			// Read again: the messages that were read before don't show what was changed since.
+			IReadOnlyList<IDiscordMessage> messages = await hallOfFameChannel.GetMessagesAsync(HofMessageHistoryLimit);
+			return new TierMessage(await InsertTierMessage(hallOfFameChannel, messages, tier), []);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Error while creating a Hall of Fame message for tier {Tier}. No scores are lost, but a lower tier can be in the channel twice.", tier);
 			return null;
 		}
-
-		snapshot.Messages ??= await hallOfFameChannel.GetMessagesAsync(HofMessageHistoryLimit);
-		IReadOnlyList<IDiscordMessage>? messages = snapshot.Messages;
-
-		if (messages == null)
-		{
-			return null;
-		}
-
-		// A preview runs before the migration, which reposts the messages of another bot.
-		if (!snapshot.IsPreview && messages.Any(message => IsHOFMessage(message) && !IsOwnMessage(message)))
-		{
-			// Discord only lets a bot edit its own messages, e.g. after the bot application was replaced.
-			_logger.LogError("The Hall of Fame channel contains tier messages posted by another bot, which this bot can't edit. Run `nlbe migratehof` to repost them.");
-			return null;
-		}
-
-		List<IDiscordMessage> tierMessages = GetTierMessages(tier, messages);
-		IDiscordMessage? tierMessage = tierMessages.Find(message => FindTank(GetTanks(message, tier, snapshot), entry) != null)
-			?? tierMessages.Find(message => GetTanks(message, tier, snapshot).Count < MaxFieldsPerEmbed);
-
-		if (tierMessage != null || snapshot.IsPreview)
-		{
-			return tierMessage;
-		}
-
-		// Creating a tier message moves the lower tiers down by copying their messages, so they are read again: the
-		// snapshot's messages don't show the entries added since they were read.
-		snapshot.Invalidate();
-		return await CreateTierMessage(hallOfFameChannel, await hallOfFameChannel.GetMessagesAsync(HofMessageHistoryLimit), tier);
 	}
 
 	/// <summary>
 	/// Creates a message for the tier by moving every lower tier one message down. Messages are ordered from the highest
 	/// tier (oldest message) to the lowest tier (newest message).
 	/// </summary>
-	private async Task<IDiscordMessage> CreateTierMessage(IDiscordChannel hallOfFameChannel, IReadOnlyList<IDiscordMessage> messagesNewestFirst, int tier)
+	private async Task<IDiscordMessage> InsertTierMessage(IDiscordChannel hallOfFameChannel, IReadOnlyList<IDiscordMessage> messagesNewestFirst, int tier)
 	{
 		List<IDiscordMessage> lowerTierMessages = [.. messagesNewestFirst
 			.Where(message => message.Embeds != null && message.Embeds.Count > 0)
 			.TakeWhile(message => GetTierOrZero(message) < tier)
 			.Reverse()];
 
-		_version++;
 		_logger.LogInformation("Creating a Hall of Fame message for tier {Tier}; moving {MessageCount} lower tier message(s) down.", tier, lowerTierMessages.Count);
 
 		if (lowerTierMessages.Count == 0)
@@ -432,20 +592,19 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return await hallOfFameChannel.SendMessageAsync(null!, CreateHOFResetEmbed(tier));
 		}
 
-		// The highest lower tier message becomes the new tier message.
-		await lowerTierMessages[0].ModifyAsync(CreateHOFResetEmbed(tier));
-		ulong newTierMessageId = lowerTierMessages[0].Id;
+		// From the bottom up, so the content of a message is always copied before it is replaced: a failure halfway loses nothing.
+		// The lowest tier gets a new message at the end of the channel.
+		await hallOfFameChannel.SendMessageAsync(null!, lowerTierMessages[^1].Embeds[0]);
 
 		// Every other lower tier message takes over the content of the tier above it.
-		for (int i = 1; i < lowerTierMessages.Count; i++)
+		for (int i = lowerTierMessages.Count - 1; i > 0; i--)
 		{
 			await lowerTierMessages[i].ModifyAsync(null!, lowerTierMessages[i - 1].Embeds[0]);
 		}
 
-		// The lowest tier gets a new message at the end of the channel.
-		await hallOfFameChannel.SendMessageAsync(null!, lowerTierMessages[^1].Embeds[0]);
-
-		return await hallOfFameChannel.GetMessageAsync(newTierMessageId);
+		// The highest lower tier message becomes the new tier message.
+		await lowerTierMessages[0].ModifyAsync(CreateHOFResetEmbed(tier));
+		return await hallOfFameChannel.GetMessageAsync(lowerTierMessages[0].Id);
 	}
 
 	private int GetTierOrZero(IDiscordMessage message)
@@ -509,56 +668,79 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	internal async Task<bool> EditHOFMessage(IDiscordMessage message, List<Tuple<string, List<TankHof>>> tierHOF)
 	{
 		_version++;
+		List<Tuple<string, List<TankHof>>> tanks = [.. tierHOF.Where(item => item.Item2.Count > 0)];
+
+		// The tier of the message itself, so a tier without entries keeps its title; the entries only decide when the title is unreadable.
+		int tier = GetTierOrZero(message);
+
+		if (tier == 0 && tanks.Count > 0)
+		{
+			tier = tanks[0].Item2[0].Tier;
+		}
+
+		int length = GetLength(tier, tanks);
 
 		try
 		{
 			DiscordEmbedBuilder newDiscEmbedBuilder = new()
 			{
 				Color = Constants.HOF_COLOR,
-				Description = tierHOF.Exists(item => item.Item2.Count > 0) ? string.Empty : EmptyTierText
+				Description = tanks.Count > 0 ? string.Empty : EmptyTierText,
+				Title = TierText.Format(tier)
 			};
 
-			// The tier of the message itself, so a tier without entries keeps its title; the entries only decide when the title is unreadable.
-			int tier = GetTierOrZero(message);
-			foreach (Tuple<string, List<TankHof>> item in tierHOF.Where(item => item.Item2.Count > 0))
+			foreach (Tuple<string, List<TankHof>> tank in tanks)
 			{
-				List<TankHof> sortedTankHofList = SortByDamageDescending(item.Item2);
-				StringBuilder sb = new();
-
-				for (int i = 0; i < sortedTankHofList.Count; i++)
-				{
-					if (tier == 0)
-					{
-						tier = sortedTankHofList[i].Tier;
-					}
-
-					// Underscores in player names would be interpreted as markdown, so they are replaced by a look-alike.
-					string player = sortedTankHofList[i].Speler.Replace("\\", string.Empty).EscapeUserText().Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR);
-					sb.AppendLine($"{i + 1}. [{player}]({sortedTankHofList[i].Link}) `{sortedTankHofList[i].Damage} dmg`");
-				}
-
-				// Not escaped for markdown: the player names have no underscores left, and the links must stay intact.
-				newDiscEmbedBuilder.AddField(item.Item1, sb.ToString());
+				newDiscEmbedBuilder.AddField(tank.Item1, FormatEntries(tank.Item2));
 			}
 
-			newDiscEmbedBuilder.Title = TierText.Format(tier);
+			await message.ModifyAsync(new DiscordEmbedWrapper(newDiscEmbedBuilder.Build()));
 
-			IDiscordEmbed embed = new DiscordEmbedWrapper(newDiscEmbedBuilder.Build());
-			await message.ModifyAsync(embed);
+			if (length >= EmbedLength.AlmostFull)
+			{
+				_logger.LogInformation("Hall of Fame message {MessageId} of tier {Tier} is almost full: {Length} of {MaxLength} characters.", message.Id, tier, length, EmbedLength.Max);
+			}
+
 			return true;
 		}
 		catch (Exception ex) when (ex is UnauthorizedException or UnauthorizedAccessException)
 		{
 			_logger.LogError(ex, "Hall of Fame message {MessageId} can't be edited because another bot posted it; run `nlbe migratehof`. Marked it with the maintenance reaction.", message.Id);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Error while editing Hall of Fame message {MessageId} of tier {Tier} ({Length} of {MaxLength} characters); marked it with the maintenance reaction.",
+				message.Id, tier, length, EmbedLength.Max);
+		}
+
+		await AddMaintenanceReaction(message);
+		return false;
+	}
+
+	/// <summary>
+	/// Marks a message that could not be edited. A failure is only logged: the caller still has to report the failed edit.
+	/// </summary>
+	private async Task AddMaintenanceReaction(IDiscordMessage message)
+	{
+		try
+		{
 			await message.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.MAINTENANCE_REACTION)!);
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Error while editing Hall of Fame message {MessageId}; marked it with the maintenance reaction.", message.Id);
-			await message.CreateReactionAsync(_discordMessageUtils.GetDiscordEmoji(Constants.MAINTENANCE_REACTION)!);
+			_logger.LogWarning(ex, "Hall of Fame message {MessageId} could not be marked with the maintenance reaction.", message.Id);
 		}
+	}
 
-		return false;
+	/// <summary>
+	/// The lines of a tank, highest damage first.
+	/// </summary>
+	private static string FormatEntries(List<TankHof> entries)
+	{
+		// Underscores in player names would be interpreted as markdown, so they are replaced by a look-alike.
+		// The rest is not escaped for markdown: the links must stay intact.
+		return string.Join('\n', SortByDamageDescending(entries).Select((entry, index) =>
+			$"{index + 1}. [{entry.Speler.Replace("\\", string.Empty).EscapeUserText().Replace('_', Constants.UNDERSCORE_REPLACEMENT_CHAR)}]({entry.Link}) `{entry.Damage} dmg`"));
 	}
 
 	public async Task<List<Tuple<string, List<TankHof>>>> GetTankHofsPerPlayer(IDiscordGuild guild)
@@ -579,11 +761,14 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 		for (int tier = 1; tier <= 10; tier++)
 		{
+			// A score can be in two messages for a while, when moving its tank failed halfway.
+			HashSet<(string, string, string)> scores = [];
+
 			foreach (IDiscordMessage tierMessage in GetTierMessages(tier, messages))
 			{
 				List<Tuple<string, List<TankHof>>>? tanks = ConvertHOFMessageToTupleListAsync(tierMessage, tier);
 
-				foreach (TankHof entry in tanks?.SelectMany(tank => tank.Item2) ?? [])
+				foreach (TankHof entry in (tanks?.SelectMany(tank => tank.Item2) ?? []).Where(entry => scores.Add((entry.Tank, entry.Speler, entry.Link))))
 				{
 					Tuple<string, List<TankHof>>? player = players.Find(p => p.Item1.Equals(entry.Speler));
 
@@ -602,7 +787,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		return players;
 	}
 
-	public Task<List<int>> RemovePlayer(IDiscordChannel hallOfFameChannel, string playerName)
+	public Task<HofPlayerChange> RemovePlayer(IDiscordChannel hallOfFameChannel, string playerName)
 	{
 		return EditTierMessages(hallOfFameChannel, "nlbe removeplayerhof", tanks =>
 		{
@@ -612,7 +797,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		});
 	}
 
-	public Task<List<int>> RenamePlayer(IDiscordChannel hallOfFameChannel, string oldName, string newName)
+	public Task<HofPlayerChange> RenamePlayer(IDiscordChannel hallOfFameChannel, string oldName, string newName)
 	{
 		return EditTierMessages(hallOfFameChannel, "nlbe renameplayerhof", tanks =>
 		{
@@ -652,6 +837,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 		HofUpdateResult result = new();
 		List<TierMessageUpdate> changes = [];
+		List<(int Tier, TierMessage Message)> tierMessages = [];
 
 		foreach (IDiscordMessage message in messages)
 		{
@@ -660,6 +846,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 				List<Tuple<string, List<TankHof>>> tanks = ConvertHOFMessageToTupleListAsync(message, GetTierOrZero(message)) ?? [];
 
 				TierMessageUpdate update = UpdateTierMessage(message, tanks, messages, vehicles, result);
+				tierMessages.Add((GetTierOrZero(message), new TierMessage(message, tanks)));
 
 				if (update.HasOldTitle || update.Renames.Count > 0)
 				{
@@ -681,17 +868,9 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 		await SaveBackup(messages, "nlbe updatehof");
 
-		foreach (TierMessageUpdate change in changes)
-		{
-			if (await EditHOFMessage(change.Message, change.Tanks))
-			{
-				result.Add(change);
-			}
-			else
-			{
-				result.Failed++;
-			}
-		}
+		HashSet<IDiscordMessage> failed = await WriteTierMessages(hallOfFameChannel, tierMessages, [.. changes.Select(change => change.Message)]);
+		changes.FindAll(change => !failed.Contains(change.Message)).ForEach(result.Add);
+		result.Failed += failed.Count;
 
 		foreach (HofTankRename rename in result.Renames)
 		{
@@ -701,6 +880,31 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		_logger.LogInformation("Hall of Fame updated: {MessageCount} message(s) edited, {RenameCount} tank(s) renamed, {TitleCount} title(s) changed, {FailedCount} failed.",
 			result.Messages, result.Renames.Count, result.Titles, result.Failed);
 		return result;
+	}
+
+	/// <summary>
+	/// Writes the changed messages, the lowest tier first: a tier that needs another message moves the content of the lower tiers.
+	/// </summary>
+	/// <param name="tierMessages">All tier messages with their tier, also the ones without changes: tanks can move to them.</param>
+	/// <returns>The messages that could not be changed.</returns>
+	private async Task<HashSet<IDiscordMessage>> WriteTierMessages(IDiscordChannel hallOfFameChannel, List<(int Tier, TierMessage Message)> tierMessages, HashSet<IDiscordMessage> changed)
+	{
+		HashSet<IDiscordMessage> failed = [];
+
+		foreach (IGrouping<int, TierMessage> tier in tierMessages.GroupBy(item => item.Tier, item => item.Message).OrderBy(group => group.Key))
+		{
+			List<TierMessage> messagesOfTier = [.. tier];
+
+			foreach (TierMessage message in tier.Where(message => changed.Contains(message.Message)))
+			{
+				if (!await WriteTanks(hallOfFameChannel, tier.Key, message, messagesOfTier))
+				{
+					failed.Add(message.Message);
+				}
+			}
+		}
+
+		return failed;
 	}
 
 	/// <summary>
@@ -867,7 +1071,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		{
 			Backup = backup
 		};
-		List<Func<Task>> changes = [];
+		List<(HofBackupMessage Saved, Func<Task> Change)> changes = [];
 
 		// By position and not by ID: a new tier message moves the content of the others, and nlbe migratehof posts them again.
 		for (int i = 0; i < Math.Max(messages.Count, backup.Messages.Count); i++)
@@ -877,15 +1081,15 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 			if (saved == null)
 			{
-				changes.Add(message!.DeleteAsync);
+				changes.Add((CreateBackup(message!), message!.DeleteAsync));
 			}
 			else if (message == null)
 			{
-				changes.Add(() => hallOfFameChannel.SendMessageAsync(null!, CreateEmbed(saved)));
+				changes.Add((saved, () => hallOfFameChannel.SendMessageAsync(null!, CreateEmbed(saved))));
 			}
 			else if (!HasSameContent(CreateBackup(message), saved))
 			{
-				changes.Add(() => message.ModifyAsync(CreateEmbed(saved)));
+				changes.Add((saved, () => message.ModifyAsync(CreateEmbed(saved))));
 			}
 		}
 
@@ -902,7 +1106,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 		_version++;
 
-		foreach (Func<Task> change in changes)
+		foreach ((HofBackupMessage saved, Func<Task> change) in changes)
 		{
 			try
 			{
@@ -912,7 +1116,9 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			{
 				result.Failed++;
 				result.Messages--;
-				_logger.LogError(ex, "A Hall of Fame message could not be put back from the backup of {Created:u}.", backup.Created);
+				int length = EmbedLength.Of([saved.Title, saved.Description, .. saved.Fields.SelectMany(field => new[] { field.Name, field.Value })]);
+				_logger.LogError(ex, "A Hall of Fame message could not be put back from the backup of {Created:u} ({Title}, {Length} of {MaxLength} characters).",
+					backup.Created, saved.Title, length, EmbedLength.Max);
 			}
 		}
 
@@ -965,38 +1171,48 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	/// </summary>
 	/// <param name="reason">The command that makes the change, for the backup.</param>
 	/// <param name="change">Changes the tanks of a tier message; returns whether there was anything to change.</param>
-	/// <returns>The tier of every changed message.</returns>
-	private Task<List<int>> EditTierMessages(IDiscordChannel hallOfFameChannel, string reason, Func<List<Tuple<string, List<TankHof>>>, bool> change)
+	/// <returns>The tiers that were changed, and those with a message that could not be.</returns>
+	private Task<HofPlayerChange> EditTierMessages(IDiscordChannel hallOfFameChannel, string reason, Func<List<Tuple<string, List<TankHof>>>, bool> change)
 	{
 		return ChangeHallOfFame(async () =>
 		{
-			List<(int Tier, IDiscordMessage Message, List<Tuple<string, List<TankHof>>> Tanks)> changes = [];
+			List<(int Tier, List<TierMessage> Messages, List<TierMessage> Changed)> tiers = [];
 			List<IDiscordMessage> messages = await ReadTierMessages(hallOfFameChannel);
 
+			// The lowest tier first: a tier that needs another message moves the content of the lower tiers.
 			for (int tier = 1; tier <= 10; tier++)
 			{
-				foreach (IDiscordMessage message in GetTierMessages(tier, messages))
-				{
-					List<Tuple<string, List<TankHof>>> tanks = ConvertHOFMessageToTupleListAsync(message, tier) ?? [];
+				List<TierMessage> tierMessages = [.. GetTierMessages(tier, messages)
+					.Select(message => new TierMessage(message, ConvertHOFMessageToTupleListAsync(message, tier) ?? []))];
+				List<TierMessage> changed = tierMessages.FindAll(message => change(message.Tanks));
 
-					if (change(tanks))
-					{
-						changes.Add((tier, message, tanks));
-					}
+				if (changed.Count > 0)
+				{
+					tiers.Add((tier, tierMessages, changed));
 				}
 			}
 
-			if (changes.Count > 0)
+			if (tiers.Count > 0)
 			{
 				await SaveBackup(messages, reason);
 			}
 
-			foreach ((_, IDiscordMessage message, List<Tuple<string, List<TankHof>>> tanks) in changes)
+			List<int> changedTiers = [];
+			List<int> failedTiers = [];
+
+			foreach ((int tier, List<TierMessage> tierMessages, List<TierMessage> changed) in tiers)
 			{
-				await EditHOFMessage(message, tanks);
+				bool isChanged = true;
+
+				foreach (TierMessage message in changed)
+				{
+					isChanged &= await WriteTanks(hallOfFameChannel, tier, message, tierMessages);
+				}
+
+				(isChanged ? changedTiers : failedTiers).Add(tier);
 			}
 
-			return changes.ConvertAll(item => item.Tier);
+			return new HofPlayerChange(changedTiers, failedTiers);
 		});
 	}
 

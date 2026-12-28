@@ -38,6 +38,7 @@ public class HallOfFameServiceTests
 	private const long Nlbe2ClanId = 48814;
 	private const string ReplayBaseUrl = "https://replays.wotinspector.com/en/view/";
 	private const string LionReplayId = "8805d257c4ffd620ce789068752ddb8c";
+	private const string LinkWithoutQuery = "https://replays.wotinspector.com/en/blitz/view/" + LionReplayId + "/";
 	private const string LinkWithQuery = "https://replays.wotinspector.com/en/blitz/view/" + LionReplayId + "/?battle_type=0&game_mode=1&map_id=2";
 	private const string EscapedLinkWithQuery = "https://replays.wotinspector.com/en/blitz/view/" + LionReplayId + "/?battle\\_type=0&game\\_mode=1&map\\_id=2";
 
@@ -429,7 +430,7 @@ public class HallOfFameServiceTests
 	}
 
 	[TestMethod]
-	public async Task EditHOFMessage_KeepsTheUnderscoresOfReplayLinks()
+	public async Task EditHOFMessage_LeavesTheQueryOutOfOldReplayLinks()
 	{
 		// Arrange.
 		IDiscordMessage message = CreateTierMessage(10, 1, ("Lion", [$"[Alice]({EscapedLinkWithQuery}) `3747 dmg`"]));
@@ -439,8 +440,8 @@ public class HallOfFameServiceTests
 		await _service.EditHOFMessage(message, hof);
 
 		// Assert.
-		Assert.AreEqual(LinkWithQuery, hof.Single().Item2.Single().Link);
-		Assert.AreEqual($"1. [Alice]({LinkWithQuery}) `3747 dmg`", GetModifiedEmbed(message).Fields.Single().Value.TrimEnd());
+		Assert.AreEqual(LinkWithoutQuery, hof.Single().Item2.Single().Link);
+		Assert.AreEqual($"1. [Alice]({LinkWithoutQuery}) `3747 dmg`", GetModifiedEmbed(message).Fields.Single().Value.TrimEnd());
 	}
 
 	[TestMethod]
@@ -1353,8 +1354,8 @@ public class HallOfFameServiceTests
 		Received.InOrder(() =>
 		{
 			_backupStoreMock.SaveAsync(Arg.Is<HofBackup>(backup => backup!.Messages.Count == 3 && backup.Messages[0].Title == oldTitle && backup.Messages[0].Fields[0].Name == "Object 140"));
+			tier8.ModifyAsync(Arg.Any<IDiscordEmbed>()); // The lowest tier first.
 			tier10.ModifyAsync(Arg.Any<IDiscordEmbed>());
-			tier8.ModifyAsync(Arg.Any<IDiscordEmbed>());
 		});
 		List<Tuple<string, List<TankHof>>> tanks = ReadModifiedHallOfFame(tier10, 10);
 		string[] expectedTanks = ["Obj. 140", "Unknown tank"];
