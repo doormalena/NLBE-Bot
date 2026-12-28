@@ -156,6 +156,25 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 		}
 	}
 
+	public string? PendingScriptsWarningDeploymentId
+	{
+		get
+		{
+			lock (_lock)
+			{
+				return _data.PendingScriptsWarningDeploymentId;
+			}
+		}
+		set
+		{
+			lock (_lock)
+			{
+				_data.PendingScriptsWarningDeploymentId = value;
+				SaveIfEnabled();
+			}
+		}
+	}
+
 	public DateTimeOffset? LastMissedUploadsCheck
 	{
 		get

@@ -4,8 +4,9 @@
 	verifying where they came from.
 
 .DESCRIPTION
-	The deployment scripts are not part of the release package, and the updater never replaces its own code. An
-	administrator runs this script when they changed. It needs PowerShell 7, the GitHub CLI (gh, no sign-in needed) and
+	The updater never replaces its own code. An administrator runs this script when the deployment scripts changed; the bot
+	warns about that in Bot Test. Never run the copy in the program folder of the bot: the updater's account can write
+	there. It needs PowerShell 7, the GitHub CLI (gh, no sign-in needed) and
 	network access to GitHub, but no copy of the repository. It never touches the bot, its service or the scheduled task.
 
 	Before it changes anything, it:

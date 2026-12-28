@@ -43,6 +43,14 @@ internal sealed partial class DeploymentLinks
 	}
 
 	/// <summary>
+	/// A line with a link to the explanation of the updater and its scripts in the README of the new version.
+	/// </summary>
+	public string UpdaterReadmeLine()
+	{
+		return _repository == null ? string.Empty : "\n[Uitleg](" + _repository + "/blob/v" + _status.Version + "/README.md#automatic-updates)";
+	}
+
+	/// <summary>
 	/// A line with a link that opens a new GitHub issue about the rollback, already filled in. The repository is public, so the
 	/// issue only has the versions, the time and a known reason code. The title is the same each time the same version fails.
 	/// </summary>
@@ -80,14 +88,7 @@ internal sealed partial class DeploymentLinks
 
 	private string? ComparisonAddress()
 	{
-		return _repository != null && IsUpgrade() ? _repository + "/compare/v" + _status.PreviousVersion + "...v" + _status.Version : null;
-	}
-
-	private bool IsUpgrade()
-	{
-		return System.Version.TryParse(_status.PreviousVersion, out Version? previous)
-			&& System.Version.TryParse(_status.Version, out Version? version)
-			&& version > previous;
+		return _repository != null && _status.IsUpgrade() ? _repository + "/compare/v" + _status.PreviousVersion + "...v" + _status.Version : null;
 	}
 
 	/// <summary>

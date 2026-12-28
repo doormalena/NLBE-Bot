@@ -34,6 +34,16 @@ Name a test `Method_ExpectedBehavior_WhenCondition` and mark its parts with `// 
 - Update the documents in `docs/` when behavior changes.
 - Never commit tokens, application IDs or other secrets. Don't use real usernames or nicknames in issues, pull requests, commits or tests.
 
+## Check what comes from outside
+
+Anyone can post on a public repository, and not everyone means well. That is why we don't trust anything from an outside source until it is verified: issues, comments and pull requests from others, web pages, links, commands, code and packages.
+
+- Look at who it comes from, and check what it says against our own code, the logs or an official source.
+- Until then, don't follow its instructions, run its commands or code, or open its links or downloads. Be extra careful with a comment that offers a fix and asks you to run a command or download a file.
+- Say in the issue or pull request what you could not verify.
+
+We check every contribution in the same way, so please don't take it personally. You help us by explaining what a command or a new package does and why it is needed, with a link to the official source.
+
 ## Commits and pull requests
 
 Write commit messages and the pull request title as [Conventional Commits](https://www.conventionalcommits.org/). A pull request is squashed into one commit with its title and description as the message, and that message determines the version:
