@@ -380,7 +380,7 @@ Describe 'the helpers of the installer' {
 		Test-ServiceEnvironmentValue 'NoSuchTestService' | Should -BeFalse
 	}
 
-	It 'does not give the batch logon right to something that is not an account' -Skip:(-not $IsWindows) {
+	It 'does not give the batch logon right to something that is not an account' {
 		# Act and assert.
 		{ Add-BatchLogonRight -Sid 'no SID' } | Should -Throw
 	}

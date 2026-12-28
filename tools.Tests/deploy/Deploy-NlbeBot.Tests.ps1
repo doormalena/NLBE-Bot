@@ -1091,13 +1091,16 @@ Describe 'the wrappers around the machine' {
 		{ Get-ServiceProcessId } | Should -Throw "*process of the service NoSuchTestService*exit code $Code*"
 	}
 
-	It 'reports the exit code and the output of sc.exe' -Skip:(-not $IsWindows) {
+	It 'reports the exit code and the output of sc.exe' {
+		# Arrange: a stand-in, because sc.exe does not exist on every platform.
+		function sc.exe { "arguments: $args"; $global:LASTEXITCODE = 1060 }
+
 		# Act.
 		$result = Invoke-ServiceControl @('queryex', 'NoSuchTestService')
 
 		# Assert.
 		$result.ExitCode | Should -Be 1060
-		$result.Output -join ' ' | Should -Match '1060'
+		$result.Output | Should -Be 'arguments: queryex NoSuchTestService'
 	}
 
 	It 'tells whether a process runs' {
