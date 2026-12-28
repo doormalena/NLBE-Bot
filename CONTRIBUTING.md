@@ -44,4 +44,12 @@ Write commit messages and the pull request title as [Conventional Commits](https
 | `feat:` | minor |
 | `fix:`, `perf:`, `test:`, `refactor:`, `chore:`, `docs:` | patch |
 
+Every merge gets a version and asks for approval of a release, unless the pull request title has the scope `no-release`:
+
+```
+docs(no-release): restructure the pull request template
+```
+
+Use it only when the package does not change, for example for documentation, the pull request template or tests. A `fix(no-release):` in the bot would wait unnoticed until the next release. Put the scope in the pull request title: only the first line of the commit message counts. It can be combined with another scope and with `!`, as in `fix(tools, no-release): ...`. The change is built and tested as usual, and is part of the next version and its release notes. See [Releasing](README.md#releasing).
+
 A pull request must pass the build, the tests, the script checks and the [SonarCloud quality gate](https://sonarcloud.io/summary/new_code?id=NLBE-Bot): more than 80% test coverage on changed code, at most 3% duplicated lines, and no new bugs or vulnerabilities.

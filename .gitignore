@@ -23,6 +23,9 @@ mono_crash.*
 [Dd]ebug/
 [Dd]ebugPublic/
 [Rr]elease/
+# The scripts of the Release workflow and their tests are source, not build output
+!/tools/release/
+!/tools.Tests/release/
 [Rr]eleases/
 x64/
 x86/

@@ -1,9 +1,17 @@
-# Every push to main gets its own version: the package is built and the commit
-# is tagged v<version> straight away. After approval in the "release"
-# environment, a GitHub release with the package is created for that tag; a
-# run that isn't approved leaves the tag without a release. Pull requests only
-# build the package, to check it. The package of a push to main is attested
-# (build provenance); the release verifies that before it publishes.
+# Every push to main gets its own version, unless its title has the no-release
+# scope (see below): the package is built and the commit is tagged v<version>
+# straight away. After approval in the "release" environment, a GitHub release
+# with the package is created for that tag; a run that isn't approved leaves
+# the tag without a release. Pull requests only build the package, to check it.
+# The package of a push to main is attested (build provenance); the release
+# verifies that before it publishes.
+#
+# A push to main whose commit title has the scope no-release, such as
+# "docs(no-release): ...", only runs the package job: no tag, no attestation,
+# no approval request and no release, and an older version that waits for
+# approval keeps waiting. The change is part of the next version. Running this
+# workflow by hand on main always makes a version, so it releases a skipped
+# change without a new commit.
 #
 # There is no workflow-wide concurrency group: GitHub cancels a pending run
 # when a newer one queues, and that run's merge would then get no tag. Instead, the
@@ -27,11 +35,29 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.gitversion.outputs.GitVersion_MajorMinorPatch }}
+      # 'false' for a push with the no-release scope, otherwise 'true'.
+      release: ${{ steps.scope.outputs.release }}
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0  # GitVersion needs the full history and tags
+
+    - name: "Check for the no-release scope"
+      id: scope
+      shell: pwsh
+      # The commit message is untrusted input, so it only reaches the script through env.
+      # Only a push has a head_commit: a pull request and a run by hand always give 'true'.
+      env:
+        MESSAGE: ${{ github.event.head_commit.message }}
+      run: |
+        $skip = $env:GITHUB_EVENT_NAME -eq 'push' -and (./tools/release/Test-NoReleaseScope.ps1 -Message "$env:MESSAGE")
+        "release=$($skip ? 'false' : 'true')" >> $env:GITHUB_OUTPUT
+        if ($skip) {
+          $notice = 'The commit title has the no-release scope: no tag, attestation or release. The change is part of the next version.'
+          "::notice title=No release::$notice"
+          $notice >> $env:GITHUB_STEP_SUMMARY
+        }
 
     - name: "Install .NET"
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -104,7 +130,7 @@ jobs:
     # from main. A separate job, and not a step of "package": that job also runs for pull requests and the tests,
     # and would then hold id-token and attestations write access too. Only the package of a push to main is attested.
     needs: package
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.package.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -123,7 +149,7 @@ jobs:
 
   tag:
     needs: package
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.package.outputs.release == 'true'
     runs-on: ubuntu-latest
     # One tag at a time. Two merges shortly after each other can still calculate the same version
     # (the second run started before the first was tagged); the second then fails here, and re-running
@@ -154,14 +180,17 @@ jobs:
 
   release:
     needs: [ package, attest, tag ]
+    # Also skipped when a job it needs failed or was skipped, such as attest and tag of a pull request.
+    if: needs.package.outputs.release == 'true'
     runs-on: ubuntu-latest
     # Required reviewers on this environment must approve before the release is published.
     environment: release
     # Only the newest version waits for approval: a newer release job cancels an older one, whether it waits or runs.
     # Without cancel-in-progress a waiting job would block the newer ones instead. The ref keeps other runs, such as
-    # those of pull requests, out of the group of main.
+    # those of pull requests, out of the group of main. A run without a release gets a group of its own: GitHub does
+    # not document whether a skipped job takes part in its group, and it must never cancel a version that waits.
     concurrency:
-      group: release-${{ github.ref }}
+      group: ${{ needs.package.outputs.release == 'true' && format('release-{0}', github.ref) || format('no-release-{0}', github.run_id) }}
       cancel-in-progress: true
     permissions:
       contents: write
@@ -187,7 +216,7 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         VERSION: ${{ needs.package.outputs.version }}
-      # Every merge is tagged, but not every tag is released: the notes start at the last published release
+      # Not every tag is released: the notes start at the last published release
       # with a lower version, not at the previous tag, so they include the changes of the unreleased versions.
       # --verify-tag: publish the tag created for this commit, never create one here.
       run: |
