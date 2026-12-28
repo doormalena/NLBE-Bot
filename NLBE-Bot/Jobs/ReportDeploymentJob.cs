@@ -104,16 +104,18 @@ internal class ReportDeploymentJob(IDeploymentStatusReader reader,
 				status.Id, status.Outcome, expectedVersion, runningVersion);
 		}
 
+		// A failed update is a warning here, not an error: errors are also posted in Bot Test as an alert (see NLBEBot:Alerts), and
+		// the message about the deployment is there already. The updater logs the failure as an error in its own log.
 		switch (status.Outcome)
 		{
 			case DeploymentStatus.Updated:
 				_logger.LogInformation("Deployment reported: updated from {PreviousVersion} to {Version} ({DeploymentId}).", status.PreviousVersion, status.Version, status.Id);
 				break;
 			case DeploymentStatus.RolledBack:
-				_logger.LogError("Deployment reported: the update to {Version} failed ({Reason}); rolled back to {PreviousVersion} ({DeploymentId}).", status.Version, status.Reason ?? "unknown", status.PreviousVersion, status.Id);
+				_logger.LogWarning("Deployment reported: the update to {Version} failed ({Reason}); rolled back to {PreviousVersion} ({DeploymentId}).", status.Version, status.Reason ?? "unknown", status.PreviousVersion, status.Id);
 				break;
 			default:
-				_logger.LogError("Deployment reported: the update to {Version} was not installed ({Reason}); {PreviousVersion} keeps running ({DeploymentId}).", status.Version, status.Reason ?? "unknown", status.PreviousVersion, status.Id);
+				_logger.LogWarning("Deployment reported: the update to {Version} was not installed ({Reason}); {PreviousVersion} keeps running ({DeploymentId}).", status.Version, status.Reason ?? "unknown", status.PreviousVersion, status.Id);
 				break;
 		}
 	}

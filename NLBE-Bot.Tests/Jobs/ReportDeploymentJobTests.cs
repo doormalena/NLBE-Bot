@@ -139,7 +139,7 @@ public partial class ReportDeploymentJobTests
 	}
 
 	[TestMethod]
-	public async Task Execute_PostsTheRollbackAndLogsAnError_WhenRolledBack()
+	public async Task Execute_PostsTheRollbackAndLogsAWarning_WhenRolledBack()
 	{
 		// Arrange.
 		_readerMock!.Read().Returns(Status(DeploymentStatus.RolledBack, "not-ready"));
@@ -155,11 +155,12 @@ public partial class ReportDeploymentJobTests
 		await _channelMock!.Received(1).SendMessageAsync(EmbedArg.Contains(MessageSeverity.Error,
 			"\u274C De update naar " + NewVersionLink + " is mislukt (de nieuwe versie startte niet). Teruggezet naar " + OldVersionLink + ".\n[Maak een issue aan](" + Repository + "/issues/new?title="));
 		_botStateMock!.Received().LastReportedDeploymentId = "id-1";
-		VerifyLogged(LogLevel.Error, "the update to 3.8.32 failed (not-ready); rolled back to 3.8.31");
+		VerifyLogged(LogLevel.Warning, "the update to 3.8.32 failed (not-ready); rolled back to 3.8.31");
+		VerifyNoError();
 	}
 
 	[TestMethod]
-	public async Task Execute_PostsTheRefusalAndLogsAnError_WhenRefused()
+	public async Task Execute_PostsTheRefusalAndLogsAWarning_WhenRefused()
 	{
 		// Arrange.
 		_readerMock!.Read().Returns(Status(DeploymentStatus.Refused, "attestation-failed"));
@@ -173,7 +174,8 @@ public partial class ReportDeploymentJobTests
 
 		// Assert.
 		await _channelMock!.Received(1).SendMessageAsync(EmbedArg.Is(MessageSeverity.Error, "Update naar " + NewVersionLink + " niet ge\u00EFnstalleerd: de herkomst van het pakket kon niet worden gecontroleerd. " + OldVersionLink + " blijft draaien."));
-		VerifyLogged(LogLevel.Error, "was not installed (attestation-failed); 3.8.31 keeps running");
+		VerifyLogged(LogLevel.Warning, "was not installed (attestation-failed); 3.8.31 keeps running");
+		VerifyNoError();
 	}
 
 	[TestMethod]
@@ -477,6 +479,14 @@ public partial class ReportDeploymentJobTests
 		IOptions<BotOptions> options = Substitute.For<IOptions<BotOptions>>();
 		options.Value.Returns(new BotOptions() { ChannelIds = new() { BotTest = BotTestChannelId } });
 		return options;
+	}
+
+	/// <summary>
+	/// An error would also be posted in Bot Test as an alert, next to the message about the deployment.
+	/// </summary>
+	private void VerifyNoError()
+	{
+		_loggerMock!.DidNotReceive().Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	private void VerifyLogged(LogLevel level, string text)
