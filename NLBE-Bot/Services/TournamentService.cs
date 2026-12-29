@@ -38,7 +38,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 
 	public async Task GenerateLogMessage(IDiscordMessage message, IDiscordChannel toernooiAanmeldenChannel, ulong userID, string emojiAsEmoji)
 	{
-		if (Guard.ReturnIfNull(toernooiAanmeldenChannel.Guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
+		if (Guard.ReturnIfNull(toernooiAanmeldenChannel.Guild.GetChannel(_options.ChannelIds.TournamentLog), _logger, "Tournament log channel", out IDiscordChannel tournamentLogChannel))
 		{
 			return;
 		}
@@ -62,7 +62,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 				{
 					string organisator = await GetOrganisator(await toernooiAanmeldenChannel.GetMessageAsync(message.Id));
 					string logMessage = "Teams|" + member.DisplayName.AdaptToChat() + "|" + emojiAsEmoji + "|" + organisator + "|" + userID;
-					await logChannel.SendMessageAsync(message.Timestamp.LocalDateTime.ConvertToDate() + "|" + logMessage);
+					await tournamentLogChannel.SendMessageAsync(message.Timestamp.LocalDateTime.ConvertToDate() + "|" + logMessage);
 					_logger.LogInformation("Logged the tournament sign-up of {Username} for tier {Emoji}.", member.Username, emojiAsEmoji);
 				}
 				else
@@ -91,13 +91,13 @@ internal class TournamentService(ILogger<TournamentService> logger,
 	public async Task<int> CatchUpSignUps(IDiscordGuild guild)
 	{
 		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel signUpChannel) ||
-			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
+			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentLog), _logger, "Tournament log channel", out IDiscordChannel tournamentLogChannel))
 		{
 			return 0;
 		}
 
 		IReadOnlyList<IDiscordMessage> signUpMessages = await signUpChannel.GetMessagesAsync(CatchUpSignUpMessageLimit) ?? [];
-		IReadOnlyList<IDiscordMessage> logMessages = await logChannel.GetMessagesAsync(LogMessageLimit) ?? [];
+		IReadOnlyList<IDiscordMessage> logMessages = await tournamentLogChannel.GetMessagesAsync(LogMessageLimit) ?? [];
 		Dictionary<DateTime, List<IDiscordMessage>> sortedLog = _discordMessageUtils.SortMessages(logMessages);
 		// When the log is full, older entries cannot be read: a sign-up from before that cannot be checked for duplicates.
 		DateTimeOffset? oldestReadable = logMessages.Count >= LogMessageLimit ? logMessages.Min(logMessage => logMessage.Timestamp) : null;
@@ -383,7 +383,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 	public async Task<List<Tier>?> ReadTeams(IDiscordChannel channel, IDiscordMember member, string guildName, string[] parameters_as_in_hoeveelste_team)
 	{
 		if (Guard.ReturnIfNull(channel.Guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel) ||
-			Guard.ReturnIfNull(channel.Guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
+			Guard.ReturnIfNull(channel.Guild.GetChannel(_options.ChannelIds.TournamentLog), _logger, "Tournament log channel", out IDiscordChannel tournamentLogChannel))
 		{
 			return [];
 		}
@@ -404,7 +404,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 
 		if (theMessage.Author.Id.Equals(_options.BotUserId))
 		{
-			return await ReadTeamsFromLog(theMessage, logChannel);
+			return await ReadTeamsFromLog(theMessage, tournamentLogChannel);
 		}
 
 		return await ReadTeamsFromReactions(tournamentSignUpChannel, theMessage);
@@ -461,9 +461,9 @@ internal class TournamentService(ILogger<TournamentService> logger,
 	/// <summary>
 	/// Reads the teams from the sign-up log entries of the day the sign-up message was posted.
 	/// </summary>
-	private async Task<List<Tier>> ReadTeamsFromLog(IDiscordMessage signUpMessage, IDiscordChannel logChannel)
+	private async Task<List<Tier>> ReadTeamsFromLog(IDiscordMessage signUpMessage, IDiscordChannel tournamentLogChannel)
 	{
-		IReadOnlyList<IDiscordMessage> logMessages = await logChannel.GetMessagesAsync(100);
+		IReadOnlyList<IDiscordMessage> logMessages = await tournamentLogChannel.GetMessagesAsync(100);
 		Dictionary<DateTime, List<IDiscordMessage>> sortedMessages = _discordMessageUtils.SortMessages(logMessages);
 		// The log dates are written in local time (see GenerateLogMessage), so compare in local time too.
 		string signUpDate = signUpMessage.Timestamp.LocalDateTime.ConvertToDate();
@@ -480,7 +480,7 @@ internal class TournamentService(ILogger<TournamentService> logger,
 		}
 		else
 		{
-			_logger.LogDebug("The log channel has no entries from {SignUpDate}, the day of the tournament sign-up message.", signUpDate);
+			_logger.LogDebug("The tournament log channel has no entries from {SignUpDate}, the day of the tournament sign-up message.", signUpDate);
 		}
 
 		tiers = EditWhenRedundance(tiers);

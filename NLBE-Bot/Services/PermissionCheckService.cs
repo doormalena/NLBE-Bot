@@ -143,7 +143,7 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 			(nameof(channels.HallOfFame), channels.HallOfFame, ShowEmbeds | Permissions.ReadMessageHistory | Permissions.ManageMessages, true),
 			(nameof(channels.Deputies), channels.Deputies, polls, features.Polls),
 			(nameof(channels.DeputiesPolls), channels.DeputiesPolls, polls, features.Polls),
-			(nameof(channels.Log), channels.Log, Permissions.AccessChannels | Permissions.SendMessages | Permissions.ReadMessageHistory, features.Tournaments || features.ReactionTools),
+			(nameof(channels.TournamentLog), channels.TournamentLog, Permissions.AccessChannels | Permissions.SendMessages | Permissions.ReadMessageHistory, features.Tournaments || features.ReactionTools),
 			(nameof(channels.TournamentSignUp), channels.TournamentSignUp, replays | Permissions.ReadMessageHistory | Permissions.MentionEveryone, features.Tournaments),
 			(nameof(channels.WeeklyEvent), channels.WeeklyEvent, ShowEmbeds | Permissions.ReadMessageHistory, features.WeeklyEvent),
 		];

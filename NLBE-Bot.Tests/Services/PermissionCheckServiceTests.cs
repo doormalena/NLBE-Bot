@@ -39,7 +39,7 @@ public class PermissionCheckServiceTests
 				HallOfFame = 8,
 				Deputies = 9,
 				DeputiesPolls = 10,
-				Log = 11
+				TournamentLog = 11
 			},
 			RoleIds = new()
 			{

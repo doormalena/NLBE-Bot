@@ -144,7 +144,7 @@ If channel permission overrides are used, make sure the bot keeps these permissi
 | Any channel where members use commands | View, Send, Embed Links, Add Reactions, Manage Messages |
 | `Deputies` (Polls) | View, Send, Embed Links, Add Reactions, Mention Everyone |
 | `DeputiesPolls` (Polls) | View, Send, Embed Links, Add Reactions, Mention Everyone |
-| `Log` (Tournaments, ReactionTools) | View, Send, Read Message History |
+| `TournamentLog` (Tournaments, ReactionTools) | View, Send, Read Message History |
 | `TournamentSignUp` (Tournaments) | View, Send, Embed Links, Add Reactions, Read Message History, Manage Messages, Mention Everyone |
 | `WeeklyEvent` (WeeklyEvent) | View, Send, Embed Links, Read Message History |
 

@@ -39,7 +39,7 @@ public class ChannelIdsOptions
 	/// <summary>
 	/// Required for <see cref="FeaturesOptions.Tournaments"/> and <see cref="FeaturesOptions.ReactionTools"/>.
 	/// </summary>
-	public ulong Log
+	public ulong TournamentLog
 	{
 		get; set;
 	}

@@ -1,14 +1,14 @@
 # Tournaments, polls and reaction tools
 
-This guide is for moderators, deputies and tournament directors. It describes how members sign up for a tournament, what the bot writes to the log channel, the commands `tournament`, `tournaments`, `teams` and `tagteams`, the deputy poll (`deputypoll`), and the reaction tools `react` and `removereaction`. It describes the behavior as built today. For the overall structure, see [Architecture](architecture.md); for the member flows, see [User management](user-management.md).
+This guide is for moderators, deputies and tournament directors. It describes how members sign up for a tournament, what the bot writes to the tournament log channel, the commands `tournament`, `tournaments`, `teams` and `tagteams`, the deputy poll (`deputypoll`), and the reaction tools `react` and `removereaction`. It describes the behavior as built today. For the overall structure, see [Architecture](architecture.md); for the member flows, see [User management](user-management.md).
 
 All three parts are optional and off by default. Each has a feature switch in `NLBEBot:Features`:
 
 | Feature switch | Turns on | Needs |
 |---|---|---|
-| `Tournaments` | The sign-up reactions and the log, and the commands `tournament`, `tournaments`, `teams` and `tagteams`. | Channels `TournamentSignUp` and `Log`, role `TournamentDirectors`. |
+| `Tournaments` | The sign-up reactions and the log, and the commands `tournament`, `tournaments`, `teams` and `tagteams`. | Channels `TournamentSignUp` and `TournamentLog`, role `TournamentDirectors`. |
 | `Polls` | The command `deputypoll`. | Channels `Deputies`, `DeputiesPolls` and `BotNotifications`, roles `DeputyNlbe` and `DeputyNlbe2`. |
-| `ReactionTools` | The commands `react` and `removereaction`. | Channel `Log`. |
+| `ReactionTools` | The commands `react` and `removereaction`. | Channel `TournamentLog`. |
 
 The IDs of a feature are checked when the bot starts: with a feature on and an ID missing (0), the bot refuses to start and names the setting. A feature that is off has no commands (they are unregistered, so `nlbe help` does not list them and the bot treats them as unknown commands), and its events are ignored (logged at `Debug`). The channel and role IDs are in the `ChannelIds` and `RoleIds` sections of the configuration. The bot needs permissions in these channels (including Mention Everyone for the tournament announcement and the polls), see [the channel permissions in the Discord application setup guide](discord-application-setup-guide.md).
 
@@ -22,7 +22,7 @@ Like every command, these are answered only on the NLBE server and are ignored w
 
 ## Tournaments
 
-An NLBE tournament is announced in the sign-up channel (`ChannelIds:TournamentSignUp`, called Toernooi-aanmelden in the code). Members sign up by clicking a tier reaction. The bot writes one line per sign-up to the log channel (`ChannelIds:Log`), and the command `teams` rebuilds the teams from that log.
+An NLBE tournament is announced in the sign-up channel (`ChannelIds:TournamentSignUp`, called Toernooi-aanmelden in the code). Members sign up by clicking a tier reaction. The bot writes one line per sign-up to the tournament log channel (`ChannelIds:TournamentLog`, `#toernooi-log` on the NLBE server), and the command `teams` rebuilds the teams from that log.
 
 ### Who may do what
 
@@ -73,7 +73,7 @@ flowchart TD
     offered -->|no| remove["Remove this emoji from the message<br/>(all reactions with it)"]
     offered -->|yes| member{"Member found<br/>on the server?"}
     member -->|no| warn(["Warning log, nothing written"])
-    member -->|yes| logLine["Write a line to the log channel:<br/>date|Teams|name|emoji|organiser|user ID"]
+    member -->|yes| logLine["Write a line to the tournament log channel:<br/>date|Teams|name|emoji|organiser|user ID"]
 ```
 
 Only the sign-up messages posted by the bot are logged. A sign-up message that a person posted by hand in the sign-up channel is not logged; `teams` reads its reactions directly (see [Showing the teams](#showing-the-teams)). A reaction with an emoji that is not a tier (not :one: to :keycap_ten:) is ignored.
@@ -82,9 +82,9 @@ When a member removes their reaction, the bot removes their line from the log (m
 
 Reactions made while the bot was offline, or while events were ignored (`nlbe ignore events`), are caught up when the server becomes available again (startup, or a reconnect with a new session; see [Catching up after downtime](user-management.md#catching-up-after-downtime)), only when the `Tournaments` feature is on. The bot looks at the latest 5 messages in the sign-up channel that it posted itself, and writes a log line for every reaction with a tier emoji (not from a bot) that has no line yet (matched on user ID and tier within the log lines of that announcement). The catch-up is bounded on purpose: a sign-up on an announcement older than the latest 5 messages, or older than the oldest of the 100 log messages that can be read, is not caught up. It also does not remove log lines: a member who withdrew their reaction while the bot was offline stays in the log until the reaction is removed again or a moderator uses `removereaction`. The log is only read for the latest 100 messages: older entries are not found, deleted or shown.
 
-### The log channel
+### The tournament log channel
 
-Each sign-up is one message in the log channel. The format is:
+Each sign-up is one message in the tournament log channel. The format is:
 
 ```
 <date>|Teams|<display name>|<tier emoji>|<organiser>|<user ID>
@@ -95,7 +95,7 @@ Example: `5-03-2026 20:05:09|Teams|Piet|6️⃣|Jan|123456789012345678`.
 | Part | Meaning |
 |---|---|
 | `date` | The date and time (local time of the server, format `d-MM-yyyy H:mm:ss`) of the sign-up message in the sign-up channel, not of the click. All sign-ups for one announcement share the same date, and that is how they are matched with it. Discord timestamps are UTC, so every read and write of the log converts the message time to local time first; the server does not have to run on UTC. |
-| `Teams` | The kind of line. Other lines in the log channel are ignored by the tournament code. |
+| `Teams` | The kind of line. Other lines in the tournament log channel are ignored by the tournament code. |
 | display name | The display name of the member at the moment of the sign-up (markdown is escaped). |
 | tier emoji | The emoji they clicked, as the emoji itself (for example a keycap digit). |
 | organiser | The `Organisator` field of the announcement (or the author's display name when the announcement has no embed). |
@@ -161,7 +161,7 @@ sequenceDiagram
     actor D as Tournament director
     participant B as Bot
     participant S as Sign-up channel
-    participant L as Log channel
+    participant L as Tournament log channel
     actor M as Member
 
     D->>B: nlbe tournament "" "Morgen 20u" 6 8 10
@@ -290,7 +290,7 @@ nlbe removereaction <channel name> <message number> <emoji>
 
 Aliases: `verwijderreactie`, `vr`, `v`, `ve`, `ver`, `verw`, `verwi`, `verwij`, `verwijd`, `verwijde`, `verwijder`, `verwijderr`, `verwijderre`, `verwijderrea`, `verwijderreac`, `verwijderreact`, `verwijderreacti`, `verwijdereactie`.
 
-The arguments are the same as for `react`. The bot removes all reactions with that emoji from the message, from every user, including its own. Example: `nlbe removereaction polls 4 :tada:`. The command needs the log channel to be configured; when the bot cannot find it, it answers `**Het logkanaal kon niet gevonden worden, dus de reactie is niet verwijderd.**` and logs a warning. Answers:
+The arguments are the same as for `react`. The bot removes all reactions with that emoji from the message, from every user, including its own. Example: `nlbe removereaction polls 4 :tada:`. The command needs the tournament log channel to be configured; when the bot cannot find it, it answers `**Het toernooi-logkanaal kon niet gevonden worden, dus de reactie is niet verwijderd.**` and logs a warning. Answers:
 
 | Answer | Cause |
 |---|---|
@@ -307,7 +307,7 @@ In the sign-up channel, on a message of the bot, the bot also removes the log li
 | Setting | Used for |
 |---|---|
 | `NLBEBot:Features:Tournaments`, `Polls`, `ReactionTools` | The feature switches above. |
-| `NLBEBot:ChannelIds:TournamentSignUp`, `Log` | Sign-up channel and log channel. |
+| `NLBEBot:ChannelIds:TournamentSignUp`, `TournamentLog` | Sign-up channel and tournament log channel. |
 | `NLBEBot:ChannelIds:Deputies`, `DeputiesPolls`, `BotNotifications` | Where `deputypoll` may run and where the poll is posted. |
 | `NLBEBot:RoleIds:TournamentDirectors`, `DeputyNlbe`, `DeputyNlbe2`, `Deputy`, `DiscordAdmin`, `Administrator`, `Nlbe`, `Nlbe2` | The roles behind the commands. |
 | `NLBEBot:DiscordTimeOutInSeconds` | How long the bot waits for an answer in the poll flow (default 30, range 1 to 300). |

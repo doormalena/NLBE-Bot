@@ -18,7 +18,7 @@ public class TournamentServiceTests
 	private const ulong BotUserId = 900;
 	private const ulong ServerId = 1000;
 	private const ulong SignUpChannelId = 10;
-	private const ulong LogChannelId = 20;
+	private const ulong TournamentLogChannelId = 20;
 
 	private ITournamentsRepository? _tournamentsRepositoryMock;
 	private IMessageService? _messageServiceMock;
@@ -28,7 +28,7 @@ public class TournamentServiceTests
 	private IDiscordClient? _discordClientMock;
 	private IDiscordGuild? _guildMock;
 	private IDiscordChannel? _signUpChannelMock;
-	private IDiscordChannel? _logChannelMock;
+	private IDiscordChannel? _tournamentLogChannelMock;
 	private IDiscordMember? _memberMock;
 	private TournamentService? _service;
 
@@ -44,7 +44,7 @@ public class TournamentServiceTests
 		_discordClientMock = Substitute.For<IDiscordClient>();
 		_guildMock = Substitute.For<IDiscordGuild>();
 		_signUpChannelMock = Substitute.For<IDiscordChannel>();
-		_logChannelMock = Substitute.For<IDiscordChannel>();
+		_tournamentLogChannelMock = Substitute.For<IDiscordChannel>();
 		_memberMock = Substitute.For<IDiscordMember>();
 		BotOptions options = new()
 		{
@@ -53,7 +53,7 @@ public class TournamentServiceTests
 			ChannelIds = new()
 			{
 				TournamentSignUp = SignUpChannelId,
-				Log = LogChannelId
+				TournamentLog = TournamentLogChannelId
 			}
 		};
 		_service = new TournamentService(_loggerMock,
@@ -314,11 +314,11 @@ public class TournamentServiceTests
 	}
 
 	[TestMethod]
-	public async Task ReadTeams_ReturnsEmptyList_WhenTheLogChannelIsMissing()
+	public async Task ReadTeams_ReturnsEmptyList_WhenTheTournamentLogChannelIsMissing()
 	{
 		// Arrange.
 		IDiscordChannel channel = SetupTeamChannels();
-		_guildMock!.GetChannel(LogChannelId).Returns((IDiscordChannel?) null);
+		_guildMock!.GetChannel(TournamentLogChannelId).Returns((IDiscordChannel?) null);
 
 		// Act.
 		List<Tier>? result = await _service!.ReadTeams(channel, _memberMock!, "NLBE", []);
@@ -381,7 +381,7 @@ public class TournamentServiceTests
 			CreateMessage(BotUserId, postedAt.AddMinutes(4), "01-05-2026 20:04|Other|Dave|" + tier6 + "|Org|444"),
 		];
 		IReadOnlyList<IDiscordMessage> logMessages = [.. logEntries];
-		_logChannelMock!.GetMessagesAsync(100).Returns(logMessages);
+		_tournamentLogChannelMock!.GetMessagesAsync(100).Returns(logMessages);
 		_discordMessageUtilsMock!.SortMessages(logMessages).Returns(new Dictionary<DateTime, List<IDiscordMessage>>
 		{
 			[postedAt.LocalDateTime.AddDays(-1)] = [],
@@ -410,7 +410,7 @@ public class TournamentServiceTests
 		IDiscordMessage signUpMessage = CreateMessage(BotUserId, postedAt, string.Empty);
 		_signUpChannelMock!.GetMessagesAsync(1).Returns([signUpMessage]);
 		IReadOnlyList<IDiscordMessage> logMessages = [];
-		_logChannelMock!.GetMessagesAsync(100).Returns(logMessages);
+		_tournamentLogChannelMock!.GetMessagesAsync(100).Returns(logMessages);
 		_discordMessageUtilsMock!.SortMessages(logMessages).Returns([]);
 
 		// Act.
@@ -419,7 +419,7 @@ public class TournamentServiceTests
 		// Assert.
 		Assert.IsNotNull(result);
 		Assert.IsEmpty(result);
-		_loggerMock!.Received(1).Log(LogLevel.Debug, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString()!.StartsWith("The log channel has no entries from ")), null, Arg.Any<Func<object, Exception?, string>>());
+		_loggerMock!.Received(1).Log(LogLevel.Debug, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString()!.StartsWith("The tournament log channel has no entries from ")), null, Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -527,7 +527,7 @@ public class TournamentServiceTests
 		string tier8 = Emoj.GetName(8);
 		IDiscordMessage entry = CreateMessage(BotUserId, localPostedAt, "1-07-2026 0:30:00|Teams|Alice|" + tier8 + "|Org|111");
 		IReadOnlyList<IDiscordMessage> logMessages = [entry];
-		_logChannelMock!.GetMessagesAsync(100).Returns(logMessages);
+		_tournamentLogChannelMock!.GetMessagesAsync(100).Returns(logMessages);
 		_discordMessageUtilsMock!.SortMessages(logMessages).Returns(new Dictionary<DateTime, List<IDiscordMessage>>
 		{
 			[new DateTime(2026, 7, 1, 0, 30, 0, DateTimeKind.Local)] = [entry],
@@ -596,7 +596,7 @@ public class TournamentServiceTests
 		IDiscordMessage entry = CreateMessage(BotUserId, postedAt, "1-05-2026 20:00:00|Teams|Logged|" + tier8 + "|Org|11");
 		IDiscordMessage otherEntry = CreateMessage(BotUserId, postedAt, "1-05-2026 20:00:00|Other|x|" + tier8 + "|Org|12");
 		IReadOnlyList<IDiscordMessage> logMessages = [entry, otherEntry];
-		_logChannelMock!.GetMessagesAsync(100).Returns(logMessages);
+		_tournamentLogChannelMock!.GetMessagesAsync(100).Returns(logMessages);
 		_discordMessageUtilsMock!.SortMessages(logMessages).Returns(new Dictionary<DateTime, List<IDiscordMessage>>
 		{
 			[postedAt.LocalDateTime] = [entry, otherEntry],
@@ -622,8 +622,8 @@ public class TournamentServiceTests
 
 		// Assert.
 		Assert.AreEqual(2, result);
-		await _logChannelMock.Received(1).SendMessageAsync(Arg.Is<string>(content => content.EndsWith("|Teams|Missing|" + tier8 + "|Org|12")));
-		await _logChannelMock.Received(1).SendMessageAsync(Arg.Is<string>(content => content.EndsWith("|Teams|Logged|" + tier9 + "|Org|11")));
+		await _tournamentLogChannelMock.Received(1).SendMessageAsync(Arg.Is<string>(content => content.EndsWith("|Teams|Missing|" + tier8 + "|Org|12")));
+		await _tournamentLogChannelMock.Received(1).SendMessageAsync(Arg.Is<string>(content => content.EndsWith("|Teams|Logged|" + tier9 + "|Org|11")));
 		await older.Received(1).GetReactionsAsync(emoji8);
 		await byHand.DidNotReceiveWithAnyArgs().GetReactionsAsync(default!);
 		_loggerMock!.Received(1).Log(LogLevel.Information, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString()!.Contains("for missed tournament sign-ups: 2 logged")), null, Arg.Any<Func<object, Exception?, string>>());
@@ -638,7 +638,7 @@ public class TournamentServiceTests
 		IDiscordMessage old = CreateMessage(BotUserId, postedAt.AddDays(-10), string.Empty);
 		_signUpChannelMock!.GetMessagesAsync(5).Returns([old]);
 		IReadOnlyList<IDiscordMessage> logMessages = [.. Enumerable.Range(0, 100).Select(_ => CreateMessage(BotUserId, postedAt, "x"))];
-		_logChannelMock!.GetMessagesAsync(100).Returns(logMessages);
+		_tournamentLogChannelMock!.GetMessagesAsync(100).Returns(logMessages);
 		_discordMessageUtilsMock!.SortMessages(logMessages).Returns([]);
 
 		// Act.
@@ -651,11 +651,11 @@ public class TournamentServiceTests
 	}
 
 	[TestMethod]
-	public async Task CatchUpSignUps_ReturnsZero_WhenTheLogChannelIsMissing()
+	public async Task CatchUpSignUps_ReturnsZero_WhenTheTournamentLogChannelIsMissing()
 	{
 		// Arrange.
 		SetupTeamChannels();
-		_guildMock!.GetChannel(LogChannelId).Returns((IDiscordChannel?) null);
+		_guildMock!.GetChannel(TournamentLogChannelId).Returns((IDiscordChannel?) null);
 
 		// Act.
 		int result = await _service!.CatchUpSignUps(_guildMock);
@@ -692,7 +692,7 @@ public class TournamentServiceTests
 		await _service!.GenerateLogMessage(message, signUpChannel, 42, tier);
 
 		// Assert.
-		await _logChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(content => content.EndsWith("|Teams|Alice|" + tier + "|Org|42")));
+		await _tournamentLogChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(content => content.EndsWith("|Teams|Alice|" + tier + "|Org|42")));
 	}
 
 	[TestMethod]
@@ -711,7 +711,7 @@ public class TournamentServiceTests
 
 		// Assert.
 		await message.Received(1).DeleteReactionsEmojiAsync(tierEmoji);
-		await _logChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<string>());
+		await _tournamentLogChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<string>());
 	}
 
 	[TestMethod]
@@ -727,7 +727,7 @@ public class TournamentServiceTests
 
 		// Assert.
 		await message.DidNotReceiveWithAnyArgs().GetReactionsAsync(default!);
-		await _logChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<string>());
+		await _tournamentLogChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<string>());
 	}
 
 	[TestMethod]
@@ -796,7 +796,7 @@ public class TournamentServiceTests
 		await _service!.GenerateLogMessage(message, _signUpChannelMock, 42, tier);
 
 		// Assert.
-		await _logChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(content => content.EndsWith("|Teams|Alice|" + tier + "|Zed|42")));
+		await _tournamentLogChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(content => content.EndsWith("|Teams|Alice|" + tier + "|Zed|42")));
 	}
 
 	[TestMethod]
@@ -823,7 +823,7 @@ public class TournamentServiceTests
 		await _service!.GenerateLogMessage(message, _signUpChannelMock, 42, tier);
 
 		// Assert.
-		await _logChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(content => content.EndsWith("|Teams|Alice|" + tier + "||42")));
+		await _tournamentLogChannelMock!.Received(1).SendMessageAsync(Arg.Is<string>(content => content.EndsWith("|Teams|Alice|" + tier + "||42")));
 	}
 
 	[TestMethod]
@@ -885,7 +885,7 @@ public class TournamentServiceTests
 			CreateMessage(BotUserId, postedAt.AddMinutes(2), "01-05-2026 20:02|Teams|[NLBE2] Bob\\_1|" + Emoj.GetName(6) + "|Org|222"),
 		];
 		IReadOnlyList<IDiscordMessage> logMessages = [.. logEntries];
-		_logChannelMock!.GetMessagesAsync(100).Returns(logMessages);
+		_tournamentLogChannelMock!.GetMessagesAsync(100).Returns(logMessages);
 		_discordMessageUtilsMock!.SortMessages(logMessages).Returns(new Dictionary<DateTime, List<IDiscordMessage>> { [postedAt.LocalDateTime] = logEntries });
 
 		// Act.
@@ -926,9 +926,9 @@ public class TournamentServiceTests
 		IDiscordChannel channel = Substitute.For<IDiscordChannel>();
 		channel.Guild.Returns(_guildMock);
 		_signUpChannelMock!.Guild.Returns(_guildMock);
-		_logChannelMock!.Guild.Returns(_guildMock);
+		_tournamentLogChannelMock!.Guild.Returns(_guildMock);
 		_guildMock!.GetChannel(SignUpChannelId).Returns(_signUpChannelMock);
-		_guildMock.GetChannel(LogChannelId).Returns(_logChannelMock);
+		_guildMock.GetChannel(TournamentLogChannelId).Returns(_tournamentLogChannelMock);
 		return channel;
 	}
 
