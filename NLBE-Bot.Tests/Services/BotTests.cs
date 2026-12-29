@@ -166,7 +166,9 @@ public class BotTests
 
 		// Assert.
 		_commandsNextMock!.Received(1).UnregisterCommands(Arg.Is<string[]>(names =>
-			names!.SequenceEqual(Bot.PollCommands.Concat(Bot.ReactionToolCommands).Concat(Bot.TournamentCommands))));
+			names!.SequenceEqual(Bot.TournamentCommands)));
+		_commandsNextMock!.DidNotReceive().RegisterCommands<DeputyPollCommands>();
+		_commandsNextMock!.DidNotReceive().RegisterCommands<ReactionCommands>();
 		_commandsNextMock!.DidNotReceive().RegisterCommands<WeeklyEventCommands>();
 	}
 
@@ -184,6 +186,8 @@ public class BotTests
 
 		// Assert.
 		_commandsNextMock!.Received(1).RegisterCommands<BotCommands>();
+		_commandsNextMock!.Received(1).RegisterCommands<DeputyPollCommands>();
+		_commandsNextMock!.Received(1).RegisterCommands<ReactionCommands>();
 		_commandsNextMock!.Received(1).RegisterCommands<WeeklyEventCommands>();
 		_commandsNextMock!.DidNotReceiveWithAnyArgs().UnregisterCommands(default!);
 	}

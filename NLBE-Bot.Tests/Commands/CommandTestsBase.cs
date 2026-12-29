@@ -152,4 +152,77 @@ public abstract class CommandTestsBase
 		}
 		_memberMock!.Roles.Returns(roles);
 	}
+
+	private protected static IDiscordMember CreateServerMember(string username, string discriminator, string displayName)
+	{
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Username.Returns(username);
+		member.Discriminator.Returns(discriminator);
+		member.DisplayName.Returns(displayName);
+		return member;
+	}
+
+	private protected void SetupReply(string content)
+	{
+		IDiscordMessage reply = Substitute.For<IDiscordMessage>();
+		reply.Content.Returns(content);
+		SetupInteractivity(timedOut: false, reply);
+	}
+
+	private protected void SetupInteractivity(bool timedOut, IDiscordMessage? reply)
+	{
+		IDiscordInteractivityResult<IDiscordMessage> result = Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
+		result.TimedOut.Returns(timedOut);
+		result.Result.Returns(reply!);
+		IDiscordInteractivityExtension interactivity = Substitute.For<IDiscordInteractivityExtension>();
+		interactivity.WaitForMessageAsync(Arg.Any<Func<IDiscordMessage, bool>>()).Returns(result);
+		IDiscordClient client = Substitute.For<IDiscordClient>();
+		client.GetInteractivity().Returns(interactivity);
+		_ctxMock!.Client.Returns(client);
+	}
+
+	private protected void VerifyLoggedWarning(string text)
+	{
+		_loggerMock!.Received(1).Log(
+			LogLevel.Warning,
+			Arg.Any<EventId>(),
+			Arg.Is<object>(o => o!.ToString()!.Contains(text)),
+			Arg.Any<Exception?>(),
+			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	private protected void SetupCaller(ulong id)
+	{
+		IDiscordUser caller = Substitute.For<IDiscordUser>();
+		caller.Id.Returns(id);
+		_ctxMock!.User.Returns(caller);
+	}
+
+	/// <summary>
+	/// Checks the filter of every question the command asked: only a message of the caller in the channel of the command is an answer.
+	/// </summary>
+	private protected void AssertOnlyAcceptsAnswersOf(ulong callerId, ulong channelId, int expectedQuestions)
+	{
+		List<Func<IDiscordMessage, bool>> filters = [.. _ctxMock!.Client.GetInteractivity().ReceivedCalls().Select(call => call.GetArguments()[0]).OfType<Func<IDiscordMessage, bool>>()];
+		Assert.HasCount(expectedQuestions, filters);
+
+		foreach (Func<IDiscordMessage, bool> filter in filters)
+		{
+			Assert.IsTrue(filter(CreateAnswer(callerId, channelId)), "The answer of the caller should be accepted.");
+			Assert.IsFalse(filter(CreateAnswer(callerId + 1, channelId)), "The answer of someone else should be ignored.");
+			Assert.IsFalse(filter(CreateAnswer(callerId, channelId + 1)), "An answer in another channel should be ignored.");
+		}
+	}
+
+	private protected static IDiscordMessage CreateAnswer(ulong authorId, ulong channelId)
+	{
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.Id.Returns(authorId);
+		IDiscordChannel channel = Substitute.For<IDiscordChannel>();
+		channel.Id.Returns(channelId);
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.Author.Returns(author);
+		message.Channel.Returns(channel);
+		return message;
+	}
 }
