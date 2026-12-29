@@ -40,9 +40,9 @@ internal class WeeklyEventCommands(ILogger<WeeklyEventCommands> logger,
 	[RequireBotRoles(BotRole.Administrator, BotRole.DiscordAdmin)]
 	[Description("Start het proces van het instellen van de tank voor het wekelijkse event.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
-	public Task Weekly(CommandContext ctx, params string[] options)
+	public Task Weekly(CommandContext ctx, params string[] optioneel_tank)
 	{
-		return HandleWeekly(new CommandContextWrapper(ctx), options);
+		return HandleWeekly(new CommandContextWrapper(ctx), optioneel_tank);
 	}
 
 	internal async Task HandleWeekly(IDiscordCommandContext ctx, params string[] options)

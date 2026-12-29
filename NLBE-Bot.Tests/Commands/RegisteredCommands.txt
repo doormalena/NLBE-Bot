@@ -50,7 +50,7 @@ hofplayer
 ignore
   registered as: ignore
   aliases:
-  arguments: String... options
+  arguments: String... optioneel_events
   checks: RequireBotRoles(DiscordAdmin, Deputy, Administrator, TournamentDirectors), RequireCommandsEnabled, RequireConfiguredServer
   description: Negeert alle commando's behalve deze commando zelf tot de gebruiker dit weer inschakelt. Indien "event" of "events" als parameter meegegeven wordt, negeert hij de events. Je kan de events met dezelfde commando terug inschakelen.
 
@@ -169,6 +169,6 @@ userlist
 weekly
   registered as: weekly
   aliases:
-  arguments: String... options
+  arguments: String... optioneel_tank
   checks: RequireBotRoles(Administrator, DiscordAdmin), RequireCommandsEnabled, RequireConfiguredServer
   description: Start het proces van het instellen van de tank voor het wekelijkse event.
