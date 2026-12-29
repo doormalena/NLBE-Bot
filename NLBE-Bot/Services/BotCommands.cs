@@ -1204,9 +1204,9 @@ internal class BotCommands(IDiscordClient discordClient,
 	[RequireBotRoles(BotRole.DiscordAdmin, BotRole.Deputy, BotRole.Administrator, BotRole.TournamentDirectors)]
 	[Description("Negeert alle commando's behalve deze commando zelf tot de gebruiker dit weer inschakelt. Indien \"event\" of \"events\" als parameter meegegeven wordt, negeert hij de events. Je kan de events met dezelfde commando terug inschakelen.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
-	public Task Ignore(CommandContext ctx, params string[] options)
+	public Task Ignore(CommandContext ctx, params string[] optioneel_events)
 	{
-		return HandleIgnore(new CommandContextWrapper(ctx), options);
+		return HandleIgnore(new CommandContextWrapper(ctx), optioneel_events);
 	}
 
 	public async Task HandleIgnore(IDiscordCommandContext ctx, params string[] options)
