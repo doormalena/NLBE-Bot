@@ -204,7 +204,7 @@ Reasons the bot does not know are shown as *onbekende reden*; the reason code is
 
 The bot's log files are reviewed once a day, so that errors nobody noticed in Discord still get found.
 
-- `tools/log-review/Review-NlbeLogs.ps1` is a scheduled task (18:00) on a machine that can read the log folder. It builds a digest of the warnings and errors since its last run, grouped by message, with secrets masked.
+- `tools/log-review/Review-NlbeLogs.ps1` is a scheduled task (18:00) on a machine that can read the log folder. It builds a digest of the warnings and errors since its last run, grouped by message, with secrets masked. Messages that differ only in numbers or quoted text are one group; the digest says how many different messages it has and shows up to three of them.
 - Claude reads only the digest, the open issues and the code, and proposes an issue for each new bug that no open issue covers. The script creates them (at most 5 per run, labelled `from-logs`, with secrets masked). Claude has no shell and does not change code.
 - The issues are the to-do list for the developers. A problem that is a configuration or permission issue (see the table above) is for the moderators to fix and normally does not need an issue.
 - The script's own help (`Get-Help .\tools\log-review\Review-NlbeLogs.ps1 -Full`) explains how to install the scheduled task; the folders are parameters, so nothing about the server is in the repository.

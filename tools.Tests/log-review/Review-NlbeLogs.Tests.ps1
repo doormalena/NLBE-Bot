@@ -107,6 +107,54 @@ Describe 'Review-NlbeLogs digest' {
 		([regex]::Matches($digest, '\[ERR\]')).Count | Should -Be 1
 	}
 
+	It 'Says how many different messages a group has and shows the others when they differ' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		Write-LogFile $folders.Log 'nlbe-deploy-20260101.log' @(
+			(Format-LogLine 'DBG' 'Deploy' 'Installed version is v3.20.0; the service is Running.' 30)
+			(Format-LogLine 'DBG' 'Deploy' 'Installed version is v3.25.1; the service is Running.' 20)
+			(Format-LogLine 'DBG' 'Deploy' 'Installed version is v3.26.0; the service is Running.' 10))
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Match '\[DBG\] x3, 3 different messages, .* Deploy: Installed version is v3\.20\.0;'
+		$digest | Should -Match '(?m)^    also: Installed version is v3\.25\.1;'
+		$digest | Should -Match '(?m)^    also: Installed version is v3\.26\.0;'
+	}
+
+	It 'Shows at most two other messages of a group, but counts them all' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		$lines = 1..5 | ForEach-Object { Format-LogLine 'ERR' 'NLBE_Bot.Test' "Edit of message $_ failed" }
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' ($lines + $lines[0])
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Match '\[ERR\] x6, 5 different messages, '
+		([regex]::Matches($digest, '(?m)^    also: ')).Count | Should -Be 2
+	}
+
+	It 'Does not mention different messages when a group repeats the same message' {
+		# Arrange.
+		$folders = New-TestFolderSet
+		$line = Format-LogLine 'ERR' 'NLBE_Bot.Test' 'Edit of message 1 failed'
+		Write-LogFile $folders.Log 'nlbe-bot-20260101.log' @($line, $line)
+
+		# Act.
+		Invoke-Review $folders
+		$digest = Get-Digest $folders
+
+		# Assert.
+		$digest | Should -Match '\[ERR\] x2, \d\d-\d\d '
+		$digest | Should -Not -Match 'different messages, |also: '
+	}
+
 	It 'Lists fatal errors first, then errors, then warnings, each with the most frequent first' {
 		# Arrange.
 		$folders = New-TestFolderSet
@@ -145,7 +193,7 @@ Describe 'Review-NlbeLogs digest' {
 		# Assert.
 		$digest.IndexOf('[ERR]') | Should -BeLessThan $digest.IndexOf('## Most frequent other messages')
 		$digest.IndexOf('[WRN]') | Should -BeLessThan $digest.IndexOf('## Most frequent other messages')
-		$digest | Should -Match '\[INF\] x2 NLBE_Bot\.C: Something normal'
+		$digest | Should -Match '\[INF\] x2, \d\d-\d\d \d\d:\d\d\.\.\d\d-\d\d \d\d:\d\d NLBE_Bot\.C: Something normal'
 	}
 
 	It 'Leaves heartbeat messages out of the frequent messages' {
