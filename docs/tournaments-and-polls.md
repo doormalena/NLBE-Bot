@@ -224,7 +224,7 @@ flowchart TD
     info --> ask["Ask: 'Is dit de gebruiker dat je zocht? ( ja / nee / stop )'"]
     ask -->|no answer in time| timeout(["'Time-out: Geen antwoord.' Stop"])
     ask -->|stop| stopped(["Stop, no poll"])
-    ask -->|ja| load["Load the clan info and the battles of the last 90 days"]
+    ask -->|ja| load["Load the clan info and, for inactief,<br/>the battles of the last 90 days"]
     ask -->|anything else| again["Ask: 'Geef opnieuw een naam:'"]
     again -->|no answer in time| timeout
     again -->|new name| search
@@ -240,7 +240,7 @@ Step by step:
 3. It shows the info of the found player and asks `**Is dit de gebruiker dat je zocht? ( ja / nee / stop )**`.
 4. `ja` accepts the player. `stop` ends the command without a poll. `nee`, or any other answer, makes the bot ask `**Geef opnieuw een naam:**`, after which it searches for the new name and asks again, as often as needed.
 5. The bot waits for each answer for `NLBEBot:DiscordTimeOutInSeconds` seconds (default 30). After that it posts `` `Time-out: Geen antwoord.` `` and stops, without a poll. Only the person who ran the command can answer.
-6. It loads the clan info and the number of battles in the last 90 days (Blitzstars) and posts the poll.
+6. It loads the clan info and, for `inactief`, the number of battles in the last 90 days, and posts the poll. The number is 0 when the last battle, according to Wargaming, is at least 90 days ago. Otherwise it comes from Blitzstars, because Wargaming only has all-time totals. When Blitzstars does not answer, the poll is posted with `een **onbekend** aantal battles`.
 
 ### The poll
 

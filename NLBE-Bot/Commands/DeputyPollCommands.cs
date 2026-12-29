@@ -150,7 +150,7 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 		return subject.ToLower() switch
 		{
 			"nieuw" => "Er heeft zich een nieuwe kandidaat voor <clan> gemeld, <|>. Dit zijn zijn stats:\n<link>.\n\nGraag hieronder stemmen.",
-			"inactief" => "<|><clan> heeft zijn laatste battle gespeeld op <dd-mm-jjjj> en heeft de laatste 90 dagen **<90>** battles gespeeld.\nDeze speler sloot zich op <dd-mm-yyyy> aan in de clan.\nZullen we afscheid van hem nemen?\n\nGraag hieronder stemmen.",
+			"inactief" => "<|><clan> heeft zijn laatste battle gespeeld op <dd-mm-jjjj> en heeft de laatste 90 dagen <90> battles gespeeld.\nDeze speler sloot zich op <dd-mm-yyyy> aan in de clan.\nZullen we afscheid van hem nemen?\n\nGraag hieronder stemmen.",
 			"overstap" => "<|> zou graag willen overstappen van NLBE2 naar NLBE.\nGaan jullie hiermee akkoord?\n\nGraag hieronder stemmen.",
 			_ => null
 		};
@@ -236,8 +236,12 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 	private async Task PostDeputyPoll(IDiscordCommandContext ctx, IDiscordMember caller, IDiscordChannel deputiesPollsChannel, DeputyPollRequest request, WotbAccountInfo account)
 	{
 		WotbAccountClanInfo? accountClanInfo = await _clanRepository.GetAccountClanInfoAsync(account.AccountId);
-		int amountOfBattles90 = await _handler.Get90DayBattles(account.AccountId);
-		string subject = FillDeputyPollPlaceholders(request.Template, account, accountClanInfo, amountOfBattles90);
+		string subject = FillDeputyPollPlaceholders(request.Template, account, accountClanInfo);
+
+		if (subject.Contains(BattlesPlaceholder))
+		{
+			subject = subject.Replace(BattlesPlaceholder, await GetBattlesText(account));
+		}
 
 		if (request.Subject.ToLower().Equals("nieuw"))
 		{
@@ -271,17 +275,39 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 		_logger.LogInformation("Deputy poll ({Subject}) about {PlayerName} posted in {ChannelName}.", request.Subject, account.Nickname, deputiesPollsChannel.Name);
 	}
 
-	private string FillDeputyPollPlaceholders(string template, WotbAccountInfo account, WotbAccountClanInfo? accountClanInfo, int amountOfBattles90)
+	private string FillDeputyPollPlaceholders(string template, WotbAccountInfo account, WotbAccountClanInfo? accountClanInfo)
 	{
 		string link = "www.blitzstars.com/player/eu/" + account.Nickname;
 		string subject = template.Replace("<|>", "**" + account.Nickname.AdaptToChat() + "**");
 		subject = subject.Replace("<link>", "[" + link + "](https://" + link + ")");
 
 		subject = subject.Replace("<dd-mm-jjjj>", account.LastBattleTime.HasValue ? FormatDayMonthYear(account.LastBattleTime.Value.ToLocalTime(_timeProvider)) : UnknownDate);
-		subject = subject.Replace("<dd-mm-yyyy>", accountClanInfo != null && accountClanInfo.JoinedAt.HasValue ? FormatDayMonthYear(accountClanInfo.JoinedAt.Value.ToLocalTime(_timeProvider)) : UnknownDate);
-
-		return subject.Replace("<90>", amountOfBattles90.ToString());
+		return subject.Replace("<dd-mm-yyyy>", accountClanInfo != null && accountClanInfo.JoinedAt.HasValue ? FormatDayMonthYear(accountClanInfo.JoinedAt.Value.ToLocalTime(_timeProvider)) : UnknownDate);
 	}
+
+	/// <summary>
+	/// The battles of the player in the last 90 days, or that they are unknown: a missing number must not stop the poll.
+	/// </summary>
+	private async Task<string> GetBattlesText(WotbAccountInfo account)
+	{
+		// Wargaming has no battles per period, but its last battle tells when there were none.
+		if (account.LastBattleTime <= _timeProvider.GetUtcNow().UtcDateTime.AddDays(-90))
+		{
+			return "**0**";
+		}
+
+		try
+		{
+			return "**" + await _handler.Get90DayBattles(account.AccountId) + "**";
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not get the battles of {PlayerName} in the last 90 days; the deputy poll says that they are unknown.", account.Nickname);
+			return "een **onbekend** aantal";
+		}
+	}
+
+	private const string BattlesPlaceholder = "<90>";
 
 	private const string UnknownDate = "een onbekende datum";
 

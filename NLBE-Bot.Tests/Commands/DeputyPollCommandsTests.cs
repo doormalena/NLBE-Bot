@@ -6,6 +6,7 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using NSubstitute.Extensions;
 using WorldOfTanksBlitzApi.Models;
 
@@ -131,6 +132,58 @@ public class DeputyPollCommandsTests : CommandTestsBase
 		VerifyLogged(LogLevel.Information, "Deputy poll (inactief) about Ghost posted in");
 	}
 
+	[TestMethod]
+	public async Task HandleDeputyPoll_PostsPollWithAnUnknownNumberOfBattles_WhenTheNumberIsNotAvailable()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
+		HttpRequestException exception = new("Blitzstars tank histories returned 403 Forbidden.");
+		_blitzstarsServiceMock!.Get90DayBattles(1).ThrowsAsync(exception);
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "inactief", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Description.Contains("heeft de laatste 90 dagen een **onbekend** aantal battles gespeeld.")));
+		_loggerMock!.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString()!.StartsWith("Could not get the battles of Ghost")), exception, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	[DataRow(90, 0, "**0** battles", DisplayName = "Exactly 90 days ago")]
+	[DataRow(200, 0, "**0** battles", DisplayName = "Long ago")]
+	[DataRow(89, 1, "**12** battles", DisplayName = "Within the 90 days")]
+	public async Task HandleDeputyPoll_OnlyAsksBlitzstars_WhenTheLastBattleIsInTheLast90Days(int daysAgo, int expectedCalls, string expectedText)
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost", LastBattleTime = DateTime.UnixEpoch.AddDays(-daysAgo) }, (false, "ja"));
+		_blitzstarsServiceMock!.Get90DayBattles(1).Returns(12);
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "inactief", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Description.Contains($"heeft de laatste 90 dagen {expectedText} gespeeld.")));
+		await _blitzstarsServiceMock.Received(expectedCalls).Get90DayBattles(1);
+	}
+
+	[TestMethod]
+	[DataRow("nieuw")]
+	[DataRow("overstap")]
+	public async Task HandleDeputyPoll_DoesNotAskForTheBattles_WhenThePollDoesNotShowThem(string subject)
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", subject, "Ghost", "Clan");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Any<EmbedOptions>());
+		await _blitzstarsServiceMock!.DidNotReceiveWithAnyArgs().Get90DayBattles(default);
+	}
 	[TestMethod]
 	public async Task HandleDeputyPoll_PostsPollWithoutClan_WhenThePlayerHasNoClan()
 	{
