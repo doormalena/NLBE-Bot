@@ -336,9 +336,24 @@ Every dependency has a fixed version, so a build only changes with a commit. [De
 | Pester, PSScriptAnalyzer | `tools.Tests/requirements.psd1` | By hand: Dependabot does not support the PowerShell Gallery |
 | GitVersion | `versionSpec` in `dotnet.yml` and `release.yml` (keep them the same). Each major version of the `gittools/actions` only accepts [certain GitVersion versions](https://github.com/GitTools/actions/blob/main/docs/versions.md) | By hand |
 
-The .NET SDK is the exception: the workflows use the latest 11.0 patch. Check the versions that are updated by hand now and then, for example when you merge a Dependabot pull request (`Find-Module Pester, PSScriptAnalyzer` shows the latest modules).
+The .NET SDK is the exception: the workflows use the latest 11.0 version. [`global.json`](global.json) is there for Dependabot, which can't read the projects without the .NET 11 SDK and installs the version named in that file. That version is a minimum: a newer installed 11.0 SDK is used instead, so it does not need an update for every patch.
+
+Check the versions that are updated by hand now and then, for example when you merge a Dependabot pull request (`Find-Module Pester, PSScriptAnalyzer` shows the latest modules).
 
 GitHub does not give Dependabot's pull requests the repository's Actions secrets. The SonarCloud steps only work there when `SONAR_TOKEN` also exists as a [Dependabot secret](https://github.com/doormalena/NLBE-Bot/settings/secrets/dependabot).
+
+### Moving to a new major .NET version
+
+Dependabot does not move the bot to a new major .NET version. It only offers that version of the packages that follow .NET, each in its own pull request. Don't merge such a pull request by itself: it is the sign to plan the whole move.
+
+First install the new .NET Runtime on the server. The package does not contain it, so the bot can't start without it. Then change everything else together in one pull request:
+
+- `TargetFramework` in the four `*.csproj` files
+- `sdk.version` in `global.json`
+- `dotnet-version` in `dotnet.yml`, `release.yml`, `sonarcloud.yml` and `windows.yml`
+- the packages that follow .NET: `Microsoft.Extensions.*` and `Serilog.Extensions.Logging`
+- both `packages.lock.json` files (run `dotnet restore`)
+- the version in `README.md`, `CONTRIBUTING.md`, `CLAUDE.md` and `docs/architecture.md`
 
 ## Releasing
 
