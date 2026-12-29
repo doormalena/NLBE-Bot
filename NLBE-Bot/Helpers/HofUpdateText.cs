@@ -27,7 +27,9 @@ internal static class HofUpdateText
 		sb.AppendLine($"Tanks met een oude naam: **{update.Renames.Count} hernoemen**");
 		HofMigrationText.AppendList(sb, update.Renames.Select(rename =>
 			$"- {TierText.Format(rename.Tier)}: {rename.OldName} → {rename.NewName}{(rename.IsMerged ? " (samengevoegd)" : string.Empty)}"));
-		AppendEntries(sb, $"**Let op:** een tank houdt de beste {Constants.HOF_AMOUNT_PER_TANK} scores, dus deze vervallen bij het samenvoegen:", update.DroppedEntries);
+		sb.AppendLine($"Tanks die in twee berichten van een tier staan: **{update.DoubleTanks.Count} dubbele verwijderen**");
+		HofMigrationText.AppendList(sb, update.DoubleTanks.Select(tank => $"- {TierText.Format(tank.Tier)}: {tank.Tank}"));
+		AppendEntries(sb, $"**Let op:** een tank houdt de beste {Constants.HOF_AMOUNT_PER_TANK} scores, dus deze vervallen:", update.DroppedEntries);
 
 		AppendSkipped(sb, update);
 		return HofMigrationText.WithConfirmation(sb, timeoutInMinutes);
@@ -47,7 +49,7 @@ internal static class HofUpdateText
 	public static string UpdateSummary(HofUpdateResult update)
 	{
 		return "**Hall Of Fame bijgewerkt!**\n" +
-			   $"{update.Messages} bericht(en) aangepast: {update.Renames.Count} tank(s) hernoemd, {update.Titles} titel(s) met Romeinse cijfers.\n" +
+			   $"{update.Messages} bericht(en) aangepast: {update.Renames.Count} tank(s) hernoemd, {update.DoubleTanks.Count} dubbele tank(s) verwijderd, {update.Titles} titel(s) met Romeinse cijfers.\n" +
 			   $"Mislukt: {update.Failed}{(update.Failed > 0 ? " (zie het log)" : string.Empty)}.\n" +
 			   "Klopt er iets niet? Met `nlbe restorehof` zet je de back-up van net terug.";
 	}

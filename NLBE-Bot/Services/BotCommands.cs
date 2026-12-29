@@ -1974,7 +1974,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	[Command("UpdateHOF")]
 	[RequireBotRoles(BotRole.Administrator, BotRole.DiscordAdmin)]
 	[Aliases("bijwerkenhof")]
-	[Description("Geeft tanks met een oude naam in de Hall Of Fame de naam uit het spel, en zet de tier in de titels in Romeinse cijfers. " +
+	[Description("Geeft tanks met een oude naam in de Hall Of Fame de naam uit het spel, zet de tier in de titels in Romeinse cijfers en verwijdert dubbele tanks. " +
 				 "Toont eerst een voorbeeld; pas na het antwoord 'ja' wordt er een back-up gemaakt en iets aangepast.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task UpdateHof(CommandContext ctx)

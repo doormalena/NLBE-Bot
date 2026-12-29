@@ -150,7 +150,7 @@ updatehof
   aliases: bijwerkenhof
   arguments:
   checks: RequireBotRoles(Administrator, DiscordAdmin), RequireCommandsEnabled, RequireConfiguredServer
-  description: Geeft tanks met een oude naam in de Hall Of Fame de naam uit het spel, en zet de tier in de titels in Romeinse cijfers. Toont eerst een voorbeeld; pas na het antwoord 'ja' wordt er een back-up gemaakt en iets aangepast.
+  description: Geeft tanks met een oude naam in de Hall Of Fame de naam uit het spel, zet de tier in de titels in Romeinse cijfers en verwijdert dubbele tanks. Toont eerst een voorbeeld; pas na het antwoord 'ja' wordt er een back-up gemaakt en iets aangepast.
 
 user
   registered as: gebruiker, speler, user

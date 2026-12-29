@@ -341,25 +341,14 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	}
 
 	/// <summary>
-	/// Removes a tank that is in two messages of the tier, which happens when moving it to another message failed halfway. Only
-	/// removes the one whose scores the other one has too, or that no longer get a place next to the others.
+	/// Removes a tank that is in two messages of the tier (see <see cref="TakeOutDoubleTanks"/>) from one of them.
 	/// </summary>
 	/// <returns><c>false</c> when a message could not be edited. It is not known then whether it still has the tank, so nothing else
 	/// may be changed until the messages are read again.</returns>
 	private async Task<bool> RemoveDoubleTanks(int tier, List<TierMessage> tierMessages)
 	{
-		// The fullest message first, so it gets room; otherwise the newest one, which is the copy.
-		foreach (TierMessage message in tierMessages.AsEnumerable().Reverse().OrderByDescending(message => GetLength(tier, message.Tanks)).ToList())
+		foreach ((TierMessage message, List<Tuple<string, List<TankHof>>> doubles) in TakeOutDoubleTanks(tier, tierMessages))
 		{
-			List<Tuple<string, List<TankHof>>> doubles = message.Tanks.FindAll(tank => IsInAnotherMessage(tank, message, tierMessages));
-
-			if (doubles.Count == 0)
-			{
-				continue;
-			}
-
-			message.Tanks.RemoveAll(doubles.Contains);
-
 			if (!await EditHOFMessage(message.Message, message.Tanks))
 			{
 				return false;
@@ -372,16 +361,42 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	}
 
 	/// <summary>
-	/// Whether another message of the tier has the tank too, with scores that make this one redundant.
+	/// Takes a tank that is in two messages of the tier out of one of them, without editing the message. That happens when moving
+	/// it to another message failed halfway. Only takes out the one whose scores the other one has too, or that no longer get a
+	/// place next to the others.
 	/// </summary>
-	private static bool IsInAnotherMessage(Tuple<string, List<TankHof>> tank, TierMessage message, List<TierMessage> tierMessages)
+	/// <param name="getName">Gives the current name of a tank, to find one that the messages have under different names; without it, only the same name counts.</param>
+	/// <returns>The messages that changed, with the tanks that were taken out.</returns>
+	private static List<(TierMessage Message, List<Tuple<string, List<TankHof>>> Doubles)> TakeOutDoubleTanks(int tier, List<TierMessage> tierMessages, Func<string, string>? getName = null)
 	{
-		return tierMessages.Exists(other => other != message && other.Tanks.Exists(otherTank => HasSameName(otherTank, tank) && MakesRedundant(otherTank.Item2, tank.Item2)));
+		List<(TierMessage Message, List<Tuple<string, List<TankHof>>> Doubles)> changed = [];
+
+		// The fullest message first, so it gets room; otherwise the newest one, which is the copy.
+		foreach (TierMessage message in tierMessages.AsEnumerable().Reverse().OrderByDescending(message => GetLength(tier, message.Tanks)).ToList())
+		{
+			List<Tuple<string, List<TankHof>>> doubles = message.Tanks.FindAll(tank => IsInAnotherMessage(tank, message, tierMessages, getName));
+
+			if (doubles.Count > 0)
+			{
+				message.Tanks.RemoveAll(doubles.Contains);
+				changed.Add((message, doubles));
+			}
+		}
+
+		return changed;
 	}
 
-	private static bool HasSameName(Tuple<string, List<TankHof>> first, Tuple<string, List<TankHof>> second)
+	/// <summary>
+	/// Whether another message of the tier has the tank too, with scores that make this one redundant.
+	/// </summary>
+	private static bool IsInAnotherMessage(Tuple<string, List<TankHof>> tank, TierMessage message, List<TierMessage> tierMessages, Func<string, string>? getName = null)
 	{
-		return string.Equals(first.Item1, second.Item1, StringComparison.OrdinalIgnoreCase);
+		return tierMessages.Exists(other => other != message && other.Tanks.Exists(otherTank => HasSameName(otherTank, tank, getName) && MakesRedundant(otherTank.Item2, tank.Item2)));
+	}
+
+	private static bool HasSameName(Tuple<string, List<TankHof>> first, Tuple<string, List<TankHof>> second, Func<string, string>? getName = null)
+	{
+		return string.Equals(getName?.Invoke(first.Item1) ?? first.Item1, getName?.Invoke(second.Item1) ?? second.Item1, StringComparison.OrdinalIgnoreCase);
 	}
 
 	/// <summary>
@@ -836,7 +851,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		}
 
 		HofUpdateResult result = new();
-		List<TierMessageUpdate> changes = [];
+		List<TierMessageUpdate> updates = [];
 		List<(int Tier, TierMessage Message)> tierMessages = [];
 
 		foreach (IDiscordMessage message in messages)
@@ -845,13 +860,8 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			{
 				List<Tuple<string, List<TankHof>>> tanks = ConvertHOFMessageToTupleListAsync(message, GetTierOrZero(message)) ?? [];
 
-				TierMessageUpdate update = UpdateTierMessage(message, tanks, messages, vehicles, result);
+				updates.Add(new TierMessageUpdate(message, tanks, message.Embeds[0].Title != TierText.Format(GetTierOrZero(message))));
 				tierMessages.Add((GetTierOrZero(message), new TierMessage(message, tanks)));
-
-				if (update.HasOldTitle || update.Renames.Count > 0)
-				{
-					changes.Add(update);
-				}
 			}
 			catch (Exception ex)
 			{
@@ -859,6 +869,10 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 				_logger.LogError(ex, "Hall of Fame message {MessageId} ({Title}) could not be read and is not updated.", message.Id, message.Embeds[0].Title);
 			}
 		}
+
+		AddDoubleTanks(tierMessages, updates, vehicles); // Before the renames: a double tank can keep the other one from getting its current name.
+		updates.ForEach(update => RenameTanks(update, updates, messages, vehicles, result));
+		List<TierMessageUpdate> changes = updates.FindAll(update => update.HasChanges);
 
 		if (preview || changes.Count == 0)
 		{
@@ -877,9 +891,37 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			_logger.LogInformation("Renamed the tank {OldName} of tier {Tier} in the Hall of Fame to {VehicleName}.", rename.OldName, rename.Tier, rename.NewName);
 		}
 
-		_logger.LogInformation("Hall of Fame updated: {MessageCount} message(s) edited, {RenameCount} tank(s) renamed, {TitleCount} title(s) changed, {FailedCount} failed.",
-			result.Messages, result.Renames.Count, result.Titles, result.Failed);
+		foreach (HofDoubleTank tank in result.DoubleTanks)
+		{
+			_logger.LogInformation("Removed the double tank {VehicleName} of tier {Tier} from one of its two Hall of Fame messages.", tank.Tank, tank.Tier);
+		}
+
+		_logger.LogInformation("Hall of Fame updated: {MessageCount} message(s) edited, {RenameCount} tank(s) renamed, {DoubleCount} double tank(s) removed, {TitleCount} title(s) changed, {FailedCount} failed.",
+			result.Messages, result.Renames.Count, result.DoubleTanks.Count, result.Titles, result.Failed);
 		return result;
+	}
+
+	/// <summary>
+	/// Takes the tanks that are in two messages of a tier out of one of them, and adds them to the update of that message.
+	/// </summary>
+	private static void AddDoubleTanks(List<(int Tier, TierMessage Message)> tierMessages, List<TierMessageUpdate> updates, IReadOnlyCollection<WotbVehicle> vehicles)
+	{
+		// Looked up once: every tank is compared with the others of its tier.
+		Dictionary<string, string> names = updates.SelectMany(update => update.Tanks).Select(tank => tank.Item1).Distinct()
+			.ToDictionary(name => name, name => TankNames.FindByName(vehicles, name)?.Name ?? name);
+
+		foreach (IGrouping<int, TierMessage> tier in tierMessages.GroupBy(item => item.Tier, item => item.Message))
+		{
+			List<TierMessage> messagesOfTier = [.. tier];
+
+			foreach ((TierMessage message, List<Tuple<string, List<TankHof>>> doubles) in TakeOutDoubleTanks(tier.Key, messagesOfTier, name => names[name]))
+			{
+				TierMessageUpdate update = updates.First(update => update.Message == message.Message);
+				update.DoubleTanks.AddRange(doubles.Select(tank => new HofDoubleTank(tier.Key, names[tank.Item1])));
+				update.DroppedEntries.AddRange(doubles.SelectMany(tank => tank.Item2)
+					.Where(entry => !messagesOfTier.Exists(other => ContainsReplay(other.Tanks, GetReplayId(entry.Link)))));
+			}
+		}
 	}
 
 	/// <summary>
@@ -908,12 +950,12 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	}
 
 	/// <summary>
-	/// Updates the names in <paramref name="tanks"/>, without editing the message.
+	/// Gives the tanks of the update their current names, without editing the message.
 	/// </summary>
-	private TierMessageUpdate UpdateTierMessage(IDiscordMessage message, List<Tuple<string, List<TankHof>>> tanks, List<IDiscordMessage> messages, IReadOnlyCollection<WotbVehicle> vehicles, HofUpdateResult result)
+	private void RenameTanks(TierMessageUpdate update, List<TierMessageUpdate> updates, List<IDiscordMessage> messages, IReadOnlyCollection<WotbVehicle> vehicles, HofUpdateResult result)
 	{
+		(IDiscordMessage message, List<Tuple<string, List<TankHof>>> tanks, _) = update;
 		int tier = GetTierOrZero(message);
-		TierMessageUpdate update = new(message, tanks, message.Embeds[0].Title != TierText.Format(tier));
 
 		foreach (Tuple<string, List<TankHof>> tank in tanks.ToList())
 		{
@@ -924,7 +966,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 				continue;
 			}
 
-			if (messages.Exists(other => other.Id != message.Id && GetTierOrZero(other) == tier && HasTank(other, name)))
+			if (messages.Exists(other => other.Id != message.Id && GetTierOrZero(other) == tier && HasTank(other, name) && !IsTakenOut(other, name)))
 			{
 				result.NotRenamed.Add(new HofTankRename(tier, tank.Item1, name, IsMerged: false));
 				continue;
@@ -933,7 +975,10 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			update.Renames.Add(new HofTankRename(tier, tank.Item1, name, RenameTank(tanks, tank, name, update.DroppedEntries)));
 		}
 
-		return update;
+		bool IsTakenOut(IDiscordMessage other, string name)
+		{
+			return updates.Find(item => item.Message == other)?.DoubleTanks.Exists(tank => tank.Tank == name) == true;
+		}
 	}
 
 	private static bool HasTank(IDiscordMessage message, string name)
