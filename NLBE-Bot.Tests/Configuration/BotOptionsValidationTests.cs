@@ -243,7 +243,7 @@ public class BotOptionsValidationTests
 			ServerId = 1,
 			ChannelIds = new()
 			{
-				BotTest = 1,
+				BotNotifications = 1,
 				General = 2,
 				HallOfFame = 3,
 				MasteryReplays = 5,

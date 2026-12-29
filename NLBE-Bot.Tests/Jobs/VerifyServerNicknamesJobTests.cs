@@ -30,7 +30,7 @@ public class VerifyServerNicknamesJobTests
 		{
 			ChannelIds = new()
 			{
-				BotTest = 1234
+				BotNotifications = 1234
 			},
 			RoleIds = new()
 			{
@@ -59,7 +59,7 @@ public class VerifyServerNicknamesJobTests
 		await _job!.Execute(_guildMock!, now);
 
 		// Assert.
-		_guildMock!.Received(1).GetChannel(_optionsMock!.Value.ChannelIds.BotTest);
+		_guildMock!.Received(1).GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications);
 		Assert.AreEqual(_botStateMock!.LasTimeServerNicknamesWereVerified, now);
 	}
 
@@ -71,7 +71,7 @@ public class VerifyServerNicknamesJobTests
 		DateTime now = DateTime.Now;
 		Exception ex = new("fail");
 		_botStateMock!.LasTimeServerNicknamesWereVerified.Returns(yesterday);
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(x => throw ex);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(x => throw ex);
 
 		// Act.
 		await _job!.Execute(_guildMock!, now);
@@ -93,7 +93,7 @@ public class VerifyServerNicknamesJobTests
 		// Arrange.
 		DateTime failedAt = new(2026, 12, 14, 10, 0, 0);
 		_botStateMock!.LasTimeServerNicknamesWereVerified.Returns(failedAt.AddDays(-1));
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(x => throw new InvalidOperationException("fail"));
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(x => throw new InvalidOperationException("fail"));
 
 		// Act.
 		await _job!.Execute(_guildMock!, failedAt);
@@ -103,7 +103,7 @@ public class VerifyServerNicknamesJobTests
 
 		// Assert.
 		Assert.AreEqual(1, callsBeforeTheDelay);
-		_guildMock!.Received(2).GetChannel(_optionsMock!.Value.ChannelIds.BotTest);
+		_guildMock!.Received(2).GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications);
 	}
 
 	[TestMethod]
@@ -112,7 +112,7 @@ public class VerifyServerNicknamesJobTests
 		// Arrange.
 		DateTime now = DateTime.Today;
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(channelMock);
 
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		_guildMock!.GetRole(Arg.Any<ulong>()).Returns(memberRole);
@@ -188,7 +188,7 @@ public class VerifyServerNicknamesJobTests
 	public async Task Execute_LogsWarning_WhenChannelIsNull()
 	{
 		// Arrange.
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns((IDiscordChannel?) null);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns((IDiscordChannel?) null);
 
 		// Act.
 		await _job!.Execute(_guildMock!, DateTime.Today);
@@ -197,14 +197,14 @@ public class VerifyServerNicknamesJobTests
 		_loggerMock!.Received().Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Bot Test channel is missing; the action is skipped. Check its configured ID.")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Bot Notifications channel is missing; the action is skipped. Check its configured ID.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
 		_loggerMock!.Received(1).Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Daily nickname check skipped until tomorrow: the Bot Test channel 1234 or the Members role 1234567890 is missing.")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Daily nickname check skipped until tomorrow: the Bot Notifications channel 1234 or the Members role 1234567890 is missing.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -216,7 +216,7 @@ public class VerifyServerNicknamesJobTests
 	{
 		// Arrange.
 		IDiscordChannel testChannel = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(testChannel);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(testChannel);
 		_guildMock!.GetRole(Arg.Any<ulong>()).Returns((IDiscordRole?) null);
 
 		// Act.
@@ -240,7 +240,7 @@ public class VerifyServerNicknamesJobTests
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(channelMock);
 		_guildMock.Name.Returns("NLBE");
 
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
@@ -300,7 +300,7 @@ public class VerifyServerNicknamesJobTests
 	{
 		// Arrange,
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(channelMock);
 
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		_guildMock!.GetRole(Arg.Any<ulong>()).Returns(memberRole);
@@ -341,7 +341,7 @@ public class VerifyServerNicknamesJobTests
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(channelMock);
 
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		_guildMock.GetRole(Arg.Any<ulong>()).Returns(memberRole);
@@ -394,7 +394,7 @@ public class VerifyServerNicknamesJobTests
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(channelMock);
 
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		_guildMock.GetRole(Arg.Any<ulong>()).Returns(memberRole);
@@ -577,7 +577,7 @@ public class VerifyServerNicknamesJobTests
 	private (IDiscordChannel Channel, IDiscordMember Member) ArrangeReportedMemberWithoutPlayer()
 	{
 		IDiscordChannel channel = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channel);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(channel);
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		_guildMock.GetRole(Arg.Any<ulong>()).Returns(memberRole);
 
@@ -597,7 +597,7 @@ public class VerifyServerNicknamesJobTests
 
 	private IDiscordMember ArrangeMemberWithoutMatchingPlayer()
 	{
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(Substitute.For<IDiscordChannel>());
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(Substitute.For<IDiscordChannel>());
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		_guildMock.GetRole(Arg.Any<ulong>()).Returns(memberRole);
 
@@ -618,7 +618,7 @@ public class VerifyServerNicknamesJobTests
 		// Arrange
 
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(channelMock);
 
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		_guildMock.GetRole(Arg.Any<ulong>()).Returns(memberRole);
@@ -661,7 +661,7 @@ public class VerifyServerNicknamesJobTests
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(channelMock);
 		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
 		memberRole.Id.Returns(123UL);
 		_guildMock.GetRole(Arg.Any<ulong>()).Returns(memberRole);

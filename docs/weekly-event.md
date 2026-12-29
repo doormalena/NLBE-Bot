@@ -149,7 +149,7 @@ flowchart TD
     choice -->|yes| rndLate["Random tank<br/>(winner did not choose)"]
     due -->|no| feature{"WeeklyEvent<br/>enabled?"}
     feature -->|no| skip(["Skipped"])
-    feature -->|yes| bt{"Bot Test channel<br/>found?"}
+    feature -->|yes| bt{"Bot Notifications channel<br/>found?"}
     bt -->|no| warn(["Warning in the log;<br/>not retried this week"])
     bt -->|yes| read["Read the last message<br/>of the weekly event channel"]
     read --> exists{"Event found?"}
@@ -165,7 +165,7 @@ flowchart TD
     part -->|no| rndNoOne["Random tank<br/>(no participants)"]
     part -->|yes| win["Announce the winner,<br/>ask them to choose"]
     win -->|could not ask| rndNr["Random tank<br/>(winner not reachable)"]
-    win -->|asked| done(["Bot Test: the event is over,<br/>the winner was asked;<br/>wait for the choice"])
+    win -->|asked| done(["Bot Notifications: the event is over,<br/>the winner was asked;<br/>wait for the choice"])
 ```
 
 The winner is the number 1 of the top 10: the player with the most damage in one battle. When an event ends, the bot:
@@ -178,7 +178,7 @@ The winner is the number 1 of the top 10: the player with the most damage in one
 
 When the private message was sent, this is added: `De winnaar mag nu de tank voor volgende week kiezen. Spannend!`
 
-The Bot Test channel gets one report per finished event: an embed in the information colour (grey), like the other Bot Test reports. Players are named by their in-game name with the clan tag of their nickname (none without a clan), never by their Discord username. When the winner was asked:
+The Bot Notifications channel gets one report per finished event: an embed in the information colour (grey), like the other Bot Notifications reports. Players are named by their in-game name with the clan tag of their nickname (none without a clan), never by their Discord username. When the winner was asked:
 
 > **Wekelijks event afgelopen: <tank>**
 > Winnaar: **[NLBE] PlayerName** (@member) met `2345` damage.
@@ -194,7 +194,7 @@ An event only ends at a reset when it started exactly one week before that reset
 
 ### Catching up when the bot was offline
 
-The job compares the last announcement with the last reset, so a bot that was off on Monday announces the winner as soon as it runs again, on the first heartbeat (the first heartbeat after a start is skipped). The announcement itself is only saved after it ran; when it fails with an error, it is retried on the next heartbeat. When the Bot Test channel is missing, it is not retried until the next reset.
+The job compares the last announcement with the last reset, so a bot that was off on Monday announces the winner as soon as it runs again, on the first heartbeat (the first heartbeat after a start is skipped). The announcement itself is only saved after it ran; when it fails with an error, it is retried on the next heartbeat. When the Bot Notifications channel is missing, it is not retried until the next reset.
 
 The choice deadline is also kept in `botstate.json`, so a winner who was asked before a restart still gets the original deadline. If it passed while the bot was offline, the random tank is picked on the first heartbeat after the start, unless the winner chose a tank meanwhile.
 
@@ -231,7 +231,7 @@ sequenceDiagram
     participant W as Winner
     participant B as Bot
     participant C as Weekly event channel
-    participant G as General and Bot Test
+    participant G as General and Bot Notifications
     J->>W: Private message with the question and the deadline
     W->>B: "Tiger"
     Note over B: Not the name of one tank:<br/>search all tank names containing the text
@@ -249,7 +249,7 @@ sequenceDiagram
     else
         B->>W: "Top keuze! 🎉 De **Tiger I** wordt de tank van het nieuwe wekelijkse event. Ik zet hem meteen klaar!"
         B->>C: New event message with the chosen tank
-        B->>G: Announcement of the chosen tank, and a report in Bot Test
+        B->>G: Announcement of the chosen tank, and a report in Bot Notifications
     end
 ```
 
@@ -259,8 +259,8 @@ Things to know:
 - The bot only refuses a tank that was one of the last 4 weekly events (the same check as for the random pick, read from the event messages in the weekly event channel): `De **<tank>** was de afgelopen weken al aan de beurt. Kies je een andere tank? 🙂` The winner stays in the conversation and can choose again. Tier and premium status are not checked: the winner is free to choose. The random pick does skip premium and collector tanks.
 - When the vehicle list cannot be loaded: `Oeps, ik kan de lijst met tanks nu niet ophalen. Probeer het over een paar minuten nog eens!`
 - After a valid choice, the winner can no longer change it by private message; the winner is cleared so the conversation cannot start a second event.
-- When the event message cannot be posted, the winner gets `Oeps, het is me niet gelukt om het event met de **<tank>** te plaatsen. Geen zorgen, een moderator zet het voor je klaar!`, the Bot Test channel gets a report in the warning colour (orange), ``Ik kon het wekelijkse event met de **<tank>**, gekozen door **[NLBE] <PlayerName>**, niet plaatsen. Start het met `nlbe weekly <tank>`.`` (the name from their server nickname when the in-game name was not saved), and the error is logged (and alerted). The winner is cleared in that case too, so the deadline job does not start a random event on top of the one a moderator starts.
-- The event message is posted at once and the new event is announced in General (see [The announcement in General](#the-announcement-in-general)). A choice of the winner also gets an information report in Bot Test: `**[NLBE] <PlayerName>** heeft de **<tank>** gekozen. Het nieuwe wekelijkse event is gestart.` (`De winnaar` when the in-game name is unknown); a moderator's choice gets none. A failed post in General is logged as an error; the event is started anyway. The new event starts at the last weekly reset, so replays since that Monday already count.
+- When the event message cannot be posted, the winner gets `Oeps, het is me niet gelukt om het event met de **<tank>** te plaatsen. Geen zorgen, een moderator zet het voor je klaar!`, the Bot Notifications channel gets a report in the warning colour (orange), ``Ik kon het wekelijkse event met de **<tank>**, gekozen door **[NLBE] <PlayerName>**, niet plaatsen. Start het met `nlbe weekly <tank>`.`` (the name from their server nickname when the in-game name was not saved), and the error is logged (and alerted). The winner is cleared in that case too, so the deadline job does not start a random event on top of the one a moderator starts.
+- The event message is posted at once and the new event is announced in General (see [The announcement in General](#the-announcement-in-general)). A choice of the winner also gets an information report in Bot Notifications: `**[NLBE] <PlayerName>** heeft de **<tank>** gekozen. Het nieuwe wekelijkse event is gestart.` (`De winnaar` when the in-game name is unknown); a moderator's choice gets none. A failed post in General is logged as an error; the event is started anyway. The new event starts at the last weekly reset, so replays since that Monday already count.
 
 ### Tank names
 
@@ -295,7 +295,7 @@ The bot posts the new event message in the weekly event channel and announces it
 > De speler met de meeste damage in één battle wint en mag de tank van volgende week kiezen.
 > Stuur je replays in via #replay-results en volg de stand in #wekelijks-event. Veel succes! 💪
 
-The Bot Test channel gets an information report: `<reason>` and `Nieuw wekelijks event gestart met een willekeurige tank: **<tank>**.`. Its title is `Wekelijks event afgelopen: <ended tank>` when an event just ended (no participants, winner not reachable), so that finished event gets one report; otherwise it is `Nieuw wekelijks event`. A report that cannot be posted is logged as a warning. When the reason is that the winner did not choose, the winner also gets a private message, with their in-game name: `Hoi [NLBE] PlayerName! Je hebt niet op tijd een tank gekozen, dus heb ik er zelf een uitgekozen: de **<tank>**. Geen zorgen, volgende keer beter! Veel plezier met het nieuwe event. 🎉`
+The Bot Notifications channel gets an information report: `<reason>` and `Nieuw wekelijks event gestart met een willekeurige tank: **<tank>**.`. Its title is `Wekelijks event afgelopen: <ended tank>` when an event just ended (no participants, winner not reachable), so that finished event gets one report; otherwise it is `Nieuw wekelijks event`. A report that cannot be posted is logged as a warning. When the reason is that the winner did not choose, the winner also gets a private message, with their in-game name: `Hoi [NLBE] PlayerName! Je hebt niet op tijd een tank gekozen, dus heb ik er zelf een uitgekozen: de **<tank>**. Geen zorgen, volgende keer beter! Veel plezier met het nieuwe event. 🎉`
 
 | Reason | When | Text shown |
 |---|---|---|
@@ -304,7 +304,7 @@ The Bot Test channel gets an information report: `<reason>` and `Nieuw wekelijks
 | Winner not reachable | Winner not on the server, or the private message failed | De winnaar van vorige week kon ik helaas niet bereiken. |
 | No running event | No event message, or the last event is stale | Het wekelijkse event lag een tijdje stil, maar het is terug! |
 
-A random pick is tried once. Whatever the outcome, the winner who was being asked is cleared, so a failure is reported and not retried on every heartbeat. When the vehicle list cannot be loaded, no tank is available, or the event message cannot be posted, the Bot Test channel gets this report in the warning colour (orange), after the reason, and the error is logged (and alerted, see Discord alerts in [CLAUDE.md](../CLAUDE.md)):
+A random pick is tried once. Whatever the outcome, the winner who was being asked is cleared, so a failure is reported and not retried on every heartbeat. When the vehicle list cannot be loaded, no tank is available, or the event message cannot be posted, the Bot Notifications channel gets this report in the warning colour (orange), after the reason, and the error is logged (and alerted, see Discord alerts in [CLAUDE.md](../CLAUDE.md)):
 
 > Ik kon geen nieuw wekelijks event met een willekeurige tank starten. Start er een met `nlbe weekly <tank>`.
 
@@ -329,7 +329,7 @@ Mind these points:
 
 | Where | What |
 |---|---|
-| Bot Test | One report per event as an embed: the event that ended with the winner (in-game name) who was asked, or with the reason and the random tank; the tank the winner chose; in the warning colour, that no random event could be started or the winner's choice could not be posted, with the `nlbe weekly <tank>` hint |
+| Bot Notifications | One report per event as an embed: the event that ended with the winner (in-game name) who was asked, or with the reason and the random tank; the tank the winner chose; in the warning colour, that no random event could be started or the winner's choice could not be posted, with the `nlbe weekly <tank>` hint |
 | General | The winner congratulation; the announcement of every new event, with the tank card |
 | Winner (private) | The question; the answers in the conversation; the notice of a random pick |
 | Logs and alerts | Every step in `logs\`; errors (the event message cannot be read or posted, an error in the job) also appear as alerts in the alerts channel |
@@ -341,7 +341,7 @@ Mind these points:
 | `NLBEBot:Features:WeeklyEvent` | Turns the whole feature on (default `false`) |
 | `NLBEBot:ChannelIds:WeeklyEvent` | The channel with the event messages (the bot needs View, Send, Embed Links and Read Message History) |
 | `NLBEBot:ChannelIds:General` | The winner congratulation and the announcement of every new event |
-| `NLBEBot:ChannelIds:BotTest` | Messages for moderators |
+| `NLBEBot:ChannelIds:BotNotifications` | Messages for moderators |
 | `NLBEBot:ChannelIds:ReplayResults` / `MasteryReplays` | Where replays are posted; `ReplayResults` is also linked in the announcement in General |
 | `NLBEBot:WeeklyEvent:NationEmojis` | The IDs of the application emojis of the nations, by nation (optional, see below); without an ID a nation shows a flag emoji |
 | `NLBEBot:BlitzKitApi:BaseUri` | Where the tank pictures are loaded from (`<BaseUri>/tanks/<tank ID>/icons/big.webp`) |

@@ -445,7 +445,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		await RunCommandAsync(ctx, async caller =>
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.Deputies), _logger, "Deputies channel", out IDiscordChannel deputiesChannel) ||
-				Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel) ||
+				Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.BotNotifications), _logger, "Bot Notifications channel", out IDiscordChannel botNotificationsChannel) ||
 				Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.DeputiesPolls), _logger, "Deputies Polls channel", out IDiscordChannel deputiesPollsChannel))
 			{
 				return;
@@ -454,7 +454,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			// 3 reacties voorzien, :thumbsup: :thinking: :thumbsdown:
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
-			if (ctx.Channel.Id.Equals(deputiesChannel.Id) || ctx.Channel.Id.Equals(botTestChannel.Id))
+			if (ctx.Channel.Id.Equals(deputiesChannel.Id) || ctx.Channel.Id.Equals(botNotificationsChannel.Id))
 			{
 				await StartDeputyPoll(ctx, caller, deputiesPollsChannel, tag, subject, speler_naam, string.Join(' ', optioneel_clan_naam_indien_nieuwe_kandidaat));
 			}

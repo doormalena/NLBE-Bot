@@ -157,7 +157,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 											  IDiscordUser author, IDiscordChannel masteryChannel,
 											  IDiscordChannel replayChannel)
 	{
-		// Replays are only read in the replay channels; testing replays is done in a dev/test environment, not in Bot Test.
+		// Replays are only read in the replay channels; testing replays is done in a dev/test environment, not in Bot Notifications.
 		List<ulong> allowedChannelIds = [masteryChannel.Id, replayChannel.Id];
 
 		if (!allowedChannelIds.Contains(channel.Id))
@@ -871,14 +871,14 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 		_logger.LogError("The weekly event with the tank {TankName}, chosen by winner {Username}, could not be posted; a moderator has to start it.", chosenTank, author.Username);
 		await channel.SendMessageAsync("Oeps, het is me niet gelukt om het event met de **" + chosenTank + "** te plaatsen. Geen zorgen, een moderator zet het voor je klaar!");
-		IDiscordChannel? botTestChannel = guild.GetChannel(_options.ChannelIds.BotTest);
+		IDiscordChannel? botNotificationsChannel = guild.GetChannel(_options.ChannelIds.BotNotifications);
 
-		if (botTestChannel != null)
+		if (botNotificationsChannel != null)
 		{
 			string chooser = string.IsNullOrEmpty(playerName)
 				? InGameName.Format(await guild.GetMemberAsync(author.Id), author.Id)
 				: InGameName.Format(clanTag, playerName);
-			await botTestChannel.SendMessageAsync(WeeklyEventService.CreateReport("Wekelijks event niet geplaatst: " + chosenTank,
+			await botNotificationsChannel.SendMessageAsync(WeeklyEventService.CreateReport("Wekelijks event niet geplaatst: " + chosenTank,
 				"Ik kon het wekelijkse event met de **" + chosenTank + "**, gekozen door **" + chooser + "**, niet plaatsen. Start het met `" + Constants.Prefix + "weekly " + chosenTank + "`.",
 				warning: true));
 		}

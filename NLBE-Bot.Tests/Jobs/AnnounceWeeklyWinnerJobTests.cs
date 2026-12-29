@@ -31,7 +31,7 @@ public class AnnounceWeeklyWinnerJobTests
 		{
 			ChannelIds = new()
 			{
-				BotTest = 1234
+				BotNotifications = 1234
 			},
 			Features = new()
 			{
@@ -67,7 +67,7 @@ public class AnnounceWeeklyWinnerJobTests
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(channelMock);
 		WeeklyEventItem mostDmgItem = new(WeeklyEventType.Most_damage)
 		{
 			Player = "TestPlayer"
@@ -89,7 +89,7 @@ public class AnnounceWeeklyWinnerJobTests
 	public async Task Execute_StartsAnEventWithARandomTank_WhenTheWinnerCannotBeAsked()
 	{
 		// Arrange.
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(Substitute.For<IDiscordChannel>());
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(Substitute.For<IDiscordChannel>());
 		WeeklyEventItem mostDmgItem = new(WeeklyEventType.Most_damage)
 		{
 			Player = "TestPlayer"
@@ -109,7 +109,7 @@ public class AnnounceWeeklyWinnerJobTests
 	public async Task Execute_StartsAnEventWithARandomTank_WhenNobodyTookPart()
 	{
 		// Arrange.
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(Substitute.For<IDiscordChannel>());
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(Substitute.For<IDiscordChannel>());
 		_weeklyEventServiceMock!.WeeklyEvent.Returns(EndedEvent(new WeeklyEventItem(WeeklyEventType.Most_damage)));
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
 
@@ -260,7 +260,7 @@ public class AnnounceWeeklyWinnerJobTests
 		// Arrange.
 		DateTime monday15 = Reset.AddHours(3);
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns((IDiscordChannel?) null);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns((IDiscordChannel?) null);
 
 		// Act.
 		await _job!.Execute(_guildMock, monday15);
@@ -270,14 +270,14 @@ public class AnnounceWeeklyWinnerJobTests
 		_loggerMock!.Received().Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Bot Test channel is missing; the action is skipped. Check its configured ID.")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Bot Notifications channel is missing; the action is skipped. Check its configured ID.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
 		_loggerMock!.Received(1).Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains("Weekly winner not announced: the Bot Test channel 1234 is missing. It is not retried this week.")),
+			Arg.Is<object>(o => o!.ToString()!.Contains("Weekly winner not announced: the Bot Notifications channel 1234 is missing. It is not retried this week.")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>()
 		);
@@ -288,7 +288,7 @@ public class AnnounceWeeklyWinnerJobTests
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(channelMock);
 		_weeklyEventServiceMock!.WeeklyEvent.Returns((WeeklyEvent?) null);
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
 
@@ -310,7 +310,7 @@ public class AnnounceWeeklyWinnerJobTests
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(channelMock);
 		DateTime monday15 = Reset.AddHours(3);
 		_weeklyEventServiceMock!.WeeklyEvent.Returns(StartedEvent(startedDaysAgo));
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
@@ -330,7 +330,7 @@ public class AnnounceWeeklyWinnerJobTests
 	public async Task Execute_WaitsForTheTankChoice_WhenTheLastWeeklyEventEndedEarlierAndSomeoneIsChoosing()
 	{
 		// Arrange.
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(Substitute.For<IDiscordChannel>());
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(Substitute.For<IDiscordChannel>());
 		_weeklyEventServiceMock!.WeeklyEvent.Returns(StartedEvent(-14));
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns(Reset.AddDays(-7));
 		_botStateMock.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 10, LastEventDate = Reset.AddHours(-1) });
@@ -348,7 +348,7 @@ public class AnnounceWeeklyWinnerJobTests
 	{
 		// Arrange.
 		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotTest).Returns(channelMock);
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(channelMock);
 		_weeklyEventServiceMock!.WeeklyEvent.Returns(StartedEvent(0));
 		_botStateMock!.LastWeeklyWinnerAnnouncement.Returns((DateTime?) null);
 

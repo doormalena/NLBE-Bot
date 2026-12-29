@@ -137,7 +137,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	private TimeSpan WaitTime => TimeSpan.FromDays(_options.NewPlayerWaitTimeInDays);
 
 	/// <summary>
-	/// Mentions the Discord admin role, so the members who can act on a request in the BotTest channel are notified. The role is
+	/// Mentions the Discord admin role, so the members who can act on a request in the BotNotifications channel are notified. The role is
 	/// only notified when it is mentionable or the bot has Mention Everyone.
 	/// </summary>
 	private string DiscordAdminMention => $"<@&{_options.RoleIds.DiscordAdmin}>";
@@ -218,13 +218,13 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	}
 
 	/// <summary>
-	/// Lists the members who waited longer than the deadline without a registration in Bot Test, once: they are put on
+	/// Lists the members who waited longer than the deadline without a registration in Bot Notifications, once: they are put on
 	/// the list of members waiting for a moderator, so the next start neither asks nor lists them again.
 	/// </summary>
 	private async Task ReportMembersWaitingTooLongAsync(IDiscordGuild guild, List<IDiscordMember> members, DateTimeOffset now)
 	{
 		if (members.Count == 0 ||
-			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel))
+			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotNotifications), _logger, "Bot Notifications channel", out IDiscordChannel botNotificationsChannel))
 		{
 			return;
 		}
@@ -242,14 +242,14 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			report.AddRow(member.Mention, $"{member.JoinedAt:dd-MM-yyyy}", $"{(int) (now - member.JoinedAt).TotalDays}");
 		}
 
-		await report.PostAsync(_messageService, botTestChannel);
+		await report.PostAsync(_messageService, botNotificationsChannel);
 
 		foreach (IDiscordMember member in members)
 		{
 			_botState!.SetWaitingForModerator(member.Id, true);
 		}
 
-		_logger.LogInformation("Listed {Count} members who waited longer than {WaitDays} day(s) without a registration in the Bot Test channel for a moderator: {Usernames}.",
+		_logger.LogInformation("Listed {Count} members who waited longer than {WaitDays} day(s) without a registration in the Bot Notifications channel for a moderator: {Usernames}.",
 			members.Count, _options.NewPlayerWaitTimeInDays, string.Join(", ", members.Select(member => member.Username)));
 
 		// Their registration questions are no longer answered, so they only clutter the welcome channel.
@@ -464,7 +464,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 	/// <summary>
 	/// Replaces an NLBE clan tag of a member without the clan role by the tag of their clan in the game, and explains it to the
-	/// member (private message) and the moderators (Bot Test). The same goes for a member whose clan role was taken away.
+	/// member (private message) and the moderators (Bot Notifications). The same goes for a member whose clan role was taken away.
 	/// </summary>
 	/// <param name="nicknameWithoutTag">The nickname to use when the clan in the game is not known.</param>
 	private async Task RemoveNlbeClanTagAsync(IDiscordGuild guild, IDiscordMember member, string removedClanTag, string nicknameWithoutTag)
@@ -535,11 +535,11 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	}
 
 	/// <summary>
-	/// Tells the moderators in Bot Test why the nickname changed; a warning when they have to explain it to the member themselves.
+	/// Tells the moderators in Bot Notifications why the nickname changed; a warning when they have to explain it to the member themselves.
 	/// </summary>
 	private async Task ReportRemovedClanTagAsync(IDiscordGuild guild, IDiscordMember member, string removedClanTag, string oldNickname, string newNickname, bool explained)
 	{
-		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel))
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotNotifications), _logger, "Bot Notifications channel", out IDiscordChannel botNotificationsChannel))
 		{
 			return;
 		}
@@ -556,7 +556,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 			Footer = $"Clantagcontrole · {_timeProvider.GetLocalNow():dd-MM-yyyy HH:mm}"
 		};
 		report.AddRow(member.Mention, MemberReport.Text(oldNickname), MemberReport.Text(newNickname));
-		await report.PostAsync(_messageService, botTestChannel);
+		await report.PostAsync(_messageService, botNotificationsChannel);
 	}
 
 	internal async Task HandleMemberRemoved(IDiscordGuild guild, IDiscordMember member)
@@ -724,16 +724,16 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	}
 
 	/// <summary>
-	/// Asks a moderator in the BotTest channel to remove a member the bot could not remove itself.
+	/// Asks a moderator in the BotNotifications channel to remove a member the bot could not remove itself.
 	/// </summary>
 	private async Task AskModeratorToRemoveAsync(IDiscordGuild guild, IDiscordMember member)
 	{
-		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel))
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotNotifications), _logger, "Bot Notifications channel", out IDiscordChannel botNotificationsChannel))
 		{
 			return;
 		}
 
-		await botTestChannel.SendMessageAsync(DiscordAdminMention, MessageStyle.CreateEmbed(MessageSeverity.Warning, $"**{InGameName.Format(member)}** (lid sinds {member.JoinedAt:dd-MM-yyyy}) heeft niet binnen {_options.NewPlayerWaitTimeInDays} dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer het recht Kick Members en de positie van de rol van de bot). Verwijder dit lid handmatig."));
+		await botNotificationsChannel.SendMessageAsync(DiscordAdminMention, MessageStyle.CreateEmbed(MessageSeverity.Warning, $"**{InGameName.Format(member)}** (lid sinds {member.JoinedAt:dd-MM-yyyy}) heeft niet binnen {_options.NewPlayerWaitTimeInDays} dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer het recht Kick Members en de positie van de rol van de bot). Verwijder dit lid handmatig."));
 	}
 
 	/// <summary>

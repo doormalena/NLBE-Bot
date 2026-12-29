@@ -6,15 +6,18 @@ namespace NLBE_Bot.Configuration;
 /// </summary>
 public class ChannelIdsOptions
 {
+	/// <summary>
+	/// The channel where the bot posts its alerts and its reports for moderators.
+	/// </summary>
 	[RequiredId]
-	public ulong BotTest
+	public ulong BotNotifications
 	{
 		get; set;
 	}
 
 	/// <summary>
 	/// The deputies (moderators) channel, where <c>deputypoll</c> runs; required with <see cref="FeaturesOptions.Polls"/>. The bot
-	/// posts its member reports in <see cref="BotTest"/>.
+	/// posts its member reports in <see cref="BotNotifications"/>.
 	/// </summary>
 	public ulong Deputies
 	{

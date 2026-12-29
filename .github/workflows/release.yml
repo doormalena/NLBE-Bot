@@ -121,7 +121,7 @@ jobs:
       run: test -z "$(find publish -iname 'deploy-status*.json' -o -iname 'botstate.json*')"
 
     - name: "Add the deployment scripts"
-      # The bot compares them with the scripts the updater ran, and warns in Bot Test when those are older. They are never
+      # The bot compares them with the scripts the updater ran, and warns in Bot Notifications when those are older. They are never
       # run from the program folder.
       run: |
         mkdir -p publish/tools/deploy

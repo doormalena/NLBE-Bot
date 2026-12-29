@@ -68,10 +68,10 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		{
 			_botState.LasTimeServerNicknamesWereVerified = now; // Update the last successful verification time to now to prevent multiple executions in parallel.
 
-			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel) ||
+			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotNotifications), _logger, "Bot Notifications channel", out IDiscordChannel botNotificationsChannel) ||
 				Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.Members), _logger, "Members role", out IDiscordRole memberRole))
 			{
-				_logger.LogError("Daily nickname check skipped until tomorrow: the Bot Test channel {ChannelId} or the Members role {RoleId} is missing.", _options.ChannelIds.BotTest, _options.RoleIds.Members);
+				_logger.LogError("Daily nickname check skipped until tomorrow: the Bot Notifications channel {ChannelId} or the Members role {RoleId} is missing.", _options.ChannelIds.BotNotifications, _options.RoleIds.Members);
 				return false;
 			}
 
@@ -90,8 +90,8 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 
 			ForgetSolvedNicknameProblems(results);
 			string footer = $"Dagelijkse bijnaamcontrole · {now:dd-MM-yyyy HH:mm}";
-			await ReportClanRoleMismatches(botTestChannel, results.ClanRoleMismatches, footer);
-			await NotifyNicknameIssues(botTestChannel, guild, results, now, footer);
+			await ReportClanRoleMismatches(botNotificationsChannel, results.ClanRoleMismatches, footer);
+			await NotifyNicknameIssues(botNotificationsChannel, guild, results, now, footer);
 			_retryNotBefore = null;
 			return true;
 		}
@@ -154,10 +154,10 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 	}
 
 	/// <summary>
-	/// Tells the moderators in Bot Test about members whose clan in the game differs from their clan role, so they can
+	/// Tells the moderators in Bot Notifications about members whose clan in the game differs from their clan role, so they can
 	/// give or take the role. The bot does not change roles itself.
 	/// </summary>
-	private async Task ReportClanRoleMismatches(IDiscordChannel botTestChannel, List<ClanRoleMismatch> mismatches, string footer)
+	private async Task ReportClanRoleMismatches(IDiscordChannel botNotificationsChannel, List<ClanRoleMismatch> mismatches, string footer)
 	{
 		MemberReport report = new("Clanrol wijkt af",
 			"De clan in het spel komt niet overeen met de clanrol op Discord. Pas de clanrol aan zoals in de kolom Actie, of voeg " +
@@ -177,7 +177,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			report.AddRow(mismatch.Member.Mention, $"{MemberReport.Text(NoClanIfEmpty(gameTag))} / {MemberReport.Text(NoClanIfEmpty(roleTag))}", DescribeClanRoleAction(gameTag, roleTag));
 		}
 
-		await report.PostAsync(_messageService, botTestChannel);
+		await report.PostAsync(_messageService, botNotificationsChannel);
 	}
 
 	private static string NoClanIfEmpty(string? clanTag)
@@ -201,7 +201,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			: $"rol {roleTag} afnemen".EscapeUserText();
 	}
 
-	private async Task NotifyNicknameIssues(IDiscordChannel botTestChannel, IDiscordGuild guild, NicknameCheckResults results, DateTime now, string footer)
+	private async Task NotifyNicknameIssues(IDiscordChannel botNotificationsChannel, IDiscordGuild guild, NicknameCheckResults results, DateTime now, string footer)
 	{
 		List<IDiscordMember> invalidPlayerMatches = results.InvalidPlayerMatches;
 		Dictionary<IDiscordMember, string> invalidPlayerClanMatches = results.InvalidPlayerClanMatches;
@@ -209,7 +209,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 
 		if (invalidPlayerClanMatches.Count + invalidPlayerMatches.Count == 0)
 		{
-			// Only logged: a daily "nothing to do" in Bot Test is noise.
+			// Only logged: a daily "nothing to do" in Bot Notifications is noise.
 			_logger.LogInformation("All nicknames have been reviewed; no changes were necessary ({Skipped} skipped, {ClanRoleMismatches} clan role mismatches).", skipped, results.ClanRoleMismatches.Count);
 			return;
 		}
@@ -258,9 +258,9 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			}
 		}
 
-		await changedReport.PostAsync(_messageService, botTestChannel);
-		await notAllowedReport.PostAsync(_messageService, botTestChannel);
-		privateMessagesSent += await ReportMembersWithoutPlayerAsync(botTestChannel, guild, invalidPlayerMatches, now, footer);
+		await changedReport.PostAsync(_messageService, botNotificationsChannel);
+		await notAllowedReport.PostAsync(_messageService, botNotificationsChannel);
+		privateMessagesSent += await ReportMembersWithoutPlayerAsync(botNotificationsChannel, guild, invalidPlayerMatches, now, footer);
 
 		_logger.LogInformation("Nickname check summary: {Changed} changed, {Failed} failed, {NotAllowed} not allowed, {NotFound} without matching WoTB player, {Skipped} skipped, {ClanRoleMismatches} clan role mismatches, {PrivateMessagesSent} private messages sent.",
 			changedReport.Count, failed, notAllowedReport.Count, invalidPlayerMatches.Count, skipped, results.ClanRoleMismatches.Count, privateMessagesSent);
@@ -273,7 +273,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 	/// the bot no longer asks them, until their nickname matches again.
 	/// </summary>
 	/// <returns>The number of private messages sent.</returns>
-	private async Task<int> ReportMembersWithoutPlayerAsync(IDiscordChannel botTestChannel, IDiscordGuild guild, List<IDiscordMember> members, DateTime now, string footer)
+	private async Task<int> ReportMembersWithoutPlayerAsync(IDiscordChannel botNotificationsChannel, IDiscordGuild guild, List<IDiscordMember> members, DateTime now, string footer)
 	{
 		int removalDays = _options.NicknameCheck.DaysBeforeRemovalProposal;
 		DateTimeOffset? recordedSince = _botState.LastOnlineRecordedSince;
@@ -324,9 +324,9 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 			}
 		}
 
-		await sentReport.PostAsync(_messageService, botTestChannel);
-		await notSentReport.PostAsync(_messageService, botTestChannel);
-		await removalReport.PostAsync(_messageService, botTestChannel);
+		await sentReport.PostAsync(_messageService, botNotificationsChannel);
+		await notSentReport.PostAsync(_messageService, botNotificationsChannel);
+		await removalReport.PostAsync(_messageService, botNotificationsChannel);
 		return sentReport.Count;
 	}
 

@@ -131,7 +131,7 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 
 		List<(string, ulong, Permissions, bool)> all =
 		[
-			(nameof(channels.BotTest), channels.BotTest, ShowEmbeds, true),
+			(nameof(channels.BotNotifications), channels.BotNotifications, ShowEmbeds, true),
 			(nameof(channels.General), channels.General, ShowEmbeds, true),
 			(nameof(channels.OldMembers), channels.OldMembers, ShowEmbeds, true),
 			(nameof(channels.Welcome), channels.Welcome, ShowEmbeds | Permissions.ReadMessageHistory | Permissions.ManageMessages, true),
@@ -150,7 +150,7 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 
 		IEnumerable<(string, ulong, Permissions)> required = all.Where(channel => channel.Item4).Select(channel => ($"ChannelIds:{channel.Item1}", channel.Item2, channel.Item3));
 
-		// Alerts are posted as embeds. Without a channel of their own they go to the Bot Test channel, which is checked above.
+		// Alerts are posted as embeds. Without a channel of their own they go to the Bot Notifications channel, which is checked above.
 		return _alertsOptions.Enabled && _alertsOptions.ChannelId != 0
 			? required.Append(("Alerts:ChannelId", _alertsOptions.ChannelId, ShowEmbeds))
 			: required;

@@ -74,7 +74,7 @@ internal class WeeklyEventService(IUserService userService,
 	}
 
 	/// <summary>
-	/// A weekly event report for the Bot Test channel: an embed in the information colour, or the warning colour when a
+	/// A weekly event report for the Bot Notifications channel: an embed in the information colour, or the warning colour when a
 	/// moderator has to act.
 	/// </summary>
 	internal static IDiscordEmbed CreateReport(string title, string description, bool warning = false)
@@ -82,20 +82,20 @@ internal class WeeklyEventService(IUserService userService,
 		return MessageStyle.CreateEmbed(warning ? MessageSeverity.Warning : MessageSeverity.Information, title, description);
 	}
 
-	private static async Task PostReportAsync(IDiscordChannel? botTestChannel, IDiscordEmbed report, ILogger logger)
+	private static async Task PostReportAsync(IDiscordChannel? botNotificationsChannel, IDiscordEmbed report, ILogger logger)
 	{
-		if (botTestChannel == null)
+		if (botNotificationsChannel == null)
 		{
 			return;
 		}
 
 		try
 		{
-			await botTestChannel.SendMessageAsync(report);
+			await botNotificationsChannel.SendMessageAsync(report);
 		}
 		catch (Exception ex)
 		{
-			logger.LogWarning(ex, "Could not post the weekly event report in the Bot Test channel.");
+			logger.LogWarning(ex, "Could not post the weekly event report in the Bot Notifications channel.");
 		}
 	}
 
@@ -119,7 +119,7 @@ internal class WeeklyEventService(IUserService userService,
 	/// <returns>Whether the winner was asked to choose the next tank; if not, the bot has to pick one itself.</returns>
 	public async Task<bool> WeHaveAWinner(IDiscordGuild guild, WeeklyEventItem weeklyEventItemMostDMG, string tank)
 	{
-		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel) ||
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.BotNotifications), _logger, "Bot Notifications channel", out IDiscordChannel botNotificationsChannel) ||
 			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.General), _logger, "General channel", out IDiscordChannel generalChannel))
 		{
 			return false;
@@ -158,7 +158,7 @@ internal class WeeklyEventService(IUserService userService,
 
 		if (privateMessageSent)
 		{
-			await PostReportAsync(botTestChannel, CreateReport("Wekelijks event afgelopen: " + tank,
+			await PostReportAsync(botNotificationsChannel, CreateReport("Wekelijks event afgelopen: " + tank,
 				"Winnaar: **" + player + "** (" + winner.Mention + ") met `" + weeklyEventItemMostDMG.Value + "` damage.\n" +
 				"Ik heb de winnaar gevraagd de tank voor volgende week te kiezen, uiterlijk " + GetChoiceDeadline(now).ToString("dddd d MMMM HH:mm", Dutch) + "."), _logger);
 		}
@@ -210,7 +210,7 @@ internal class WeeklyEventService(IUserService userService,
 	/// <summary>
 	/// Starts a new weekly event with a random tier VIII, IX or X tech tree tank that was not used in the last weekly events,
 	/// and announces it in the General channel. A winner who was asked to choose a tank can no longer do so. The report in
-	/// the Bot Test channel names <paramref name="endedTank"/>, the tank of the weekly event that just ended, if given.
+	/// the Bot Notifications channel names <paramref name="endedTank"/>, the tank of the weekly event that just ended, if given.
 	/// </summary>
 	/// <returns>Whether the new weekly event was started.</returns>
 	public async Task<bool> StartRandomWeeklyEvent(IDiscordGuild guild, RandomTankReason reason, string? endedTank = null)
@@ -218,7 +218,7 @@ internal class WeeklyEventService(IUserService userService,
 		string reportTitle = endedTank != null ? "Wekelijks event afgelopen: " + endedTank : "Nieuw wekelijks event";
 		WeeklyEventWinner? winner = _botState.WeeklyEventWinner;
 		_botState.WeeklyEventWinner = null; // Picked once: a failure is reported instead of retried on every heartbeat.
-		IDiscordChannel? botTestChannel = guild.GetChannel(_options.ChannelIds.BotTest);
+		IDiscordChannel? botNotificationsChannel = guild.GetChannel(_options.ChannelIds.BotNotifications);
 
 		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.WeeklyEvent), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel) ||
 			Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.General), _logger, "General channel", out IDiscordChannel generalChannel))
@@ -232,7 +232,7 @@ internal class WeeklyEventService(IUserService userService,
 		{
 			_logger.LogError("No new weekly event started with a random tank ({Reason}); start one with the weekly command.", reason);
 
-			await PostReportAsync(botTestChannel, CreateReport(reportTitle,
+			await PostReportAsync(botNotificationsChannel, CreateReport(reportTitle,
 				GetRandomTankReasonText(reason) + "\nIk kon geen nieuw wekelijks event met een willekeurige tank starten. Start er een met `" + Constants.Prefix + "weekly <tank>`.",
 				warning: true), _logger);
 			return false;
@@ -242,7 +242,7 @@ internal class WeeklyEventService(IUserService userService,
 
 		await AnnounceAsync(generalChannel, tank, "\uD83C\uDFB2", GetRandomTankReasonText(reason) + " Daarom heb ik zelf een tank gekozen.");
 
-		await PostReportAsync(botTestChannel, CreateReport(reportTitle,
+		await PostReportAsync(botNotificationsChannel, CreateReport(reportTitle,
 			GetRandomTankReasonText(reason) + "\nNieuw wekelijks event gestart met een willekeurige tank: **" + tank + "**."), _logger);
 
 		if (reason == RandomTankReason.WinnerDidNotChoose && winner != null)
@@ -255,7 +255,7 @@ internal class WeeklyEventService(IUserService userService,
 
 	/// <summary>
 	/// Announces a new weekly event whose tank was chosen by the winner or by a moderator in the General channel. A choice of
-	/// the winner is also reported in the Bot Test channel. <paramref name="playerName"/> is the winner's in-game name; null
+	/// the winner is also reported in the Bot Notifications channel. <paramref name="playerName"/> is the winner's in-game name; null
 	/// when unknown (a winner asked by an older version), and then the winner is not named. <paramref name="clanTag"/> is shown in
 	/// front of it when there is one.
 	/// </summary>
@@ -280,7 +280,7 @@ internal class WeeklyEventService(IUserService userService,
 
 		if (choice == WeeklyEventChoice.Winner)
 		{
-			await PostReportAsync(guild.GetChannel(_options.ChannelIds.BotTest), CreateReport("Nieuw wekelijks event: " + tank,
+			await PostReportAsync(guild.GetChannel(_options.ChannelIds.BotNotifications), CreateReport("Nieuw wekelijks event: " + tank,
 				(chooser.Length > 0 ? chooser : "De winnaar") + " heeft de **" + tank + "** gekozen. Het nieuwe wekelijkse event is gestart."), _logger);
 		}
 	}

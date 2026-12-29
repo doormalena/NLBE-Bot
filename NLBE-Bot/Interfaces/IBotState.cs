@@ -33,7 +33,7 @@ internal interface IBotState
 	}
 
 	/// <summary>
-	/// The ID of the last deployment (<c>deploy-status.json</c>) reported in Bot Test, so a deployment is reported once, also after a restart.
+	/// The ID of the last deployment (<c>deploy-status.json</c>) reported in Bot Notifications, so a deployment is reported once, also after a restart.
 	/// </summary>
 	public string? LastReportedDeploymentId
 	{
@@ -41,7 +41,7 @@ internal interface IBotState
 	}
 
 	/// <summary>
-	/// The ID of the deployment for which the warning about outdated deployment scripts still has to be posted in Bot Test;
+	/// The ID of the deployment for which the warning about outdated deployment scripts still has to be posted in Bot Notifications;
 	/// <c>null</c> when there is none. Set when the deployment is reported, so the warning also survives a restart.
 	/// </summary>
 	public string? PendingScriptsWarningDeploymentId

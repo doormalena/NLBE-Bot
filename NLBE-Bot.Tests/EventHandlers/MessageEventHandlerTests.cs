@@ -54,7 +54,7 @@ public class MessageEventHandlerTests
 				WeeklyEvent = 666UL,
 				MasteryReplays = 555UL,
 				ReplayResults = 444UL,
-				BotTest = 333UL
+				BotNotifications = 333UL
 			},
 			RoleIds = new()
 			{
@@ -165,13 +165,13 @@ public class MessageEventHandlerTests
 		masteryChannel.Id.Returns(_options.Value.ChannelIds.MasteryReplays);
 		IDiscordChannel replayChannel = Substitute.For<IDiscordChannel>();
 		replayChannel.Id.Returns(_options.Value.ChannelIds.ReplayResults);
-		IDiscordChannel botTestChannel = Substitute.For<IDiscordChannel>();
-		botTestChannel.Id.Returns(_options.Value.ChannelIds.BotTest);
+		IDiscordChannel botNotificationsChannel = Substitute.For<IDiscordChannel>();
+		botNotificationsChannel.Id.Returns(_options.Value.ChannelIds.BotNotifications);
 
 		_guildMock.GetChannel(_options.Value.ChannelIds.WeeklyEvent).Returns(weeklyEventChannel);
 		_guildMock.GetChannel(_options.Value.ChannelIds.MasteryReplays).Returns(masteryChannel);
 		_guildMock.GetChannel(_options.Value.ChannelIds.ReplayResults).Returns(replayChannel);
-		_guildMock.GetChannel(_options.Value.ChannelIds.BotTest).Returns(botTestChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.BotNotifications).Returns(botNotificationsChannel);
 
 		IDiscordUser author = Substitute.For<IDiscordUser>();
 		author.IsBot.Returns(false);
@@ -203,7 +203,7 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleMessageCreated_IgnoresTheReplay_WhenPostedInTheBotTestChannel()
+	public async Task HandleMessageCreated_IgnoresTheReplay_WhenPostedInTheBotNotificationsChannel()
 	{
 		// Arrange.
 		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
@@ -211,8 +211,8 @@ public class MessageEventHandlerTests
 		masteryChannel.Id.Returns(_options.Value.ChannelIds.MasteryReplays);
 		IDiscordChannel replayChannel = Substitute.For<IDiscordChannel>();
 		replayChannel.Id.Returns(_options.Value.ChannelIds.ReplayResults);
-		IDiscordChannel botTestChannel = Substitute.For<IDiscordChannel>();
-		botTestChannel.Id.Returns(_options.Value.ChannelIds.BotTest);
+		IDiscordChannel botNotificationsChannel = Substitute.For<IDiscordChannel>();
+		botNotificationsChannel.Id.Returns(_options.Value.ChannelIds.BotNotifications);
 		_guildMock.GetChannel(_options.Value.ChannelIds.MasteryReplays).Returns(masteryChannel);
 		_guildMock.GetChannel(_options.Value.ChannelIds.ReplayResults).Returns(replayChannel);
 		IDiscordUser author = Substitute.For<IDiscordUser>();
@@ -223,7 +223,7 @@ public class MessageEventHandlerTests
 		message.Attachments.Returns([replayAttachment]);
 
 		// Act.
-		await _handler.HandleMessageCreated(_guildMock, botTestChannel, message, author);
+		await _handler.HandleMessageCreated(_guildMock, botNotificationsChannel, message, author);
 
 		// Assert.
 		await _guildMock.DidNotReceive().GetMemberAsync(author.Id);
@@ -243,13 +243,13 @@ public class MessageEventHandlerTests
 		masteryChannel.Id.Returns(_options.Value.ChannelIds.MasteryReplays);
 		IDiscordChannel replayChannel = Substitute.For<IDiscordChannel>();
 		replayChannel.Id.Returns(_options.Value.ChannelIds.ReplayResults);
-		IDiscordChannel botTestChannel = Substitute.For<IDiscordChannel>();
-		botTestChannel.Id.Returns(_options.Value.ChannelIds.BotTest);
+		IDiscordChannel botNotificationsChannel = Substitute.For<IDiscordChannel>();
+		botNotificationsChannel.Id.Returns(_options.Value.ChannelIds.BotNotifications);
 
 		_guildMock.GetChannel(_options.Value.ChannelIds.WeeklyEvent).Returns(weeklyEventChannel);
 		_guildMock.GetChannel(_options.Value.ChannelIds.MasteryReplays).Returns(masteryChannel);
 		_guildMock.GetChannel(_options.Value.ChannelIds.ReplayResults).Returns(replayChannel);
-		_guildMock.GetChannel(_options.Value.ChannelIds.BotTest).Returns(botTestChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.BotNotifications).Returns(botNotificationsChannel);
 
 		IDiscordUser author = Substitute.For<IDiscordUser>();
 		author.IsBot.Returns(false);
@@ -479,10 +479,10 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleDirectMessage_WeeklyEventDM_TellsWinnerAndBotTest_WhenTheEventCannotBePosted()
+	public async Task HandleDirectMessage_WeeklyEventDM_TellsWinnerAndBotNotifications_WhenTheEventCannotBePosted()
 	{
 		// Arrange
-		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, IDiscordChannel botTestChannel) = ArrangeWinnerChoice("Panther");
+		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, IDiscordChannel botNotificationsChannel) = ArrangeWinnerChoice("Panther");
 		_weeklyEventServiceMock.CreateNewWeeklyEvent("Panther", weeklyEventChannel).Returns(false);
 
 		// Act
@@ -490,7 +490,7 @@ public class MessageEventHandlerTests
 
 		// Assert
 		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("niet gelukt") && s.Contains("moderator")));
-		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Title == "⚠️ Wekelijks event niet geplaatst: Panther" &&
+		await botNotificationsChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Title == "⚠️ Wekelijks event niet geplaatst: Panther" &&
 																					 e.Description.Contains("gekozen door **\\[NLBE\\] PlayerOne**") &&
 																					 e.Description.Contains(Constants.Prefix + "weekly Panther") &&
 																					 e.Inner.Color.Value.Value == MessageStyle.WarningColor.Value));
@@ -502,10 +502,10 @@ public class MessageEventHandlerTests
 	[TestMethod]
 	[DataRow("[TAG] Player_One", @"\[TAG\] Player\_One", DisplayName = "On the server")]
 	[DataRow(null, @"Onbekend lid \(123\)", DisplayName = "No longer on the server")]
-	public async Task HandleDirectMessage_WeeklyEventDM_NamesTheMemberInBotTest_WhenTheWinnersNameWasNotSaved(string? displayName, string expectedName)
+	public async Task HandleDirectMessage_WeeklyEventDM_NamesTheMemberInBotNotifications_WhenTheWinnersNameWasNotSaved(string? displayName, string expectedName)
 	{
 		// Arrange
-		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, IDiscordChannel botTestChannel) = ArrangeWinnerChoice("Panther");
+		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, IDiscordChannel botNotificationsChannel) = ArrangeWinnerChoice("Panther");
 		botState.WeeklyEventWinner!.PlayerName = null;
 		msg.Author.Username.Returns("discord_user");
 		IDiscordMember? member = displayName == null ? null : Substitute.For<IDiscordMember>();
@@ -517,7 +517,7 @@ public class MessageEventHandlerTests
 		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
 
 		// Assert
-		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains("gekozen door **" + expectedName + "**")));
+		await botNotificationsChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains("gekozen door **" + expectedName + "**")));
 	}
 
 	[TestMethod]
@@ -537,12 +537,12 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleDirectMessage_WeeklyEventDM_StillTellsWinner_WhenTheEventCannotBePostedAndBotTestIsMissing()
+	public async Task HandleDirectMessage_WeeklyEventDM_StillTellsWinner_WhenTheEventCannotBePostedAndBotNotificationsIsMissing()
 	{
 		// Arrange
 		(_, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, _) = ArrangeWinnerChoice("Panther");
 		_weeklyEventServiceMock.CreateNewWeeklyEvent("Panther", weeklyEventChannel).Returns(false);
-		_guildMock!.GetChannel(_options.Value.ChannelIds.BotTest).Returns((IDiscordChannel?) null);
+		_guildMock!.GetChannel(_options.Value.ChannelIds.BotNotifications).Returns((IDiscordChannel?) null);
 
 		// Act
 		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
@@ -551,7 +551,7 @@ public class MessageEventHandlerTests
 		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("niet gelukt")));
 	}
 
-	private (IBotState BotState, IDiscordChannel DmChannel, IDiscordMessage Message, IDiscordChannel WeeklyEventChannel, IDiscordChannel BotTestChannel) ArrangeWinnerChoice(string content)
+	private (IBotState BotState, IDiscordChannel DmChannel, IDiscordMessage Message, IDiscordChannel WeeklyEventChannel, IDiscordChannel BotNotificationsChannel) ArrangeWinnerChoice(string content)
 	{
 		IBotState botState = Substitute.For<IBotState>();
 		botState.WeeklyEventWinner = new WeeklyEventWinner
@@ -579,10 +579,10 @@ public class MessageEventHandlerTests
 		});
 
 		IDiscordChannel weeklyEventChannel = _guildMock!.GetChannel(_options.Value.ChannelIds.WeeklyEvent)!;
-		IDiscordChannel botTestChannel = _guildMock.GetChannel(_options.Value.ChannelIds.BotTest)!;
+		IDiscordChannel botNotificationsChannel = _guildMock.GetChannel(_options.Value.ChannelIds.BotNotifications)!;
 		_weeklyEventServiceMock.CreateNewWeeklyEvent(Arg.Any<string>(), Arg.Any<IDiscordChannel>()).Returns(true);
 
-		return (botState, dmChannel, msg, weeklyEventChannel, botTestChannel);
+		return (botState, dmChannel, msg, weeklyEventChannel, botNotificationsChannel);
 	}
 	[TestMethod]
 	public async Task HandleDirectMessage_WeeklyEventDM_TooManyMatches_ShowsWarning()

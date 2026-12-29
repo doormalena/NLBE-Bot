@@ -14,7 +14,7 @@ using System.Text.RegularExpressions;
 [TestClass]
 public partial class ReportDeploymentJobTests
 {
-	private const ulong BotTestChannelId = 1234;
+	private const ulong BotNotificationsChannelId = 1234;
 
 	private const string Repository = "https://github.com/example/example";
 	private const string OldVersionLink = "[v3.8.31](https://github.com/example/example/releases/tag/v3.8.31)";
@@ -41,7 +41,7 @@ public partial class ReportDeploymentJobTests
 		{
 			ChannelIds = new()
 			{
-				BotTest = BotTestChannelId
+				BotNotifications = BotNotificationsChannelId
 			}
 		});
 		_readerMock = Substitute.For<IDeploymentStatusReader>();
@@ -50,7 +50,7 @@ public partial class ReportDeploymentJobTests
 		_loggerMock = Substitute.For<ILogger<ReportDeploymentJob>>();
 		_guildMock = Substitute.For<IDiscordGuild>();
 		_channelMock = Substitute.For<IDiscordChannel>();
-		_guildMock.GetChannel(BotTestChannelId).Returns(_channelMock);
+		_guildMock.GetChannel(BotNotificationsChannelId).Returns(_channelMock);
 
 		_job = new(_readerMock, _scriptsCheckMock, options, _botStateMock, _loggerMock)
 		{
@@ -241,7 +241,7 @@ public partial class ReportDeploymentJobTests
 	{
 		// Arrange.
 		_readerMock!.Read().Returns(Status(DeploymentStatus.Updated));
-		_guildMock!.GetChannel(BotTestChannelId).Returns((IDiscordChannel?) null);
+		_guildMock!.GetChannel(BotNotificationsChannelId).Returns((IDiscordChannel?) null);
 
 		// Act.
 		await _job!.Execute(_guildMock!, Now);
@@ -618,12 +618,12 @@ public partial class ReportDeploymentJobTests
 	private static IOptions<BotOptions> Options()
 	{
 		IOptions<BotOptions> options = Substitute.For<IOptions<BotOptions>>();
-		options.Value.Returns(new BotOptions() { ChannelIds = new() { BotTest = BotTestChannelId } });
+		options.Value.Returns(new BotOptions() { ChannelIds = new() { BotNotifications = BotNotificationsChannelId } });
 		return options;
 	}
 
 	/// <summary>
-	/// An error would also be posted in Bot Test as an alert, next to the message about the deployment.
+	/// An error would also be posted in Bot Notifications as an alert, next to the message about the deployment.
 	/// </summary>
 	private void VerifyNoError()
 	{

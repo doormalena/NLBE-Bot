@@ -24,7 +24,7 @@ A replay is a `.wotbreplay` file (the extension is checked in any letter case) a
 | `MasteryReplays`, posted by anyone else | Only posts the result. The replay never gets a Hall of Fame position. |
 | `ReplayResults` | Only posts the result. |
 
-Messages in other channels, including Bot Test (test replays in a dev/test environment instead), or from someone who is no longer a member of the server, are ignored. Only the first replay of a message is read; other attachments and links are ignored. A message with both a file and a link uses the file.
+Messages in other channels, including Bot Notifications (test replays in a dev/test environment instead), or from someone who is no longer a member of the server, are ignored. Only the first replay of a message is read; other attachments and links are ignored. A message with both a file and a link uses the file.
 
 ```mermaid
 flowchart TD
@@ -111,7 +111,7 @@ A replay is untrusted input: it is downloaded by the bot and uploaded to WotInsp
 
 The numbers in the answers follow the configured values (the size in megabytes with a decimal comma). The check on the zip archive looks at the first bytes of the file, so a renamed picture or document is refused.
 
-When the download, or the upload to (or, for a link, the answer of) WotInspector takes longer than `DownloadTimeoutInSeconds` or `UploadTimeoutInSeconds`, Discord or WotInspector cannot be reached or gives a server error, or WotInspector returns no battle, the bot puts ❌ on the upload, logs a warning (WotInspector is usually back after a while) and answers in the channel: `Ik kon de replay niet lezen: WotInspector reageerde niet of gaf geen resultaat. Dit is meestal tijdelijk. Probeer het later opnieuw door de replay nog een keer te posten.` The member posts the replay again later. Any other failure, such as an answer the bot does not understand, gets the same answer, but is logged as an error, so it reaches Bot Test.
+When the download, or the upload to (or, for a link, the answer of) WotInspector takes longer than `DownloadTimeoutInSeconds` or `UploadTimeoutInSeconds`, Discord or WotInspector cannot be reached or gives a server error, or WotInspector returns no battle, the bot puts ❌ on the upload, logs a warning (WotInspector is usually back after a while) and answers in the channel: `Ik kon de replay niet lezen: WotInspector reageerde niet of gaf geen resultaat. Dit is meestal tijdelijk. Probeer het later opnieuw door de replay nog een keer te posten.` The member posts the replay again later. Any other failure, such as an answer the bot does not understand, gets the same answer, but is logged as an error, so it reaches Bot Notifications.
 
 An upload with ❌ is finished, so the [catch-up](#catching-up-on-missed-uploads) does not read it again.
 
@@ -137,7 +137,7 @@ Older tier messages have the tier as a number emoji in the title (`Tier :nine:`)
 
 The bot adds a tank to its new message before it removes it from the old one, so no score is lost when a step fails. The tank can be in both messages then. `nlbe hof` and `nlbe hofplayer` count its scores once, and the next new score in the tier removes the double tank. When creating a message fails halfway, a lower tier can have the same tanks in two messages; the next new score in that tier empties one of them.
 
-The log has the tier, the length and the limit when tanks move, when a message is almost full (from 5,400 characters; both `Information`), and when Discord refuses a change (`Error`, so it reaches Bot Test).
+The log has the tier, the length and the limit when tanks move, when a message is almost full (from 5,400 characters; both `Information`), and when Discord refuses a change (`Error`, so it reaches Bot Notifications).
 
 ### When a replay gets a position
 

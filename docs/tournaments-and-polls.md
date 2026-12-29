@@ -7,7 +7,7 @@ All three parts are optional and off by default. Each has a feature switch in `N
 | Feature switch | Turns on | Needs |
 |---|---|---|
 | `Tournaments` | The sign-up reactions and the log, and the commands `tournament`, `tournaments`, `teams` and `tagteams`. | Channels `TournamentSignUp` and `Log`, role `TournamentDirectors`. |
-| `Polls` | The command `deputypoll`. | Channels `Deputies`, `DeputiesPolls` and `BotTest`, roles `DeputyNlbe` and `DeputyNlbe2`. |
+| `Polls` | The command `deputypoll`. | Channels `Deputies`, `DeputiesPolls` and `BotNotifications`, roles `DeputyNlbe` and `DeputyNlbe2`. |
 | `ReactionTools` | The commands `react` and `removereaction`. | Channel `Log`. |
 
 The IDs of a feature are checked when the bot starts: with a feature on and an ID missing (0), the bot refuses to start and names the setting. A feature that is off has no commands (they are unregistered, so `nlbe help` does not list them and the bot treats them as unknown commands), and its events are ignored (logged at `Debug`). The channel and role IDs are in the `ChannelIds` and `RoleIds` sections of the configuration. The bot needs permissions in these channels (including Mention Everyone for the tournament announcement and the polls), see [the channel permissions in the Discord application setup guide](discord-application-setup-guide.md).
@@ -188,7 +188,7 @@ A deputy poll lets the deputies vote about a clan member: a new candidate, an in
 
 ### Who may use it
 
-`nlbe deputypoll` (aliases `dp`, `dpo`, `dpol`, `dpoll`, `depoll`, `deppoll`, `depupoll`, `deputpoll`) is for the roles `Deputy`, `DeputyNlbe`, `DeputyNlbe2` and `DiscordAdmin`. It must be used in the deputies channel (`ChannelIds:Deputies`) or the Bot Test channel (`ChannelIds:BotTest`). Elsewhere the bot answers `**Je mag deze commando enkel vanuit <deputies channel> uitvoeren!**`.
+`nlbe deputypoll` (aliases `dp`, `dpo`, `dpol`, `dpoll`, `depoll`, `deppoll`, `depupoll`, `deputpoll`) is for the roles `Deputy`, `DeputyNlbe`, `DeputyNlbe2` and `DiscordAdmin`. It must be used in the deputies channel (`ChannelIds:Deputies`) or the Bot Notifications channel (`ChannelIds:BotNotifications`). Elsewhere the bot answers `**Je mag deze commando enkel vanuit <deputies channel> uitvoeren!**`.
 
 ### Arguments
 
@@ -209,7 +209,7 @@ Examples: `nlbe deputypoll nlbe nieuw SomePlayer NLBE`, `nlbe deputypoll all ina
 
 ```mermaid
 flowchart TD
-    start(["nlbe deputypoll tag subject name [clan]"]) --> channel{"Used in the deputies<br/>or Bot Test channel?"}
+    start(["nlbe deputypoll tag subject name [clan]"]) --> channel{"Used in the deputies<br/>or Bot Notifications channel?"}
     channel -->|no| wrongChannel(["'Je mag deze commando enkel vanuit ... uitvoeren!'"])
     channel -->|yes| tag{"Known tag<br/>(nlbe, nlbe2, all)?"}
     tag -->|no| badTag(["'Je hebt een verkeerde Tag meegegeven.'"])
@@ -308,7 +308,7 @@ In the sign-up channel, on a message of the bot, the bot also removes the log li
 |---|---|
 | `NLBEBot:Features:Tournaments`, `Polls`, `ReactionTools` | The feature switches above. |
 | `NLBEBot:ChannelIds:TournamentSignUp`, `Log` | Sign-up channel and log channel. |
-| `NLBEBot:ChannelIds:Deputies`, `DeputiesPolls`, `BotTest` | Where `deputypoll` may run and where the poll is posted. |
+| `NLBEBot:ChannelIds:Deputies`, `DeputiesPolls`, `BotNotifications` | Where `deputypoll` may run and where the poll is posted. |
 | `NLBEBot:RoleIds:TournamentDirectors`, `DeputyNlbe`, `DeputyNlbe2`, `Deputy`, `DiscordAdmin`, `Administrator`, `Nlbe`, `Nlbe2` | The roles behind the commands. |
 | `NLBEBot:DiscordTimeOutInSeconds` | How long the bot waits for an answer in the poll flow (default 30, range 1 to 300). |
 | `NLBEBot:BotUserId` | The bot's own user ID. Sign-ups are only logged on messages of this user. |

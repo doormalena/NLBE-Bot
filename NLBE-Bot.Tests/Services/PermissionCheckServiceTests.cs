@@ -29,7 +29,7 @@ public class PermissionCheckServiceTests
 		{
 			ChannelIds = new()
 			{
-				BotTest = 1,
+				BotNotifications = 1,
 				General = 2,
 				OldMembers = 3,
 				Welcome = 4,
@@ -108,9 +108,9 @@ public class PermissionCheckServiceTests
 	}
 
 	[TestMethod]
-	[DataRow(true, 0ul, DisplayName = "No channel of their own: the Bot Test channel is used")]
+	[DataRow(true, 0ul, DisplayName = "No channel of their own: the Bot Notifications channel is used")]
 	[DataRow(false, 20ul, DisplayName = "Alerts are switched off")]
-	public void Check_SkipsTheAlertsChannel_WhenAlertsUseBotTestOrAreDisabled(bool enabled, ulong channelId)
+	public void Check_SkipsTheAlertsChannel_WhenAlertsUseBotNotificationsOrAreDisabled(bool enabled, ulong channelId)
 	{
 		// Arrange.
 		_alertsOptions.Enabled = enabled;

@@ -1350,7 +1350,7 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("Deputypoll", DeputyRoleId);
 		SetupChannel(601, (o, id) => o.Deputies = id);
-		SetupChannel(602, (o, id) => o.BotTest = id);
+		SetupChannel(602, (o, id) => o.BotNotifications = id);
 		IDiscordChannel pollsChannel = SetupChannel(603, (o, id) => o.DeputiesPolls = id);
 		_channelMock!.Id.Returns(601UL);
 		_userServiceMock!.SearchPlayer(_channelMock, _memberMock!, Arg.Any<IDiscordUser>(), "TestGuild", "Ghost").Returns(new WotbAccountInfo { AccountId = 1, Nickname = string.Empty });
@@ -3014,7 +3014,7 @@ public class BotCommandsTests
 	{
 		SetCommand("Deputypoll", DeputyRoleId);
 		IDiscordChannel deputies = SetupChannel(601, (o, id) => o.Deputies = id);
-		SetupChannel(602, (o, id) => o.BotTest = id);
+		SetupChannel(602, (o, id) => o.BotNotifications = id);
 		IDiscordChannel polls = SetupChannel(603, (o, id) => o.DeputiesPolls = id);
 		_channelMock!.Id.Returns(601UL);
 		return (deputies, polls);

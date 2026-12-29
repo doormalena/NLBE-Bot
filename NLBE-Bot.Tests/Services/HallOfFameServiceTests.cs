@@ -27,7 +27,7 @@ public class HallOfFameServiceTests
 	private const ulong HallOfFameChannelId = 100;
 	private const ulong OtherBotUserId = 999;
 	private const ulong MasteryReplaysChannelId = 200;
-	private const ulong BotTestChannelId = 300;
+	private const ulong BotNotificationsChannelId = 300;
 	private const ulong NlbeRoleId = 401;
 	private const ulong Nlbe2RoleId = 402;
 	private const ulong UploaderId = 555;
@@ -53,7 +53,7 @@ public class HallOfFameServiceTests
 	private IDiscordGuild _guildMock = null!;
 	private IDiscordChannel _hallOfFameChannelMock = null!;
 	private IDiscordChannel _masteryReplaysChannelMock = null!;
-	private IDiscordChannel _botTestChannelMock = null!;
+	private IDiscordChannel _botNotificationsChannelMock = null!;
 	private IDiscordMember _memberMock = null!;
 	private IDiscordMessage _uploadMessageMock = null!;
 	private IDiscordAttachment _attachmentMock = null!;
@@ -76,7 +76,7 @@ public class HallOfFameServiceTests
 			{
 				HallOfFame = HallOfFameChannelId,
 				MasteryReplays = MasteryReplaysChannelId,
-				BotTest = BotTestChannelId
+				BotNotifications = BotNotificationsChannelId
 			},
 			RoleIds = new()
 			{
@@ -95,13 +95,13 @@ public class HallOfFameServiceTests
 
 		_hallOfFameChannelMock = CreateChannel(HallOfFameChannelId);
 		_masteryReplaysChannelMock = CreateChannel(MasteryReplaysChannelId);
-		_botTestChannelMock = CreateChannel(BotTestChannelId);
+		_botNotificationsChannelMock = CreateChannel(BotNotificationsChannelId);
 
 		_guildMock = Substitute.For<IDiscordGuild>();
 		_guildMock.Name.Returns("NLBE");
 		_guildMock.GetChannel(HallOfFameChannelId).Returns(_hallOfFameChannelMock);
 		_guildMock.GetChannel(MasteryReplaysChannelId).Returns(_masteryReplaysChannelMock);
-		_guildMock.GetChannel(BotTestChannelId).Returns(_botTestChannelMock);
+		_guildMock.GetChannel(BotNotificationsChannelId).Returns(_botNotificationsChannelMock);
 		_masteryReplaysChannelMock.Guild.Returns(_guildMock);
 
 		_memberMock = Substitute.For<IDiscordMember>();
@@ -157,10 +157,10 @@ public class HallOfFameServiceTests
 	}
 
 	[TestMethod]
-	public async Task Handle_RejectsReplay_FromBotTestChannel()
+	public async Task Handle_RejectsReplay_FromBotNotificationsChannel()
 	{
 		// Act.
-		Tuple<string, IDiscordMessage?> result = await _service.Handle(string.Empty, ReplaySource.OfFile(_attachmentMock), _botTestChannelMock, _guildMock, _memberMock, _uploadMessageMock);
+		Tuple<string, IDiscordMessage?> result = await _service.Handle(string.Empty, ReplaySource.OfFile(_attachmentMock), _botNotificationsChannelMock, _guildMock, _memberMock, _uploadMessageMock);
 
 		// Assert.
 		Assert.AreEqual("Kanaal is niet geschikt voor HOF.", result.Item1);

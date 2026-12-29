@@ -245,7 +245,7 @@ flowchart LR
     alertP --> queue["AlertQueue"]
     queue --> alertSvc["DiscordAlertService"]
     alertSvc --> throttle{"AlertThrottle<br/>MaxAlertsPerMinute,<br/>duplicates in window"}
-    throttle -->|post embed| chan["Alerts channel<br/>(default: BotTest)"]
+    throttle -->|post embed| chan["Alerts channel<br/>(default: BotNotifications)"]
     throttle -->|held back| count["Count reported<br/>in the next alert"]
 ```
 

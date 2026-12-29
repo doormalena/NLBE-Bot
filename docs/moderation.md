@@ -1,9 +1,9 @@
 # Moderator guide
 
-This guide is for the people who look after the bot on the Discord server: stopping the bot temporarily, reading the alerts in the Bot Test channel, and following the daily log review. It describes the behavior as built today. For the member flows, see [User management](user-management.md); for the setup of the Discord application, see the [Discord application setup guide](discord-application-setup-guide.md).
+This guide is for the people who look after the bot on the Discord server: stopping the bot temporarily, reading the alerts in the Bot Notifications channel (`#bot-meldingen` on the NLBE server), and following the daily log review. It describes the behavior as built today. For the member flows, see [User management](user-management.md); for the setup of the Discord application, see the [Discord application setup guide](discord-application-setup-guide.md).
 
 - [Stopping the bot: `nlbe ignore`](#stopping-the-bot-nlbe-ignore)
-- [Alerts in the Bot Test channel](#alerts-in-the-bot-test-channel)
+- [Alerts in the Bot Notifications channel](#alerts-in-the-bot-notifications-channel)
 - [Common alerts and warnings](#common-alerts-and-warnings)
 - [Daily log review](#daily-log-review)
 
@@ -49,7 +49,7 @@ flowchart TD
 | Replay uploads (results, Hall of Fame, weekly event scores), tournament sign-ups, other message and reaction handling | Keep working. | Stopped. |
 | Catching up after downtime (missed registrations, rules acceptances, weekly event tank choice and replays) | Keeps working. | Skipped while events are ignored. It runs on startup, after a reconnect with a new session, and when events are turned back on. |
 | Daily nickname check and the weekly winner announcement | Keep working. | Paused: each heartbeat skips the jobs (Debug log: 'Jobs skipped for this heartbeat: events are ignored'). They run again from the next heartbeat after events are turned back on; a job decides itself whether it is due. |
-| Alerts in Bot Test | Keep working. | Keep working. |
+| Alerts in Bot Notifications | Keep working. | Keep working. |
 
 Notes:
 
@@ -63,9 +63,9 @@ Notes:
 1. Post `nlbe ignore` (or `nlbe ignore events`) again in any channel the bot reads. The bot answers "... negeert nu de commando's niet meer!" (or "de events").
 2. If nobody with a permitted role can post the command, set `IgnoreCommands` and `IgnoreEvents` to `false` in `botstate.json` while the service is stopped, then start it again.
 
-## Alerts in the Bot Test channel
+## Alerts in the Bot Notifications channel
 
-The bot posts its errors as embeds in the Bot Test channel (or in `NLBEBot:Alerts:ChannelId` when that is set), so moderators see problems without reading the log files.
+The bot posts its errors as embeds in the Bot Notifications channel (or in `NLBEBot:Alerts:ChannelId` when that is set), so moderators see problems without reading the log files.
 
 ```mermaid
 flowchart LR
@@ -76,7 +76,7 @@ flowchart LR
     conn -->|no| keep["Kept for the summary<br/>after the reconnect"]
     conn -->|yes| thr{"AlertThrottle:<br/>duplicate in the window,<br/>or too many per minute?"}
     thr -->|yes| held["Held back and counted"]
-    thr -->|no| post["Embed in Bot Test"]
+    thr -->|no| post["Embed in Bot Notifications"]
     held -.-> sum["Later: 'Meldingen onderdrukt'<br/>or the footer of the next alert"]
 ```
 
@@ -117,11 +117,11 @@ While the connection to Discord is lost, alerts cannot be posted. The bot keeps 
 - The summary is red (❌) when one of the alerts is an error, otherwise orange (⚠️).
 - Alerts that could not be posted because Discord was unreachable (no network, Discord down) are handled the same way, under the title **Eerder niet geplaatste meldingen**, and retried every minute. An alert that posting again can never fix (no access to the channel, channel gone, rejected message) is dropped with a warning in the log: "Alert could not be posted in channel ... and is dropped."
 
-If the Bot Test channel itself is missing or the bot has no access, no alert can be posted. Check the log file for "Alert not posted" and "Alert could not be posted".
+If the Bot Notifications channel itself is missing or the bot has no access, no alert can be posted. Check the log file for "Alert not posted" and "Alert could not be posted".
 
 ## Common alerts and warnings
 
-Alerts (errors) show up in Bot Test. Everything a moderator has to act on (a configuration or permission problem, a member who needs help) is logged as an error, so it reaches Bot Test. Warnings are problems the bot recovered from itself: they are in the log file and the Windows Event Log, and in Bot Test only when `Alerts:MinimumLevel` is `Warning`. The log texts are in English.
+Alerts (errors) show up in Bot Notifications. Everything a moderator has to act on (a configuration or permission problem, a member who needs help) is logged as an error, so it reaches Bot Notifications. Warnings are problems the bot recovered from itself: they are in the log file and the Windows Event Log, and in Bot Notifications only when `Alerts:MinimumLevel` is `Warning`. The log texts are in English.
 
 | Level | Message (abbreviated) | Meaning | What to do |
 |---|---|---|---|
@@ -134,8 +134,8 @@ Alerts (errors) show up in Bot Test. Everything a moderator has to act on (a con
 | Error | `The permission check failed.` | The check itself crashed. | Look at the exception in the log. |
 | Error | `The configured server ... is not one of the N guild(s) the bot is in; no guild is left. Check NLBEBot:ServerId.` | `ServerId` matches no server of the bot (it then leaves none). | Fix `ServerId` (the server, not a channel). |
 | Error | `NLBEBot:BotUserId is ..., but the bot is logged in as user ...` | The configured bot user ID is not the bot of the token, so it does not recognise its own messages. | Fix `BotUserId`. |
-| Error | `<Name> is missing; the action is skipped. Check its configured ID.` (for example "Bot Test channel", "Deputies channel") | A channel or role ID in the configuration does not exist, so that action is skipped. It is checked on every event, so only the first time per name since the bot started is an error (an alert); after that it is a warning in the log file. A command that needs the channel ends with :x: on the command message (an event has no message to mark). | Fix the ID, see the permission check errors. |
-| Error | `Daily nickname check skipped until tomorrow: the Bot Test channel ... or the Members role ... is missing.` | The nickname check cannot post its reports. | Fix the Bot Test channel or Members role ID. |
+| Error | `<Name> is missing; the action is skipped. Check its configured ID.` (for example "Bot Notifications channel", "Deputies channel") | A channel or role ID in the configuration does not exist, so that action is skipped. It is checked on every event, so only the first time per name since the bot started is an error (an alert); after that it is a warning in the log file. A command that needs the channel ends with :x: on the command message (an event has no message to mark). | Fix the ID, see the permission check errors. |
+| Error | `Daily nickname check skipped until tomorrow: the Bot Notifications channel ... or the Members role ... is missing.` | The nickname check cannot post its reports. | Fix the Bot Notifications channel or Members role ID. |
 | Error | `Socket closed unexpectedly ... DSharpPlus does not reconnect for this code: check the token, the gateway intents and the bot's settings in the Discord Developer Portal.` (for example code 4004 or 4014) | Discord refuses the connection: wrong token, or an intent that is not switched on. | Check the token and the intents, see the [setup guide](discord-application-setup-guide.md), then restart the service. The warning "Socket closed unexpectedly ... DSharpPlus reconnects" needs no action. |
 | Error | `Registration of <name> not started: a required channel, role or the Discord user is missing. A moderator must register them by hand.` | A member joined, but the welcome or rules channel or the Noob or MustReadRules role is missing from the configuration. | Fix the configuration and register the member by hand. |
 | Error | `Registration of <name> stopped after 5 attempts ...` | The member could not be matched to a player. They keep the Noob role; the bot told them "Het is niet gelukt om je WoTB-account te vinden. Een moderator helpt je zo snel mogelijk verder." | See [Members waiting for a moderator](#members-waiting-for-a-moderator). |
@@ -146,30 +146,30 @@ Alerts (errors) show up in Bot Test. Everything a moderator has to act on (a con
 | Error | `The Hall of Fame channel contains tier messages posted by another bot, which this bot can't edit. Run nlbe migratehof to repost them.` and `Hall of Fame message ... can't be edited because another bot posted it; run nlbe migratehof.` | The Hall of Fame messages were posted by an earlier bot application; a bot can only edit its own messages, so replays are not added. | Run `nlbe migratehof` (DiscordAdmin or Administrator), answer `ja` within 5 minutes. See [Replacing the bot application](discord-application-setup-guide.md#replacing-the-bot-application). |
 | Error | `Missed replay uploads not checked: N Hall of Fame tier message(s) were posted by another bot. Run nlbe migratehof first.` | The catch-up of missed uploads is skipped for the same reason. | Same: run `nlbe migratehof`. |
 | Error | `Could not announce the weekly event winner in the General channel.` / `Could not post the new weekly event with tank ...; the event was not started. Start it with the weekly command.` | A weekly event step failed. | Check the permissions in the General and weekly event channels, then start the event with `nlbe weekly <tank>`. |
-| Error | `Weekly winner not announced: the Bot Test channel ... is missing. It is not retried this week.` | The announcement needs the Bot Test channel. | Fix `ChannelIds:BotTest`; the winner is announced the next week at the earliest, so announce by hand. |
+| Error | `Weekly winner not announced: the Bot Notifications channel ... is missing. It is not retried this week.` | The announcement needs the Bot Notifications channel. | Fix `ChannelIds:BotNotifications`; the winner is announced the next week at the earliest, so announce by hand. |
 | Error | `Command <name> failed: the bot is not authorized to perform an action.` | The bot lacks a permission the command needs (for example posting in a channel). | Give the bot's role the missing permission; the member was told the bot is not allowed. |
 | Error | `No new weekly event started with a random tank (<reason>); start one with the weekly command.` | The automatic weekly event could not be started. | Start it with `nlbe weekly <tank>`. |
 | Error | `The Hall of Fame could not be changed for upload ... on the second attempt either; it is not checked again.` | A replay could not be added to the Hall of Fame twice. | Add the replay by hand; check the Hall of Fame permissions. |
 | Error | `Unhandled error while handling <event>.`, `Error with command <name>.`, `<job> failed.` | A bug or an unexpected response. | Use the correlation ID to find the stack trace in the log. If it repeats, it is picked up by the [daily log review](#daily-log-review). |
-| Warning | `Alert could not be posted in channel ...` / `Alert not posted: channel ... not found.` | The alerting itself has a problem. | Fix `Alerts:ChannelId` or the BotTest channel, and give the bot access. |
+| Warning | `Alert could not be posted in channel ...` / `Alert not posted: channel ... not found.` | The alerting itself has a problem. | Fix `Alerts:ChannelId` or the BotNotifications channel, and give the bot access. |
 
 ### Members waiting for a moderator
 
 A member who the bot cannot help any further is remembered in `botstate.json` and is not asked again, also not after a restart. Three cases need a moderator:
 
 1. **Registration failed after 5 attempts, or an empty answer.** The member keeps the Noob role and sees: "Het is niet gelukt om je WoTB-account te vinden. Een moderator helpt je zo snel mogelijk verder." Register them by hand: set the nickname to `[TAG] PlayerName` and swap the Noob role for the MustReadRules role.
-2. **No answer within `NewPlayerWaitTimeInDays` and the kick failed.** Bot Test gets an orange message that mentions the DiscordAdmin role (the name is the display name while the member has no in-game name yet): "**<name>** (lid sinds dd-MM-yyyy) heeft niet binnen N dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer het recht Kick Members en de positie van de rol van de bot). Verwijder dit lid handmatig." Remove the member, and fix the permission or the role position.
-3. **Found while catching up after downtime.** In Bot Test, an orange embed "Registratie niet afgerond (N)": "Deze leden hebben de registratie niet afgerond en wachten al langer dan N dag(en). De bot vraagt ze niet opnieuw; overweeg ze van de server te verwijderen.", with a row per member (Lid · Lid sinds · Dagen). Remove them, or register them by hand.
+2. **No answer within `NewPlayerWaitTimeInDays` and the kick failed.** Bot Notifications gets an orange message that mentions the DiscordAdmin role (the name is the display name while the member has no in-game name yet): "**<name>** (lid sinds dd-MM-yyyy) heeft niet binnen N dag(en) op de registratievraag geantwoord, maar de bot kon dit lid niet van de server verwijderen (controleer het recht Kick Members en de positie van de rol van de bot). Verwijder dit lid handmatig." Remove the member, and fix the permission or the role position.
+3. **Found while catching up after downtime.** In Bot Notifications, an orange embed "Registratie niet afgerond (N)": "Deze leden hebben de registratie niet afgerond en wachten al langer dan N dag(en). De bot vraagt ze niet opnieuw; overweeg ze van de server te verwijderen.", with a row per member (Lid · Lid sinds · Dagen). Remove them, or register them by hand.
 
 Once the member has a role other than Noob (or has left), the bot forgets them at the next catch-up. See [User management](user-management.md) for the flows.
 
 ### Nicknames without a WoTB player
 
-The daily nickname check asks a member whose nickname matches no WoTB player by private message, and reports them in Bot Test with the day count, when they were last online and since when they are a member (for example `3/5 · 18-12-2026 · 12-03-2024`). From `NLBEBot:NicknameCheck:DaysBeforeRemovalProposal` checks in a row on (default 5), the bot no longer sends a private message, and the report "Voorstel: leden verwijderen" proposes to remove them every day, until the nickname matches again. Remove the member, or fix the nickname by hand. "Laatst online" needs the Presence intent; see [Nicknames without a WoTB player](user-management.md#nicknames-without-a-wotb-player).
+The daily nickname check asks a member whose nickname matches no WoTB player by private message, and reports them in Bot Notifications with the day count, when they were last online and since when they are a member (for example `3/5 · 18-12-2026 · 12-03-2024`). From `NLBEBot:NicknameCheck:DaysBeforeRemovalProposal` checks in a row on (default 5), the bot no longer sends a private message, and the report "Voorstel: leden verwijderen" proposes to remove them every day, until the nickname matches again. Remove the member, or fix the nickname by hand. "Laatst online" needs the Presence intent; see [Nicknames without a WoTB player](user-management.md#nicknames-without-a-wotb-player).
 
 ### Removed clan tags
 
-The rules in #regels ask for a nickname with the clan a member is really in. The bot therefore only accepts the tag `[NLBE]` or `[NLBE2]` with the matching clan role; the rules do not mention that role. When a member without that role puts the tag in their nickname, or loses the role, the bot replaces it by the tag of their clan in the game, explains it to them by private message, and posts "Clantag verwijderd" in Bot Test with the old and the new nickname. A blue message needs no action. An orange one means that the private message could not be sent: explain it to the member yourself. If the member does belong to the clan, add the player to the clan in the game (if they are not in it yet) and give them the clan role; the bot then puts the tag back. With only the role, the daily check reports "Clanrol wijkt af". See [Removed clan tag](user-management.md#removed-clan-tag).
+The rules in #regels ask for a nickname with the clan a member is really in. The bot therefore only accepts the tag `[NLBE]` or `[NLBE2]` with the matching clan role; the rules do not mention that role. When a member without that role puts the tag in their nickname, or loses the role, the bot replaces it by the tag of their clan in the game, explains it to them by private message, and posts "Clantag verwijderd" in Bot Notifications with the old and the new nickname. A blue message needs no action. An orange one means that the private message could not be sent: explain it to the member yourself. If the member does belong to the clan, add the player to the clan in the game (if they are not in it yet) and give them the clan role; the bot then puts the tag back. With only the role, the daily check reports "Clanrol wijkt af". See [Removed clan tag](user-management.md#removed-clan-tag).
 
 ### Colours of the messages
 
@@ -187,7 +187,7 @@ A problem with the weekly event or the Hall of Fame is orange or red. The lines 
 
 ### Deployment messages
 
-After the updater installed (or refused) a new release, the bot posts the result once in Bot Test. The updater writes the result to `deploy-status.json` next to the bot; the bot only reads it and remembers the last reported deployment in `botstate.json` (`LastReportedDeploymentId`, and `PendingScriptsWarningDeploymentId` while the warning about the scripts still has to be posted), so each message is posted once, also after a restart. It is posted on a heartbeat, so while events are ignored (`nlbe ignore events`) it waits until they are turned back on.
+After the updater installed (or refused) a new release, the bot posts the result once in Bot Notifications. The updater writes the result to `deploy-status.json` next to the bot; the bot only reads it and remembers the last reported deployment in `botstate.json` (`LastReportedDeploymentId`, and `PendingScriptsWarningDeploymentId` while the warning about the scripts still has to be posted), so each message is posted once, also after a restart. It is posted on a heartbeat, so while events are ignored (`nlbe ignore events`) it waits until they are turned back on.
 
 | Message | Meaning | What to do |
 |---|---|---|
@@ -198,7 +198,7 @@ After the updater installed (or refused) a new release, the bot posts the result
 
 Both versions in a message link to their release on GitHub. *Alle wijzigingen* is left out when an older version was installed on purpose. *Maak een issue aan* opens a new GitHub issue with the title and text filled in (the versions, the reason code, the time and links; no details about the server or members, because the repository is public). Nothing is created until someone who is signed in to GitHub submits it, and the bot does not know whether that happened. When the release address in `deploy-status.json` is not the expected GitHub address, the versions are plain text and there are no links. After a refused or failed update the previous version posts the message, so a change to these messages shows there only once that version has it.
 
-Reasons the bot does not know are shown as *onbekende reden*; the reason code is in the bot's log and in `deploy-status.json`. A refused or failed update gives no separate alert: this message is the only one in Bot Test, and the bot logs it as a warning. If the running version differs from the one the message expects, the bot logs a warning ("says version ... is running, but this is ...") but still posts the message. A `deploy-status.json` that cannot be read (invalid JSON, unknown outcome) is logged once as a warning and nothing is posted. When only the fingerprint of the scripts is malformed, or the package lacks a script, the bot logs a warning and posts the report without the warning about the scripts.
+Reasons the bot does not know are shown as *onbekende reden*; the reason code is in the bot's log and in `deploy-status.json`. A refused or failed update gives no separate alert: this message is the only one in Bot Notifications, and the bot logs it as a warning. If the running version differs from the one the message expects, the bot logs a warning ("says version ... is running, but this is ...") but still posts the message. A `deploy-status.json` that cannot be read (invalid JSON, unknown outcome) is logged once as a warning and nothing is posted. When only the fingerprint of the scripts is malformed, or the package lacks a script, the bot logs a warning and posts the report without the warning about the scripts.
 
 ## Daily log review
 

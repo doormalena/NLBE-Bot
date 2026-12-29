@@ -107,7 +107,7 @@ Replace `<APPLICATION_ID>` with the application ID:
 | Permission | Needed for |
 |---|---|
 | View Channels | Seeing every configured channel (`NLBEBot:ChannelIds`). |
-| Send Messages | Welcome and goodbye messages, replay results, Hall of Fame messages, command replies, and error reports in the bot test channel. |
+| Send Messages | Welcome and goodbye messages, replay results, Hall of Fame messages, command replies, and error reports in the bot notifications channel. |
 | Embed Links | Every message of the bot in a channel is an embed (see [Colours of the messages](moderation.md#colours-of-the-messages)), except the tournament log lines. Without it, they are not shown. |
 | Add Reactions | Marking commands and uploads as in progress, done or failed, and the reaction choices on bot messages. Only standard (Unicode) emojis are used, so Use External Emojis is not needed. |
 | Read Message History | Reading the Hall of Fame tier messages, map images in the maps channel, old messages in the welcome channel, and reactions on messages in the rules channel. |
@@ -115,7 +115,7 @@ Replace `<APPLICATION_ID>` with the application ID:
 | Manage Roles | Giving new members the Noob role, swapping it for the MustReadRules role, and swapping MustReadRules for the Members role when the rules are accepted. |
 | Manage Nicknames | Setting the `[clan] name` nickname after a new member registers, updating it when the rules are accepted or a member changes their name, and correcting nicknames in the daily nickname check. |
 | Kick Members | Removing a new member who doesn't answer the bot's question in the welcome channel within `NewPlayerWaitTimeInDays`. |
-| Mention Everyone | Optional. Requests to moderators in the bot test channel (members who never finished registering, or who the bot could not remove) mention the `DiscordAdmin` role. Tournaments: the tournament announcement mentions `@everyone`. Polls: `Deputypoll` mentions the deputy roles. Role mentions only notify without this permission when the role is set to "Allow anyone to @mention this role". |
+| Mention Everyone | Optional. Requests to moderators in the bot notifications channel (members who never finished registering, or who the bot could not remove) mention the `DiscordAdmin` role. Tournaments: the tournament announcement mentions `@everyone`. Polls: `Deputypoll` mentions the deputy roles. Role mentions only notify without this permission when the role is set to "Allow anyone to @mention this role". |
 
 Not needed, and can be removed if the bot already has them: Attach Files, Ban Members, Change Nickname, Connect, Moderate Members, Use External Emojis, Use Application (Slash) Commands, Administrator.
 
@@ -140,7 +140,7 @@ If channel permission overrides are used, make sure the bot keeps these permissi
 | `MasteryReplays` | View, Send, Embed Links, Add Reactions, Manage Messages, Read Message History (to restore the Hall of Fame in `nlbe migratehof`) |
 | `HallOfFame` | View, Send, Embed Links, Read Message History, Manage Messages (to delete the messages of a previous bot in `nlbe migratehof`) |
 | `Maps` | View, Read Message History |
-| `BotTest` | View, Send, Embed Links (alerts, member reports) |
+| `BotNotifications` | View, Send, Embed Links (alerts, member reports) |
 | Any channel where members use commands | View, Send, Embed Links, Add Reactions, Manage Messages |
 | `Deputies` (Polls) | View, Send, Embed Links, Add Reactions, Mention Everyone |
 | `DeputiesPolls` (Polls) | View, Send, Embed Links, Add Reactions, Mention Everyone |
