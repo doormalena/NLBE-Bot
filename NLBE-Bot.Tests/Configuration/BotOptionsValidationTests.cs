@@ -155,7 +155,7 @@ public class BotOptionsValidationTests
 		Assert.AreEqual(0UL, options.ChannelIds.Deputies);
 		Assert.AreEqual(0UL, options.ChannelIds.TournamentSignUp);
 		Assert.AreEqual(0UL, options.ChannelIds.WeeklyEvent);
-		Assert.AreEqual(0UL, options.ChannelIds.Log);
+		Assert.AreEqual(0UL, options.ChannelIds.TournamentLog);
 		Assert.IsTrue(result.Succeeded, result.FailureMessage);
 	}
 
@@ -164,8 +164,8 @@ public class BotOptionsValidationTests
 	[DataRow(nameof(FeaturesOptions.Polls), "ChannelIds:DeputiesPolls")]
 	[DataRow(nameof(FeaturesOptions.Polls), "RoleIds:DeputyNlbe")]
 	[DataRow(nameof(FeaturesOptions.Polls), "RoleIds:DeputyNlbe2")]
-	[DataRow(nameof(FeaturesOptions.ReactionTools), "ChannelIds:Log")]
-	[DataRow(nameof(FeaturesOptions.Tournaments), "ChannelIds:Log")]
+	[DataRow(nameof(FeaturesOptions.ReactionTools), "ChannelIds:TournamentLog")]
+	[DataRow(nameof(FeaturesOptions.Tournaments), "ChannelIds:TournamentLog")]
 	[DataRow(nameof(FeaturesOptions.Tournaments), "ChannelIds:TournamentSignUp")]
 	[DataRow(nameof(FeaturesOptions.Tournaments), "RoleIds:TournamentDirectors")]
 	[DataRow(nameof(FeaturesOptions.WeeklyEvent), "ChannelIds:WeeklyEvent")]
@@ -198,7 +198,7 @@ public class BotOptionsValidationTests
 		};
 		options.ChannelIds.DeputiesPolls = 21;
 		options.ChannelIds.Deputies = 22;
-		options.ChannelIds.Log = 23;
+		options.ChannelIds.TournamentLog = 23;
 		options.ChannelIds.TournamentSignUp = 24;
 		options.ChannelIds.WeeklyEvent = 25;
 		options.RoleIds.DeputyNlbe = 20;
@@ -243,7 +243,7 @@ public class BotOptionsValidationTests
 			ServerId = 1,
 			ChannelIds = new()
 			{
-				BotTest = 1,
+				BotNotifications = 1,
 				General = 2,
 				HallOfFame = 3,
 				MasteryReplays = 5,

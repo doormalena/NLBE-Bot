@@ -11,7 +11,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 
 /// <summary>
-/// Reports the outcome of a deployment (<see cref="DeploymentStatus"/>, written by the updater) in the Bot Test channel,
+/// Reports the outcome of a deployment (<see cref="DeploymentStatus"/>, written by the updater) in the Bot Notifications channel,
 /// once per deployment: the ID is stored in <see cref="IBotState.LastReportedDeploymentId"/> after the post succeeded, so a
 /// failed post is retried on a later heartbeat and a reported deployment is never reported again, also after a restart. When the
 /// updater ran older deployment scripts than those of the new version (<see cref="IDeployScriptsCheck"/>), a warning follows; it
@@ -91,17 +91,17 @@ internal class ReportDeploymentJob(IDeploymentStatusReader reader,
 		if (await PostAsync(guild, status.Id, MessageStyle.CreateEmbed(MessageSeverity.Warning, BuildScriptsWarning(status)), "the warning about the deployment scripts"))
 		{
 			_botState.PendingScriptsWarningDeploymentId = null;
-			_logger.LogInformation("Warned in Bot Test that the deployment scripts of the server are outdated ({DeploymentId}).", status.Id);
+			_logger.LogInformation("Warned in Bot Notifications that the deployment scripts of the server are outdated ({DeploymentId}).", status.Id);
 		}
 	}
 
 	/// <summary>
-	/// Posts in Bot Test. A failure is logged once until a post succeeds, because it is retried on every heartbeat.
+	/// Posts in Bot Notifications. A failure is logged once until a post succeeds, because it is retried on every heartbeat.
 	/// </summary>
 	private async Task<bool> PostAsync(IDiscordGuild guild, string id, IDiscordEmbed embed, string subject)
 	{
 		Exception? failure = null;
-		IDiscordChannel? channel = guild.GetChannel(_options.ChannelIds.BotTest);
+		IDiscordChannel? channel = guild.GetChannel(_options.ChannelIds.BotNotifications);
 
 		if (channel != null)
 		{
@@ -120,7 +120,7 @@ internal class ReportDeploymentJob(IDeploymentStatusReader reader,
 		if (_failureLoggedFor != id)
 		{
 			_failureLoggedFor = id;
-			_logger.LogWarning(failure, "Deployment {DeploymentId} not reported yet ({Subject}): the Bot Test channel {ChannelId} is missing or the message could not be posted; it is retried on a later heartbeat.", id, subject, _options.ChannelIds.BotTest);
+			_logger.LogWarning(failure, "Deployment {DeploymentId} not reported yet ({Subject}): the Bot Notifications channel {ChannelId} is missing or the message could not be posted; it is retried on a later heartbeat.", id, subject, _options.ChannelIds.BotNotifications);
 		}
 
 		return false;
@@ -137,7 +137,7 @@ internal class ReportDeploymentJob(IDeploymentStatusReader reader,
 				status.Id, status.Outcome, expectedVersion, runningVersion);
 		}
 
-		// A failed update is a warning here, not an error: errors are also posted in Bot Test as an alert (see NLBEBot:Alerts), and
+		// A failed update is a warning here, not an error: errors are also posted in Bot Notifications as an alert (see NLBEBot:Alerts), and
 		// the message about the deployment is there already. The updater logs the failure as an error in its own log.
 		switch (status.Outcome)
 		{

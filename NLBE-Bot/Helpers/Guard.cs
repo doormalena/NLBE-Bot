@@ -13,7 +13,7 @@ internal static class Guard
 	/// Otherwise, assigns the object to the out parameter and returns false.
 	/// </summary>
 	/// <remarks>
-	/// A missing configured channel or role needs a moderator, so the first time a name is missing it is logged as an error (an alert in Bot Test).
+	/// A missing configured channel or role needs a moderator, so the first time a name is missing it is logged as an error (an alert in Bot Notifications).
 	/// It is checked again on every event, so later occurrences are warnings: the alert is not repeated.
 	/// </remarks>
 	public static bool ReturnIfNull<T>(T? obj, ILogger logger, string name, out T result)

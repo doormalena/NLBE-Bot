@@ -22,12 +22,12 @@ using System.Threading.Tasks;
 public class DiscordAlertServiceTests
 {
 	private const ulong ServerId = 1000000;
-	private const ulong BotTestChannelId = 1234;
+	private const ulong BotNotificationsChannelId = 1234;
 	private static readonly DateTimeOffset Now = new(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
 
 	private IDiscordClient? _discordClientMock;
 	private IDiscordGuild? _guildMock;
-	private IDiscordChannel? _botTestChannelMock;
+	private IDiscordChannel? _botNotificationsChannelMock;
 	private AlertsOptions? _alertsOptions;
 	private ILogger<DiscordAlertService>? _loggerMock;
 	private DiscordConnectionState? _connectionState;
@@ -37,14 +37,14 @@ public class DiscordAlertServiceTests
 	[TestInitialize]
 	public void Setup()
 	{
-		_botTestChannelMock = Substitute.For<IDiscordChannel>();
+		_botNotificationsChannelMock = Substitute.For<IDiscordChannel>();
 		_guildMock = Substitute.For<IDiscordGuild>();
-		_guildMock.GetChannel(BotTestChannelId).Returns(_botTestChannelMock);
+		_guildMock.GetChannel(BotNotificationsChannelId).Returns(_botNotificationsChannelMock);
 		_discordClientMock = Substitute.For<IDiscordClient>();
 		_discordClientMock.Guilds.Returns(new Dictionary<ulong, IDiscordGuild> { [ServerId] = _guildMock });
 
 		IOptions<BotOptions> botOptions = Substitute.For<IOptions<BotOptions>>();
-		botOptions.Value.Returns(new BotOptions { ServerId = ServerId, ChannelIds = new() { BotTest = BotTestChannelId } });
+		botOptions.Value.Returns(new BotOptions { ServerId = ServerId, ChannelIds = new() { BotNotifications = BotNotificationsChannelId } });
 
 		_alertsOptions = new AlertsOptions { MaxAlertsPerMinute = 2 };
 		IOptionsMonitor<AlertsOptions> alertsMonitor = Substitute.For<IOptionsMonitor<AlertsOptions>>();
@@ -58,7 +58,7 @@ public class DiscordAlertServiceTests
 	}
 
 	[TestMethod]
-	public async Task ProcessAsync_PostsEmbedInBotTestChannel_WhenNoChannelIsConfigured()
+	public async Task ProcessAsync_PostsEmbedInBotNotificationsChannel_WhenNoChannelIsConfigured()
 	{
 		// Arrange.
 		Alert alert = AlertThrottleTests.CreateAlert("Replay failed.") with
@@ -73,7 +73,7 @@ public class DiscordAlertServiceTests
 		await _service!.ProcessAsync(alert, Now);
 
 		// Assert.
-		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e != null &&
+		await _botNotificationsChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e != null &&
 			e.Title == "❌ Fout in HallOfFameService" &&
 			e.Description.Contains("Replay failed.") &&
 			e.Description.Contains("HttpRequestException: timeout") &&
@@ -94,7 +94,7 @@ public class DiscordAlertServiceTests
 
 		// Assert.
 		await alertChannel.Received(1).SendMessageAsync(Arg.Any<IDiscordEmbed>());
-		await _botTestChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
+		await _botNotificationsChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
 	}
 
 	[TestMethod]
@@ -109,8 +109,8 @@ public class DiscordAlertServiceTests
 		await _service.ProcessAsync(AlertThrottleTests.CreateAlert("Other failure."), Now.AddMinutes(2));
 
 		// Assert.
-		await _botTestChannelMock!.Received(2).SendMessageAsync(Arg.Any<IDiscordEmbed>());
-		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e!.Inner.Footer != null && e.Inner.Footer.Text.Contains("1 eerdere melding(en) onderdrukt.")));
+		await _botNotificationsChannelMock!.Received(2).SendMessageAsync(Arg.Any<IDiscordEmbed>());
+		await _botNotificationsChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e!.Inner.Footer != null && e.Inner.Footer.Text.Contains("1 eerdere melding(en) onderdrukt.")));
 	}
 
 	[TestMethod]
@@ -127,7 +127,7 @@ public class DiscordAlertServiceTests
 		await _service.PostSummaryAsync(); // Nothing new held back: no second summary.
 
 		// Assert.
-		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e!.Description.StartsWith("2 melding(en)")));
+		await _botNotificationsChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e!.Description.StartsWith("2 melding(en)")));
 	}
 
 	[TestMethod]
@@ -140,7 +140,7 @@ public class DiscordAlertServiceTests
 		await _service!.ProcessNextAsync(TimeSpan.FromMinutes(1), CancellationToken.None);
 
 		// Assert.
-		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Any<IDiscordEmbed>());
+		await _botNotificationsChannelMock!.Received(1).SendMessageAsync(Arg.Any<IDiscordEmbed>());
 	}
 
 	[TestMethod]
@@ -155,7 +155,7 @@ public class DiscordAlertServiceTests
 		await _service.ProcessNextAsync(TimeSpan.FromMilliseconds(1), CancellationToken.None);
 
 		// Assert.
-		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e!.Description.StartsWith("1 melding(en)")));
+		await _botNotificationsChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e!.Description.StartsWith("1 melding(en)")));
 	}
 
 	[TestMethod]
@@ -201,7 +201,7 @@ public class DiscordAlertServiceTests
 		await _service!.ProcessAsync(AlertThrottleTests.CreateAlert("Failed."), Now);
 
 		// Assert.
-		await _botTestChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
+		await _botNotificationsChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
 	}
 
 	[TestMethod]
@@ -209,7 +209,7 @@ public class DiscordAlertServiceTests
 	{
 		// Arrange.
 		HttpRequestException exception = new("No such host is known. (discord.com:443)");
-		_botTestChannelMock!.SendMessageAsync(Arg.Any<IDiscordEmbed>()).Returns(Task.FromException<IDiscordMessage>(exception));
+		_botNotificationsChannelMock!.SendMessageAsync(Arg.Any<IDiscordEmbed>()).Returns(Task.FromException<IDiscordMessage>(exception));
 
 		// Act.
 		await _service!.ProcessAsync(AlertThrottleTests.CreateAlert("Failed."), Now);
@@ -229,7 +229,7 @@ public class DiscordAlertServiceTests
 	public async Task ProcessAsync_LogsWarning_WhenChannelIsMissing()
 	{
 		// Arrange.
-		_guildMock!.GetChannel(BotTestChannelId).Returns((IDiscordChannel?) null);
+		_guildMock!.GetChannel(BotNotificationsChannelId).Returns((IDiscordChannel?) null);
 
 		// Act.
 		await _service!.ProcessAsync(AlertThrottleTests.CreateAlert("Failed."), Now);
@@ -279,7 +279,7 @@ public class DiscordAlertServiceTests
 	{
 		// Arrange.
 		Exception exception = (Exception) RuntimeHelpers.GetUninitializedObject(typeof(DSharpPlus.Exceptions.UnauthorizedException));
-		_botTestChannelMock!.SendMessageAsync(Arg.Any<IDiscordEmbed>()).Returns(Task.FromException<IDiscordMessage>(exception));
+		_botNotificationsChannelMock!.SendMessageAsync(Arg.Any<IDiscordEmbed>()).Returns(Task.FromException<IDiscordMessage>(exception));
 
 		// Act.
 		await _service!.ProcessAsync(AlertThrottleTests.CreateAlert("Failed."), Now);
@@ -316,7 +316,7 @@ public class DiscordAlertServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, _service.KeptCount);
-		await _botTestChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
+		await _botNotificationsChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
 	}
 
 	[TestMethod]
@@ -332,7 +332,7 @@ public class DiscordAlertServiceTests
 
 		// Assert.
 		Assert.AreEqual(0, _service.KeptCount);
-		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e!.Title == "❌ Verbinding met Discord hersteld"));
+		await _botNotificationsChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e!.Title == "❌ Verbinding met Discord hersteld"));
 	}
 
 	[TestMethod]
@@ -359,7 +359,7 @@ public class DiscordAlertServiceTests
 
 		// Assert.
 		Assert.AreEqual(0, _service.KeptCount);
-		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e != null &&
+		await _botNotificationsChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e != null &&
 			e.Title == "❌ Verbinding met Discord hersteld" &&
 			e.Inner.Color.Value.Value == MessageStyle.ErrorColor.Value &&
 			e.Description.StartsWith("Tijdens het verbindingsverlies van 12:00:00 tot 12:00:30 (30 s): 3 melding(en).") &&
@@ -378,7 +378,7 @@ public class DiscordAlertServiceTests
 		await _service.PostKeptAsync(Now);
 
 		// Assert.
-		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e != null &&
+		await _botNotificationsChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e != null &&
 			e.Title == "❌ Eerder niet geplaatste meldingen" &&
 			e.Description.StartsWith("1 melding(en) konden eerder niet geplaatst worden.")));
 	}
@@ -394,7 +394,7 @@ public class DiscordAlertServiceTests
 		await _service!.PostKeptAsync(Now.AddMinutes(2));
 
 		// Assert.
-		await _botTestChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e!.Description.StartsWith("Tijdens het verbindingsverlies van 12:00:00 tot 12:02:00 (2 min 0 s): 0 melding(en).")));
+		await _botNotificationsChannelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e!.Description.StartsWith("Tijdens het verbindingsverlies van 12:00:00 tot 12:02:00 (2 min 0 s): 0 melding(en).")));
 	}
 
 	[TestMethod]
@@ -410,7 +410,7 @@ public class DiscordAlertServiceTests
 		await _service.PostKeptAsync(Now.AddSeconds(31)); // The outage was handled: it is not reported later.
 
 		// Assert.
-		await _botTestChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
+		await _botNotificationsChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
 	}
 
 	[TestMethod]
@@ -425,7 +425,7 @@ public class DiscordAlertServiceTests
 
 		// Assert.
 		Assert.AreEqual(1, _service.KeptCount);
-		await _botTestChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
+		await _botNotificationsChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
 	}
 
 	[TestMethod]
@@ -433,7 +433,7 @@ public class DiscordAlertServiceTests
 	{
 		// Arrange.
 		_service!.Keep(AlertThrottleTests.CreateAlert("Failed."));
-		_botTestChannelMock!.SendMessageAsync(Arg.Any<IDiscordEmbed>()).Returns(
+		_botNotificationsChannelMock!.SendMessageAsync(Arg.Any<IDiscordEmbed>()).Returns(
 			Task.FromException<IDiscordMessage>(new HttpRequestException("Discord is down.")),
 			Task.FromResult(Substitute.For<IDiscordMessage>()));
 
@@ -446,7 +446,7 @@ public class DiscordAlertServiceTests
 		// Assert.
 		Assert.AreEqual(1, keptAfterFailure);
 		Assert.AreEqual(0, _service.KeptCount);
-		await _botTestChannelMock.Received(2).SendMessageAsync(Arg.Any<IDiscordEmbed>());
+		await _botNotificationsChannelMock.Received(2).SendMessageAsync(Arg.Any<IDiscordEmbed>());
 	}
 
 	[TestMethod]
@@ -462,7 +462,7 @@ public class DiscordAlertServiceTests
 
 		// Assert.
 		Assert.AreEqual(0, _service.KeptCount);
-		await _botTestChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
+		await _botNotificationsChannelMock!.DidNotReceive().SendMessageAsync(Arg.Any<IDiscordEmbed>());
 	}
 
 	[TestMethod]

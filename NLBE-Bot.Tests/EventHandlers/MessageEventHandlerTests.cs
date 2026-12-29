@@ -54,7 +54,7 @@ public class MessageEventHandlerTests
 				WeeklyEvent = 666UL,
 				MasteryReplays = 555UL,
 				ReplayResults = 444UL,
-				BotTest = 333UL
+				BotNotifications = 333UL
 			},
 			RoleIds = new()
 			{
@@ -165,13 +165,13 @@ public class MessageEventHandlerTests
 		masteryChannel.Id.Returns(_options.Value.ChannelIds.MasteryReplays);
 		IDiscordChannel replayChannel = Substitute.For<IDiscordChannel>();
 		replayChannel.Id.Returns(_options.Value.ChannelIds.ReplayResults);
-		IDiscordChannel botTestChannel = Substitute.For<IDiscordChannel>();
-		botTestChannel.Id.Returns(_options.Value.ChannelIds.BotTest);
+		IDiscordChannel botNotificationsChannel = Substitute.For<IDiscordChannel>();
+		botNotificationsChannel.Id.Returns(_options.Value.ChannelIds.BotNotifications);
 
 		_guildMock.GetChannel(_options.Value.ChannelIds.WeeklyEvent).Returns(weeklyEventChannel);
 		_guildMock.GetChannel(_options.Value.ChannelIds.MasteryReplays).Returns(masteryChannel);
 		_guildMock.GetChannel(_options.Value.ChannelIds.ReplayResults).Returns(replayChannel);
-		_guildMock.GetChannel(_options.Value.ChannelIds.BotTest).Returns(botTestChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.BotNotifications).Returns(botNotificationsChannel);
 
 		IDiscordUser author = Substitute.For<IDiscordUser>();
 		author.IsBot.Returns(false);
@@ -203,7 +203,7 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleMessageCreated_IgnoresTheReplay_WhenPostedInTheBotTestChannel()
+	public async Task HandleMessageCreated_IgnoresTheReplay_WhenPostedInTheBotNotificationsChannel()
 	{
 		// Arrange.
 		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
@@ -211,8 +211,8 @@ public class MessageEventHandlerTests
 		masteryChannel.Id.Returns(_options.Value.ChannelIds.MasteryReplays);
 		IDiscordChannel replayChannel = Substitute.For<IDiscordChannel>();
 		replayChannel.Id.Returns(_options.Value.ChannelIds.ReplayResults);
-		IDiscordChannel botTestChannel = Substitute.For<IDiscordChannel>();
-		botTestChannel.Id.Returns(_options.Value.ChannelIds.BotTest);
+		IDiscordChannel botNotificationsChannel = Substitute.For<IDiscordChannel>();
+		botNotificationsChannel.Id.Returns(_options.Value.ChannelIds.BotNotifications);
 		_guildMock.GetChannel(_options.Value.ChannelIds.MasteryReplays).Returns(masteryChannel);
 		_guildMock.GetChannel(_options.Value.ChannelIds.ReplayResults).Returns(replayChannel);
 		IDiscordUser author = Substitute.For<IDiscordUser>();
@@ -223,7 +223,7 @@ public class MessageEventHandlerTests
 		message.Attachments.Returns([replayAttachment]);
 
 		// Act.
-		await _handler.HandleMessageCreated(_guildMock, botTestChannel, message, author);
+		await _handler.HandleMessageCreated(_guildMock, botNotificationsChannel, message, author);
 
 		// Assert.
 		await _guildMock.DidNotReceive().GetMemberAsync(author.Id);
@@ -243,13 +243,13 @@ public class MessageEventHandlerTests
 		masteryChannel.Id.Returns(_options.Value.ChannelIds.MasteryReplays);
 		IDiscordChannel replayChannel = Substitute.For<IDiscordChannel>();
 		replayChannel.Id.Returns(_options.Value.ChannelIds.ReplayResults);
-		IDiscordChannel botTestChannel = Substitute.For<IDiscordChannel>();
-		botTestChannel.Id.Returns(_options.Value.ChannelIds.BotTest);
+		IDiscordChannel botNotificationsChannel = Substitute.For<IDiscordChannel>();
+		botNotificationsChannel.Id.Returns(_options.Value.ChannelIds.BotNotifications);
 
 		_guildMock.GetChannel(_options.Value.ChannelIds.WeeklyEvent).Returns(weeklyEventChannel);
 		_guildMock.GetChannel(_options.Value.ChannelIds.MasteryReplays).Returns(masteryChannel);
 		_guildMock.GetChannel(_options.Value.ChannelIds.ReplayResults).Returns(replayChannel);
-		_guildMock.GetChannel(_options.Value.ChannelIds.BotTest).Returns(botTestChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.BotNotifications).Returns(botNotificationsChannel);
 
 		IDiscordUser author = Substitute.For<IDiscordUser>();
 		author.IsBot.Returns(false);
@@ -479,10 +479,10 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleDirectMessage_WeeklyEventDM_TellsWinnerAndBotTest_WhenTheEventCannotBePosted()
+	public async Task HandleDirectMessage_WeeklyEventDM_TellsWinnerAndBotNotifications_WhenTheEventCannotBePosted()
 	{
 		// Arrange
-		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, IDiscordChannel botTestChannel) = ArrangeWinnerChoice("Panther");
+		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, IDiscordChannel botNotificationsChannel) = ArrangeWinnerChoice("Panther");
 		_weeklyEventServiceMock.CreateNewWeeklyEvent("Panther", weeklyEventChannel).Returns(false);
 
 		// Act
@@ -490,7 +490,7 @@ public class MessageEventHandlerTests
 
 		// Assert
 		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("niet gelukt") && s.Contains("moderator")));
-		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Title == "⚠️ Wekelijks event niet geplaatst: Panther" &&
+		await botNotificationsChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Title == "⚠️ Wekelijks event niet geplaatst: Panther" &&
 																					 e.Description.Contains("gekozen door **\\[NLBE\\] PlayerOne**") &&
 																					 e.Description.Contains(Constants.Prefix + "weekly Panther") &&
 																					 e.Inner.Color.Value.Value == MessageStyle.WarningColor.Value));
@@ -502,10 +502,10 @@ public class MessageEventHandlerTests
 	[TestMethod]
 	[DataRow("[TAG] Player_One", @"\[TAG\] Player\_One", DisplayName = "On the server")]
 	[DataRow(null, @"Onbekend lid \(123\)", DisplayName = "No longer on the server")]
-	public async Task HandleDirectMessage_WeeklyEventDM_NamesTheMemberInBotTest_WhenTheWinnersNameWasNotSaved(string? displayName, string expectedName)
+	public async Task HandleDirectMessage_WeeklyEventDM_NamesTheMemberInBotNotifications_WhenTheWinnersNameWasNotSaved(string? displayName, string expectedName)
 	{
 		// Arrange
-		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, IDiscordChannel botTestChannel) = ArrangeWinnerChoice("Panther");
+		(IBotState botState, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, IDiscordChannel botNotificationsChannel) = ArrangeWinnerChoice("Panther");
 		botState.WeeklyEventWinner!.PlayerName = null;
 		msg.Author.Username.Returns("discord_user");
 		IDiscordMember? member = displayName == null ? null : Substitute.For<IDiscordMember>();
@@ -517,7 +517,7 @@ public class MessageEventHandlerTests
 		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
 
 		// Assert
-		await botTestChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains("gekozen door **" + expectedName + "**")));
+		await botNotificationsChannel.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(e => e.Description.Contains("gekozen door **" + expectedName + "**")));
 	}
 
 	[TestMethod]
@@ -537,12 +537,12 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
-	public async Task HandleDirectMessage_WeeklyEventDM_StillTellsWinner_WhenTheEventCannotBePostedAndBotTestIsMissing()
+	public async Task HandleDirectMessage_WeeklyEventDM_StillTellsWinner_WhenTheEventCannotBePostedAndBotNotificationsIsMissing()
 	{
 		// Arrange
 		(_, IDiscordChannel dmChannel, IDiscordMessage msg, IDiscordChannel weeklyEventChannel, _) = ArrangeWinnerChoice("Panther");
 		_weeklyEventServiceMock.CreateNewWeeklyEvent("Panther", weeklyEventChannel).Returns(false);
-		_guildMock!.GetChannel(_options.Value.ChannelIds.BotTest).Returns((IDiscordChannel?) null);
+		_guildMock!.GetChannel(_options.Value.ChannelIds.BotNotifications).Returns((IDiscordChannel?) null);
 
 		// Act
 		await _handler.HandleDirectMessage(_discordClientMock, dmChannel, msg, msg.Author);
@@ -551,7 +551,7 @@ public class MessageEventHandlerTests
 		await dmChannel.Received(1).SendMessageAsync(Arg.Is<string>(s => s!.Contains("niet gelukt")));
 	}
 
-	private (IBotState BotState, IDiscordChannel DmChannel, IDiscordMessage Message, IDiscordChannel WeeklyEventChannel, IDiscordChannel BotTestChannel) ArrangeWinnerChoice(string content)
+	private (IBotState BotState, IDiscordChannel DmChannel, IDiscordMessage Message, IDiscordChannel WeeklyEventChannel, IDiscordChannel BotNotificationsChannel) ArrangeWinnerChoice(string content)
 	{
 		IBotState botState = Substitute.For<IBotState>();
 		botState.WeeklyEventWinner = new WeeklyEventWinner
@@ -579,10 +579,10 @@ public class MessageEventHandlerTests
 		});
 
 		IDiscordChannel weeklyEventChannel = _guildMock!.GetChannel(_options.Value.ChannelIds.WeeklyEvent)!;
-		IDiscordChannel botTestChannel = _guildMock.GetChannel(_options.Value.ChannelIds.BotTest)!;
+		IDiscordChannel botNotificationsChannel = _guildMock.GetChannel(_options.Value.ChannelIds.BotNotifications)!;
 		_weeklyEventServiceMock.CreateNewWeeklyEvent(Arg.Any<string>(), Arg.Any<IDiscordChannel>()).Returns(true);
 
-		return (botState, dmChannel, msg, weeklyEventChannel, botTestChannel);
+		return (botState, dmChannel, msg, weeklyEventChannel, botNotificationsChannel);
 	}
 	[TestMethod]
 	public async Task HandleDirectMessage_WeeklyEventDM_TooManyMatches_ShowsWarning()
@@ -749,10 +749,10 @@ public class MessageEventHandlerTests
 
 		IDiscordChannel tournamentChannel = Substitute.For<IDiscordChannel>();
 		tournamentChannel.Id.Returns(_options.Value.ChannelIds.TournamentSignUp);
-		IDiscordChannel logChannel = Substitute.For<IDiscordChannel>();
+		IDiscordChannel tournamentLogChannel = Substitute.For<IDiscordChannel>();
 
 		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentSignUp).Returns(tournamentChannel);
-		_guildMock.GetChannel(_options.Value.ChannelIds.Log).Returns(logChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentLog).Returns(tournamentLogChannel);
 
 		DateTime now = DateTime.Now;
 		IDiscordMessage deletedMessage = Substitute.For<IDiscordMessage>();
@@ -762,7 +762,7 @@ public class MessageEventHandlerTests
 		logMsg.Content.Returns($"{now.ToString("dd-MM-yyyy HH:mm:ss", new CultureInfo("nl-NL"))}|rest");
 		logMsg.DeleteAsync().Returns(Task.CompletedTask);
 
-		logChannel.GetMessagesAsync(100).Returns([logMsg]);
+		tournamentLogChannel.GetMessagesAsync(100).Returns([logMsg]);
 
 		// Act
 		await _handler.HandleMessageDeleted(deletedMessage, _guildMock, tournamentChannel);
@@ -863,10 +863,10 @@ public class MessageEventHandlerTests
 
 		IDiscordChannel tournamentChannel = Substitute.For<IDiscordChannel>();
 		tournamentChannel.Id.Returns(_options.Value.ChannelIds.TournamentSignUp);
-		IDiscordChannel logChannel = Substitute.For<IDiscordChannel>();
+		IDiscordChannel tournamentLogChannel = Substitute.For<IDiscordChannel>();
 
 		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentSignUp).Returns(tournamentChannel);
-		_guildMock.GetChannel(_options.Value.ChannelIds.Log).Returns(logChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentLog).Returns(tournamentLogChannel);
 
 		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
 		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
@@ -881,7 +881,7 @@ public class MessageEventHandlerTests
 		IDiscordUser remainingUser = Substitute.For<IDiscordUser>();
 		msg.GetReactionsAsync(emoji).Returns([remainingUser]);
 
-		logChannel.GetMessagesAsync(100).Returns([]);
+		tournamentLogChannel.GetMessagesAsync(100).Returns([]);
 
 		IDiscordUser user = Substitute.For<IDiscordUser>();
 		user.Id.Returns(999UL);
@@ -897,9 +897,9 @@ public class MessageEventHandlerTests
 	public async Task HandleMessageReactionRemoved_ReAddsTheReaction_WhenNoUsersRemain()
 	{
 		// Arrange.
-		(IDiscordChannel _, IDiscordChannel logChannel, IDiscordMessage message, IDiscordEmoji emoji, IDiscordUser user) = SetupSignUpReactionRemoval(_options.Value.BotUserId);
+		(IDiscordChannel _, IDiscordChannel tournamentLogChannel, IDiscordMessage message, IDiscordEmoji emoji, IDiscordUser user) = SetupSignUpReactionRemoval(_options.Value.BotUserId);
 		message.GetReactionsAsync(emoji).Returns([]);
-		logChannel.GetMessagesAsync(100).Returns([]);
+		tournamentLogChannel.GetMessagesAsync(100).Returns([]);
 
 		// Act.
 		await _handler.HandleMessageReactionRemoved(message, _guildMock, _tournamentSignUpChannelMock, user, emoji);
@@ -912,13 +912,13 @@ public class MessageEventHandlerTests
 	public async Task HandleMessageReactionRemoved_LeavesTheLogAlone_WhenSomeoneElsePostedTheSignUpMessage()
 	{
 		// Arrange.
-		(IDiscordChannel _, IDiscordChannel logChannel, IDiscordMessage message, IDiscordEmoji emoji, IDiscordUser user) = SetupSignUpReactionRemoval(5UL);
+		(IDiscordChannel _, IDiscordChannel tournamentLogChannel, IDiscordMessage message, IDiscordEmoji emoji, IDiscordUser user) = SetupSignUpReactionRemoval(5UL);
 
 		// Act.
 		await _handler.HandleMessageReactionRemoved(message, _guildMock, _tournamentSignUpChannelMock, user, emoji);
 
 		// Assert.
-		await logChannel.DidNotReceive().GetMessagesAsync(Arg.Any<int>());
+		await tournamentLogChannel.DidNotReceive().GetMessagesAsync(Arg.Any<int>());
 		await message.DidNotReceive().CreateReactionAsync(emoji);
 	}
 
@@ -926,7 +926,7 @@ public class MessageEventHandlerTests
 	public async Task HandleMessageReactionRemoved_KeepsTheLogEntry_WhenItBelongsToAnotherMemberOrNobodyIsFound()
 	{
 		// Arrange.
-		(IDiscordChannel _, IDiscordChannel logChannel, IDiscordMessage message, IDiscordEmoji emoji, IDiscordUser user) = SetupSignUpReactionRemoval(_options.Value.BotUserId);
+		(IDiscordChannel _, IDiscordChannel tournamentLogChannel, IDiscordMessage message, IDiscordEmoji emoji, IDiscordUser user) = SetupSignUpReactionRemoval(_options.Value.BotUserId);
 		message.GetReactionsAsync(emoji).Returns([Substitute.For<IDiscordUser>()]);
 		message.CreationTimestamp.Returns(new DateTimeOffset(2026, 5, 1, 20, 0, 0, TimeSpan.Zero));
 		IDiscordMessage logMessage = Substitute.For<IDiscordMessage>();
@@ -952,7 +952,7 @@ public class MessageEventHandlerTests
 	public async Task HandleMessageReactionRemoved_LogsErrorAndContinues_WhenALogEntryCannotBeRead()
 	{
 		// Arrange.
-		(IDiscordChannel _, IDiscordChannel logChannel, IDiscordMessage message, IDiscordEmoji emoji, IDiscordUser user) = SetupSignUpReactionRemoval(_options.Value.BotUserId);
+		(IDiscordChannel _, IDiscordChannel tournamentLogChannel, IDiscordMessage message, IDiscordEmoji emoji, IDiscordUser user) = SetupSignUpReactionRemoval(_options.Value.BotUserId);
 		message.GetReactionsAsync(emoji).Returns([Substitute.For<IDiscordUser>()]);
 		message.CreationTimestamp.Returns(new DateTimeOffset(2026, 5, 1, 20, 0, 0, TimeSpan.Zero));
 		IDiscordMessage logMessage = Substitute.For<IDiscordMessage>();
@@ -1008,11 +1008,11 @@ public class MessageEventHandlerTests
 		await message.DidNotReceiveWithAnyArgs().DeleteReactionAsync(default!, default!);
 	}
 
-	private (IDiscordChannel SignUpChannel, IDiscordChannel LogChannel, IDiscordMessage Message, IDiscordEmoji Emoji, IDiscordUser User) SetupSignUpReactionRemoval(ulong signUpAuthorId)
+	private (IDiscordChannel SignUpChannel, IDiscordChannel TournamentLogChannel, IDiscordMessage Message, IDiscordEmoji Emoji, IDiscordUser User) SetupSignUpReactionRemoval(ulong signUpAuthorId)
 	{
 		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
-		IDiscordChannel logChannel = Substitute.For<IDiscordChannel>();
-		_guildMock.GetChannel(_options.Value.ChannelIds.Log).Returns(logChannel);
+		IDiscordChannel tournamentLogChannel = Substitute.For<IDiscordChannel>();
+		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentLog).Returns(tournamentLogChannel);
 		IDiscordMessage message = Substitute.For<IDiscordMessage>();
 		message.Id.Returns(123UL);
 		IDiscordMessage signUpMessage = Substitute.For<IDiscordMessage>();
@@ -1023,7 +1023,7 @@ public class MessageEventHandlerTests
 		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
 		IDiscordUser user = Substitute.For<IDiscordUser>();
 		user.Id.Returns(999UL);
-		return (_tournamentSignUpChannelMock, logChannel, message, emoji, user);
+		return (_tournamentSignUpChannelMock, tournamentLogChannel, message, emoji, user);
 	}
 
 	[TestMethod]
@@ -1034,10 +1034,10 @@ public class MessageEventHandlerTests
 
 		IDiscordChannel tournamentChannel = Substitute.For<IDiscordChannel>();
 		tournamentChannel.Id.Returns(_options.Value.ChannelIds.TournamentSignUp);
-		IDiscordChannel logChannel = Substitute.For<IDiscordChannel>();
+		IDiscordChannel tournamentLogChannel = Substitute.For<IDiscordChannel>();
 
 		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentSignUp).Returns(tournamentChannel);
-		_guildMock.GetChannel(_options.Value.ChannelIds.Log).Returns(logChannel);
+		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentLog).Returns(tournamentLogChannel);
 
 		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
 		IDiscordMessage msg = Substitute.For<IDiscordMessage>();
@@ -1777,14 +1777,14 @@ public class MessageEventHandlerTests
 		_options.Value.Features.Tournaments = false;
 		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
 
-		IDiscordChannel logChannel = Substitute.For<IDiscordChannel>();
-		_guildMock.GetChannel(_options.Value.ChannelIds.Log).Returns(logChannel);
+		IDiscordChannel tournamentLogChannel = Substitute.For<IDiscordChannel>();
+		_guildMock.GetChannel(_options.Value.ChannelIds.TournamentLog).Returns(tournamentLogChannel);
 
 		// Act
 		await _handler.HandleMessageDeleted(Substitute.For<IDiscordMessage>(), _guildMock, _tournamentSignUpChannelMock);
 
 		// Assert
-		await logChannel.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
+		await tournamentLogChannel.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
 	}
 
 	[TestMethod]

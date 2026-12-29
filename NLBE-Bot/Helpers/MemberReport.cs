@@ -9,7 +9,7 @@ using System.Text;
 using System.Threading.Tasks;
 
 /// <summary>
-/// A report about members for the moderators in Bot Test: one embed per category, with the scenario and the action once
+/// A report about members for the moderators in Bot Notifications: one embed per category, with the scenario and the action once
 /// above a table of one row per member. The table is a set of inline fields, one per column, with one line per member.
 /// </summary>
 /// <param name="title">The category; the number of rows is added.</param>

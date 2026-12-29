@@ -262,7 +262,7 @@ public class MessageServiceTests
 		// Arrange.
 		_channelMock!.SendMessageAsync(Arg.Any<IDiscordEmbed>())
 			   .Returns<Task<IDiscordMessage>>(_ => throw new Exception("fail"));
-		_channelMock.Name.Returns("bot-test");
+		_channelMock.Name.Returns("bot-notifications");
 
 		// Act.
 		await _service!.SayTooManyCharacters(_channelMock!);
@@ -271,7 +271,7 @@ public class MessageServiceTests
 		_loggerMock!.Received(1).Log(
 			LogLevel.Error,
 			Arg.Any<EventId>(),
-			Arg.Is<object>(v => v!.ToString()! == "Could not send the embedded message Onvoldoende rechten to channel bot-test."),
+			Arg.Is<object>(v => v!.ToString()! == "Could not send the embedded message Onvoldoende rechten to channel bot-notifications."),
 			Arg.Any<Exception>(),
 			Arg.Any<Func<object, Exception?, string>>()
 		);

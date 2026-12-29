@@ -18,7 +18,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>
-/// Posts queued alerts in the alert channel (by default Bot Test), limited by <see cref="AlertThrottle"/>.
+/// Posts queued alerts in the alert channel (by default Bot Notifications), limited by <see cref="AlertThrottle"/>.
 /// Alerts wait in the queue until the bot is connected to the server. Alerts raised while the connection is lost, or that
 /// could not be posted because Discord could not be reached, are kept and posted as one summary once the connection is back.
 /// </summary>
@@ -241,7 +241,7 @@ internal sealed class DiscordAlertService(AlertQueue queue,
 
 	private async Task<PostResult> PostAsync(IDiscordEmbed embed)
 	{
-		ulong channelId = _alertsOptions.CurrentValue.ChannelId != 0 ? _alertsOptions.CurrentValue.ChannelId : _botOptions.ChannelIds.BotTest;
+		ulong channelId = _alertsOptions.CurrentValue.ChannelId != 0 ? _alertsOptions.CurrentValue.ChannelId : _botOptions.ChannelIds.BotNotifications;
 		AlertQueue.IsSending = true;
 
 		try

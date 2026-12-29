@@ -23,11 +23,11 @@ A Discord bot for the NLBE World of Tanks Blitz community server. It runs as a W
 ## Features
 
 - **Member management:** welcomes new members, links their Discord account to their in-game player, gives them the member role after they accept the rules, and checks every day that nicknames still match their World of Tanks Blitz player.
-- **Catching up after downtime:** on startup and after a reconnect, the bot registers members who joined while it was offline and resumes interrupted registrations without asking again, lists members who waited too long in the Bot Test channel, accepts the rules for members who reacted meanwhile, handles the tank the weekly event winner chose meanwhile, and reads the replays it missed (see [Catching up after downtime](docs/user-management.md#catching-up-after-downtime)).
+- **Catching up after downtime:** on startup and after a reconnect, the bot registers members who joined while it was offline and resumes interrupted registrations without asking again, lists members who waited too long in the Bot Notifications channel, accepts the rules for members who reacted meanwhile, handles the tank the weekly event winner chose meanwhile, and reads the replays it missed (see [Catching up after downtime](docs/user-management.md#catching-up-after-downtime)).
 - **Replays and Hall of Fame:** posts the results of uploaded `.wotbreplay` files and WotInspector links and keeps the Hall of Fame per tier up to date (see [Replays and the Hall of Fame](docs/replays-and-hall-of-fame.md)).
 - **Player and clan info:** `nlbe user`, `nlbe userlist`, `nlbe playerinfo`, `nlbe clan`, `nlbe clanmembers` (see the [command reference](docs/commands.md)).
 - **Other commands:** `nlbe map`, `nlbe bonuscode`. Run `nlbe help` in Discord, or see the [command reference](docs/commands.md), for the full list.
-- **Moderation:** `nlbe ignore` stops the bot's commands or events, and the Bot Test channel shows its errors (see the [moderator guide](docs/moderation.md)).
+- **Moderation:** `nlbe ignore` stops the bot's commands or events, and the Bot Notifications channel shows its errors (see the [moderator guide](docs/moderation.md)).
 - **Optional features**, off by default: polls, reaction tools, tournaments and the weekly event (see [Feature switches](#feature-switches), the [weekly event](docs/weekly-event.md) and [tournaments and polls](docs/tournaments-and-polls.md) guides).
 
 Commands have English names; the former Dutch names still work as aliases. The bot answers in Dutch.
@@ -75,7 +75,7 @@ A small updater on the server (`tools/deploy/Deploy-NlbeBot.ps1`) installs a new
 3. checks that the archive is complete and that the .NET runtime in `NLBE-Bot.runtimeconfig.json` is installed, before anything is stopped;
 4. stops the service, backs up the program folder (not `logs\`; the last 5 backups are kept), replaces the program files and removes the files that are not in the package. It never touches `botstate.json` (and its `.bak` and `.tmp`), `deploy-status.json`, `blitzkit-tanks.pb`, `hof-backups\` or `logs\`;
 5. starts the service and waits for `Client (v<version>) is ready to process events` in the bot's log. When that does not appear within `-ReadyTimeoutSeconds` (default 180), it restores the backup and starts the previous version again;
-6. writes the outcome (`updated`, `rolled-back` or `refused`, with a reason code) and a fingerprint of the deployment scripts that ran to `deploy-status.json` in the program folder. The bot reports the outcome in the Bot Test channel, and warns there when the scripts are older than those of the new version.
+6. writes the outcome (`updated`, `rolled-back` or `refused`, with a reason code) and a fingerprint of the deployment scripts that ran to `deploy-status.json` in the program folder. The bot reports the outcome in the Bot Notifications channel, and warns there when the scripts are older than those of the new version.
 
 It logs every step to `logs\nlbe-deploy-yyyyMMdd.log` in the format of the bot's own log files (kept 30 days), and the [daily log review](#logs-and-monitoring) reads it too. Its state (the versions that failed, so a broken release is not retried every 5 minutes) is in its own folder, not in the program folder. A newer release, or a run with `-Version`, clears it. Exit codes: 0 done or nothing to do, 1 error, 2 GitHub could not be reached (retried), 3 release refused, 4 rolled back, 5 rollback failed (act by hand), 9 another run is busy.
 
@@ -131,9 +131,9 @@ Steps to do by hand, because they are risky to automate:
 	-ServiceName <ServiceName> -StateFolder <StateFolder> -Version 3.8.31
 ```
 
-Releases from before attestations existed cannot be verified and are refused; add `-AllowUnattested` (only with `-Version`, logged as a warning) when you trust that version. The backups in `<BackupFolder>` (`NLBE-Bot-v<version>-<time>`) hold the whole program folder except `logs\`. A release that is refused or rolled back is reported in Bot Test and stays in the updater's list of failed versions until a newer release appears.
+Releases from before attestations existed cannot be verified and are refused; add `-AllowUnattested` (only with `-Version`, logged as a warning) when you trust that version. The backups in `<BackupFolder>` (`NLBE-Bot-v<version>-<time>`) hold the whole program folder except `logs\`. A release that is refused or rolled back is reported in Bot Notifications and stays in the updater's list of failed versions until a newer release appears.
 
-**Updating the deployment scripts:** the updater never replaces its own code. The release package has the scripts of that version in `tools\deploy\`, but only so that the bot can compare them with the ones the updater ran: after an update with other scripts, it posts a warning in Bot Test. **Never run the scripts from the bot's program folder** (`<InstallFolder>\tools\deploy`): the updater's account can write there, so anything that changes them would run with your administrator rights. Only run them from the folder that `Update-NlbeDeployScripts.ps1` maintains.
+**Updating the deployment scripts:** the updater never replaces its own code. The release package has the scripts of that version in `tools\deploy\`, but only so that the bot can compare them with the ones the updater ran: after an update with other scripts, it posts a warning in Bot Notifications. **Never run the scripts from the bot's program folder** (`<InstallFolder>\tools\deploy`): the updater's account can write there, so anything that changes them would run with your administrator rights. Only run them from the folder that `Update-NlbeDeployScripts.ps1` maintains.
 
 The warning has limits. It comes after the first deployment with old scripts, not before it. It does not notice a change in only `Install-NlbeDeployTask.ps1` or `Update-NlbeDeployScripts.ps1`, because the updater does not run those; the release notes have to name such a change. It cannot tell older scripts from newer ones, only that they differ. And it shows that a copy is old, not that someone changed the scripts on purpose. An updater from before the fingerprint existed always counts as outdated.
 
@@ -257,12 +257,12 @@ A disabled feature ignores its Discord events, and its commands disappear from `
 
 - **Log files:** `logs\nlbe-bot-yyyyMMdd.log` in the application folder, kept for 30 days. Every entry starts with a timestamp; its further lines (such as a stack trace) are indented.
 - **Windows Event Log:** warnings and errors. When the Event Log is not available (for example while Windows shuts down), its entries are dropped and the log file notes it once; the other logs are not affected.
-- **Discord alerts:** errors are posted in the Bot Test channel. Configure this under `NLBEBot:Alerts` (`Enabled`, `MinimumLevel`, `ChannelId`, `MaxAlertsPerMinute`, `DuplicateWindowInMinutes`, `OutageThresholdInSeconds`). Alerts raised while the connection to Discord is lost are kept (up to 50) and posted after the reconnect as one summary with the duration of the connection loss. A connection loss without alerts is only reported when it lasted at least `OutageThresholdInSeconds` (default 60).
+- **Discord alerts:** errors are posted in the Bot Notifications channel. Configure this under `NLBEBot:Alerts` (`Enabled`, `MinimumLevel`, `ChannelId`, `MaxAlertsPerMinute`, `DuplicateWindowInMinutes`, `OutageThresholdInSeconds`). Alerts raised while the connection to Discord is lost are kept (up to 50) and posted after the reconnect as one summary with the duration of the connection loss. A connection loss without alerts is only reported when it lasted at least `OutageThresholdInSeconds` (default 60).
 - **Daily log review:** [tools/log-review/Review-NlbeLogs.ps1](tools/log-review/Review-NlbeLogs.ps1) summarises the warnings and errors of the bot's logs and of the updater's `nlbe-deploy-*.log` files since its last run. Claude then proposes an issue for each new bug, which the script creates with the label `from-logs`. It runs from a scheduled task on a machine that can read the log folder; the folders are parameters (see the script for how to install it).
 
 Log levels are set under `Logging:LogLevel` and are picked up without a restart. Production logs at `Debug` (set in `appsettings.Production.json`, which is part of the package): heartbeats, job checks and API calls are in the log files; the Event Log and the Discord alerts keep their own levels. For example, `"NLBE_Bot.Services.HallOfFameService": "Debug"` shows details for the Hall of Fame only.
 
-To stop the bot's reactions to Discord events without stopping the service, use `nlbe ignore events` in Discord (see the [moderator guide](docs/moderation.md#stopping-the-bot-nlbe-ignore)). The [moderator guide](docs/moderation.md#common-alerts-and-warnings) also explains the alerts in Bot Test.
+To stop the bot's reactions to Discord events without stopping the service, use `nlbe ignore events` in Discord (see the [moderator guide](docs/moderation.md#stopping-the-bot-nlbe-ignore)). The [moderator guide](docs/moderation.md#common-alerts-and-warnings) also explains the alerts in Bot Notifications.
 
 ## Documentation
 
@@ -273,7 +273,7 @@ To stop the bot's reactions to Discord events without stopping the service, use 
 | [Weekly event](docs/weekly-event.md) | The weekly event: scores, the winner and the choice of the next tank. |
 | [Replays and the Hall of Fame](docs/replays-and-hall-of-fame.md) | What happens to a posted replay, why one is refused and the Hall of Fame commands. |
 | [Tournaments and polls](docs/tournaments-and-polls.md) | Tournament sign-ups, the deputy poll and the reaction tools. |
-| [Moderator guide](docs/moderation.md) | `nlbe ignore`, the alerts in Bot Test and the daily log review. |
+| [Moderator guide](docs/moderation.md) | `nlbe ignore`, the alerts in Bot Notifications and the daily log review. |
 | [Discord application setup guide](docs/discord-application-setup-guide.md) | Creating the Discord application, its permissions and replacing the bot application. |
 | [Architecture](docs/architecture.md) | The design of the bot in diagrams. |
 

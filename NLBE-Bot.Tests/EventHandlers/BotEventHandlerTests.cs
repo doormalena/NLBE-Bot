@@ -40,7 +40,7 @@ public class BotEventHandlerTests
 		{
 			ChannelIds = new()
 			{
-				BotTest = 1234
+				BotNotifications = 1234
 			},
 			ServerId = 1000000
 		});

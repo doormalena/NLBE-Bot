@@ -157,7 +157,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 											  IDiscordUser author, IDiscordChannel masteryChannel,
 											  IDiscordChannel replayChannel)
 	{
-		// Replays are only read in the replay channels; testing replays is done in a dev/test environment, not in Bot Test.
+		// Replays are only read in the replay channels; testing replays is done in a dev/test environment, not in Bot Notifications.
 		List<ulong> allowedChannelIds = [masteryChannel.Id, replayChannel.Id];
 
 		if (!allowedChannelIds.Contains(channel.Id))
@@ -288,7 +288,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				return;
 			}
 
-			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
+			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentLog), _logger, "Tournament log channel", out IDiscordChannel tournamentLogChannel))
 			{
 				return;
 			}
@@ -296,7 +296,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 			// A tournament sign-up message was deleted: remove the log entries of its sign-ups (matched on the timestamp).
 			DateTime timeStamp = message.Timestamp.LocalDateTime;
 			// Discord returns at most 100 messages per request; log entries older than that are left alone.
-			IReadOnlyList<IDiscordMessage> messages = await logChannel.GetMessagesAsync(100);
+			IReadOnlyList<IDiscordMessage> messages = await tournamentLogChannel.GetMessagesAsync(100);
 			int deleted = 0;
 
 			foreach (IDiscordMessage messageTmp in messages)
@@ -714,7 +714,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 			}
 
 			if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentSignUp), _logger, "Tournament Sign Up channel", out IDiscordChannel tournamentSignUpChannel) ||
-				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.Log), _logger, "Log channel", out IDiscordChannel logChannel))
+				Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.TournamentLog), _logger, "Tournament log channel", out IDiscordChannel tournamentLogChannel))
 			{
 				return;
 			}
@@ -729,11 +729,11 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 				return;
 			}
 
-			await RemoveTournamentSignUpLogEntriesAsync(message, guild, user, emoji, logChannel);
+			await RemoveTournamentSignUpLogEntriesAsync(message, guild, user, emoji, tournamentLogChannel);
 		}, channelId: channel.Id, userId: user.Id, username: user.Username, messageId: message.Id);
 	}
 
-	private async Task RemoveTournamentSignUpLogEntriesAsync(IDiscordMessage message, IDiscordGuild guild, IDiscordUser user, IDiscordEmoji emoji, IDiscordChannel logChannel)
+	private async Task RemoveTournamentSignUpLogEntriesAsync(IDiscordMessage message, IDiscordGuild guild, IDiscordUser user, IDiscordEmoji emoji, IDiscordChannel tournamentLogChannel)
 	{
 		//check if reaction has to be added by bot (from 0 reactions to 1 reaction)
 		IReadOnlyList<IDiscordUser> users = await message.GetReactionsAsync(emoji);
@@ -744,7 +744,7 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}
 
 		//remove in log
-		IReadOnlyList<IDiscordMessage> logMessages = await logChannel.GetMessagesAsync(100);
+		IReadOnlyList<IDiscordMessage> logMessages = await tournamentLogChannel.GetMessagesAsync(100);
 		Dictionary<DateTime, List<IDiscordMessage>> sortedMessages = _discordMessageUtils.SortMessages(logMessages);
 
 		foreach (KeyValuePair<DateTime, List<IDiscordMessage>> messageList in sortedMessages.Where(pair => message.CreationTimestamp.LocalDateTime.CompareDateTime(pair.Key)))
@@ -871,14 +871,14 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 		_logger.LogError("The weekly event with the tank {TankName}, chosen by winner {Username}, could not be posted; a moderator has to start it.", chosenTank, author.Username);
 		await channel.SendMessageAsync("Oeps, het is me niet gelukt om het event met de **" + chosenTank + "** te plaatsen. Geen zorgen, een moderator zet het voor je klaar!");
-		IDiscordChannel? botTestChannel = guild.GetChannel(_options.ChannelIds.BotTest);
+		IDiscordChannel? botNotificationsChannel = guild.GetChannel(_options.ChannelIds.BotNotifications);
 
-		if (botTestChannel != null)
+		if (botNotificationsChannel != null)
 		{
 			string chooser = string.IsNullOrEmpty(playerName)
 				? InGameName.Format(await guild.GetMemberAsync(author.Id), author.Id)
 				: InGameName.Format(clanTag, playerName);
-			await botTestChannel.SendMessageAsync(WeeklyEventService.CreateReport("Wekelijks event niet geplaatst: " + chosenTank,
+			await botNotificationsChannel.SendMessageAsync(WeeklyEventService.CreateReport("Wekelijks event niet geplaatst: " + chosenTank,
 				"Ik kon het wekelijkse event met de **" + chosenTank + "**, gekozen door **" + chooser + "**, niet plaatsen. Start het met `" + Constants.Prefix + "weekly " + chosenTank + "`.",
 				warning: true));
 		}

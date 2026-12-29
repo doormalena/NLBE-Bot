@@ -886,7 +886,7 @@ public class GuildMemberEventHandlerTests
 	private const ulong NlbeRoleId = 7001;
 	private const ulong Nlbe2RoleId = 7002;
 	private const ulong MembersRoleId = 7003;
-	private const ulong BotTestChannelId = 7004;
+	private const ulong BotNotificationsChannelId = 7004;
 	private static readonly string[] ClanTagReportColumns = ["Lid", "Oude bijnaam", "Nieuwe bijnaam"];
 
 	[TestMethod]
@@ -896,7 +896,7 @@ public class GuildMemberEventHandlerTests
 	public async Task HandleMemberUpdated_SetsTheRealClanTagAndExplainsIt_WhenAnNlbeTagIsRemoved(string nickname, string removedTag)
 	{
 		// Arrange.
-		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel botTestChannel) = ArrangeClanTagMember(nickname);
+		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel botNotificationsChannel) = ArrangeClanTagMember(nickname);
 		_userServiceMock!.GetExpectedNicknameAsync("Test_Player").Returns("[_TAG_] Test_Player");
 
 		// Act.
@@ -912,7 +912,7 @@ public class GuildMemberEventHandlerTests
 			"Je bijnaam is nu **\\[\\_TAG\\_\\] Test\\_Player**.\n\n" +
 			$"Hoor je bij **[{removedTag}]**? Vraag dan een moderator om je in het spel aan de clan toe te voegen en je de clanrol op Discord te geven. Daarna zet de bot de tag er vanzelf bij. Zo niet, dan hoef je niets te doen.\n" +
 			"Voor meer informatie, zie het #regels kanaal.");
-		EmbedOptions report = GetClanTagReport(botTestChannel);
+		EmbedOptions report = GetClanTagReport(botNotificationsChannel);
 		Assert.AreEqual("Clantag verwijderd (1)", report.Title);
 		Assert.AreEqual(MessageSeverity.Information, report.Severity);
 		Assert.AreEqual($"Dit lid had de clantag [{removedTag}] in de bijnaam, maar niet de bijbehorende clanrol. De bot heeft de tag verwijderd: volgens de regels toont een bijnaam de clan waar iemand in zit. " +
@@ -926,7 +926,7 @@ public class GuildMemberEventHandlerTests
 	public async Task HandleMemberUpdated_LeavesTheTagEmpty_WhenThePlayerIsInTheNlbeClanWithoutTheRole()
 	{
 		// Arrange.
-		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel botTestChannel) = ArrangeClanTagMember("[NLBE] TestPlayer");
+		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel botNotificationsChannel) = ArrangeClanTagMember("[NLBE] TestPlayer");
 		_userServiceMock!.GetExpectedNicknameAsync("TestPlayer").Returns("[NLBE] TestPlayer");
 
 		// Act.
@@ -935,7 +935,7 @@ public class GuildMemberEventHandlerTests
 		// Assert.
 		await _userServiceMock.Received(1).ChangeMemberNickname(member, "[] TestPlayer");
 		await member.Received(1).SendMessageAsync(Arg.Is<string>(text => text!.StartsWith("Hallo TestPlayer,") && text.Contains("Je bijnaam is nu **\\[\\] TestPlayer**.")));
-		Assert.AreEqual(MemberReport.Text("[] TestPlayer"), GetClanTagReport(botTestChannel).Fields[2].Value);
+		Assert.AreEqual(MemberReport.Text("[] TestPlayer"), GetClanTagReport(botNotificationsChannel).Fields[2].Value);
 	}
 
 	[TestMethod]
@@ -944,7 +944,7 @@ public class GuildMemberEventHandlerTests
 	public async Task HandleMemberUpdated_LeavesTheTagEmptyAndLogsWhy_WhenTheRealClanTagIsUnknown(bool lookupFails)
 	{
 		// Arrange.
-		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel botTestChannel) = ArrangeClanTagMember("[NLBE] TestPlayer");
+		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel botNotificationsChannel) = ArrangeClanTagMember("[NLBE] TestPlayer");
 		InvalidOperationException exception = new("API error");
 		_userServiceMock!.GetExpectedNicknameAsync("TestPlayer").Returns<string?>(_ => lookupFails ? throw exception : null);
 
@@ -954,7 +954,7 @@ public class GuildMemberEventHandlerTests
 		// Assert.
 		await _userServiceMock.Received(1).ChangeMemberNickname(member, "[] TestPlayer");
 		await member.ReceivedWithAnyArgs(1).SendMessageAsync(default!);
-		Assert.AreEqual(MemberReport.Text("[] TestPlayer"), GetClanTagReport(botTestChannel).Fields[2].Value);
+		Assert.AreEqual(MemberReport.Text("[] TestPlayer"), GetClanTagReport(botNotificationsChannel).Fields[2].Value);
 		_loggerMock!.Received(1).Log(
 			lookupFails ? LogLevel.Warning : LogLevel.Information,
 			Arg.Any<EventId>(),
@@ -967,7 +967,7 @@ public class GuildMemberEventHandlerTests
 	public async Task HandleMemberUpdated_LeavesTheTagEmptyWithoutALookup_WhenThereIsNoPlayerName()
 	{
 		// Arrange.
-		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel botTestChannel) = ArrangeClanTagMember("[NLBE]");
+		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel botNotificationsChannel) = ArrangeClanTagMember("[NLBE]");
 
 		// Act.
 		await _handler!.HandleMemberUpdated(guild, member, "[NLBE]");
@@ -975,14 +975,14 @@ public class GuildMemberEventHandlerTests
 		// Assert.
 		await _userServiceMock!.DidNotReceiveWithAnyArgs().GetExpectedNicknameAsync(default!);
 		await _userServiceMock!.Received(1).ChangeMemberNickname(member, "[]");
-		Assert.AreEqual(MemberReport.Text("[]"), GetClanTagReport(botTestChannel).Fields[2].Value);
+		Assert.AreEqual(MemberReport.Text("[]"), GetClanTagReport(botNotificationsChannel).Fields[2].Value);
 	}
 
 	[TestMethod]
 	public async Task HandleMemberUpdated_ReportsAWarning_WhenThePrivateMessageCannotBeSent()
 	{
 		// Arrange.
-		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel botTestChannel) = ArrangeClanTagMember("[NLBE] TestPlayer");
+		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel botNotificationsChannel) = ArrangeClanTagMember("[NLBE] TestPlayer");
 		InvalidOperationException exception = new("Blocked");
 		member.SendMessageAsync(Arg.Any<string>()).Returns<IDiscordMessage>(_ => throw exception);
 
@@ -990,7 +990,7 @@ public class GuildMemberEventHandlerTests
 		await _handler!.HandleMemberUpdated(guild, member, "[NLBE] TestPlayer");
 
 		// Assert.
-		EmbedOptions report = GetClanTagReport(botTestChannel);
+		EmbedOptions report = GetClanTagReport(botNotificationsChannel);
 		Assert.AreEqual(MessageSeverity.Warning, report.Severity);
 		Assert.AreEqual("Dit lid had de clantag [NLBE] in de bijnaam, maar niet de bijbehorende clanrol. De bot heeft de tag verwijderd: volgens de regels toont een bijnaam de clan waar iemand in zit. " +
 			"Het privébericht met uitleg kon niet verstuurd worden; leg het zelf uit. Hoort het lid wel bij de clan? Voeg de speler dan in het spel toe aan de clan en geef de clanrol op Discord.", report.Description);
@@ -1061,7 +1061,7 @@ public class GuildMemberEventHandlerTests
 	public async Task HandleMemberUpdated_DoesNothingMore_WhenDiscordReportsTheBotsOwnChange()
 	{
 		// Arrange.
-		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel botTestChannel) = ArrangeClanTagMember("[NLBE] TestPlayer");
+		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel botNotificationsChannel) = ArrangeClanTagMember("[NLBE] TestPlayer");
 		_userServiceMock!.GetExpectedNicknameAsync("TestPlayer").Returns("[TAG] TestPlayer");
 		await _handler!.HandleMemberUpdated(guild, member, "[NLBE] TestPlayer");
 
@@ -1071,14 +1071,14 @@ public class GuildMemberEventHandlerTests
 		// Assert.
 		await _userServiceMock.ReceivedWithAnyArgs(1).ChangeMemberNickname(default!, default!);
 		await member.ReceivedWithAnyArgs(1).SendMessageAsync(default!);
-		_ = GetClanTagReport(botTestChannel); // Exactly one.
+		_ = GetClanTagReport(botNotificationsChannel); // Exactly one.
 	}
 
 	[TestMethod]
 	public async Task HandleMemberUpdated_ExplainsOnce_WhenASecondUpdateArrivesDuringTheRemoval()
 	{
 		// Arrange.
-		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel botTestChannel) = ArrangeClanTagMember("[NLBE] TestPlayer");
+		(IDiscordGuild guild, IDiscordMember member, IDiscordChannel botNotificationsChannel) = ArrangeClanTagMember("[NLBE] TestPlayer");
 		TaskCompletionSource<string?> lookup = new();
 		_userServiceMock!.GetExpectedNicknameAsync("TestPlayer").Returns(lookup.Task);
 		Task first = _handler!.HandleMemberUpdated(guild, member, "[NLBE] TestPlayer");
@@ -1091,16 +1091,16 @@ public class GuildMemberEventHandlerTests
 		// Assert.
 		await _userServiceMock.ReceivedWithAnyArgs(1).ChangeMemberNickname(default!, default!);
 		await member.ReceivedWithAnyArgs(1).SendMessageAsync(default!);
-		_ = GetClanTagReport(botTestChannel); // Exactly one.
+		_ = GetClanTagReport(botNotificationsChannel); // Exactly one.
 	}
 
 	/// <summary>
 	/// A member with the Members role and the given clan roles. The clan role rule is the real one, and a changed nickname shows in
 	/// the display name, as on Discord.
 	/// </summary>
-	private (IDiscordGuild Guild, IDiscordMember Member, IDiscordChannel BotTestChannel) ArrangeClanTagMember(string nickname, params ulong[] clanRoleIds)
+	private (IDiscordGuild Guild, IDiscordMember Member, IDiscordChannel BotNotificationsChannel) ArrangeClanTagMember(string nickname, params ulong[] clanRoleIds)
 	{
-		_options!.Value.ChannelIds.BotTest = BotTestChannelId;
+		_options!.Value.ChannelIds.BotNotifications = BotNotificationsChannelId;
 		_options.Value.RoleIds.Nlbe = NlbeRoleId;
 		_options.Value.RoleIds.Nlbe2 = Nlbe2RoleId;
 		UserService userService = new(Substitute.For<ILogger<UserService>>(), _messageServiceMock!, _accountsRepository!, _clansRepository!, _options, _timeProvider!);
@@ -1125,18 +1125,18 @@ public class GuildMemberEventHandlerTests
 			return true;
 		});
 
-		IDiscordChannel botTestChannel = Substitute.For<IDiscordChannel>();
+		IDiscordChannel botNotificationsChannel = Substitute.For<IDiscordChannel>();
 		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
 		guild.Id.Returns(_options.Value.ServerId);
-		guild.GetChannel(BotTestChannelId).Returns(botTestChannel);
+		guild.GetChannel(BotNotificationsChannelId).Returns(botNotificationsChannel);
 		_handler!.Register(_discordClientMock!, Substitute.For<IBotState>());
-		return (guild, member, botTestChannel);
+		return (guild, member, botNotificationsChannel);
 	}
 
-	private EmbedOptions GetClanTagReport(IDiscordChannel botTestChannel)
+	private EmbedOptions GetClanTagReport(IDiscordChannel botNotificationsChannel)
 	{
 		object?[] arguments = _messageServiceMock!.ReceivedCalls().Single(call => call.GetMethodInfo().Name == nameof(IMessageService.CreateEmbed)).GetArguments();
-		Assert.AreSame(botTestChannel, arguments[0]);
+		Assert.AreSame(botNotificationsChannel, arguments[0]);
 		return (EmbedOptions) arguments[1]!;
 	}
 
@@ -1409,7 +1409,7 @@ public class GuildMemberEventHandlerTests
 	{
 		// Arrange.
 		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember joinedWhileOffline, IDiscordUser user, _) = ArrangeRegistration();
-		IDiscordChannel botTestChannel = ArrangeBotTestChannel(guild);
+		IDiscordChannel botNotificationsChannel = ArrangeBotNotificationsChannel(guild);
 		joinedWhileOffline.Roles.Returns([]);
 		joinedWhileOffline.JoinedAt.Returns(Now.AddHours(-1));
 
@@ -1446,7 +1446,7 @@ public class GuildMemberEventHandlerTests
 		await interrupted.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
 		await welcomeChannel.DidNotReceive().SendMessageAsync(Arg.Any<string>(), EmbedArg.Contains(MessageSeverity.Warning, "Door een storing"));
 
-		await _messageServiceMock.Received(1).CreateEmbed(botTestChannel, Arg.Is<EmbedOptions>(embed => embed.Title == "Registratie niet afgerond (1)" &&
+		await _messageServiceMock.Received(1).CreateEmbed(botNotificationsChannel, Arg.Is<EmbedOptions>(embed => embed.Title == "Registratie niet afgerond (1)" &&
 			embed.Description.Contains("overweeg ze van de server te verwijderen") &&
 			embed.Severity == MessageSeverity.Warning &&
 			embed.Fields.Select(field => field.Value).SequenceEqual(new[] { "<@1004>", "20-01-2023", "1423" })), null);
@@ -1516,7 +1516,7 @@ public class GuildMemberEventHandlerTests
 	{
 		// Arrange.
 		(IDiscordGuild guild, IDiscordChannel welcomeChannel, IDiscordMember member, IDiscordUser user, _) = ArrangeRegistration();
-		IDiscordChannel botTestChannel = ArrangeBotTestChannel(guild);
+		IDiscordChannel botNotificationsChannel = ArrangeBotNotificationsChannel(guild);
 		member.DisplayName.Returns("New Member");
 		member.JoinedAt.Returns(Now);
 		user.Id.Returns(1000UL);
@@ -1530,7 +1530,7 @@ public class GuildMemberEventHandlerTests
 		// Assert.
 		_botStateMock!.Received(1).SetWaitingForModerator(member.Id, true);
 		_botStateMock!.Received(1).SetRegistrationStarted(member.Id, null);
-		await botTestChannel.Received(1).SendMessageAsync("<@&444444444>", EmbedArg.Contains(MessageSeverity.Warning, "**New Member** (lid sinds 14-12-2026)", "Verwijder dit lid handmatig"));
+		await botNotificationsChannel.Received(1).SendMessageAsync("<@&444444444>", EmbedArg.Contains(MessageSeverity.Warning, "**New Member** (lid sinds 14-12-2026)", "Verwijder dit lid handmatig"));
 	}
 
 	[TestMethod]
@@ -1551,11 +1551,11 @@ public class GuildMemberEventHandlerTests
 		_botStateMock.Received(1).SetRegistrationStarted(1002UL, null);
 	}
 
-	private IDiscordChannel ArrangeBotTestChannel(IDiscordGuild guild)
+	private IDiscordChannel ArrangeBotNotificationsChannel(IDiscordGuild guild)
 	{
-		IDiscordChannel botTestChannel = Substitute.For<IDiscordChannel>();
-		guild.GetChannel(_options!.Value.ChannelIds.BotTest).Returns(botTestChannel);
-		return botTestChannel;
+		IDiscordChannel botNotificationsChannel = Substitute.For<IDiscordChannel>();
+		guild.GetChannel(_options!.Value.ChannelIds.BotNotifications).Returns(botNotificationsChannel);
+		return botNotificationsChannel;
 	}
 
 	[TestMethod]

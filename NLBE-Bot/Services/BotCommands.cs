@@ -445,7 +445,7 @@ internal class BotCommands(IDiscordClient discordClient,
 		await RunCommandAsync(ctx, async caller =>
 		{
 			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.Deputies), _logger, "Deputies channel", out IDiscordChannel deputiesChannel) ||
-				Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.BotTest), _logger, "Bot Test channel", out IDiscordChannel botTestChannel) ||
+				Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.BotNotifications), _logger, "Bot Notifications channel", out IDiscordChannel botNotificationsChannel) ||
 				Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.DeputiesPolls), _logger, "Deputies Polls channel", out IDiscordChannel deputiesPollsChannel))
 			{
 				return;
@@ -454,7 +454,7 @@ internal class BotCommands(IDiscordClient discordClient,
 			// 3 reacties voorzien, :thumbsup: :thinking: :thumbsdown:
 			await _messageService.ConfirmCommandExecuting(ctx.Message);
 
-			if (ctx.Channel.Id.Equals(deputiesChannel.Id) || ctx.Channel.Id.Equals(botTestChannel.Id))
+			if (ctx.Channel.Id.Equals(deputiesChannel.Id) || ctx.Channel.Id.Equals(botNotificationsChannel.Id))
 			{
 				await StartDeputyPoll(ctx, caller, deputiesPollsChannel, tag, subject, speler_naam, string.Join(' ', optioneel_clan_naam_indien_nieuwe_kandidaat));
 			}
@@ -852,12 +852,12 @@ internal class BotCommands(IDiscordClient discordClient,
 	{
 		await RunCommandAsync(ctx, async caller =>
 		{
-			IDiscordChannel? logChannel = ctx.Guild.GetChannel(_options.ChannelIds.Log);
+			IDiscordChannel? tournamentLogChannel = ctx.Guild.GetChannel(_options.ChannelIds.TournamentLog);
 
-			if (logChannel == null)
+			if (tournamentLogChannel == null)
 			{
-				_logger.LogWarning("Reaction not removed: the log channel ({ChannelId}) was not found.", _options.ChannelIds.Log);
-				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Het logkanaal kon niet gevonden worden, dus de reactie is niet verwijderd.**", MessageSeverity.Warning);
+				_logger.LogWarning("Reaction not removed: the tournament log channel ({ChannelId}) was not found.", _options.ChannelIds.TournamentLog);
+				await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**Het toernooi-logkanaal kon niet gevonden worden, dus de reactie is niet verwijderd.**", MessageSeverity.Warning);
 				return;
 			}
 
@@ -870,7 +870,7 @@ internal class BotCommands(IDiscordClient discordClient,
 
 				if (channel != null)
 				{
-					await RemoveReactionFromMessage(ctx, caller, logChannel, channel, emoji, hoeveelste - 1);
+					await RemoveReactionFromMessage(ctx, caller, tournamentLogChannel, channel, emoji, hoeveelste - 1);
 				}
 				else
 				{
@@ -892,7 +892,7 @@ internal class BotCommands(IDiscordClient discordClient,
 	/// Removes all reactions with the emoji from a message (<paramref name="index"/> is 0 for the most recent one). In the tournament
 	/// sign-up channel the matching entries of the log are removed as well, to keep the teams command up-to-date.
 	/// </summary>
-	private async Task RemoveReactionFromMessage(IDiscordCommandContext ctx, IDiscordMember caller, IDiscordChannel logChannel, IDiscordChannel channel, string emoji, int index)
+	private async Task RemoveReactionFromMessage(IDiscordCommandContext ctx, IDiscordMember caller, IDiscordChannel tournamentLogChannel, IDiscordChannel channel, string emoji, int index)
 	{
 		IReadOnlyList<IDiscordMessage> messages = await channel.GetMessagesAsync(index + 1);
 		IReadOnlyList<IDiscordUser> userReactionsFromTheEmoji = [];
@@ -920,11 +920,11 @@ internal class BotCommands(IDiscordClient discordClient,
 
 		if (channel.Id == _options.ChannelIds.TournamentSignUp)
 		{
-			await UpdateTournamentLog(ctx, caller, logChannel, channel, theEmoji, userReactionsFromTheEmoji, index);
+			await UpdateTournamentLog(ctx, caller, tournamentLogChannel, channel, theEmoji, userReactionsFromTheEmoji, index);
 		}
 	}
 
-	private async Task UpdateTournamentLog(IDiscordCommandContext ctx, IDiscordMember caller, IDiscordChannel logChannel, IDiscordChannel channel, IDiscordEmoji theEmoji, IReadOnlyList<IDiscordUser> removedReactions, int index)
+	private async Task UpdateTournamentLog(IDiscordCommandContext ctx, IDiscordMember caller, IDiscordChannel tournamentLogChannel, IDiscordChannel channel, IDiscordEmoji theEmoji, IReadOnlyList<IDiscordUser> removedReactions, int index)
 	{
 		IReadOnlyList<IDiscordMessage> messages = [];
 
@@ -951,16 +951,16 @@ internal class BotCommands(IDiscordClient discordClient,
 		}
 		else if (theMessage.Author.Id.Equals(_options.BotUserId))
 		{
-			await RemoveTournamentLogEntries(ctx, caller, logChannel, theMessage, theEmoji, removedReactions);
+			await RemoveTournamentLogEntries(ctx, caller, tournamentLogChannel, theMessage, theEmoji, removedReactions);
 		}
 	}
 
 	/// <summary>
 	/// Removes the log entries of the teams that were signed up with the removed reactions, from the log of the day of the message.
 	/// </summary>
-	private async Task RemoveTournamentLogEntries(IDiscordCommandContext ctx, IDiscordMember caller, IDiscordChannel logChannel, IDiscordMessage theMessage, IDiscordEmoji theEmoji, IReadOnlyList<IDiscordUser> removedReactions)
+	private async Task RemoveTournamentLogEntries(IDiscordCommandContext ctx, IDiscordMember caller, IDiscordChannel tournamentLogChannel, IDiscordMessage theMessage, IDiscordEmoji theEmoji, IReadOnlyList<IDiscordUser> removedReactions)
 	{
-		IReadOnlyList<IDiscordMessage> logMessages = await logChannel.GetMessagesAsync(100);
+		IReadOnlyList<IDiscordMessage> logMessages = await tournamentLogChannel.GetMessagesAsync(100);
 		Dictionary<DateTime, List<IDiscordMessage>> sortedMessages = _discordMessageUtils.SortMessages(logMessages);
 		// The log dates are written in local time, so compare in local time too.
 		string messageDate = theMessage.Timestamp.LocalDateTime.ConvertToDate();

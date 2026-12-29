@@ -28,7 +28,7 @@ A test (`CommandsDocumentationTests`) fails when a command in `BotCommands` has 
 |---|---|
 | :hourglass_flowing_sand: | The command is being executed. Commands that call the Wargaming API or Discord a lot (user list, clan members, Hall of Fame) can take a while. |
 | :white_check_mark: | The command did what was asked (the hourglass is removed). Also when there was nothing to do, when a list is empty, or when you cancelled a question (such as the confirmation of `nlbe resethof`). |
-| :x: | The command did not do what was asked (the hourglass is removed): something was not found (a user, clan, map, tournament, player in the Hall of Fame), the input is invalid (a tier that is not a number, an unknown option), a channel the command needs is not configured or not found (a warning is logged), or a post failed. The bot also answers in the channel with the reason. An unexpected error and wrong or missing arguments (for example `nlbe react` without a channel) end with :x: too, and the error is logged and shown in the Bot Test channel as an alert. |
+| :x: | The command did not do what was asked (the hourglass is removed): something was not found (a user, clan, map, tournament, player in the Hall of Fame), the input is invalid (a tier that is not a number, an unknown option), a channel the command needs is not configured or not found (a warning is logged), or a post failed. The bot also answers in the channel with the reason. An unexpected error and wrong or missing arguments (for example `nlbe react` without a channel) end with :x: too, and the error is logged and shown in the Bot Notifications channel as an alert. |
 | none | The command was not run: it does not exist, commands are ignored (see below), or the member has no permission (see the next paragraph). `nlbe tagteams` deletes your message, so there is nothing to react on. |
 
 ```mermaid
@@ -320,7 +320,7 @@ Mentions everyone who signed up for the most recent tournament. Use it in the ch
 
 ### `nlbe deputypoll`
 
-Starts a poll for the deputies about a clan member, in the deputies polls channel. It must be used in the deputies channel (or the Bot Test channel); elsewhere the bot answers where to use it. The bot searches the player at Wargaming and asks "Is dit de gebruiker dat je zocht? ( ja / nee / stop )":
+Starts a poll for the deputies about a clan member, in the deputies polls channel. It must be used in the deputies channel (or the Bot Notifications channel); elsewhere the bot answers where to use it. The bot searches the player at Wargaming and asks "Is dit de gebruiker dat je zocht? ( ja / nee / stop )":
 
 - `ja` posts the poll;
 - `stop` stops;

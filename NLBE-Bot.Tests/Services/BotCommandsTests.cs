@@ -726,7 +726,7 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("RemoveReaction", DeputyRoleId);
-		SetupChannel(502, (o, id) => o.Log = id);
+		SetupChannel(502, (o, id) => o.TournamentLog = id);
 		IDiscordMessage message = Substitute.For<IDiscordMessage>();
 		message.GetReactionsAsync(Arg.Any<IDiscordEmoji>()).Returns([]);
 		SetupNamedChannel("polls", 900, message);
@@ -748,7 +748,7 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("RemoveReaction", DeputyRoleId);
-		SetupChannel(502, (o, id) => o.Log = id);
+		SetupChannel(502, (o, id) => o.TournamentLog = id);
 		IDiscordMessage message = Substitute.For<IDiscordMessage>();
 		SetupNamedChannel("polls", 900, message);
 
@@ -767,7 +767,7 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("RemoveReaction", DeputyRoleId);
-		SetupChannel(502, (o, id) => o.Log = id);
+		SetupChannel(502, (o, id) => o.TournamentLog = id);
 
 		// Act.
 		await _commands!.HandleRemoveResponse(_ctxMock!, "polls", messageNumber, ":tada:");
@@ -781,7 +781,7 @@ public class BotCommandsTests
 	{
 		// Arrange.
 		SetCommand("RemoveReaction", DeputyRoleId);
-		SetupChannel(502, (o, id) => o.Log = id);
+		SetupChannel(502, (o, id) => o.TournamentLog = id);
 		_options!.Value.ChannelIds.TournamentSignUp = 900;
 		IDiscordMessage message = Substitute.For<IDiscordMessage>();
 		message.GetReactionsAsync(Arg.Any<IDiscordEmoji>()).Returns([]);
@@ -874,11 +874,11 @@ public class BotCommandsTests
 	}
 
 	[TestMethod]
-	public async Task HandleRemoveResponse_SaysLogChannelIsMissing_WhenTheLogChannelIsNotFound()
+	public async Task HandleRemoveResponse_SaysTournamentLogChannelIsMissing_WhenTheTournamentLogChannelIsNotFound()
 	{
 		// Arrange.
 		SetCommand("RemoveReaction", DeputyRoleId);
-		_options!.Value.ChannelIds.Log = 502;
+		_options!.Value.ChannelIds.TournamentLog = 502;
 		_guildMock!.GetChannel(502).Returns((IDiscordChannel?) null);
 		IDiscordMessage message = Substitute.For<IDiscordMessage>();
 		SetupNamedChannel("polls", 900, message);
@@ -888,9 +888,9 @@ public class BotCommandsTests
 
 		// Assert.
 		await message.DidNotReceiveWithAnyArgs().DeleteReactionsEmojiAsync(default!);
-		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Het logkanaal kon niet gevonden worden, dus de reactie is niet verwijderd.**", MessageSeverity.Warning);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Het toernooi-logkanaal kon niet gevonden worden, dus de reactie is niet verwijderd.**", MessageSeverity.Warning);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuting(default!);
-		VerifyLogged(LogLevel.Warning, "Reaction not removed: the log channel (502) was not found.");
+		VerifyLogged(LogLevel.Warning, "Reaction not removed: the tournament log channel (502) was not found.");
 	}
 
 	[TestMethod]
@@ -1350,7 +1350,7 @@ public class BotCommandsTests
 		// Arrange.
 		SetCommand("Deputypoll", DeputyRoleId);
 		SetupChannel(601, (o, id) => o.Deputies = id);
-		SetupChannel(602, (o, id) => o.BotTest = id);
+		SetupChannel(602, (o, id) => o.BotNotifications = id);
 		IDiscordChannel pollsChannel = SetupChannel(603, (o, id) => o.DeputiesPolls = id);
 		_channelMock!.Id.Returns(601UL);
 		_userServiceMock!.SearchPlayer(_channelMock, _memberMock!, Arg.Any<IDiscordUser>(), "TestGuild", "Ghost").Returns(new WotbAccountInfo { AccountId = 1, Nickname = string.Empty });
@@ -3014,7 +3014,7 @@ public class BotCommandsTests
 	{
 		SetCommand("Deputypoll", DeputyRoleId);
 		IDiscordChannel deputies = SetupChannel(601, (o, id) => o.Deputies = id);
-		SetupChannel(602, (o, id) => o.BotTest = id);
+		SetupChannel(602, (o, id) => o.BotNotifications = id);
 		IDiscordChannel polls = SetupChannel(603, (o, id) => o.DeputiesPolls = id);
 		_channelMock!.Id.Returns(601UL);
 		return (deputies, polls);
@@ -3354,7 +3354,7 @@ public class BotCommandsTests
 	private (IDiscordMessage SignUp, IDiscordMessage LogEntry) ArrangeTournamentReactionRemoval(string logContent, ulong authorId = 555, bool signUpMessageExists = true)
 	{
 		SetCommand("RemoveReaction", DeputyRoleId);
-		IDiscordChannel logChannel = SetupChannel(502, (o, id) => o.Log = id);
+		IDiscordChannel tournamentLogChannel = SetupChannel(502, (o, id) => o.TournamentLog = id);
 		_options!.Value.ChannelIds.TournamentSignUp = 900;
 		_options.Value.BotUserId = 555;
 
@@ -3377,7 +3377,7 @@ public class BotCommandsTests
 
 		IDiscordMessage logEntry = Substitute.For<IDiscordMessage>();
 		logEntry.Content.Returns(logContent);
-		logChannel.GetMessagesAsync(Arg.Any<int>()).Returns(new IDiscordMessage[] { logEntry });
+		tournamentLogChannel.GetMessagesAsync(Arg.Any<int>()).Returns(new IDiscordMessage[] { logEntry });
 		_discordMessageUtilsMock!.SortMessages(Arg.Any<IReadOnlyList<IDiscordMessage>>()).Returns(new Dictionary<DateTime, List<IDiscordMessage>>
 		{
 			{ new DateTime(2026, 5, 6, 10, 0, 0), [logEntry] }

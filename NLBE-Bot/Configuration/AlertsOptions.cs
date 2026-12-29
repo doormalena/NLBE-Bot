@@ -27,7 +27,7 @@ internal class AlertsOptions
 	} = LogLevel.Error;
 
 	/// <summary>
-	/// The channel the alerts are posted in. When 0, the Bot Test channel is used.
+	/// The channel the alerts are posted in. When 0, the Bot Notifications channel is used.
 	/// </summary>
 	public ulong ChannelId
 	{
