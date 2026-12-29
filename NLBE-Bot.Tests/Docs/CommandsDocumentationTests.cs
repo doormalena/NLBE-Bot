@@ -1,7 +1,7 @@
 namespace NLBE_Bot.Tests.Docs;
 
 using DSharpPlus.CommandsNext.Attributes;
-using NLBE_Bot.Services;
+using NLBE_Bot.Tests.Commands;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,7 +12,7 @@ using System.Reflection;
 public class CommandsDocumentationTests
 {
 	[TestMethod]
-	public void CommandsDocument_HasASectionForEveryCommand_WhenCommandsAreAddedToBotCommands()
+	public void CommandsDocument_HasASectionForEveryCommand_WhenCommandsAreAdded()
 	{
 		// Arrange.
 		string[] headings = [.. ReadCommandsDocument().Split('\n').Where(line => line.StartsWith('#')).Select(line => line.Trim().ToLowerInvariant())];
@@ -22,7 +22,7 @@ public class CommandsDocumentationTests
 		List<string> missing = [.. commandNames.Where(name => !headings.Any(heading => heading.Contains("`nlbe " + name.ToLowerInvariant() + "`")))];
 
 		// Assert.
-		Assert.IsNotEmpty(commandNames, "No commands found in BotCommands.");
+		Assert.IsNotEmpty(commandNames, "No commands found.");
 		Assert.IsEmpty(missing, "docs/commands.md has no heading (### `nlbe <name>`) for: " + string.Join(", ", missing));
 	}
 
@@ -31,7 +31,7 @@ public class CommandsDocumentationTests
 	{
 		// Arrange.
 		string document = ReadCommandsDocument();
-		List<string> aliases = [.. typeof(BotCommands).GetMethods(BindingFlags.Public | BindingFlags.Instance)
+		List<string> aliases = [.. CommandModules.GetCommandMethods()
 			.SelectMany(method => method.GetCustomAttributes<AliasesAttribute>())
 			.SelectMany(attribute => attribute.Aliases)];
 
@@ -39,13 +39,13 @@ public class CommandsDocumentationTests
 		List<string> missing = [.. aliases.Where(alias => !document.Contains("`" + alias + "`", StringComparison.OrdinalIgnoreCase))];
 
 		// Assert.
-		Assert.IsNotEmpty(aliases, "No aliases found in BotCommands.");
+		Assert.IsNotEmpty(aliases, "No aliases found.");
 		Assert.IsEmpty(missing, "docs/commands.md does not mention the aliases: " + string.Join(", ", missing));
 	}
 
 	private static IEnumerable<string> GetCommandNames()
 	{
-		return typeof(BotCommands).GetMethods(BindingFlags.Public | BindingFlags.Instance)
+		return CommandModules.GetCommandMethods()
 			.Select(method => method.GetCustomAttribute<CommandAttribute>())
 			.OfType<CommandAttribute>()
 			.Select(command => command.Name)

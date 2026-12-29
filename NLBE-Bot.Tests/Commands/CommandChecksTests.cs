@@ -4,7 +4,6 @@ using DSharpPlus.CommandsNext.Attributes;
 using NLBE_Bot.Commands;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
-using NLBE_Bot.Services;
 using NSubstitute;
 using System;
 using System.Collections.Generic;
@@ -31,20 +30,27 @@ public class CommandChecksTests
 	#region Permissions of the commands
 
 	[TestMethod]
-	public void BotCommands_ChecksTheServerAndWhetherCommandsAreIgnored_ForEveryCommand()
+	public void CommandClasses_CheckTheServerAndWhetherCommandsAreIgnored_ForEveryCommand()
 	{
+		// Arrange.
+		string[] expected = [nameof(RequireCommandsEnabledAttribute), nameof(RequireConfiguredServerAttribute)];
+		IReadOnlyList<Type> modules = CommandModules.GetAll();
+
 		// Act.
-		IEnumerable<Type> checks = typeof(BotCommands).GetCustomAttributes<CheckBaseAttribute>(false).Select(check => check.GetType());
+		string[] wrong = [.. modules
+			.Where(type => !type.GetCustomAttributes<CheckBaseAttribute>(false).Select(check => check.GetType().Name).Order().SequenceEqual(expected))
+			.Select(type => type.Name)];
 
 		// Assert.
-		CollectionAssert.AreEquivalent(new[] { typeof(RequireConfiguredServerAttribute), typeof(RequireCommandsEnabledAttribute) }, checks.ToArray());
+		Assert.IsNotEmpty(modules, "No command classes found.");
+		Assert.IsEmpty(wrong, "Give each command class [RequireConfiguredServer] and [RequireCommandsEnabled]: " + string.Join(", ", wrong));
 	}
 
 	[TestMethod]
 	public void EveryCommand_ChoosesWhoMayUseIt_WithExactlyOnePermissionAttribute()
 	{
 		// Act.
-		string[] wrong = [.. GetCommandMethods()
+		string[] wrong = [.. CommandModules.GetCommandMethods()
 			.Where(method => (method.GetCustomAttribute<RequireBotRolesAttribute>() != null) == (method.GetCustomAttribute<AllowEveryoneAttribute>() != null))
 			.Select(method => method.Name)];
 
@@ -81,7 +87,7 @@ public class CommandChecksTests
 	public void Command_IsAllowedForTheExpectedRoles(string command, string roles)
 	{
 		// Arrange.
-		MethodInfo method = GetCommandMethods().Single(method => method.GetCustomAttribute<CommandAttribute>()!.Name == command);
+		MethodInfo method = CommandModules.GetCommandMethods().Single(method => method.GetCustomAttribute<CommandAttribute>()!.Name == command);
 
 		// Act.
 		RequireBotRolesAttribute? check = method.GetCustomAttribute<RequireBotRolesAttribute>();
@@ -97,15 +103,10 @@ public class CommandChecksTests
 		int rows = typeof(CommandChecksTests).GetMethod(nameof(Command_IsAllowedForTheExpectedRoles))!.GetCustomAttributes<DataRowAttribute>().Count();
 
 		// Act.
-		int commands = GetCommandMethods().Count();
+		int commands = CommandModules.GetCommandMethods().Count();
 
 		// Assert.
 		Assert.AreEqual(commands, rows, "Add the new command to the permission table above.");
-	}
-
-	private static IEnumerable<MethodInfo> GetCommandMethods()
-	{
-		return typeof(BotCommands).GetMethods(BindingFlags.Public | BindingFlags.Instance).Where(method => method.GetCustomAttribute<CommandAttribute>() != null);
 	}
 
 	#endregion
