@@ -318,6 +318,91 @@ public class HallOfFameLimitTests
 	}
 
 	[TestMethod]
+	[DataRow("Lion", DisplayName = "Nothing to rename")]
+	[DataRow("Löwe", DisplayName = "Both have the old name")]
+	public async Task UpdateTanksAndTitles_RemovesTheTanksThatAreListedTwice_WithoutWaitingForAReplay(string name)
+	{
+		// Arrange.
+		ArrangeTanksInTwoMessages(name);
+
+		// Act.
+		HofUpdateResult preview = await _service.UpdateTanksAndTitles(_guildMock, preview: true);
+		List<string> afterPreview = ReadScores(8);
+		HofUpdateResult result = await _service.UpdateTanksAndTitles(_guildMock);
+		HofUpdateResult again = await _service.UpdateTanksAndTitles(_guildMock);
+
+		// Assert.
+		HofDoubleTank[] expected = [new(8, "Tiger II"), new(8, "Lion")];
+		Assert.HasCount(10, afterPreview, "The preview changed something.");
+		AssertScores(8, ["Lion: Alice 4000", "Lion: Bob 3000", "Lion: Carol 2000", "Tiger II: Dave 1500", "T34: Frank 1200", "Panther II: Grace 1100", "Panther II: Heidi 1050"]);
+		CollectionAssert.AreEquivalent(expected, preview.DoubleTanks);
+		CollectionAssert.AreEquivalent(expected, result.DoubleTanks);
+		Assert.AreEqual("Erin", preview.DroppedEntries.Single().Speler);
+		Assert.AreEqual("Erin", result.DroppedEntries.Single().Speler);
+		Assert.AreEqual(2, result.Messages);
+		Assert.AreEqual(0, again.Messages);
+		AssertLogged(LogLevel.Information, "Removed the double tank Lion of tier 8");
+	}
+
+	[TestMethod]
+	[DataRow(0)]
+	[DataRow(1)]
+	public async Task UpdateTanksAndTitles_LosesNoScoreAndFinishesLater_WhenRemovingADoubleTankFails(int writesBefore)
+	{
+		// Arrange.
+		ArrangeTanksInTwoMessages("Löwe");
+		string[] best = ["Alice 4000", "Bob 3000", "Carol 2000", "Dave 1500", "Frank 1200", "Grace 1100", "Heidi 1050"];
+		_hallOfFame.FailWrite(writesBefore);
+
+		// Act.
+		HofUpdateResult failed = await _service.UpdateTanksAndTitles(_guildMock);
+		List<string> afterFailure = [.. ReadScores(8).Select(score => score.Split(": ")[1])];
+		await _service.UpdateTanksAndTitles(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, failed.Failed);
+		Assert.HasCount(1, failed.DoubleTanks);
+		Assert.IsEmpty(best.Except(afterFailure), "Scores were lost.");
+		AssertScores(8, ["Lion: Alice 4000", "Lion: Bob 3000", "Lion: Carol 2000", "Tiger II: Dave 1500", "T34: Frank 1200", "Panther II: Grace 1100", "Panther II: Heidi 1050"]);
+	}
+
+	[TestMethod]
+	[DataRow("Löwe", "Lion")]
+	[DataRow("Lion", "Löwe")]
+	public async Task UpdateTanksAndTitles_RemovesADoubleTank_ThatHasAnotherNameInTheOtherMessage(string completeName, string copyName)
+	{
+		// Arrange.
+		ArrangeOtherNames();
+		_hallOfFame.Add(CreateEmbed(8, (completeName, [("Alice", 1, 4000), ("Bob", 2, 3000)])));
+		_hallOfFame.Add(CreateEmbed(8, (copyName, [("Bob", 2, 3000)])));
+
+		// Act.
+		HofUpdateResult result = await _service.UpdateTanksAndTitles(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(new HofDoubleTank(8, "Lion"), result.DoubleTanks.Single());
+		Assert.IsEmpty(result.NotRenamed);
+		AssertScores(8, ["Lion: Alice 4000", "Lion: Bob 3000"]);
+	}
+
+	[TestMethod]
+	public async Task UpdateTanksAndTitles_LeavesATankThatIsListedTwice_WhenBothHaveTheirOwnScores()
+	{
+		// Arrange.
+		ArrangeOtherNames();
+		_hallOfFame.Add(CreateEmbed(8, ("Tiger II", [("Alice", 1, 4000)])));
+		_hallOfFame.Add(CreateEmbed(8, ("Tiger II", [("Bob", 2, 3000)])));
+
+		// Act.
+		HofUpdateResult result = await _service.UpdateTanksAndTitles(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(0, result.Messages);
+		Assert.IsEmpty(result.DoubleTanks);
+		AssertScores(8, ["Tiger II: Alice 4000", "Tiger II: Bob 3000"]);
+	}
+
+	[TestMethod]
 	public async Task RestoreBackup_PutsBackTheLongLinks_OfAFullMessageInAnOldBackup()
 	{
 		// Arrange.
@@ -446,6 +531,24 @@ public class HallOfFameLimitTests
 		_hallOfFame.Add(CreateTier(8, tanks: 14, length: 5950, entriesOfFirstTank: 2));
 		_hallOfFame.Add(CreateTier(7, tanks: 14, length: 5950));
 		_hallOfFame.Add(CreateTier(6, tanks: 3, length: 1500));
+	}
+
+	/// <summary>
+	/// The second message has an old copy of the first two tanks: one without the scores that were added since, and one that is the same.
+	/// </summary>
+	private void ArrangeTanksInTwoMessages(string name)
+	{
+		ArrangeOtherNames();
+		_hallOfFame.Add(CreateEmbed(8, (name, [("Alice", 1, 4000), ("Bob", 2, 3000), ("Carol", 3, 2000)]), ("Tiger II", [("Dave", 4, 1500)]), ("Panther II", [("Grace", 7, 1100), ("Heidi", 8, 1050)])));
+		_hallOfFame.Add(CreateEmbed(8, (name, [("Alice", 1, 4000), ("Erin", 5, 1000)]), ("Tiger II", [("Dave", 4, 1500)]), ("T34", [("Frank", 6, 1200)])));
+	}
+
+	private void ArrangeOtherNames()
+	{
+		_vehiclesRepositoryMock.GetAllAsync().Returns(new Dictionary<string, WotbVehicle>
+		{
+			["1"] = new() { TankId = 1, Name = "Lion", Tier = 8, Aliases = ["Löwe"] }
+		});
 	}
 
 	private Task<HofEntryResult> AddAsync(string tank, int damage)

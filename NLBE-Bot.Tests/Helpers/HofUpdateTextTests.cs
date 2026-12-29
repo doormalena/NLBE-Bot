@@ -23,6 +23,7 @@ public class HofUpdateTextTests
 		update.Renames.Add(new HofTankRename(10, "Object 140", "Obj. 140", IsMerged: true));
 		update.Renames.Add(new HofTankRename(8, "M26 Pershing", "Pershing", IsMerged: false));
 		update.NotRenamed.Add(new HofTankRename(9, "Object 430", "Obj. 430", IsMerged: false));
+		update.DoubleTanks.Add(new HofDoubleTank(6, "Jackson"));
 		update.DroppedEntries.Add(Entry);
 
 		// Act.
@@ -34,11 +35,27 @@ public class HofUpdateTextTests
 		Assert.Contains("**2 hernoemen**", result);
 		Assert.Contains("- Tier X: Object 140 → Obj. 140 (samengevoegd)", result);
 		Assert.Contains("- Tier VIII: M26 Pershing → Pershing", result);
+		Assert.Contains("**1 dubbele verwijderen**", result);
+		Assert.Contains("- Tier VI: Jackson", result);
 		Assert.Contains("vervallen", result);
 		Assert.Contains("- Player\\_One: Obj. 140 (tier X), 2000 dmg", result);
 		Assert.Contains("- Tier IX: Object 430", result);
 		Assert.Contains("1 bericht(en) konden niet gelezen worden", result);
 		Assert.EndsWith("Typ **ja** binnen 5 minuten om dit uit te voeren.", result);
+	}
+
+	[TestMethod]
+	public void UpdateSummary_CountsTheDoubleTanks()
+	{
+		// Arrange.
+		HofUpdateResult update = new()
+		{
+			Messages = 1
+		};
+		update.DoubleTanks.Add(new HofDoubleTank(6, "Jackson"));
+
+		// Act & Assert.
+		Assert.Contains("1 dubbele tank(s) verwijderd", HofUpdateText.UpdateSummary(update));
 	}
 
 	[TestMethod]

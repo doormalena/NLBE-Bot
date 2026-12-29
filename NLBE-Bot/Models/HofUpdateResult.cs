@@ -21,7 +21,7 @@ internal enum HofUpdateProblem
 }
 
 /// <summary>
-/// What updating the tank names and tier titles of the Hall of Fame changed or, in a preview, would change.
+/// What updating the tank names, tier titles and double tanks of the Hall of Fame changed or, in a preview, would change.
 /// </summary>
 internal sealed class HofUpdateResult
 {
@@ -53,7 +53,10 @@ internal sealed class HofUpdateResult
 	/// <summary>Tanks that keep their old name, because another message of the tier already has the current one.</summary>
 	public List<HofTankRename> NotRenamed { get; } = [];
 
-	/// <summary>Entries that no longer fit, because the tank was listed under both names.</summary>
+	/// <summary>Tanks that were (or would be) removed from a message, because another message of the tier has them too.</summary>
+	public List<HofDoubleTank> DoubleTanks { get; } = [];
+
+	/// <summary>Entries that are not in the best ones of a tank that was listed twice.</summary>
 	public List<TankHof> DroppedEntries { get; } = [];
 
 	public void Add(TierMessageUpdate update)
@@ -61,6 +64,7 @@ internal sealed class HofUpdateResult
 		Messages++;
 		Titles += update.HasOldTitle ? 1 : 0;
 		Renames.AddRange(update.Renames);
+		DoubleTanks.AddRange(update.DoubleTanks);
 		DroppedEntries.AddRange(update.DroppedEntries);
 	}
 }
@@ -72,8 +76,16 @@ internal sealed class HofUpdateResult
 internal sealed record TierMessageUpdate(IDiscordMessage Message, List<Tuple<string, List<TankHof>>> Tanks, bool HasOldTitle)
 {
 	public List<HofTankRename> Renames { get; } = [];
+	public List<HofDoubleTank> DoubleTanks { get; } = [];
 	public List<TankHof> DroppedEntries { get; } = [];
+
+	public bool HasChanges => HasOldTitle || Renames.Count > 0 || DoubleTanks.Count > 0;
 }
+
+/// <summary>
+/// A tank that is in two messages of its tier.
+/// </summary>
+internal sealed record HofDoubleTank(int Tier, string Tank);
 
 /// <param name="IsMerged">Whether the message had the tank under both names.</param>
 internal sealed record HofTankRename(int Tier, string OldName, string NewName, bool IsMerged);
