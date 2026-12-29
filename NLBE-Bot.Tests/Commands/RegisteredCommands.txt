@@ -1,0 +1,174 @@
+bonuscode
+  registered as: bc, bonuscode
+  aliases: bc
+  arguments:
+  checks: RequireCommandsEnabled, RequireConfiguredServer
+  description: Geeft de link om een bonuscode in te vullen (enkel nodig voor pc spelers, anderen kunnen dit via het spel doen).
+
+clan
+  registered as: clan
+  aliases:
+  arguments: String clan_naam
+  checks: RequireCommandsEnabled, RequireConfiguredServer
+  description: Geeft info over de clan.
+
+clanmembers
+  registered as: clanmembers, cm
+  aliases: cm
+  arguments: String... optioneel_discordmembers_aanduiden_en_of_sorteren_op_laatst_actief__clan_naam
+  checks: RequireCommandsEnabled, RequireConfiguredServer
+  description: Geeft spelers van de clan.\n-s --> duid discordmembers aan\n-d --> sorteren op laatst actief
+
+deputypoll
+  registered as: deputypoll, dp
+  aliases: dp
+  arguments: String tag; String subject; String speler_naam; String... optioneel_clan_naam_indien_nieuwe_kandidaat
+  checks: RequireBotRoles(Deputy, DeputyNlbe, DeputyNlbe2, DiscordAdmin), RequireCommandsEnabled, RequireConfiguredServer
+  description: Creëert een nieuwe poll ivm de kandidaat/inactieve clanleden.\n\nDe mogelijke Tags zijn:\n`nlbe`\n`nlbe2`\n`all` (= algemene deputies rol)\n\nDe mogelijke ondewerwerpen zijn:\n`nieuw` (= indien er een nieuw kandidaat-clanclid is)\n`inactief` (= indien een clanclid inactief is)\n`overstap` (= indien clanlid van NLBE2 naar NLBE wilt overstappen)\n\nDe mogelijke reacties zijn:\n:thumbsup: = akkoord\n:thinking: = neutraal\n:thumbsdown: = Niet akkoord\n\nIndien je opnieuw een naam mee geeft dan kan je kiezen uit:\n`ja`\n`stop`\nindien iets anders herhaalt hij het gewoon\n\nIndien je niet antwoord binnen de 30s dan stopt de bot gewoon met vragen en stopt hij ook met de commando verder uit te voeren.
+
+help
+  registered as: help
+  aliases:
+  arguments: String... optioneel_commando
+  checks: RequireCommandsEnabled, RequireConfiguredServer
+  description: Geeft alle commando's of geeft uitleg voor het gegeven commando.Bijvoorbeeld:`nlbe help`\n`nlbe help teams`
+
+hof
+  registered as: hof
+  aliases:
+  arguments:
+  checks: RequireBotRoles(Nlbe, Nlbe2), RequireCommandsEnabled, RequireConfiguredServer
+  description: Geeft een lijst van de spelers die in de Hall of Fame voorkomen.
+
+hofplayer
+  registered as: hofp, hofplayer
+  aliases: hofp
+  arguments: String name
+  checks: RequireBotRoles(Nlbe, Nlbe2), RequireCommandsEnabled, RequireConfiguredServer
+  description: Geeft een lijst van plekken dat de speler in de Hall Of Fame gehaald heeft.
+
+ignore
+  registered as: ignore
+  aliases:
+  arguments: String... options
+  checks: RequireBotRoles(DiscordAdmin, Deputy, Administrator, TournamentDirectors), RequireCommandsEnabled, RequireConfiguredServer
+  description: Negeert alle commando's behalve deze commando zelf tot de gebruiker dit weer inschakelt. Indien "event" of "events" als parameter meegegeven wordt, negeert hij de events. Je kan de events met dezelfde commando terug inschakelen.
+
+map
+  registered as: map, maps
+  aliases: maps
+  arguments: String... map
+  checks: RequireCommandsEnabled, RequireConfiguredServer
+  description: Laadt de map in de chat.Bijvoorbeeld:`nlbe map` --> geeft de lijst van mappen\n`nlbe map list` --> geeft de lijst van mappen\n`nlbe map mines` --> geeft de map "Mines"
+
+migratehof
+  registered as: migratehof, migreerhof
+  aliases: migreerhof
+  arguments:
+  checks: RequireBotRoles(Administrator, DiscordAdmin), RequireCommandsEnabled, RequireConfiguredServer
+  description: Plaatst de Hall Of Fame berichten opnieuw als deze bot, zodat ze weer aangepast kunnen worden. Nodig nadat de bot vervangen is. Daarna worden de resultaten met een HOF-positie die niet in de HOF staan toegevoegd, en worden gemiste replays alsnog gecontroleerd. Toont eerst een voorbeeld; pas na het antwoord 'ja' wordt er iets aangepast.
+
+playerinfo
+  registered as: playerinfo, si, spelerinfo
+  aliases: spelerinfo, si
+  arguments: String... optioneel_zoeken_op_ID__ign_naam
+  checks: RequireCommandsEnabled, RequireConfiguredServer
+  description: Geeft wotb info van een account.\n-i --> zoekt op spelerID
+
+react
+  registered as: react, reageer
+  aliases: reageer
+  arguments: String naam_van_kanaal; Int32 hoeveelste_bericht; String emoji
+  checks: RequireBotRoles(DiscordAdmin, Deputy, Administrator, TournamentDirectors), RequireCommandsEnabled, RequireConfiguredServer
+  description: Geeft een reactie op het gegeven bericht in het gegeven kanaal met de gegeven emoji.Bijvoorbeeld:`nlbe reageer toernooi-aanmelden 1 :two:`--> zorgt ervoor dat de bot in toernooi-aanmelden bij het meest recente bericht de emoji :two: zet\n`nlbe reageer polls 4 :tada:` --> zorgt ervoor dat de bot in polls bij het 4de meest recente bericht de emoji :tada: zet
+
+removeplayerhof
+  registered as: removeplayerhof, verwijderspelerhof
+  aliases: verwijderspelerhof
+  arguments: String naam
+  checks: RequireBotRoles(DiscordAdmin, Deputy), RequireCommandsEnabled, RequireConfiguredServer
+  description: Verwijdert een bepaalde persoon van de HOF. (Hoofdlettergevoelig)
+
+removereaction
+  registered as: removereaction, verwijderreactie
+  aliases: verwijderreactie
+  arguments: String naam_van_kanaal; String hoeveelste_bericht; String emoji
+  checks: RequireBotRoles(DiscordAdmin, Deputy, Administrator, TournamentDirectors), RequireCommandsEnabled, RequireConfiguredServer
+  description: Verwijdert een reactie van het gegeven bericht in het gegeven kanaal met de gegeven emoji.Bijvoorbeeld:`nlbe verwijderreactie toernooi-aanmelden 1 :two:`--> zorgt ervoor dat de bot in toernooi-aanmelden bij het meest recente bericht de emoji :two: verwijdert\n`nlbe verwijderreactie polls 4 :tada:` --> zorgt ervoor dat de bot in polls bij het 4de meest recente bericht de emoji :tada: verwijdert
+
+renameplayerhof
+  registered as: hernoemspelerhof, renameplayerhof
+  aliases: hernoemspelerhof
+  arguments: String oldName; String niewe_naam
+  checks: RequireBotRoles(DiscordAdmin, Deputy), RequireCommandsEnabled, RequireConfiguredServer
+  description: Verandert de naam in de HOF naar een andere naam. (Hoofdlettergevoelig)
+
+resethof
+  registered as: resethof
+  aliases:
+  arguments:
+  checks: RequireBotRoles(Administrator, DiscordAdmin), RequireCommandsEnabled, RequireConfiguredServer
+  description: Verwijdert alle opgeslagen replays in de Hall Of Fame. Toont eerst wat er gereset wordt; pas na het antwoord 'ja' wordt er iets aangepast.
+
+restorehof
+  registered as: herstelhof, restorehof
+  aliases: herstelhof
+  arguments: Int32 nummer = 0
+  checks: RequireBotRoles(Administrator, DiscordAdmin), RequireCommandsEnabled, RequireConfiguredServer
+  description: Zet een back-up van de Hall Of Fame terug: de laatste die anders is dan nu, of die met het opgegeven nummer. Toont eerst een voorbeeld; pas na het antwoord 'ja' wordt er iets aangepast.
+
+tagteams
+  registered as: tagteams
+  aliases:
+  arguments: String... optioneel_wat_je_wilt_zeggen
+  checks: RequireBotRoles(DiscordAdmin, Administrator, TournamentDirectors), RequireCommandsEnabled, RequireConfiguredServer
+  description: Tagt alle gebruikers die zich voor het bepaalde toernooi aangemeld hebben.\nVoer deze commando uit in het kanaal waar het bericht geplaatst moet worden. De bot zal dan je commando verwijderen en zelf een bericht plaatsen met dezelfde inhoud en tagt de mensen die zich aangemeld hebben voor het toernooi.
+
+teams
+  registered as: teams
+  aliases:
+  arguments: String... optioneel_hoeveelste_toernooi_startende_vanaf_1_wat_de_recentste_voorstelt
+  checks: RequireBotRoles(Nlbe, Nlbe2, DiscordAdmin, Deputy, Administrator, TournamentDirectors), RequireCommandsEnabled, RequireConfiguredServer
+  description: Geeft de teams voor het gegeven toernooi.Bijvoorbeeld:`nlbe teams` --> geeft de teams van het meest recente bericht in Toernooi-aanmelden\n`nlbe teams 1` --> geeft de teams van het meest recente bericht in Toernooi-aanmelden\n`nlbe teams 2` --> geeft de teams van het 2de meest recente bericht in Toernooi-aanmelden
+
+tournament
+  registered as: toernooi, tournament
+  aliases: toernooi
+  arguments: String type; String wanneer; String... tiers_gesplitst_met_spatie
+  checks: RequireBotRoles(TournamentDirectors), RequireCommandsEnabled, RequireConfiguredServer
+  description: Creëert het aanmelden van een nieuw toernooi.Bijvoorbeeld:`nlbe toernooi "Quick Tournament" "Morgen 20u" 6 8 10`\n`nlbe toernooi "" "Morgen 20u" 6 8 10` --> "" = Quick Tournament (is default waarde)
+
+tournaments
+  registered as: toernooien, tournaments
+  aliases: toernooien
+  arguments: String... optioneel_nummer
+  checks: RequireBotRoles(TournamentDirectors), RequireCommandsEnabled, RequireConfiguredServer
+  description: Geeft zowel de komende toernooien als de toernooien die maximaal 30 dagen geleden eindigden.
+
+updatehof
+  registered as: bijwerkenhof, updatehof
+  aliases: bijwerkenhof
+  arguments:
+  checks: RequireBotRoles(Administrator, DiscordAdmin), RequireCommandsEnabled, RequireConfiguredServer
+  description: Geeft tanks met een oude naam in de Hall Of Fame de naam uit het spel, en zet de tier in de titels in Romeinse cijfers. Toont eerst een voorbeeld; pas na het antwoord 'ja' wordt er een back-up gemaakt en iets aangepast.
+
+user
+  registered as: gebruiker, speler, user
+  aliases: gebruiker, speler
+  arguments: String... optioneel_zoeken_op_id__zoekterm
+  checks: RequireCommandsEnabled, RequireConfiguredServer
+  description: Geeft info over een speler.\n-i --> op ID zoeken (zoekt ook buiten de discord server)\nAnders zoekt de bot op basis van de originele gebruikersnamen van de personen in deze server.\nBijvoorbeeld:`nlbe gebruiker naam` --> zoekt op naam, ook als de naam een getal is\n`nlbe gebruiker -i 123456789012345678` --> zoekt op Discord ID
+
+userlist
+  registered as: gebruikerslijst, gl, userlist
+  aliases: gebruikerslijst, gl
+  arguments: String... optioneel_optie_met_als_default_ud__waarde
+  checks: RequireCommandsEnabled, RequireConfiguredServer
+  description: Geeft alle members van de server als format: username#discriminator.\n-u --> username\n-d --> discriminator\n-n --> nickname\n-! --> not\n-b --> geeft bijnamen ipv standaard format (enkel voor de weergave, niet voor de filtering)\n-o --> sorteert op datum van creatie van WarGaming account (de niet gevonden accounts sorteert ie alfabetisch)\n-c --> sorteert op clanjoindatum (de niet gevonden accounts sorteert ie alfabetisch)Bijvoorbeeld:\n`nlbe gl -n [NLBE]` --> geeft alle leden waarbij "[NLBE]" in de bijnaam voorkomt (die dus de NLBE rol hebben)\n`nlbe gl -n!u [NLBE]` --> geeft de gebruikers waarbij "[NLBE]" niet in de gebruikersnaam voorkomt maar wel in de bijnaam\n`nlbe gl -!n [NLBE` --> geeft alle leden waarbij "[NLBE" niet in de bijnaam voorkomt (dus de personen die niet in een NLBE clan zitten)\n`nlbe gl -d 98` --> geeft alle leden waarbij de discriminator "98" bevat\n`nlbe gl -nu [NLBE]` --> geeft alle leden waarvan zowel de gebruikersnaam als de bijnaam "[NLBE]" bevat\n`nlbe gl -!nu [NLBE]` --> geeft de leden waarbij "[NLBE]" noch in de gebruikersnaam noch in de bijnaam voorkomt`nlbe gl -on [NLBE]` --> geeft de leden waarbij "[NLBE]" in de bijnaam voorkomt en sorteert dit op de creatie van het WG account
+
+weekly
+  registered as: weekly
+  aliases:
+  arguments: String... options
+  checks: RequireBotRoles(Administrator, DiscordAdmin), RequireCommandsEnabled, RequireConfiguredServer
+  description: Start het proces van het instellen van de tank voor het wekelijkse event.

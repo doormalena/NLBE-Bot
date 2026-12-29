@@ -1,7 +1,6 @@
 namespace NLBE_Bot.Tests.Commands;
 
 using DSharpPlus.CommandsNext.Attributes;
-using NLBE_Bot.Services;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -19,7 +18,7 @@ public class CommandAliasesTests
 		List<string> tooShort = [.. aliases.Where(alias => alias.Length < 2)];
 
 		// Assert.
-		Assert.IsNotEmpty(aliases, "No aliases found in BotCommands.");
+		Assert.IsNotEmpty(aliases, "No aliases found.");
 		Assert.IsEmpty(tooShort, "Single-letter aliases are easy to trigger by accident: " + string.Join(", ", tooShort));
 	}
 
@@ -46,8 +45,7 @@ public class CommandAliasesTests
 
 	private static Dictionary<string, string[]> GetAliases()
 	{
-		return typeof(BotCommands).GetMethods(BindingFlags.Public | BindingFlags.Instance)
-			.Where(method => method.GetCustomAttribute<CommandAttribute>() != null)
+		return CommandModules.GetCommandMethods()
 			.ToDictionary(method => method.GetCustomAttribute<CommandAttribute>()!.Name!, method => method.GetCustomAttribute<AliasesAttribute>()?.Aliases.ToArray() ?? []);
 	}
 }
