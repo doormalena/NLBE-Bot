@@ -49,7 +49,7 @@ Both libraries declare `InternalsVisibleTo` for their test projects, so most typ
 
 ## Components
 
-The bot is a generic host. Every service is a singleton that is wired in `Program.CreateHostBuilder`. Discord events and commands go through the event handlers and `BotCommands`. Periodic work runs as jobs. Both delegate to services, which reach Discord through the wrapper interfaces and the Wargaming and community sites through the repositories.
+The bot is a generic host. Every service is a singleton that is wired in `Program.CreateHostBuilder`. Discord events and commands go through the event handlers and the command classes. Periodic work runs as jobs. Both delegate to services, which reach Discord through the wrapper interfaces and the Wargaming and community sites through the repositories.
 
 ```mermaid
 flowchart TB
@@ -64,7 +64,7 @@ flowchart TB
         cmdH["CommandEventHandler"]
         memberH["GuildMemberEventHandler"]
         msgH["MessageEventHandler"]
-        cmds["BotCommands<br/>(CommandsNext)"]
+        cmds["Command classes<br/>(CommandsNext)"]
         base["EventHandlerBase<br/>ExecuteIfAllowedAsync"]
     end
 
@@ -127,7 +127,7 @@ flowchart TB
 |---|---|---|
 | Host | Configuration, dependency injection, logging and the Windows Service lifetime | `Program.cs`, `Services/Bot.cs` |
 | Event handlers | Turn DSharpPlus events into calls with interfaces, then apply the guild and ignore checks | `EventHandlers/` |
-| Commands | The `nlbe …` commands and their permission checks | `Services/BotCommands.cs` |
+| Commands | The `nlbe …` commands and their permission checks | `Commands/`, `Services/BotCommands.cs` |
 | Jobs | Periodic work started from Discord heartbeats | `Jobs/` |
 | Services | Domain logic behind interfaces | `Services/`, `Interfaces/` |
 | Discord abstraction | Interfaces and thin wrappers over DSharpPlus types that can be mocked in tests | `Interfaces/DiscordInterfaces.cs`, `Models/DiscordWrappers.cs` |
@@ -151,8 +151,7 @@ sequenceDiagram
     Host->>Bot: ExecuteAsync
     Host->>Host: Start DiscordAlertService (waits until connected)
     Host->>Host: Start BlitzKitRefreshService (does not wait for Discord)
-    Bot->>CN: RegisterCommands<BotCommands>()
-    Bot->>CN: UnregisterDisabledCommands (Polls, ReactionTools,<br/>Tournaments, WeeklyEvent)
+    Bot->>CN: RegisterCommands (without those of disabled features:<br/>Polls, ReactionTools, Tournaments, WeeklyEvent)
     Bot->>EH: Register(client, botState)
     EH->>EH: Command, guild member and message handlers subscribe
     Bot->>D: ConnectAsync(activity, Online)
@@ -179,7 +178,7 @@ flowchart LR
     logic -->|exception| err["Log Error<br/>(→ Discord alert)"]
 ```
 
-Commands use CommandsNext check attributes (`Commands/CommandChecks.cs`) for the server, `IgnoreCommands` and the required roles; a failed check is handled by `CommandEventHandler`, and `BotCommands.RunCommandAsync` opens the scope for a command that may run. Jobs get their scope from `BotEventHandler.RunJobAsync`, so a failing job doesn't stop the other jobs.
+Commands use CommandsNext check attributes (`Commands/CommandChecks.cs`) for the server, `IgnoreCommands` and the required roles; a failed check is handled by `CommandEventHandler`, and `BotCommandModule.RunCommandAsync` opens the scope for a command that may run. Jobs get their scope from `BotEventHandler.RunJobAsync`, so a failing job doesn't stop the other jobs.
 
 ## Tank list
 

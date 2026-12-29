@@ -4,6 +4,7 @@ using DSharpPlus.CommandsNext;
 using DSharpPlus.Entities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NLBE_Bot.Commands;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Services;
@@ -156,7 +157,7 @@ public class BotTests
 	}
 
 	[TestMethod]
-	public async Task ExecuteAsync_UnregistersCommandsOfDisabledFeatures()
+	public async Task ExecuteAsync_LeavesOutTheCommandsOfDisabledFeatures()
 	{
 		// Arrange.
 
@@ -165,7 +166,8 @@ public class BotTests
 
 		// Assert.
 		_commandsNextMock!.Received(1).UnregisterCommands(Arg.Is<string[]>(names =>
-			names!.SequenceEqual(Bot.PollCommands.Concat(Bot.ReactionToolCommands).Concat(Bot.TournamentCommands).Concat(Bot.WeeklyEventCommands))));
+			names!.SequenceEqual(Bot.PollCommands.Concat(Bot.ReactionToolCommands).Concat(Bot.TournamentCommands))));
+		_commandsNextMock!.DidNotReceive().RegisterCommands<WeeklyEventCommands>();
 	}
 
 	[TestMethod]
@@ -182,6 +184,7 @@ public class BotTests
 
 		// Assert.
 		_commandsNextMock!.Received(1).RegisterCommands<BotCommands>();
+		_commandsNextMock!.Received(1).RegisterCommands<WeeklyEventCommands>();
 		_commandsNextMock!.DidNotReceiveWithAnyArgs().UnregisterCommands(default!);
 	}
 

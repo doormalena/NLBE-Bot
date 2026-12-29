@@ -32,7 +32,7 @@ flowchart TD
 | End of an event, announcement, random pick when nobody chooses | `AnnounceWeeklyWinnerJob.Execute` (on every Discord heartbeat) |
 | Event message, replay scores, winner, random tank | `WeeklyEventService` |
 | The winner's answers by private message | `MessageEventHandler.HandleDirectMessage` |
-| Starting an event by hand | `BotCommands.HandleWeekly` (`nlbe weekly`) |
+| Starting an event by hand | `WeeklyEventCommands.HandleWeekly` (`nlbe weekly`) |
 
 ## The tank card
 
