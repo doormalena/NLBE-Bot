@@ -1,14 +1,18 @@
 namespace NLBE_Bot.Services;
 
 using DSharpPlus.CommandsNext;
+using DSharpPlus.CommandsNext.Attributes;
 using DSharpPlus.Entities;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NLBE_Bot.Commands;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Interfaces;
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -23,7 +27,6 @@ internal class Bot(IDiscordClient discordClient,
 	internal static readonly string[] PollCommands = ["Deputypoll"];
 	internal static readonly string[] ReactionToolCommands = ["React", "RemoveReaction"];
 	internal static readonly string[] TournamentCommands = ["Tournament", "Tournaments", "Tagteams", "Teams"];
-	internal static readonly string[] WeeklyEventCommands = ["Weekly"];
 
 	private readonly IDiscordClient _discordClient = discordClient ?? throw new ArgumentNullException(nameof(discordClient));
 	private readonly IBotEventHandlers _eventHandlers = eventHandlers ?? throw new ArgumentNullException(nameof(eventHandlers));
@@ -69,8 +72,7 @@ internal class Bot(IDiscordClient discordClient,
 			};
 
 			ICommandsNextExtension commands = _discordClient.UseCommandsNext(commandsConfig);
-			commands.RegisterCommands<BotCommands>();
-			UnregisterDisabledCommands(commands);
+			RegisterCommands(commands);
 			_eventHandlers.Register(_discordClient, _botState);
 
 			DiscordActivity activity = new(Constants.Prefix, ActivityType.ListeningTo);
@@ -114,21 +116,42 @@ internal class Bot(IDiscordClient discordClient,
 		}
 	}
 
-	private void UnregisterDisabledCommands(ICommandsNextExtension commands)
+	/// <summary>
+	/// Registers the commands of the enabled features. <c>nlbe help</c> lists the commands in the order of registration.
+	/// </summary>
+	private void RegisterCommands(ICommandsNextExtension commands)
 	{
 		FeaturesOptions features = _options.Features;
-		List<string> disabledCommands =
+		commands.RegisterCommands<BotCommands>();
+		string[] unregistered =
 		[
 			.. features.Polls ? [] : PollCommands,
 			.. features.ReactionTools ? [] : ReactionToolCommands,
 			.. features.Tournaments ? [] : TournamentCommands,
-			.. features.WeeklyEvent ? [] : WeeklyEventCommands,
 		];
 
-		if (disabledCommands.Count > 0)
+		if (unregistered.Length > 0)
 		{
-			commands.UnregisterCommands([.. disabledCommands]);
+			commands.UnregisterCommands(unregistered);
+		}
+
+		string[] disabledCommands = [.. unregistered, .. RegisterFeature<WeeklyEventCommands>(commands, features.WeeklyEvent)];
+
+		if (disabledCommands.Length > 0)
+		{
 			_logger.LogInformation("Disabled commands: {Commands}.", string.Join(", ", disabledCommands));
 		}
+	}
+
+	/// <returns>The names of the commands that are not registered, because the feature is disabled.</returns>
+	private static IEnumerable<string> RegisterFeature<T>(ICommandsNextExtension commands, bool enabled) where T : BotCommandModule
+	{
+		if (enabled)
+		{
+			commands.RegisterCommands<T>();
+			return [];
+		}
+
+		return typeof(T).GetMethods().Select(method => method.GetCustomAttribute<CommandAttribute>()?.Name).OfType<string>();
 	}
 }

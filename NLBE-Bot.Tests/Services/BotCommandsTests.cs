@@ -3,124 +3,36 @@ namespace NLBE_Bot.Tests.Services;
 using DSharpPlus;
 using DSharpPlus.Exceptions;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using NLBE_Bot.Commands;
-using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
+using NLBE_Bot.Tests.Commands;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using NSubstitute.Extensions;
-using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
 
 [TestClass]
-public class BotCommandsTests
+public class BotCommandsTests : CommandTestsBase
 {
-	private const ulong AdministratorRoleId = 101;
-	private const ulong DeputyRoleId = 102;
-	private const ulong DiscordAdminRoleId = 103;
-	private const ulong NlbeRoleId = 104;
-	private const ulong Nlbe2RoleId = 105;
-	private const ulong TournamentDirectorsRoleId = 106;
-
-	private DiscordClient? _realDiscordClient;
-	private IDiscordClient? _discordClientMock;
-	private ILogger<BotCommands>? _loggerMock;
-	private IOptions<BotOptions>? _options;
-	private IClanService? _clanServiceMock;
-	private IBlitzstarsService? _blitzstarsServiceMock;
-	private IVehiclesRepository? _vehiclesRepositoryMock;
-	private IDiscordMessageUtils? _discordMessageUtilsMock;
-	private IBotState? _botStateMock;
-	private IAccountsRepository? _accountsRepositoryMock;
-	private IClansRepository? _clansRepositoryMock;
-	private IUserService? _userServiceMock;
-	private IMessageService? _messageServiceMock;
-	private IMapService? _mapServiceMock;
-	private ITournamentService? _tournamentServiceMock;
-	private IHallOfFameService? _hallOfFameServiceMock;
-	private IWeeklyEventService? _weeklyEventServiceMock;
-	private ICatchUpService? _catchUpServiceMock;
 	private BotCommands? _commands;
-	private IDiscordCommandContext? _ctxMock;
-	private IDiscordMessage? _messageMock;
-	private IDiscordChannel? _channelMock;
-	private IDiscordMember? _memberMock;
-	private IDiscordGuild? _guildMock;
 
 	[TestInitialize]
 	public void Setup()
 	{
-		_discordClientMock = Substitute.For<IDiscordClient>();
-		_loggerMock = Substitute.For<ILogger<BotCommands>>();
-		_options = Options.Create(new BotOptions
-		{
-			ServerId = 12345,
-			ChannelIds = new() { HallOfFame = 777 },
-			RoleIds = new()
-			{
-				Administrator = AdministratorRoleId,
-				Deputy = DeputyRoleId,
-				DiscordAdmin = DiscordAdminRoleId,
-				Nlbe = NlbeRoleId,
-				Nlbe2 = Nlbe2RoleId,
-				TournamentDirectors = TournamentDirectorsRoleId
-			}
-		});
-		_clanServiceMock = Substitute.For<IClanService>();
-		_blitzstarsServiceMock = Substitute.For<IBlitzstarsService>();
-		_vehiclesRepositoryMock = Substitute.For<IVehiclesRepository>();
-		_discordMessageUtilsMock = Substitute.For<IDiscordMessageUtils>();
-		_botStateMock = Substitute.For<IBotState>();
-		_accountsRepositoryMock = Substitute.For<IAccountsRepository>();
-		_clansRepositoryMock = Substitute.For<IClansRepository>();
-		_userServiceMock = Substitute.For<IUserService>();
-		_messageServiceMock = Substitute.For<IMessageService>();
-		_mapServiceMock = Substitute.For<IMapService>();
-		_tournamentServiceMock = Substitute.For<ITournamentService>();
-		_hallOfFameServiceMock = Substitute.For<IHallOfFameService>();
-		_weeklyEventServiceMock = Substitute.For<IWeeklyEventService>();
-		_catchUpServiceMock = Substitute.For<ICatchUpService>();
-
+		ILogger<BotCommands> logger = Substitute.For<ILogger<BotCommands>>();
+		_loggerMock = logger;
 		_commands = new BotCommands(
-			_discordClientMock,
-			_loggerMock,
-			_options,
-			_discordMessageUtilsMock,
-			new BotRuntime(_botStateMock, _catchUpServiceMock, new FixedTimeProvider(DateTimeOffset.UnixEpoch)),
-			new BotServices(_messageServiceMock, _userServiceMock, _clanServiceMock, _mapServiceMock, _tournamentServiceMock, _hallOfFameServiceMock, _weeklyEventServiceMock),
-			new WotbLookups(_accountsRepositoryMock, _clansRepositoryMock, _blitzstarsServiceMock, _vehiclesRepositoryMock)
+			_discordClientMock!,
+			logger,
+			_options!,
+			_discordMessageUtilsMock!,
+			new BotRuntime(_botStateMock!, _catchUpServiceMock!, new FixedTimeProvider(DateTimeOffset.UnixEpoch)),
+			CreateServices(),
+			new WotbLookups(_accountsRepositoryMock!, _clansRepositoryMock!, _blitzstarsServiceMock!, _vehiclesRepositoryMock!)
 		);
-
-		// Mock Discord context
-		_ctxMock = Substitute.For<IDiscordCommandContext>();
-		_messageMock = Substitute.For<IDiscordMessage>();
-		_channelMock = Substitute.For<IDiscordChannel>();
-		_memberMock = Substitute.For<IDiscordMember>();
-		_guildMock = Substitute.For<IDiscordGuild>();
-		_guildMock.Id.Returns(_options!.Value.ServerId);
-		_guildMock.Name.Returns("TestGuild");
-
-		_ctxMock.Message.Returns(_messageMock);
-		_ctxMock.Channel.Returns(_channelMock);
-		_ctxMock.Member.Returns(_memberMock);
-		_ctxMock.Guild.Returns(_guildMock);
-
-		// Tier emoji lookups need a real (never connected) client; the name map is static.
-		_realDiscordClient = new(new DiscordConfiguration { Token = "dummy", TokenType = TokenType.Bot });
-		IDiscordClient emojiClient = Substitute.For<IDiscordClient>();
-		emojiClient.Inner.Returns(_realDiscordClient);
-		DiscordMessageUtils realMessageUtils = new(emojiClient);
-		_discordMessageUtilsMock.GetDiscordEmoji(Arg.Any<string>()).Returns(ci => realMessageUtils.GetDiscordEmoji(ci.Arg<string>()!));
-	}
-
-	[TestCleanup]
-	public void Cleanup()
-	{
-		_realDiscordClient?.Dispose();
 	}
 
 	[TestMethod]
@@ -505,22 +417,6 @@ public class BotCommandsTests
 
 		// Act.
 		await _commands!.HandleRenamePlayerHOF(_ctxMock!, "Tiger", "Panther");
-
-		// Assert.
-		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuting(Arg.Any<IDiscordMessage>());
-		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
-	}
-
-	[TestMethod]
-	public async Task HandleWeekly_FailsWithoutStarting_WhenTheWeeklyEventChannelIsMissing()
-	{
-		// Arrange.
-		SetCommand("Weekly", AdministratorRoleId);
-		_guildMock!.GetChannel(_options!.Value.ChannelIds.WeeklyEvent).Returns((IDiscordChannel?) null);
-
-		// Act.
-		await _commands!.HandleWeekly(_ctxMock!, "Tiger");
 
 		// Assert.
 		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuting(Arg.Any<IDiscordMessage>());
@@ -944,238 +840,6 @@ public class BotCommandsTests
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
-	private void SetupVehicles(Dictionary<string, WotbVehicle>? vehicles)
-	{
-		_vehiclesRepositoryMock!.GetAllAsync().Returns(vehicles);
-	}
-
-	private static Dictionary<string, WotbVehicle> TigerVehicles()
-	{
-		return new() { { "1", new WotbVehicle { TankId = 1, Name = "Tiger II" } } };
-	}
-
-	[TestMethod]
-	public async Task HandleWeekly_CreatesEventWithCanonicalTankNameAndClearsPendingWinner_WhenTankIsGiven()
-	{
-		// Arrange.
-		SetCommand("Weekly", AdministratorRoleId);
-		IDiscordChannel weeklyEventChannel = SetupChannel(503, (o, id) => o.WeeklyEvent = id);
-		SetupVehicles(TigerVehicles());
-		_weeklyEventServiceMock!.CreateNewWeeklyEvent("Tiger II", weeklyEventChannel).Returns(true);
-		_botStateMock!.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 7 });
-
-		// Act.
-		await _commands!.HandleWeekly(_ctxMock!, "tiger", "ii");
-
-		// Assert.
-		await _weeklyEventServiceMock!.Received(1).CreateNewWeeklyEvent("Tiger II", weeklyEventChannel);
-		_botStateMock!.Received(1).WeeklyEventWinner = null;
-		await _memberMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default!);
-		VerifyLogged(LogLevel.Information, "Cleared the pending weekly event winner 7: the event was started by");
-		await _weeklyEventServiceMock!.Received(1).AnnounceNewWeeklyEventAsync(_guildMock!, "Tiger II", WeeklyEventChoice.Moderator);
-		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
-	}
-
-	[TestMethod]
-	public async Task HandleWeekly_DoesNotTouchWinnerState_WhenNoWinnerIsPending()
-	{
-		// Arrange.
-		SetCommand("Weekly", AdministratorRoleId);
-		IDiscordChannel weeklyEventChannel = SetupChannel(503, (o, id) => o.WeeklyEvent = id);
-		SetupVehicles(TigerVehicles());
-		_weeklyEventServiceMock!.CreateNewWeeklyEvent("Tiger II", weeklyEventChannel).Returns(true);
-		_botStateMock!.WeeklyEventWinner.Returns((WeeklyEventWinner?) null);
-
-		// Act.
-		await _commands!.HandleWeekly(_ctxMock!, "Tiger II");
-
-		// Assert.
-		_botStateMock!.DidNotReceive().WeeklyEventWinner = Arg.Any<WeeklyEventWinner?>();
-	}
-
-	[TestMethod]
-	public async Task HandleWeekly_CreatesEventWithTheNameOfTheTank_WhenAnAliasIsGiven()
-	{
-		// Arrange.
-		SetCommand("Weekly", AdministratorRoleId);
-		IDiscordChannel weeklyEventChannel = SetupChannel(503, (o, id) => o.WeeklyEvent = id);
-		SetupVehicles(new() { { "16897", new WotbVehicle { TankId = 16897, Name = "Object 140", Aliases = ["Obj. 140"] } } });
-
-		// Act.
-		await _commands!.HandleWeekly(_ctxMock!, "obj.", "140");
-
-		// Assert.
-		await _weeklyEventServiceMock!.Received(1).CreateNewWeeklyEvent("Object 140", weeklyEventChannel);
-	}
-
-	[TestMethod]
-	public async Task HandleWeekly_NamesTheTanks_WhenTheNameIsAmbiguous()
-	{
-		// Arrange.
-		SetCommand("Weekly", AdministratorRoleId);
-		SetupChannel(503, (o, id) => o.WeeklyEvent = id);
-		SetupVehicles(new()
-		{
-			{ "2145", new WotbVehicle { TankId = 2145, Name = "Type 97 Chi-Ha", Aliases = ["Chi-Ha"] } },
-			{ "4401", new WotbVehicle { TankId = 4401, Name = "Type 2597 Chi-Ha", Aliases = ["Chi-Ha"] } }
-		});
-
-		// Act.
-		await _commands!.HandleWeekly(_ctxMock!, "Chi-Ha");
-
-		// Assert.
-		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s.Contains("`Type 97 Chi-Ha`, `Type 2597 Chi-Ha`")), MessageSeverity.Warning);
-		await _weeklyEventServiceMock!.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
-		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
-	}
-
-	[TestMethod]
-	public async Task HandleWeekly_AnswersUnknownTank_WhenTankDoesNotExist()
-	{
-		// Arrange.
-		SetCommand("Weekly", AdministratorRoleId);
-		SetupChannel(503, (o, id) => o.WeeklyEvent = id);
-		SetupVehicles(TigerVehicles());
-
-		// Act.
-		await _commands!.HandleWeekly(_ctxMock!, "Nonexistent");
-
-		// Assert.
-		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s.Contains("Ik ken geen tank met de naam `Nonexistent`")), MessageSeverity.Warning);
-		await _weeklyEventServiceMock!.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
-		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuted(_messageMock!);
-		VerifyLogged(LogLevel.Information, "Weekly event not started: no tank named Nonexistent.");
-		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
-	}
-
-	[TestMethod]
-	public async Task HandleWeekly_AnswersError_WhenVehicleListCannotBeLoaded()
-	{
-		// Arrange.
-		SetCommand("Weekly", AdministratorRoleId);
-		SetupChannel(503, (o, id) => o.WeeklyEvent = id);
-		SetupVehicles(null);
-
-		// Act.
-		await _commands!.HandleWeekly(_ctxMock!, "Tiger II");
-
-		// Assert.
-		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s.Contains("lijst met tanks")), MessageSeverity.Error);
-		await _weeklyEventServiceMock!.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
-		VerifyLogged(LogLevel.Warning, "Weekly event not started: the WoTB vehicle list could not be loaded.");
-		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
-	}
-
-	[TestMethod]
-	public async Task HandleWeekly_AnswersAndLogsError_WhenEventCannotBePosted()
-	{
-		// Arrange.
-		SetCommand("Weekly", AdministratorRoleId);
-		IDiscordChannel weeklyEventChannel = SetupChannel(503, (o, id) => o.WeeklyEvent = id);
-		SetupVehicles(TigerVehicles());
-		_weeklyEventServiceMock!.CreateNewWeeklyEvent("Tiger II", weeklyEventChannel).Returns(false);
-		_botStateMock!.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 7 });
-
-		// Act.
-		await _commands!.HandleWeekly(_ctxMock!, "Tiger II");
-
-		// Assert.
-		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s.Contains("kon niet geplaatst worden")), MessageSeverity.Error);
-		_botStateMock!.DidNotReceive().WeeklyEventWinner = Arg.Any<WeeklyEventWinner?>();
-		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuted(_messageMock!);
-		VerifyLogged(LogLevel.Error, "Weekly event with tank Tiger II could not be posted in the weekly event channel.");
-		await _weeklyEventServiceMock!.DidNotReceiveWithAnyArgs().AnnounceNewWeeklyEventAsync(default!, default!, default);
-		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
-	}
-
-	[TestMethod]
-	public async Task HandleWeekly_AsksCallerForTankAndMarksThemAsWinner_WhenNoTankIsGiven()
-	{
-		// Arrange.
-		SetCommand("Weekly", AdministratorRoleId);
-		SetupChannel(503, (o, id) => o.WeeklyEvent = id);
-		_memberMock!.Id.Returns(42UL);
-		_memberMock!.DisplayName.Returns("[TAG] Moderator");
-		DateTime before = DateTime.UtcNow;
-
-		// Act.
-		await _commands!.HandleWeekly(_ctxMock!);
-
-		// Assert.
-		await _memberMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith(@"Hoi \[TAG\] Moderator! Welke tank")));
-		_botStateMock!.Received(1).WeeklyEventWinner = Arg.Is<WeeklyEventWinner>(w => w.UserId == 42 && w.AskedByModerator && w.LastEventDate >= before && w.LastEventDate.Kind == DateTimeKind.Utc);
-		await _weeklyEventServiceMock!.DidNotReceiveWithAnyArgs().CreateNewWeeklyEvent(default!, default!);
-		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
-	}
-
-	[TestMethod]
-	public async Task HandleWeekly_AsksCallerAgain_WhenCallerIsThePendingWinner()
-	{
-		// Arrange.
-		SetCommand("Weekly", AdministratorRoleId);
-		SetupChannel(503, (o, id) => o.WeeklyEvent = id);
-		_memberMock!.Id.Returns(42UL);
-		_memberMock!.DisplayName.Returns("[TAG] Moderator");
-		_botStateMock!.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 42, LastEventDate = DateTime.UtcNow.AddHours(-1) });
-
-		// Act.
-		await _commands!.HandleWeekly(_ctxMock!);
-
-		// Assert.
-		await _memberMock!.Received(1).SendMessageAsync(Arg.Is<string>(s => s.StartsWith(@"Hoi \[TAG\] Moderator! Welke tank")));
-		_botStateMock!.Received(1).WeeklyEventWinner = Arg.Is<WeeklyEventWinner>(w => w.UserId == 42);
-	}
-
-	[TestMethod]
-	public async Task HandleWeekly_RefusesAndNamesPendingWinner_WhenAnotherMemberIsChoosing()
-	{
-		// Arrange.
-		SetCommand("Weekly", AdministratorRoleId);
-		SetupChannel(503, (o, id) => o.WeeklyEvent = id);
-		_memberMock!.Id.Returns(42UL);
-		DateTime asked = DateTime.UtcNow.AddHours(-1);
-		_botStateMock!.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 7, LastEventDate = asked });
-		IDiscordMember chooser = Substitute.For<IDiscordMember>();
-		chooser.DisplayName.Returns("[TAG] Winnaar");
-		_guildMock!.GetMemberAsync(7).Returns(chooser);
-		string deadline = WeeklyEventService.GetChoiceDeadline(asked).ToString("dddd HH:mm", System.Globalization.CultureInfo.GetCultureInfo("nl-NL"));
-
-		// Act.
-		await _commands!.HandleWeekly(_ctxMock!);
-
-		// Assert.
-		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s.Contains(@"**\[TAG\] Winnaar** is nog bezig") && s.Contains(deadline)), MessageSeverity.Warning);
-		await _memberMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(default!);
-		_botStateMock!.DidNotReceive().WeeklyEventWinner = Arg.Any<WeeklyEventWinner?>();
-		await _messageServiceMock!.DidNotReceive().ConfirmCommandExecuted(_messageMock!);
-		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
-	}
-
-	[TestMethod]
-	public async Task HandleWeekly_RefusesWithGenericName_WhenPendingWinnerIsNoLongerOnTheServer()
-	{
-		// Arrange.
-		SetCommand("Weekly", AdministratorRoleId);
-		SetupChannel(503, (o, id) => o.WeeklyEvent = id);
-		_memberMock!.Id.Returns(42UL);
-		_botStateMock!.WeeklyEventWinner.Returns(new WeeklyEventWinner { UserId = 7, LastEventDate = DateTime.UtcNow });
-		_guildMock!.GetMemberAsync(7).Returns((IDiscordMember?) null);
-
-		// Act.
-		await _commands!.HandleWeekly(_ctxMock!);
-
-		// Assert.
-		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s.Contains("**Een ander lid** is nog bezig")), MessageSeverity.Warning);
-		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
-	}
-
 	[TestMethod]
 	public async Task HandleClanMembers_ShowsMembersOfFoundClan()
 	{
@@ -1273,15 +937,6 @@ public class BotCommandsTests
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
 	}
 
-	private IDiscordChannel SetupChannel(ulong id, Action<ChannelIdsOptions, ulong> configure)
-	{
-		configure(_options!.Value.ChannelIds, id);
-		IDiscordChannel channel = Substitute.For<IDiscordChannel>();
-		channel.Id.Returns(id);
-		_guildMock!.GetChannel(id).Returns(channel);
-		return channel;
-	}
-
 	private void SetupNamedChannel(string name, ulong id, params IDiscordMessage[] messages)
 	{
 		IDiscordChannel channel = Substitute.For<IDiscordChannel>();
@@ -1289,16 +944,6 @@ public class BotCommandsTests
 		channel.Id.Returns(id);
 		channel.GetMessagesAsync(Arg.Any<int>()).Returns(messages);
 		_guildMock!.Channels.Returns(new Dictionary<ulong, IDiscordChannel> { { id, channel } });
-	}
-
-	private void VerifyLogged(LogLevel level, string text)
-	{
-		_loggerMock!.Received(1).Log(
-			level,
-			Arg.Any<EventId>(),
-			Arg.Is<object>(o => o!.ToString()!.Contains(text)),
-			null,
-			Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	[TestMethod]
@@ -1940,31 +1585,6 @@ public class BotCommandsTests
 		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Tier IX kon niet (helemaal) aangepast worden, dus Alice kan daar nog in staan.** Zie het log en voer het commando later nog eens uit.", MessageSeverity.Error);
 		await _messageServiceMock!.DidNotReceive().SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(text => text!.Contains("komt niet voor")), Arg.Any<MessageSeverity>());
 		await AssertOnlyFailureConfirmed();
-	}
-
-	private async Task AssertOnlyFailureConfirmed()
-	{
-		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandExecuted(default!);
-	}
-
-	/// <summary>
-	/// Only DiscordAdmin and Deputy may edit players in the Hall Of Fame.
-	/// </summary>
-	private void SetCommand(string name, params ulong[] roleIds)
-	{
-		IDiscordCommand commandMock = Substitute.For<IDiscordCommand>();
-		commandMock.Name.Returns(name);
-		_ctxMock!.Command.Returns(commandMock);
-
-		List<IDiscordRole> roles = [];
-		foreach (ulong roleId in roleIds)
-		{
-			IDiscordRole role = Substitute.For<IDiscordRole>();
-			role.Id.Returns(roleId);
-			roles.Add(role);
-		}
-		_memberMock!.Roles.Returns(roles);
 	}
 
 	#region Ignore

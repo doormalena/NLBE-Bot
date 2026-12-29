@@ -9,6 +9,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.EventLog;
 using Microsoft.Extensions.Options;
+using NLBE_Bot.Commands;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.EventHandlers;
 using NLBE_Bot.Helpers;
@@ -158,6 +159,7 @@ public static class Program
 				services.AddSingleton<WotbLookups>();
 				services.AddSingleton<BotRuntime>();
 				services.AddSingleton<BotCommands>();
+				services.AddSingleton<WeeklyEventCommands>();
 				services.AddSingleton<BotJobs>();
 				services.AddSingleton<IBotEventHandlers, BotEventHandler>();
 				services.AddSingleton<ICatchUpService, CatchUpService>();

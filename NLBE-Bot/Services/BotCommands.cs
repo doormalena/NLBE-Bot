@@ -15,7 +15,6 @@ using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -31,7 +30,7 @@ internal class BotCommands(IDiscordClient discordClient,
 						   IDiscordMessageUtils discordMessageUtils,
 						   BotRuntime runtime,
 						   BotServices services,
-						   WotbLookups lookups) : BaseCommandModule
+						   WotbLookups lookups) : BotCommandModule(logger, services.Messages)
 {
 	private const string HofChannelNotFound = "**Hall Of Fame kanaal kon niet gevonden worden!**";
 	private const string HofRestoreNotPossible = "**De Hall Of Fame kon niet hersteld worden: het mastery-replays kanaal of de bot zelf is niet gevonden.**";
@@ -47,12 +46,10 @@ internal class BotCommands(IDiscordClient discordClient,
 	private readonly IBlitzstarsService _handler = lookups?.Blitzstars ?? throw new ArgumentNullException(nameof(lookups));
 	private readonly IAccountsRepository _accountRepository = lookups.Accounts;
 	private readonly IClansRepository _clanRepository = lookups.Clans;
-	private readonly IVehiclesRepository _vehiclesRepository = lookups.Vehicles;
 	private readonly IMessageService _messageService = services?.Messages ?? throw new ArgumentNullException(nameof(services));
 	private readonly IMapService _mapService = services.Maps;
 	private readonly IHallOfFameService _hallOfFameService = services.HallOfFame;
 	private readonly ITournamentService _tournamentService = services.Tournaments;
-	private readonly IWeeklyEventService _weeklyEventHandler = services.WeeklyEvents;
 	private readonly IUserService _userService = services.Users;
 	private readonly IClanService _clanService = services.Clans;
 	private readonly ICatchUpService _catchUpService = runtime.CatchUp;
@@ -2366,104 +2363,6 @@ internal class BotCommands(IDiscordClient discordClient,
 		sb.Append(tank.Damage + " dmg");
 	}
 
-	[Command("Weekly")]
-	[RequireBotRoles(BotRole.Administrator, BotRole.DiscordAdmin)]
-	[Description("Start het proces van het instellen van de tank voor het wekelijkse event.")]
-	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
-	public Task Weekly(CommandContext ctx, params string[] options)
-	{
-		return HandleWeekly(new CommandContextWrapper(ctx), options);
-	}
-
-	internal async Task HandleWeekly(IDiscordCommandContext ctx, params string[] options)
-	{
-		await RunCommandAsync(ctx, async caller =>
-		{
-			if (Guard.ReturnIfNull(ctx.Guild.GetChannel(_options.ChannelIds.WeeklyEvent), _logger, "Weekly Event channel", out IDiscordChannel weeklyEventChannel))
-			{
-				await _messageService.ConfirmCommandFailed(ctx.Message);
-				return;
-			}
-
-			await _messageService.ConfirmCommandExecuting(ctx.Message);
-
-			bool done = options.Length > 0
-				? await StartWeeklyEventWithTank(ctx, caller, weeklyEventChannel, string.Join(' ', options))
-				: await AskForWeeklyEventTank(ctx, caller);
-
-			await ConfirmOutcome(ctx, done);
-		});
-	}
-
-	private async Task<bool> StartWeeklyEventWithTank(IDiscordCommandContext ctx, IDiscordMember caller, IDiscordChannel weeklyEventChannel, string tankName)
-	{
-		Dictionary<string, WotbVehicle>? allVehicles = await _vehiclesRepository.GetAllAsync();
-
-		if (allVehicles == null)
-		{
-			_logger.LogWarning("Weekly event not started: the WoTB vehicle list could not be loaded.");
-			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "Oeps, ik kan de lijst met tanks nu niet ophalen. Probeer het over een paar minuten nog eens!", MessageSeverity.Error);
-			return false;
-		}
-
-		IReadOnlyList<WotbVehicle> matches = TankNames.Match(allVehicles.Values, tankName);
-
-		if (matches.Count > 1)
-		{
-			string names = string.Join(", ", matches.Select(match => "`" + match.Name + "`"));
-			_logger.LogInformation("Weekly event not started: {Count} tanks are named {TankName}.", matches.Count, tankName);
-			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "Er zijn meer tanks met de naam `" + tankName + "`: " + names + ". Gebruik de volledige naam en probeer het opnieuw.", MessageSeverity.Warning);
-			return false;
-		}
-
-		if (matches.Count == 0)
-		{
-			_logger.LogInformation("Weekly event not started: no tank named {TankName}.", tankName);
-			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "Ik ken geen tank met de naam `" + tankName + "`. Controleer de naam en probeer het opnieuw.", MessageSeverity.Warning);
-			return false;
-		}
-
-		string chosenTank = matches[0].Name;
-		_logger.LogInformation("Starting a new weekly event with tank {TankName}.", chosenTank);
-
-		if (!await _weeklyEventHandler.CreateNewWeeklyEvent(chosenTank, weeklyEventChannel))
-		{
-			_logger.LogError("Weekly event with tank {TankName} could not be posted in the weekly event channel.", chosenTank);
-			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "Het wekelijkse event met de **" + chosenTank + "** kon niet geplaatst worden. Controleer het weekly event-kanaal en probeer het opnieuw.", MessageSeverity.Error);
-			return false;
-		}
-
-		if (_botState.WeeklyEventWinner != null)
-		{
-			_logger.LogInformation("Cleared the pending weekly event winner {UserId}: the event was started by {Username}.", _botState.WeeklyEventWinner.UserId, caller.Username);
-			_botState.WeeklyEventWinner = null;
-		}
-
-		await _weeklyEventHandler.AnnounceNewWeeklyEventAsync(ctx.Guild, chosenTank, WeeklyEventChoice.Moderator);
-
-		return true;
-	}
-
-	private async Task<bool> AskForWeeklyEventTank(IDiscordCommandContext ctx, IDiscordMember caller)
-	{
-		WeeklyEventWinner? pending = _botState.WeeklyEventWinner;
-
-		if (pending != null && pending.UserId != 0 && pending.UserId != caller.Id)
-		{
-			string deadline = WeeklyEventService.GetChoiceDeadline(pending.LastEventDate).ToString("dddd HH:mm", CultureInfo.GetCultureInfo("nl-NL"));
-			IDiscordMember? chooser = await ctx.Guild.GetMemberAsync(pending.UserId);
-			string chooserName = chooser != null ? InGameName.Format(chooser) : "Een ander lid";
-			_logger.LogInformation("Weekly event tank not asked: member {UserId} is still choosing until {Deadline}.", pending.UserId, deadline);
-			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, "**" + chooserName + "** is nog bezig met het kiezen van de tank, tot " + deadline + ". Wacht tot die keuze gemaakt is, of start het event met `" + Constants.Prefix + "weekly <tank>`.", MessageSeverity.Warning);
-			return false;
-		}
-
-		await caller.SendMessageAsync("Hoi " + InGameName.Format(caller) + "! Welke tank wordt het voor het volgende wekelijkse event? Stuur me de naam van de tank. \uD83D\uDE80"); //deze triggert OOK het dmchannelcreated event
-		_botState.WeeklyEventWinner = new WeeklyEventWinner { UserId = caller.Id, LastEventDate = DateTime.UtcNow, AskedByModerator = true };
-		_logger.LogInformation("Asked {Username} by private message which tank to use for the next weekly event.", caller.Username);
-		return true;
-	}
-
 	private static List<string> GetSearchTermAndCondition(params string[] parameter)
 	{
 		if (parameter.Length == 0)
@@ -2492,42 +2391,6 @@ internal class BotCommands(IDiscordClient discordClient,
 		}
 
 		return [searchTerm, sb.ToString()];
-	}
-
-	/// <summary>
-	/// Runs the command inside a logging scope (command, user, channel, correlation ID) and logs its start and end.
-	/// Whether it may run at all (configured server, commands not ignored, required roles) is checked by CommandsNext
-	/// before, through the check attributes in NLBE_Bot.Commands; a failed check is handled by <see cref="EventHandlers.CommandEventHandler"/>.
-	/// Errors are not caught here: CommandsNext reports them to <see cref="EventHandlers.CommandEventHandler"/>.
-	/// The action gets the member who ran the command.
-	/// </summary>
-	private async Task RunCommandAsync(IDiscordCommandContext ctx, Func<IDiscordMember, Task> action)
-	{
-		string? commandName = ctx.Command?.Name;
-		using IDisposable? scope = _logger.BeginInteractionScope("Command", new InteractionContext(ctx.Guild.Id, ctx.Channel.Id, ctx.Member?.Id, ctx.Member?.Username, ctx.Message.Id), commandName);
-
-		if (ctx.Member is not IDiscordMember member)
-		{
-			// Private messages are disabled in CommandsNext, and the role checks need a member; this should not happen.
-			_logger.LogWarning("Command {CommandName} not run: it was not sent by a member of the server.", commandName);
-			return;
-		}
-
-		_logger.LogInformation("Command {CommandName} started by {Username} in {ChannelName}: {Content}", commandName, member.Username, ctx.Channel.Name, ctx.Message.Content);
-		long started = System.Diagnostics.Stopwatch.GetTimestamp();
-
-		await action(member);
-
-		_logger.LogInformation("Command {CommandName} finished in {ElapsedMs:F0} ms.", commandName, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-	}
-
-	/// <summary>
-	/// Ends the command message with the completed reaction, or with the failed reaction when the command did not do what was asked
-	/// (not found, invalid input, missing channel, failed post).
-	/// </summary>
-	private Task ConfirmOutcome(IDiscordCommandContext ctx, bool succeeded)
-	{
-		return succeeded ? _messageService.ConfirmCommandExecuted(ctx.Message) : _messageService.ConfirmCommandFailed(ctx.Message);
 	}
 
 	/// <summary>

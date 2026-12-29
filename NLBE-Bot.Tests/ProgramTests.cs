@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NLBE_Bot.Commands;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
@@ -88,6 +89,7 @@ public class ProgramTests
 		Assert.IsTrue(services.GetServices<ILoggerProvider>().OfType<DiscordAlertLoggerProvider>().Any());
 		Assert.IsNotNull(services.GetService<AlertQueue>());
 		Assert.IsNotNull(services.GetService<BotCommands>());
+		Assert.IsNotNull(services.GetService<WeeklyEventCommands>());
 		Assert.IsNotNull(services.GetService<IBotEventHandlers>());
 		Assert.IsNotNull(services.GetService<IWeeklyEventService>());
 		Assert.IsNotNull(services.GetService<ICommandEventHandler>());
