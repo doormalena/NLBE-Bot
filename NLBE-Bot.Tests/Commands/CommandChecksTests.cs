@@ -103,7 +103,7 @@ public class CommandChecksTests
 		int rows = typeof(CommandChecksTests).GetMethod(nameof(Command_IsAllowedForTheExpectedRoles))!.GetCustomAttributes<DataRowAttribute>().Count();
 
 		// Act.
-		int commands = CommandModules.GetCommandMethods().Count();
+		int commands = CommandModules.GetCommandMethods().Count;
 
 		// Assert.
 		Assert.AreEqual(commands, rows, "Add the new command to the permission table above.");
