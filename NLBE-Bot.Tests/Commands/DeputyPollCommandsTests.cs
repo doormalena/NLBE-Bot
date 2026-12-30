@@ -144,6 +144,7 @@ public class DeputyPollCommandsTests : CommandTestsBase
 		// Assert.
 		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Description.Contains("heeft in totaal een **onbekend** aantal battles gespeeld.")));
 	}
+
 	[TestMethod]
 	[DataRow("inactief")]
 	[DataRow("nieuw")]
@@ -161,6 +162,7 @@ public class DeputyPollCommandsTests : CommandTestsBase
 		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Any<EmbedOptions>());
 		await _blitzstarsServiceMock!.DidNotReceiveWithAnyArgs().Get90DayBattles(default);
 	}
+
 	[TestMethod]
 	public async Task HandleDeputyPoll_PostsPollWithoutClan_WhenThePlayerHasNoClan()
 	{
