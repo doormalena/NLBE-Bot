@@ -1,4 +1,4 @@
-namespace WorldOfTanksBlitzApi.Tests;
+namespace WorldOfTanksBlitzApi.Tests.Tools;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -8,29 +8,27 @@ using System;
 using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
-using WorldOfTanksBlitzApi;
 using WorldOfTanksBlitzApi.Exceptions;
+using WorldOfTanksBlitzApi.Tools;
 
 [TestClass]
-public class BlitzstarsConnectionTests
+public class HttpGetRequestTests
 {
-	private const string BaseUri = "https://www.blitzstars.test/api/";
-	private const string Description = "tank histories";
-	private const string RelativeUrl = "/tankhistories/for/123";
-	private const string Url = "https://www.blitzstars.test/api/tankhistories/for/123";
+	private const string BaseUri = "https://api.example.test/api/";
+	private const string Description = "player";
+	private const string RelativeUrl = "/players/123";
+	private const string Url = "https://api.example.test/api/players/123";
 
 	private MockHttpMessageHandler? _mockHttp;
 	private HttpClient? _httpClient;
-	private ILogger<BlitzstarsConnection>? _loggerMock;
-	private BlitzstarsConnection? _connection;
+	private ILogger? _loggerMock;
 
 	[TestInitialize]
 	public void Setup()
 	{
 		_mockHttp = new();
 		_httpClient = _mockHttp.ToHttpClient();
-		_loggerMock = Substitute.For<ILogger<BlitzstarsConnection>>();
-		_connection = new(_httpClient, _loggerMock, BaseUri);
+		_loggerMock = Substitute.For<ILogger>();
 	}
 
 	[TestCleanup]
@@ -41,22 +39,13 @@ public class BlitzstarsConnectionTests
 	}
 
 	[TestMethod]
-	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
-	{
-		// Act & Assert.
-		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsConnection(null!, _loggerMock!, BaseUri));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsConnection(_httpClient!, null!, BaseUri));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new BlitzstarsConnection(_httpClient!, _loggerMock!, null!));
-	}
-
-	[TestMethod]
-	public async Task GetAsync_ReturnsContentAndLogsDebug_WhenRequestSucceeds()
+	public async Task SendAsync_ReturnsContentAndLogsDebug_WhenRequestSucceeds()
 	{
 		// Arrange.
 		_mockHttp!.When(HttpMethod.Get, Url).Respond("application/json", "[]");
 
 		// Act.
-		string result = await _connection!.GetAsync(Description, RelativeUrl);
+		string result = await GetAsync(Description, RelativeUrl);
 
 		// Assert.
 		Assert.AreEqual("[]", result);
@@ -64,24 +53,24 @@ public class BlitzstarsConnectionTests
 	}
 
 	[TestMethod]
-	public async Task GetAsync_ThrowsInternalServerErrorExceptionAndLogsWarning_WhenServerFails()
+	public async Task SendAsync_ThrowsInternalServerErrorExceptionAndLogsWarning_WhenServerFails()
 	{
 		// Arrange.
 		_mockHttp!.When(HttpMethod.Get, Url).Respond(HttpStatusCode.BadGateway);
 
 		// Act & Assert.
-		await Assert.ThrowsExactlyAsync<InternalServerErrorException>(() => _connection!.GetAsync(Description, RelativeUrl));
+		await Assert.ThrowsExactlyAsync<InternalServerErrorException>(() => GetAsync(Description, RelativeUrl));
 		VerifyLogged(LogLevel.Warning, "502");
 	}
 
 	[TestMethod]
-	public async Task GetAsync_ThrowsHttpRequestExceptionAndLogsWarning_WhenRequestIsRejected()
+	public async Task SendAsync_ThrowsHttpRequestExceptionAndLogsWarning_WhenRequestIsRejected()
 	{
 		// Arrange.
 		_mockHttp!.When(HttpMethod.Get, Url).Respond(HttpStatusCode.NotFound);
 
 		// Act.
-		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _connection!.GetAsync(Description, RelativeUrl));
+		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => GetAsync(Description, RelativeUrl));
 
 		// Assert.
 		Assert.AreEqual(HttpStatusCode.NotFound, ex.StatusCode);
@@ -89,13 +78,13 @@ public class BlitzstarsConnectionTests
 	}
 
 	[TestMethod]
-	public async Task GetAsync_ThrowsHttpRequestExceptionWithTheRequest_WhenConnectionFails()
+	public async Task SendAsync_ThrowsHttpRequestExceptionWithTheRequest_WhenConnectionFails()
 	{
 		// Arrange.
 		_mockHttp!.When(HttpMethod.Get, Url).Throw(new HttpRequestException("down"));
 
 		// Act.
-		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => _connection!.GetAsync(Description, RelativeUrl));
+		HttpRequestException ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => GetAsync(Description, RelativeUrl));
 
 		// Assert.
 		Assert.Contains(Description, ex.Message);
@@ -104,18 +93,18 @@ public class BlitzstarsConnectionTests
 	}
 
 	[TestMethod]
-	public async Task GetAsync_ThrowsArgumentNullException_WhenAnArgumentIsNull()
+	public async Task SendAsync_ThrowsArgumentNullException_WhenAnArgumentIsNull()
 	{
 		// Act & Assert.
-		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => _connection!.GetAsync(null!, RelativeUrl));
-		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => _connection!.GetAsync(Description, null!));
+		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => GetAsync(null!, RelativeUrl));
+		await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => GetAsync(Description, null!));
 	}
 
 	[TestMethod]
 	[DataRow(HttpStatusCode.OK)]
 	[DataRow(HttpStatusCode.NotFound)]
 	[DataRow(HttpStatusCode.BadGateway)]
-	public async Task GetAsync_LogsTheDescriptionAndNotTheUrl_WhenRequestIsSent(HttpStatusCode statusCode)
+	public async Task SendAsync_LogsTheDescriptionAndNotTheUrl_WhenRequestIsSent(HttpStatusCode statusCode)
 	{
 		// Arrange.
 		_mockHttp!.When(HttpMethod.Get, Url).Respond(statusCode);
@@ -123,7 +112,7 @@ public class BlitzstarsConnectionTests
 		// Act.
 		try
 		{
-			await _connection!.GetAsync(Description, RelativeUrl);
+			await GetAsync(Description, RelativeUrl);
 		}
 		catch (Exception ex) when (ex is HttpRequestException or InternalServerErrorException)
 		{
@@ -138,6 +127,11 @@ public class BlitzstarsConnectionTests
 			Arg.Is<object>(o => o!.ToString()!.Contains(Description) && !o.ToString()!.Contains("123")),
 			Arg.Any<Exception?>(),
 			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	private Task<string> GetAsync(string description, string relativeUrl)
+	{
+		return HttpGetRequest.SendAsync(_httpClient!, _loggerMock!, "Example", BaseUri, description, relativeUrl, content => content.ReadAsStringAsync());
 	}
 
 	private void VerifyLogged(LogLevel level, string text)

@@ -27,7 +27,6 @@ public abstract class CommandTestsBase
 	private protected ILogger? _loggerMock;
 	private protected IOptions<BotOptions>? _options;
 	private protected IClanService? _clanServiceMock;
-	private protected IBlitzstarsService? _blitzstarsServiceMock;
 	private protected IVehiclesRepository? _vehiclesRepositoryMock;
 	private protected IDiscordMessageUtils? _discordMessageUtilsMock;
 	private protected IBotState? _botStateMock;
@@ -65,7 +64,6 @@ public abstract class CommandTestsBase
 			}
 		});
 		_clanServiceMock = Substitute.For<IClanService>();
-		_blitzstarsServiceMock = Substitute.For<IBlitzstarsService>();
 		_vehiclesRepositoryMock = Substitute.For<IVehiclesRepository>();
 		_discordMessageUtilsMock = Substitute.For<IDiscordMessageUtils>();
 		_botStateMock = Substitute.For<IBotState>();

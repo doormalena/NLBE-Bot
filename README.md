@@ -5,7 +5,7 @@
 [![Latest release](https://img.shields.io/github/v/release/doormalena/NLBE-Bot)](https://github.com/doormalena/NLBE-Bot/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A Discord bot for the NLBE World of Tanks Blitz community server. It runs as a Windows service and uses the Wargaming World of Tanks Blitz API, WotInspector and Blitzstars.
+A Discord bot for the NLBE World of Tanks Blitz community server. It runs as a Windows service and uses the Wargaming World of Tanks Blitz API, WotInspector and BlitzKit.
 
 ## Contents
 

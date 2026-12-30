@@ -135,10 +135,6 @@ public static class Program
 				{
 					return CreateWotInspectorConnection(provider, client);
 				});
-				services.AddHttpClient<IBlitzstarsConnection, BlitzstarsConnection>((client, provider) =>
-				{
-					return CreateBlitzstarsConnection(provider, client);
-				});
 				services.AddHttpClient<IBlitzKitConnection, BlitzKitConnection>((client, provider) =>
 				{
 					return CreateBlitzKitConnection(provider, client);
@@ -183,7 +179,6 @@ public static class Program
 				});
 				services.AddSingleton<IHallOfFameService, HallOfFameService>();
 				services.AddSingleton<ITournamentService, TournamentService>();
-				services.AddSingleton<IBlitzstarsService, BlitzstarsService>();
 				services.AddSingleton(TimeProvider.System);
 				services.AddSingleton<IClanService, ClanService>();
 				services.AddSingleton<IPermissionCheckService, PermissionCheckService>();
@@ -209,7 +204,6 @@ public static class Program
 				services.AddSingleton<IAccountsRepository, AccountsRepository>();
 				services.AddSingleton<IClansRepository, ClansRepository>();
 				services.AddSingleton<IBattleRepository, BattleRepository>();
-				services.AddSingleton<IBlitzstarsRepository, BlitzstarsRepository>();
 				services.AddSingleton<IBlitzKitCache>(provider =>
 				{
 					// Next to the state, so a restart does not depend on BlitzKit. The updater keeps the file (see tools/deploy).
@@ -261,14 +255,6 @@ public static class Program
 		ILogger<WotInspectorConnection> logger = provider.GetRequiredService<ILogger<WotInspectorConnection>>();
 
 		return new WotInspectorConnection(client, logger, options.WotInspectorApi.BaseUri);
-	}
-
-	private static BlitzstarsConnection CreateBlitzstarsConnection(IServiceProvider provider, HttpClient client)
-	{
-		BotOptions options = provider.GetRequiredService<IOptions<BotOptions>>().Value;
-		ILogger<BlitzstarsConnection> logger = provider.GetRequiredService<ILogger<BlitzstarsConnection>>();
-
-		return new BlitzstarsConnection(client, logger, options.BlitzstarsApi.BaseUri);
 	}
 
 	private static BlitzKitConnection CreateBlitzKitConnection(IServiceProvider provider, HttpClient client)

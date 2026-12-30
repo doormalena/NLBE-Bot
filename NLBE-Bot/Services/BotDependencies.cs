@@ -25,17 +25,15 @@ internal sealed class BotServices(IMessageService messageService,
 }
 
 /// <summary>
-/// The sources of Wargaming and Blitzstars data the command classes look players and clans up in.
+/// The repositories of Wargaming data the command classes look players and clans up in.
 /// </summary>
 internal sealed class WotbLookups(IAccountsRepository accountsRepository,
 								  IClansRepository clansRepository,
-								  IBlitzstarsService blitzstarsService,
 								  IVehiclesRepository vehiclesRepository)
 {
 	public IVehiclesRepository Vehicles { get; } = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
 	public IAccountsRepository Accounts { get; } = accountsRepository ?? throw new ArgumentNullException(nameof(accountsRepository));
 	public IClansRepository Clans { get; } = clansRepository ?? throw new ArgumentNullException(nameof(clansRepository));
-	public IBlitzstarsService Blitzstars { get; } = blitzstarsService ?? throw new ArgumentNullException(nameof(blitzstarsService));
 }
 
 /// <summary>

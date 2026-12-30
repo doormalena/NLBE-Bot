@@ -4,7 +4,7 @@ This document describes the architecture of NLBE-Bot as it is built today. For c
 
 ## System context
 
-NLBE-Bot runs as a Windows Service. It is connected to the NLBE Discord server through the Discord gateway and REST API, and it reads player, clan and tank data from the Wargaming World of Tanks Blitz API and three community sites. Runtime flags are kept in `botstate.json` next to the application.
+NLBE-Bot runs as a Windows Service. It is connected to the NLBE Discord server through the Discord gateway and REST API, and it reads player, clan and tank data from the Wargaming World of Tanks Blitz API and two community sites. Runtime flags are kept in `botstate.json` next to the application.
 
 ```mermaid
 flowchart LR
@@ -13,7 +13,6 @@ flowchart LR
     bot["NLBE-Bot<br/>(.NET 11 Windows Service)"]
     wg["Wargaming WotB API"]
     wi["WotInspector<br/>(replays)"]
-    bs["Blitzstars<br/>(player statistics)"]
     bk["BlitzKit<br/>(tank definitions)"]
     gh["GitHub<br/>(map images)"]
     state[("botstate.json,<br/>blitzkit-tanks.pb")]
@@ -23,7 +22,6 @@ flowchart LR
     discord <-->|events, commands,<br/>messages, roles| bot
     bot -->|players, clans, tanks,<br/>maps, tournaments| wg
     bot -->|upload replays| wi
-    bot -->|statistics| bs
     bot -->|tank definitions| bk
     discord -.->|map image URLs| gh
     bot <--> state
@@ -79,7 +77,7 @@ flowchart TB
         userSvc["UserService"]
         msgSvc["MessageService"]
         chanSvc["ChannelService"]
-        otherSvc["HallOfFame, Replay, Map,<br/>Tournament, WeeklyEvent,<br/>Clan, Blitzstars, Attachment,<br/>PermissionCheck"]
+        otherSvc["HallOfFame, Replay, Map,<br/>Tournament, WeeklyEvent,<br/>Clan, Attachment,<br/>PermissionCheck"]
     end
 
     subgraph discordLayer["Discord abstraction"]
@@ -89,8 +87,8 @@ flowchart TB
     end
 
     subgraph apiLib["WorldOfTanksBlitzApi"]
-        repos["Repositories<br/>Accounts, Clans, Vehicles, Maps,<br/>Battle, Achievements, Tournaments,<br/>Blitzstars, BlitzKit"]
-        conns["Connections<br/>WotbConnection, WotInspectorConnection,<br/>BlitzstarsConnection, BlitzKitConnection"]
+        repos["Repositories<br/>Accounts, Clans, Vehicles, Maps,<br/>Battle, Achievements, Tournaments,<br/>BlitzKit"]
+        conns["Connections<br/>WotbConnection, WotInspectorConnection,<br/>BlitzKitConnection"]
         http["HttpGetRequest"]
     end
 

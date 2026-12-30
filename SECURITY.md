@@ -45,5 +45,5 @@ In scope:
 
 Out of scope:
 
-- Discord, Wargaming, WotInspector, Blitzstars and BlitzKit: report those to the services themselves;
+- Discord, Wargaming, WotInspector and BlitzKit: report those to the services themselves;
 - the configuration of the NLBE Discord server itself.
