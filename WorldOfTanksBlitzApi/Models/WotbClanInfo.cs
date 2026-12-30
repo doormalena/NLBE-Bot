@@ -2,6 +2,7 @@ namespace WorldOfTanksBlitzApi.Models;
 
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
+using WorldOfTanksBlitzApi.Tools;
 
 public class WotbClanInfo : WotbClanListItem
 {
@@ -24,6 +25,7 @@ public class WotbClanInfo : WotbClanListItem
 	} = string.Empty;
 
 	[JsonInclude, JsonPropertyName("members")]
+	[JsonConverter(typeof(KeyedObjectOrArrayConverter<WotbClanMember>))]
 	public List<WotbClanMember> Members
 	{
 		get; internal set;

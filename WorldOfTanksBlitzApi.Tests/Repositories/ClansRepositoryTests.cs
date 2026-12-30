@@ -50,6 +50,39 @@ public class ClansRepositoryTests
 	}
 
 	[TestMethod]
+	public async Task GetByIdAsync_ReturnsTheMembers_WhenTheyAreKeyedByAccountId()
+	{
+		// Arrange.
+		string json = @"
+		{
+			""data"": {
+				""456"": {
+					""clan_id"": 456,
+					""members_ids"": [67890,12345],
+					""members"": {
+						""67890"": { ""role"": ""private"", ""joined_at"": 1504631065, ""account_id"": 67890, ""account_name"": ""PlayerB"" },
+						""12345"": { ""role"": ""commander"", ""joined_at"": 1706558549, ""account_id"": 12345, ""account_name"": ""PlayerA"" }
+					}
+				}
+			}
+		}";
+		_mockConnection!.PostAsync(Arg.Any<string>(), Arg.Any<MultipartFormDataContent>()).Returns(json);
+
+		// Act.
+		WotbClanInfo? result = await _repository!.GetByIdAsync(456, true);
+
+		// Assert.
+		Assert.IsNotNull(result);
+		Assert.HasCount(2, result.Members);
+		Assert.AreEqual(67890, result.Members[0].AccountId);
+		Assert.AreEqual("PlayerB", result.Members[0].AccountName);
+		Assert.AreEqual("private", result.Members[0].Role);
+		Assert.AreEqual(new DateTime(2017, 9, 5, 17, 4, 25, DateTimeKind.Utc), result.Members[0].JoinedAt);
+		Assert.AreEqual(12345, result.Members[1].AccountId);
+		Assert.AreEqual("PlayerA", result.Members[1].AccountName);
+	}
+
+	[TestMethod]
 	public async Task GetByIdAsync_ReturnsClanInfo_WhenDataIsPresent()
 	{
 		// Arrange.
