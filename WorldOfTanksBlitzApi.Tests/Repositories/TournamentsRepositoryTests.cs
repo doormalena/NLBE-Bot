@@ -58,6 +58,8 @@ public class TournamentsRepositoryTests
 	}
 	""";
 
+	private static readonly string[] TeamFields = ["confirmed", "max", "min", "total"];
+
 	private IWotbConnection? _connectionMock;
 	private TournamentsRepository? _repository;
 
@@ -169,7 +171,7 @@ public class TournamentsRepositoryTests
 	public async Task GetByIdAsync_ReturnsTheTournament_WhenANumberOfTeamsIsNull(string emptyField)
 	{
 		// Arrange.
-		string teams = string.Join(", ", new[] { "confirmed", "max", "min", "total" }.Select(field => $"\"{field}\": {(field == emptyField ? "null" : "4")}"));
+		string teams = string.Join(", ", TeamFields.Select(field => $"\"{field}\": {(field == emptyField ? "null" : "4")}"));
 		_connectionMock!.PostAsync("tournaments/info/", Arg.Any<MultipartFormDataContent>())
 			.Returns($$"""{ "data": { "123": { "tournament_id": 123, "title": "Blitz Cup", "teams": { {{teams}} } } } }""");
 
