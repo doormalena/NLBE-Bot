@@ -112,7 +112,7 @@ public class DeputyPollCommandsTests : CommandTestsBase
 			AccountId = 1,
 			Nickname = "Ghost",
 			LastBattleTime = new DateTime(2026, 3, 3, 22, 30, 0, DateTimeKind.Utc),
-			Statistics = new WotbAccountStatistics { All = new WotbAccountStatisticsDetails { Battles = 12345 } }
+			Statistics = new WotbAccountStatistics { All = new WotbAccountStatisticsDetails { Battles = 12300 }, Rating = new WotbAccountStatisticsRating { Battles = 45 } }
 		};
 		SetupConfirmedPlayer("Ghost", account, (false, "JA"));
 		_clansRepositoryMock!.GetAccountClanInfoAsync(1).Returns(new WotbAccountClanInfo { AccountId = 1, JoinedAt = new DateTime(2025, 12, 31, 23, 0, 0, DateTimeKind.Utc), Clan = new WotbClanInfo { Tag = "NLBE" } });

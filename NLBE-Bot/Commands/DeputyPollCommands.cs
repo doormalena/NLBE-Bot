@@ -282,7 +282,7 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 		subject = subject.Replace("<blitzstars>", BlitzstarsLink.OfPlayer(account.Nickname));
 
 		// The Wargaming API has no battles per period, only the total. It is 0 too when the statistics are missing.
-		int battles = account.Statistics?.All?.Battles ?? 0;
+		int battles = account.Statistics?.TotalBattles ?? 0;
 		return subject.Replace("<battles>", battles > 0 ? "**" + battles + "**" : "een **onbekend** aantal");
 	}
 
