@@ -154,6 +154,7 @@ public static class Program
 				services.AddSingleton<BotServices>();
 				services.AddSingleton<WotbLookups>();
 				services.AddSingleton<BotRuntime>();
+				services.AddSingleton<GeneralCommands>();
 				services.AddSingleton<BotCommands>();
 				services.AddSingleton<UserCommands>();
 				services.AddSingleton<ClanCommands>();

@@ -86,6 +86,7 @@ public class ProgramTests
 		Assert.IsNotNull(hostedServices.OfType<DiscordAlertService>().FirstOrDefault());
 		Assert.IsTrue(services.GetServices<ILoggerProvider>().OfType<DiscordAlertLoggerProvider>().Any());
 		Assert.IsNotNull(services.GetService<AlertQueue>());
+		Assert.IsNotNull(services.GetService<GeneralCommands>());
 		Assert.IsNotNull(services.GetService<BotCommands>());
 		Assert.IsNotNull(services.GetService<UserCommands>());
 		Assert.IsNotNull(services.GetService<ClanCommands>());
