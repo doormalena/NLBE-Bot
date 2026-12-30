@@ -727,9 +727,13 @@ public class UserServiceTests
 	{
 		// Arrange.
 		List<WotbClanMember> clanMembers = ClanMembers("Anna", "Bob", "Carl");
-		_accountsRepositoryMock!.GetByIdAsync(1).Returns(new WotbAccountInfo { AccountId = 1, Nickname = "Anna", LastBattleTime = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc) });
-		_accountsRepositoryMock.GetByIdAsync(2).Returns(new WotbAccountInfo { AccountId = 2, Nickname = "Bob", LastBattleTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) });
-		_accountsRepositoryMock.GetByIdAsync(3).Returns(new WotbAccountInfo { AccountId = 3, Nickname = "Carl", LastBattleTime = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc) });
+		long[] accountIds = [1, 2, 3];
+		_accountsRepositoryMock!.GetByIdsAsync(Arg.Is<IEnumerable<long>>(ids => ids.SequenceEqual(accountIds))).Returns(
+		[
+			new WotbAccountInfo { AccountId = 1, Nickname = "Anna", LastBattleTime = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc) },
+			new WotbAccountInfo { AccountId = 2, Nickname = "Bob", LastBattleTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) },
+			new WotbAccountInfo { AccountId = 3, Nickname = "Carl", LastBattleTime = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc) }
+		]);
 
 		// Act.
 		List<EmbedField> result = await _userService!.ListInPlayerEmbed(3, clanMembers, "d", _guildMock!);
