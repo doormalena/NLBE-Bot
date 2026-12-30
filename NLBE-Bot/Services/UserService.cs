@@ -269,7 +269,7 @@ internal class UserService(ILogger<UserService> logger,
 			embedFields.Add(InlineField("Laatst actief", account.LastBattleTime.Value.ToLocalTime(_timeProvider).ConvertToDate()));
 		}
 		AddStatisticsFields(embedFields, account.Statistics);
-		embedFields.Add(InlineField("BlitzStars", account.BlitzStars)); // Without an ID there is no link, and an empty field is not shown.
+		embedFields.Add(InlineField("BlitzStars", BlitzstarsLink.OfPlayer(account.Nickname))); // Without a name there is no link, and an empty field is not shown.
 
 		return new EmbedOptions
 		{
