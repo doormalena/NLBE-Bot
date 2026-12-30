@@ -89,6 +89,8 @@ public class ProgramTests
 		Assert.IsTrue(services.GetServices<ILoggerProvider>().OfType<DiscordAlertLoggerProvider>().Any());
 		Assert.IsNotNull(services.GetService<AlertQueue>());
 		Assert.IsNotNull(services.GetService<BotCommands>());
+		Assert.IsNotNull(services.GetService<DeputyPollCommands>());
+		Assert.IsNotNull(services.GetService<ReactionCommands>());
 		Assert.IsNotNull(services.GetService<WeeklyEventCommands>());
 		Assert.IsNotNull(services.GetService<IBotEventHandlers>());
 		Assert.IsNotNull(services.GetService<IWeeklyEventService>());

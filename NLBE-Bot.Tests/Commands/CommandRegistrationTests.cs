@@ -74,9 +74,10 @@ public class CommandRegistrationTests
 		// Arrange.
 		string[] expected =
 		[
-			"tournament", "tournaments", "bonuscode", "tagteams", "teams", "deputypoll", "map", "react", "removereaction", "help",
-			"ignore", "user", "userlist", "clan", "clanmembers", "playerinfo", "resethof", "migratehof", "updatehof", "restorehof",
-			"removeplayerhof", "renameplayerhof", "hof", "hofplayer", "weekly"
+			"tournament", "tournaments", "bonuscode", "tagteams", "teams", "map", "help", "ignore",
+			"user", "userlist", "clan", "clanmembers", "playerinfo", "resethof", "migratehof", "updatehof", "restorehof",
+			"removeplayerhof", "renameplayerhof", "hof", "hofplayer",
+			"deputypoll", "react", "removereaction", "weekly"
 		];
 
 		// Act.

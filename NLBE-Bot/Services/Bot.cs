@@ -24,8 +24,6 @@ internal class Bot(IDiscordClient discordClient,
 				   IBotState botState,
 				   IOptions<BotOptions> options) : BackgroundService
 {
-	internal static readonly string[] PollCommands = ["Deputypoll"];
-	internal static readonly string[] ReactionToolCommands = ["React", "RemoveReaction"];
 	internal static readonly string[] TournamentCommands = ["Tournament", "Tournaments", "Tagteams", "Teams"];
 
 	private readonly IDiscordClient _discordClient = discordClient ?? throw new ArgumentNullException(nameof(discordClient));
@@ -123,19 +121,18 @@ internal class Bot(IDiscordClient discordClient,
 	{
 		FeaturesOptions features = _options.Features;
 		commands.RegisterCommands<BotCommands>();
-		string[] unregistered =
+		string[] disabledCommands =
 		[
-			.. features.Polls ? [] : PollCommands,
-			.. features.ReactionTools ? [] : ReactionToolCommands,
+			.. RegisterFeature<DeputyPollCommands>(commands, features.Polls),
+			.. RegisterFeature<ReactionCommands>(commands, features.ReactionTools),
 			.. features.Tournaments ? [] : TournamentCommands,
+			.. RegisterFeature<WeeklyEventCommands>(commands, features.WeeklyEvent),
 		];
 
-		if (unregistered.Length > 0)
+		if (!features.Tournaments)
 		{
-			commands.UnregisterCommands(unregistered);
+			commands.UnregisterCommands(TournamentCommands);
 		}
-
-		string[] disabledCommands = [.. unregistered, .. RegisterFeature<WeeklyEventCommands>(commands, features.WeeklyEvent)];
 
 		if (disabledCommands.Length > 0)
 		{

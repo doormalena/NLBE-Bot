@@ -5,7 +5,7 @@ using System;
 using WorldOfTanksBlitzApi.Interfaces;
 
 /// <summary>
-/// The domain services the commands of <see cref="BotCommands"/> and the <see cref="EventHandlers.MessageEventHandler"/> delegate to.
+/// The domain services the command classes and the <see cref="EventHandlers.MessageEventHandler"/> delegate to.
 /// </summary>
 internal sealed class BotServices(IMessageService messageService,
 								 IUserService userService,
@@ -25,7 +25,7 @@ internal sealed class BotServices(IMessageService messageService,
 }
 
 /// <summary>
-/// The sources of Wargaming and Blitzstars data the commands of <see cref="BotCommands"/> look players and clans up in.
+/// The sources of Wargaming and Blitzstars data the command classes look players and clans up in.
 /// </summary>
 internal sealed class WotbLookups(IAccountsRepository accountsRepository,
 								  IClansRepository clansRepository,
