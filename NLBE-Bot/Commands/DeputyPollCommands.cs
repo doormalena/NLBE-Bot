@@ -11,7 +11,9 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi.Interfaces;
 using WorldOfTanksBlitzApi.Models;
@@ -34,6 +36,7 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 	private readonly IMessageService _messageService = services?.Messages ?? throw new ArgumentNullException(nameof(services));
 	private readonly IUserService _userService = services.Users;
 	private readonly IClansRepository _clanRepository = lookups?.Clans ?? throw new ArgumentNullException(nameof(lookups));
+	private readonly IAccountsRepository _accountsRepository = lookups.Accounts;
 	private readonly TimeProvider _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
 
 	[Command("Deputypoll")]
@@ -149,7 +152,7 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 		return subject.ToLower() switch
 		{
 			"nieuw" => "Er heeft zich een nieuwe kandidaat voor <clan> gemeld, <|>. Dit zijn zijn stats:\n<link>.\n\nGraag hieronder stemmen.",
-			"inactief" => "<|><clan> heeft zijn laatste battle gespeeld op <dd-mm-jjjj> en heeft in totaal <battles> battles gespeeld.\n[Meer details op Blitzstars](<blitzstars>), als de speler daar gevolgd wordt.\nDeze speler sloot zich op <dd-mm-yyyy> aan in de clan.\nZullen we afscheid van hem nemen?\n\nGraag hieronder stemmen.",
+			"inactief" => "<|><clan> heeft zijn laatste battle gespeeld op <dd-mm-jjjj> en heeft in totaal <battles> battles gespeeld.<tanks>\n[Meer details op Blitzstars](<blitzstars>), als de speler daar gevolgd wordt.\nDeze speler sloot zich op <dd-mm-yyyy> aan in de clan.\nZullen we afscheid van hem nemen?\n\nGraag hieronder stemmen.",
 			"overstap" => "<|> zou graag willen overstappen van NLBE2 naar NLBE.\nGaan jullie hiermee akkoord?\n\nGraag hieronder stemmen.",
 			_ => null
 		};
@@ -237,6 +240,11 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 		WotbAccountClanInfo? accountClanInfo = await _clanRepository.GetAccountClanInfoAsync(account.AccountId);
 		string subject = FillDeputyPollPlaceholders(request.Template, account, accountClanInfo);
 
+		if (subject.Contains(TanksPlaceholder))
+		{
+			subject = subject.Replace(TanksPlaceholder, await DescribeRecentTanks(account));
+		}
+
 		if (request.Subject.ToLower().Equals("nieuw"))
 		{
 			if (request.ClanName.Length == 0)
@@ -286,6 +294,42 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 		return subject.Replace("<battles>", battles > 0 ? "**" + battles + "**" : "een **onbekend** aantal");
 	}
 
+	/// <summary>
+	/// In how many different tanks the player played recently. The Wargaming API has no battles per period, only the last battle in each tank.
+	/// </summary>
+	/// <returns>The line with a line break before it, or an empty text when no tank was played in the last 90 days or Wargaming does not give the tanks.</returns>
+	private async Task<string> DescribeRecentTanks(WotbAccountInfo account)
+	{
+		IReadOnlyList<WotbTankStatistics> tanks;
+
+		try
+		{
+			tanks = await _accountsRepository.GetTankStatisticsAsync(account.AccountId);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Could not read the tanks of {PlayerName}; the deputy poll is posted without them.", account.Nickname);
+			return string.Empty;
+		}
+
+		int last90Days = CountTanksPlayedInLastDays(tanks, 90);
+
+		if (last90Days == 0)
+		{
+			return string.Empty;
+		}
+
+		int last30Days = CountTanksPlayedInLastDays(tanks, 30);
+		return $"\nSpeelde in de laatste 30 dagen in **{last30Days}** {(last30Days == 1 ? "tank" : "verschillende tanks")} en in de laatste 90 dagen in **{last90Days}**.";
+	}
+
+	private int CountTanksPlayedInLastDays(IReadOnlyList<WotbTankStatistics> tanks, int days)
+	{
+		DateTime since = _timeProvider.GetUtcNow().UtcDateTime.AddDays(-days);
+		return tanks.Count(tank => tank.LastBattleTime >= since);
+	}
+
+	private const string TanksPlaceholder = "<tanks>";
 	private const string UnknownDate = "een onbekende datum";
 
 	private static string FormatDayMonthYear(DateTime date)
