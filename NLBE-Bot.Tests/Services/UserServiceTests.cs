@@ -633,7 +633,9 @@ public class UserServiceTests
 			options.Fields.Any(field => field.Name == "Rol" && field.Value == "commander") &&
 			options.Fields.Any(field => field.Name == "Rating (WR)" && field.Value == "Nog geen rating gespeeld") &&
 			options.Fields.Any(field => field.Name == "Gem. damage" && field.Value == "1500") &&
-			options.Fields.Any(field => field.Name == "Battles" && field.Value == "100")));
+			options.Fields.Any(field => field.Name == "Battles" && field.Value == "100") &&
+			options.Fields.Any(field => field.Name == "BlitzStars" && field.Value == "https://www.blitzstars.com/player/eu/Test_Player") &&
+			options.ImageUrl == "https://www.blitzstars.com/sigs/12345"));
 	}
 
 	[TestMethod]

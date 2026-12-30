@@ -33,5 +33,8 @@ public class WotbAccountInfo : WotbAccountListItem
 		get; internal set;
 	} = new();
 
+	/// <summary>
+	/// The address of the picture Blitzstars makes of the statistics of the player, not of their page.
+	/// </summary>
 	public string BlitzStars => AccountId > 0 ? $"https://www.blitzstars.com/sigs/{AccountId}" : string.Empty;
 }
