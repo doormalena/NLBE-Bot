@@ -162,6 +162,29 @@ public class TournamentsRepositoryTests
 	}
 
 	[TestMethod]
+	[DataRow("confirmed")]
+	[DataRow("max")]
+	[DataRow("min")]
+	[DataRow("total")]
+	public async Task GetByIdAsync_ReturnsTheTournament_WhenANumberOfTeamsIsNull(string emptyField)
+	{
+		// Arrange.
+		string teams = string.Join(", ", new[] { "confirmed", "max", "min", "total" }.Select(field => $"\"{field}\": {(field == emptyField ? "null" : "4")}"));
+		_connectionMock!.PostAsync("tournaments/info/", Arg.Any<MultipartFormDataContent>())
+			.Returns($$"""{ "data": { "123": { "tournament_id": 123, "title": "Blitz Cup", "teams": { {{teams}} } } } }""");
+
+		// Act.
+		WotbTournamentInfo? result = await _repository!.GetByIdAsync(123);
+
+		// Assert.
+		Assert.AreEqual("Blitz Cup", result!.Title);
+		Assert.AreEqual<int?>(emptyField == "confirmed" ? null : 4, result.Teams!.Confirmed);
+		Assert.AreEqual<int?>(emptyField == "max" ? null : 4, result.Teams.Max);
+		Assert.AreEqual<int?>(emptyField == "min" ? null : 4, result.Teams.Min);
+		Assert.AreEqual<int?>(emptyField == "total" ? null : 4, result.Teams.Total);
+	}
+
+	[TestMethod]
 	public async Task GetByIdAsync_ReadsSingleMediaLink_WhenItIsAnObject()
 	{
 		// Arrange.
