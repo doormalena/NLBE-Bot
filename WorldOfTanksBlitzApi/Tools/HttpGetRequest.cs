@@ -14,7 +14,7 @@ using WorldOfTanksBlitzApi.Exceptions;
 /// </summary>
 internal static class HttpGetRequest
 {
-	/// <param name="api">The name of the site in logs and exception messages, e.g. "Blitzstars".</param>
+	/// <param name="api">The name of the site in logs and exception messages, e.g. "BlitzKit".</param>
 	/// <param name="description">A fixed description of the request, logged instead of the URL.</param>
 	/// <param name="read">Reads the content of a successful response.</param>
 	public static async Task<T> SendAsync<T>(HttpClient client, ILogger logger, string api, string baseUri, string description, string relativeUrl, Func<HttpContent, Task<T>> read)

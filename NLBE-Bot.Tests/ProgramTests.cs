@@ -66,7 +66,6 @@ public class ProgramTests
 									RoleIds = new() { Members = 1234567890 },
 									WotbApi = new() { ApplicationId = "dummy-appid", BaseUri = "https://apitest.something.test" },
 									WotInspectorApi = new() { BaseUri = "https://api.wotinspector.test" },
-									BlitzstarsApi = new() { BaseUri = "https://www.blitzstars.test/api" },
 									BlitzKitApi = new() { BaseUri = "https://api.blitzkit.test" },
 									MapImages = new() { BaseUri = "https://raw.githubusercontent.test/maps" }
 								}));
@@ -83,7 +82,6 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<IBotState>());
 		Assert.IsNotNull(services.GetService<IWotbConnection>());
 		Assert.IsNotNull(services.GetService<IWotInspectorConnection>());
-		Assert.IsNotNull(services.GetService<IBlitzstarsConnection>());
 		Assert.IsNotNull(botHostedService);
 		Assert.IsNotNull(hostedServices.OfType<DiscordAlertService>().FirstOrDefault());
 		Assert.IsTrue(services.GetServices<ILoggerProvider>().OfType<DiscordAlertLoggerProvider>().Any());
@@ -106,7 +104,6 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<IHallOfFameService>());
 		Assert.IsInstanceOfType<HofBackupStore>(services.GetService<IHofBackupStore>());
 		Assert.IsNotNull(services.GetService<ITournamentService>());
-		Assert.IsNotNull(services.GetService<IBlitzstarsService>());
 		Assert.AreSame(TimeProvider.System, services.GetService<TimeProvider>());
 		Assert.IsNotNull(services.GetService<IClanService>());
 		Assert.IsNotNull(services.GetService<IAnnounceWeeklyWinnerJob>());
@@ -117,7 +114,6 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<IAccountsRepository>());
 		Assert.IsNotNull(services.GetService<IClansRepository>());
 		Assert.IsNotNull(services.GetService<IBattleRepository>());
-		Assert.IsNotNull(services.GetService<IBlitzstarsRepository>());
 		Assert.IsNotNull(services.GetService<IBlitzKitRepository>());
 		Assert.IsNotNull(services.GetService<IBlitzKitConnection>());
 		Assert.IsInstanceOfType<BlitzKitFileCache>(services.GetService<IBlitzKitCache>());

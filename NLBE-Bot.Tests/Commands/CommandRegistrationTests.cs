@@ -147,7 +147,6 @@ public class CommandRegistrationTests
 			Features = features,
 			WotbApi = new() { ApplicationId = "dummy-appid", BaseUri = "https://apitest.something.test" },
 			WotInspectorApi = new() { BaseUri = "https://api.wotinspector.test" },
-			BlitzstarsApi = new() { BaseUri = "https://www.blitzstars.test/api" },
 			BlitzKitApi = new() { BaseUri = "https://api.blitzkit.test" },
 			MapImages = new() { BaseUri = "https://raw.githubusercontent.test/maps" }
 		});

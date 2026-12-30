@@ -62,7 +62,6 @@ public class BotOptionsValidationTests
 	}
 
 	[TestMethod]
-	[DataRow(nameof(BotOptions.BlitzstarsApi))]
 	[DataRow(nameof(BotOptions.BlitzKitApi))]
 	[DataRow(nameof(BotOptions.MapImages))]
 	public void Validate_Fails_WhenTheBaseUriOfAThirdPartySiteIsMissing(string site)
@@ -71,9 +70,6 @@ public class BotOptionsValidationTests
 		BotOptions options = CreateValidOptions();
 		switch (site)
 		{
-			case nameof(BotOptions.BlitzstarsApi):
-				options.BlitzstarsApi.BaseUri = string.Empty;
-				break;
 			case nameof(BotOptions.BlitzKitApi):
 				options.BlitzKitApi.BaseUri = string.Empty;
 				break;
@@ -271,10 +267,6 @@ public class BotOptionsValidationTests
 			WotInspectorApi = new()
 			{
 				BaseUri = "https://api.wotinspector.com"
-			},
-			BlitzstarsApi = new()
-			{
-				BaseUri = "https://www.blitzstars.com/api"
 			},
 			BlitzKitApi = new()
 			{

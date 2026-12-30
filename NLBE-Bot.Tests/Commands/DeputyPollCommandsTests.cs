@@ -19,7 +19,7 @@ public class DeputyPollCommandsTests : CommandTestsBase
 	{
 		ILogger<DeputyPollCommands> logger = Substitute.For<ILogger<DeputyPollCommands>>();
 		_loggerMock = logger;
-		_commands = new DeputyPollCommands(logger, _options!, _discordMessageUtilsMock!, CreateServices(), new WotbLookups(_accountsRepositoryMock!, _clansRepositoryMock!, _blitzstarsServiceMock!, _vehiclesRepositoryMock!), new FixedTimeProvider(DateTimeOffset.UnixEpoch));
+		_commands = new DeputyPollCommands(logger, _options!, _discordMessageUtilsMock!, CreateServices(), new WotbLookups(_accountsRepositoryMock!, _clansRepositoryMock!, _vehiclesRepositoryMock!), new FixedTimeProvider(DateTimeOffset.UnixEpoch));
 	}
 
 	[TestMethod]
@@ -143,24 +143,6 @@ public class DeputyPollCommandsTests : CommandTestsBase
 
 		// Assert.
 		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Description.Contains("heeft in totaal een **onbekend** aantal battles gespeeld.")));
-	}
-
-	[TestMethod]
-	[DataRow("inactief")]
-	[DataRow("nieuw")]
-	[DataRow("overstap")]
-	public async Task HandleDeputyPoll_DoesNotAskBlitzstars_WhenThePollIsPosted(string subject)
-	{
-		// Arrange.
-		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
-		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
-
-		// Act.
-		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", subject, "Ghost", "Clan");
-
-		// Assert.
-		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Any<EmbedOptions>());
-		await _blitzstarsServiceMock!.DidNotReceiveWithAnyArgs().Get90DayBattles(default);
 	}
 
 	[TestMethod]
@@ -471,7 +453,7 @@ public class DeputyPollCommandsTests : CommandTestsBase
 	{
 		// Arrange.
 		ILogger<DeputyPollCommands> logger = Substitute.For<ILogger<DeputyPollCommands>>();
-		WotbLookups lookups = new(_accountsRepositoryMock!, _clansRepositoryMock!, _blitzstarsServiceMock!, _vehiclesRepositoryMock!);
+		WotbLookups lookups = new(_accountsRepositoryMock!, _clansRepositoryMock!, _vehiclesRepositoryMock!);
 
 		// Act & Assert.
 		Assert.ThrowsExactly<ArgumentNullException>(() => new DeputyPollCommands(null!, _options!, _discordMessageUtilsMock!, CreateServices(), lookups, TimeProvider.System));

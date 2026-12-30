@@ -114,13 +114,6 @@ internal class BotOptions : IValidatableObject
 		get; set;
 	} = new();
 
-	[Required]
-	[ValidateObjectMembers]
-	public BlitzstarsApiOptions BlitzstarsApi
-	{
-		get; set;
-	} = new();
-
 	/// <summary>
 	/// Settings of the weekly event messages; all optional.
 	/// </summary>

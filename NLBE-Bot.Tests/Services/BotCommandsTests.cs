@@ -31,7 +31,7 @@ public class BotCommandsTests : CommandTestsBase
 			_discordMessageUtilsMock!,
 			new BotRuntime(_botStateMock!, _catchUpServiceMock!, new FixedTimeProvider(DateTimeOffset.UnixEpoch)),
 			CreateServices(),
-			new WotbLookups(_accountsRepositoryMock!, _clansRepositoryMock!, _blitzstarsServiceMock!, _vehiclesRepositoryMock!)
+			new WotbLookups(_accountsRepositoryMock!, _clansRepositoryMock!, _vehiclesRepositoryMock!)
 		);
 	}
 
