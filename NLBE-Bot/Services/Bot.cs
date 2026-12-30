@@ -24,8 +24,6 @@ internal class Bot(IDiscordClient discordClient,
 				   IBotState botState,
 				   IOptions<BotOptions> options) : BackgroundService
 {
-	internal static readonly string[] TournamentCommands = ["Tournament", "Tournaments", "Tagteams", "Teams"];
-
 	private readonly IDiscordClient _discordClient = discordClient ?? throw new ArgumentNullException(nameof(discordClient));
 	private readonly IBotEventHandlers _eventHandlers = eventHandlers ?? throw new ArgumentNullException(nameof(eventHandlers));
 	private readonly ILogger<Bot> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -125,14 +123,9 @@ internal class Bot(IDiscordClient discordClient,
 		[
 			.. RegisterFeature<DeputyPollCommands>(commands, features.Polls),
 			.. RegisterFeature<ReactionCommands>(commands, features.ReactionTools),
-			.. features.Tournaments ? [] : TournamentCommands,
+			.. RegisterFeature<TournamentCommands>(commands, features.Tournaments),
 			.. RegisterFeature<WeeklyEventCommands>(commands, features.WeeklyEvent),
 		];
-
-		if (!features.Tournaments)
-		{
-			commands.UnregisterCommands(TournamentCommands);
-		}
 
 		if (disabledCommands.Length > 0)
 		{
