@@ -33,8 +33,7 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 	private readonly IDiscordMessageUtils _discordMessageUtils = discordMessageUtils ?? throw new ArgumentNullException(nameof(discordMessageUtils));
 	private readonly IMessageService _messageService = services?.Messages ?? throw new ArgumentNullException(nameof(services));
 	private readonly IUserService _userService = services.Users;
-	private readonly IBlitzstarsService _handler = lookups?.Blitzstars ?? throw new ArgumentNullException(nameof(lookups));
-	private readonly IClansRepository _clanRepository = lookups.Clans;
+	private readonly IClansRepository _clanRepository = lookups?.Clans ?? throw new ArgumentNullException(nameof(lookups));
 	private readonly TimeProvider _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
 
 	[Command("Deputypoll")]
@@ -150,7 +149,7 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 		return subject.ToLower() switch
 		{
 			"nieuw" => "Er heeft zich een nieuwe kandidaat voor <clan> gemeld, <|>. Dit zijn zijn stats:\n<link>.\n\nGraag hieronder stemmen.",
-			"inactief" => "<|><clan> heeft zijn laatste battle gespeeld op <dd-mm-jjjj> en heeft de laatste 90 dagen <90> battles gespeeld.\nDeze speler sloot zich op <dd-mm-yyyy> aan in de clan.\nZullen we afscheid van hem nemen?\n\nGraag hieronder stemmen.",
+			"inactief" => "<|><clan> heeft zijn laatste battle gespeeld op <dd-mm-jjjj> en heeft in totaal <battles> battles gespeeld.\nDeze speler sloot zich op <dd-mm-yyyy> aan in de clan.\nZullen we afscheid van hem nemen?\n\nGraag hieronder stemmen.",
 			"overstap" => "<|> zou graag willen overstappen van NLBE2 naar NLBE.\nGaan jullie hiermee akkoord?\n\nGraag hieronder stemmen.",
 			_ => null
 		};
@@ -238,11 +237,6 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 		WotbAccountClanInfo? accountClanInfo = await _clanRepository.GetAccountClanInfoAsync(account.AccountId);
 		string subject = FillDeputyPollPlaceholders(request.Template, account, accountClanInfo);
 
-		if (subject.Contains(BattlesPlaceholder))
-		{
-			subject = subject.Replace(BattlesPlaceholder, await GetBattlesText(account));
-		}
-
 		if (request.Subject.ToLower().Equals("nieuw"))
 		{
 			if (request.ClanName.Length == 0)
@@ -282,32 +276,12 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 		subject = subject.Replace("<link>", "[" + link + "](https://" + link + ")");
 
 		subject = subject.Replace("<dd-mm-jjjj>", account.LastBattleTime.HasValue ? FormatDayMonthYear(account.LastBattleTime.Value.ToLocalTime(_timeProvider)) : UnknownDate);
-		return subject.Replace("<dd-mm-yyyy>", accountClanInfo != null && accountClanInfo.JoinedAt.HasValue ? FormatDayMonthYear(accountClanInfo.JoinedAt.Value.ToLocalTime(_timeProvider)) : UnknownDate);
+		subject = subject.Replace("<dd-mm-yyyy>", accountClanInfo != null && accountClanInfo.JoinedAt.HasValue ? FormatDayMonthYear(accountClanInfo.JoinedAt.Value.ToLocalTime(_timeProvider)) : UnknownDate);
+
+		// The Wargaming API has no battles per period, only the total. It is 0 too when the statistics are missing.
+		int battles = account.Statistics?.All?.Battles ?? 0;
+		return subject.Replace("<battles>", battles > 0 ? "**" + battles + "**" : "een **onbekend** aantal");
 	}
-
-	/// <summary>
-	/// The battles of the player in the last 90 days, or that they are unknown: a missing number must not stop the poll.
-	/// </summary>
-	private async Task<string> GetBattlesText(WotbAccountInfo account)
-	{
-		// Wargaming has no battles per period, but its last battle tells when there were none.
-		if (account.LastBattleTime <= _timeProvider.GetUtcNow().UtcDateTime.AddDays(-90))
-		{
-			return "**0**";
-		}
-
-		try
-		{
-			return "**" + await _handler.Get90DayBattles(account.AccountId) + "**";
-		}
-		catch (Exception ex)
-		{
-			_logger.LogWarning(ex, "Could not get the battles of {PlayerName} in the last 90 days; the deputy poll says that they are unknown.", account.Nickname);
-			return "een **onbekend** aantal";
-		}
-	}
-
-	private const string BattlesPlaceholder = "<90>";
 
 	private const string UnknownDate = "een onbekende datum";
 

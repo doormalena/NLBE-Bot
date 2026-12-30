@@ -6,7 +6,6 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using NSubstitute;
-using NSubstitute.ExceptionExtensions;
 using NSubstitute.Extensions;
 using WorldOfTanksBlitzApi.Models;
 
@@ -112,11 +111,11 @@ public class DeputyPollCommandsTests : CommandTestsBase
 		{
 			AccountId = 1,
 			Nickname = "Ghost",
-			LastBattleTime = new DateTime(2026, 3, 3, 22, 30, 0, DateTimeKind.Utc)
+			LastBattleTime = new DateTime(2026, 3, 3, 22, 30, 0, DateTimeKind.Utc),
+			Statistics = new WotbAccountStatistics { All = new WotbAccountStatisticsDetails { Battles = 12345 } }
 		};
 		SetupConfirmedPlayer("Ghost", account, (false, "JA"));
 		_clansRepositoryMock!.GetAccountClanInfoAsync(1).Returns(new WotbAccountClanInfo { AccountId = 1, JoinedAt = new DateTime(2025, 12, 31, 23, 0, 0, DateTimeKind.Utc), Clan = new WotbClanInfo { Tag = "NLBE" } });
-		_blitzstarsServiceMock!.Get90DayBattles(1).Returns(12);
 
 		// Act.
 		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "inactief", "Ghost");
@@ -127,51 +126,29 @@ public class DeputyPollCommandsTests : CommandTestsBase
 			o.Title == "Poll" &&
 			o.Author.Name == "[TAG] Moderator_1" &&
 			o.Emojis.Count == 3 &&
-			o.Description.StartsWith("**Ghost** van **NLBE** heeft zijn laatste battle gespeeld op 4-3-2026 en heeft de laatste 90 dagen **12** battles gespeeld.") &&
+			o.Description.StartsWith("**Ghost** van **NLBE** heeft zijn laatste battle gespeeld op 4-3-2026 en heeft in totaal **12345** battles gespeeld.") &&
 			o.Description.Contains("Deze speler sloot zich op 1-1-2026 aan in de clan.")));
 		VerifyLogged(LogLevel.Information, "Deputy poll (inactief) about Ghost posted in");
 	}
 
 	[TestMethod]
-	public async Task HandleDeputyPoll_PostsPollWithAnUnknownNumberOfBattles_WhenTheNumberIsNotAvailable()
+	public async Task HandleDeputyPoll_PostsPollWithAnUnknownNumberOfBattles_WhenWargamingHasNoBattles()
 	{
 		// Arrange.
 		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
 		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
-		HttpRequestException exception = new("Blitzstars tank histories returned 403 Forbidden.");
-		_blitzstarsServiceMock!.Get90DayBattles(1).ThrowsAsync(exception);
 
 		// Act.
 		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "inactief", "Ghost");
 
 		// Assert.
-		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Description.Contains("heeft de laatste 90 dagen een **onbekend** aantal battles gespeeld.")));
-		_loggerMock!.Received(1).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(o => o.ToString()!.StartsWith("Could not get the battles of Ghost")), exception, Arg.Any<Func<object, Exception?, string>>());
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Description.Contains("heeft in totaal een **onbekend** aantal battles gespeeld.")));
 	}
-
 	[TestMethod]
-	[DataRow(90, 0, "**0** battles", DisplayName = "Exactly 90 days ago")]
-	[DataRow(200, 0, "**0** battles", DisplayName = "Long ago")]
-	[DataRow(89, 1, "**12** battles", DisplayName = "Within the 90 days")]
-	public async Task HandleDeputyPoll_OnlyAsksBlitzstars_WhenTheLastBattleIsInTheLast90Days(int daysAgo, int expectedCalls, string expectedText)
-	{
-		// Arrange.
-		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
-		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost", LastBattleTime = DateTime.UnixEpoch.AddDays(-daysAgo) }, (false, "ja"));
-		_blitzstarsServiceMock!.Get90DayBattles(1).Returns(12);
-
-		// Act.
-		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "inactief", "Ghost");
-
-		// Assert.
-		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Description.Contains($"heeft de laatste 90 dagen {expectedText} gespeeld.")));
-		await _blitzstarsServiceMock.Received(expectedCalls).Get90DayBattles(1);
-	}
-
-	[TestMethod]
+	[DataRow("inactief")]
 	[DataRow("nieuw")]
 	[DataRow("overstap")]
-	public async Task HandleDeputyPoll_DoesNotAskForTheBattles_WhenThePollDoesNotShowThem(string subject)
+	public async Task HandleDeputyPoll_DoesNotAskBlitzstars_WhenThePollIsPosted(string subject)
 	{
 		// Arrange.
 		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
