@@ -21,4 +21,9 @@ public class WotbAccountStatistics
 	{
 		get; internal set;
 	} = new();
+
+	/// <summary>
+	/// The regular and the rating battles together, as the game counts them in the profile of a player.
+	/// </summary>
+	public int TotalBattles => (All?.Battles ?? 0) + (Rating?.Battles ?? 0);
 }

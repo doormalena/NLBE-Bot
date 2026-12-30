@@ -111,11 +111,11 @@ public class DeputyPollCommandsTests : CommandTestsBase
 		{
 			AccountId = 1,
 			Nickname = "Ghost",
-			LastBattleTime = new DateTime(2026, 3, 3, 22, 30, 0, DateTimeKind.Utc)
+			LastBattleTime = new DateTime(2026, 3, 3, 22, 30, 0, DateTimeKind.Utc),
+			Statistics = new WotbAccountStatistics { All = new WotbAccountStatisticsDetails { Battles = 12300 }, Rating = new WotbAccountStatisticsRating { Battles = 45 } }
 		};
 		SetupConfirmedPlayer("Ghost", account, (false, "JA"));
 		_clansRepositoryMock!.GetAccountClanInfoAsync(1).Returns(new WotbAccountClanInfo { AccountId = 1, JoinedAt = new DateTime(2025, 12, 31, 23, 0, 0, DateTimeKind.Utc), Clan = new WotbClanInfo { Tag = "NLBE" } });
-		_blitzstarsServiceMock!.Get90DayBattles(1).Returns(12);
 
 		// Act.
 		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "inactief", "Ghost");
@@ -126,9 +126,41 @@ public class DeputyPollCommandsTests : CommandTestsBase
 			o.Title == "Poll" &&
 			o.Author.Name == "[TAG] Moderator_1" &&
 			o.Emojis.Count == 3 &&
-			o.Description.StartsWith("**Ghost** van **NLBE** heeft zijn laatste battle gespeeld op 4-3-2026 en heeft de laatste 90 dagen **12** battles gespeeld.") &&
+			o.Description.StartsWith("**Ghost** van **NLBE** heeft zijn laatste battle gespeeld op 4-3-2026 en heeft in totaal **12345** battles gespeeld.\n[Meer details op Blitzstars](https://www.blitzstars.com/player/eu/Ghost), als de speler daar gevolgd wordt.\n") &&
 			o.Description.Contains("Deze speler sloot zich op 1-1-2026 aan in de clan.")));
 		VerifyLogged(LogLevel.Information, "Deputy poll (inactief) about Ghost posted in");
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_PostsPollWithAnUnknownNumberOfBattles_WhenWargamingHasNoBattles()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "inactief", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Description.Contains("heeft in totaal een **onbekend** aantal battles gespeeld.")));
+	}
+
+	[TestMethod]
+	[DataRow("inactief")]
+	[DataRow("nieuw")]
+	[DataRow("overstap")]
+	public async Task HandleDeputyPoll_DoesNotAskBlitzstars_WhenThePollIsPosted(string subject)
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", subject, "Ghost", "Clan");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Any<EmbedOptions>());
+		await _blitzstarsServiceMock!.DidNotReceiveWithAnyArgs().Get90DayBattles(default);
 	}
 
 	[TestMethod]

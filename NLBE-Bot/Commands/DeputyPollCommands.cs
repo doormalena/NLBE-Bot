@@ -33,8 +33,7 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 	private readonly IDiscordMessageUtils _discordMessageUtils = discordMessageUtils ?? throw new ArgumentNullException(nameof(discordMessageUtils));
 	private readonly IMessageService _messageService = services?.Messages ?? throw new ArgumentNullException(nameof(services));
 	private readonly IUserService _userService = services.Users;
-	private readonly IBlitzstarsService _handler = lookups?.Blitzstars ?? throw new ArgumentNullException(nameof(lookups));
-	private readonly IClansRepository _clanRepository = lookups.Clans;
+	private readonly IClansRepository _clanRepository = lookups?.Clans ?? throw new ArgumentNullException(nameof(lookups));
 	private readonly TimeProvider _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
 
 	[Command("Deputypoll")]
@@ -150,7 +149,7 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 		return subject.ToLower() switch
 		{
 			"nieuw" => "Er heeft zich een nieuwe kandidaat voor <clan> gemeld, <|>. Dit zijn zijn stats:\n<link>.\n\nGraag hieronder stemmen.",
-			"inactief" => "<|><clan> heeft zijn laatste battle gespeeld op <dd-mm-jjjj> en heeft de laatste 90 dagen **<90>** battles gespeeld.\nDeze speler sloot zich op <dd-mm-yyyy> aan in de clan.\nZullen we afscheid van hem nemen?\n\nGraag hieronder stemmen.",
+			"inactief" => "<|><clan> heeft zijn laatste battle gespeeld op <dd-mm-jjjj> en heeft in totaal <battles> battles gespeeld.\n[Meer details op Blitzstars](<blitzstars>), als de speler daar gevolgd wordt.\nDeze speler sloot zich op <dd-mm-yyyy> aan in de clan.\nZullen we afscheid van hem nemen?\n\nGraag hieronder stemmen.",
 			"overstap" => "<|> zou graag willen overstappen van NLBE2 naar NLBE.\nGaan jullie hiermee akkoord?\n\nGraag hieronder stemmen.",
 			_ => null
 		};
@@ -236,8 +235,7 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 	private async Task PostDeputyPoll(IDiscordCommandContext ctx, IDiscordMember caller, IDiscordChannel deputiesPollsChannel, DeputyPollRequest request, WotbAccountInfo account)
 	{
 		WotbAccountClanInfo? accountClanInfo = await _clanRepository.GetAccountClanInfoAsync(account.AccountId);
-		int amountOfBattles90 = await _handler.Get90DayBattles(account.AccountId);
-		string subject = FillDeputyPollPlaceholders(request.Template, account, accountClanInfo, amountOfBattles90);
+		string subject = FillDeputyPollPlaceholders(request.Template, account, accountClanInfo);
 
 		if (request.Subject.ToLower().Equals("nieuw"))
 		{
@@ -271,7 +269,7 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 		_logger.LogInformation("Deputy poll ({Subject}) about {PlayerName} posted in {ChannelName}.", request.Subject, account.Nickname, deputiesPollsChannel.Name);
 	}
 
-	private string FillDeputyPollPlaceholders(string template, WotbAccountInfo account, WotbAccountClanInfo? accountClanInfo, int amountOfBattles90)
+	private string FillDeputyPollPlaceholders(string template, WotbAccountInfo account, WotbAccountClanInfo? accountClanInfo)
 	{
 		string link = "www.blitzstars.com/player/eu/" + account.Nickname;
 		string subject = template.Replace("<|>", "**" + account.Nickname.AdaptToChat() + "**");
@@ -280,7 +278,12 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 		subject = subject.Replace("<dd-mm-jjjj>", account.LastBattleTime.HasValue ? FormatDayMonthYear(account.LastBattleTime.Value.ToLocalTime(_timeProvider)) : UnknownDate);
 		subject = subject.Replace("<dd-mm-yyyy>", accountClanInfo != null && accountClanInfo.JoinedAt.HasValue ? FormatDayMonthYear(accountClanInfo.JoinedAt.Value.ToLocalTime(_timeProvider)) : UnknownDate);
 
-		return subject.Replace("<90>", amountOfBattles90.ToString());
+		// The bot can't check whether Blitzstars knows the player: the site refuses programs.
+		subject = subject.Replace("<blitzstars>", BlitzstarsLink.OfPlayer(account.Nickname));
+
+		// The Wargaming API has no battles per period, only the total. It is 0 too when the statistics are missing.
+		int battles = account.Statistics?.TotalBattles ?? 0;
+		return subject.Replace("<battles>", battles > 0 ? "**" + battles + "**" : "een **onbekend** aantal");
 	}
 
 	private const string UnknownDate = "een onbekende datum";

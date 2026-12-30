@@ -224,7 +224,7 @@ flowchart TD
     info --> ask["Ask: 'Is dit de gebruiker dat je zocht? ( ja / nee / stop )'"]
     ask -->|no answer in time| timeout(["'Time-out: Geen antwoord.' Stop"])
     ask -->|stop| stopped(["Stop, no poll"])
-    ask -->|ja| load["Load the clan info and the battles of the last 90 days"]
+    ask -->|ja| load["Load the clan info"]
     ask -->|anything else| again["Ask: 'Geef opnieuw een naam:'"]
     again -->|no answer in time| timeout
     again -->|new name| search
@@ -240,7 +240,7 @@ Step by step:
 3. It shows the info of the found player and asks `**Is dit de gebruiker dat je zocht? ( ja / nee / stop )**`.
 4. `ja` accepts the player. `stop` ends the command without a poll. `nee`, or any other answer, makes the bot ask `**Geef opnieuw een naam:**`, after which it searches for the new name and asks again, as often as needed.
 5. The bot waits for each answer for `NLBEBot:DiscordTimeOutInSeconds` seconds (default 30). After that it posts `` `Time-out: Geen antwoord.` `` and stops, without a poll. Only the person who ran the command can answer.
-6. It loads the clan info and the number of battles in the last 90 days (Blitzstars) and posts the poll.
+6. It loads the clan info and posts the poll. For `inactief`, the last battle and the total number of battles (regular and rating battles together, as in the profile in the game) come from the Wargaming API, which has no numbers per period. When Wargaming gives no total, the poll says `een **onbekend** aantal battles`. The link to Blitzstars is always there: the bot does not open it, so it does not know whether Blitzstars follows the player.
 
 ### The poll
 
@@ -249,7 +249,7 @@ The poll is an embed titled `Poll` in the polls channel, with the tag (a mention
 | Subject | Text |
 |---|---|
 | `nieuw` | `Er heeft zich een nieuwe kandidaat voor <clan> gemeld, <name>. Dit zijn zijn stats:` followed by a Blitzstars link, `Graag hieronder stemmen.` |
-| `inactief` | `<name><clan> heeft zijn laatste battle gespeeld op <date> en heeft de laatste 90 dagen **<battles>** battles gespeeld.` `Deze speler sloot zich op <date> aan in de clan.` `Zullen we afscheid van hem nemen?` `Graag hieronder stemmen.` |
+| `inactief` | `<name><clan> heeft zijn laatste battle gespeeld op <date> en heeft in totaal **<battles>** battles gespeeld.` `Meer details op Blitzstars, als de speler daar gevolgd wordt.` (with a link to the player) `Deze speler sloot zich op <date> aan in de clan.` `Zullen we afscheid van hem nemen?` `Graag hieronder stemmen.` |
 | `overstap` | `<name> zou graag willen overstappen van NLBE2 naar NLBE.` `Gaan jullie hiermee akkoord?` `Graag hieronder stemmen.` |
 
 The dates are written as `d-m-yyyy`. When Wargaming has no date for the last battle or for the join date, the text says `een onbekende datum`. The bot only posts the poll: it does not count votes or act on the result. A deputy gives roles or removes the member by hand.
