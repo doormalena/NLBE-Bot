@@ -89,6 +89,7 @@ public class ProgramTests
 		Assert.IsNotNull(services.GetService<BotCommands>());
 		Assert.IsNotNull(services.GetService<DeputyPollCommands>());
 		Assert.IsNotNull(services.GetService<ReactionCommands>());
+		Assert.IsNotNull(services.GetService<TournamentCommands>());
 		Assert.IsNotNull(services.GetService<WeeklyEventCommands>());
 		Assert.IsNotNull(services.GetService<IBotEventHandlers>());
 		Assert.IsNotNull(services.GetService<IWeeklyEventService>());

@@ -157,6 +157,7 @@ public static class Program
 				services.AddSingleton<BotCommands>();
 				services.AddSingleton<DeputyPollCommands>();
 				services.AddSingleton<ReactionCommands>();
+				services.AddSingleton<TournamentCommands>();
 				services.AddSingleton<WeeklyEventCommands>();
 				services.AddSingleton<BotJobs>();
 				services.AddSingleton<IBotEventHandlers, BotEventHandler>();

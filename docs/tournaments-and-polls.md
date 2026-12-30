@@ -16,7 +16,7 @@ Like every command, these are answered only on the NLBE server and are ignored w
 
 | Part | Commands | Code |
 |---|---|---|
-| [Tournaments](#tournaments) | `tournament`, `tournaments`, `teams`, `tagteams` | `BotCommands`, `TournamentService`, `MessageEventHandler` |
+| [Tournaments](#tournaments) | `tournament`, `tournaments`, `teams`, `tagteams` | `TournamentCommands`, `TournamentService`, `MessageEventHandler` |
 | [Deputy polls](#deputy-polls) | `deputypoll` | `DeputyPollCommands.HandleDeputyPoll` |
 | [Reaction tools](#reaction-tools) | `react`, `removereaction` | `ReactionCommands.HandleRespond`, `HandleRemoveResponse` |
 
