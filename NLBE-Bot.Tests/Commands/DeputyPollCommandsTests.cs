@@ -6,6 +6,7 @@ using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using NSubstitute.Extensions;
 using WorldOfTanksBlitzApi.Models;
 
@@ -19,7 +20,7 @@ public class DeputyPollCommandsTests : CommandTestsBase
 	{
 		ILogger<DeputyPollCommands> logger = Substitute.For<ILogger<DeputyPollCommands>>();
 		_loggerMock = logger;
-		_commands = new DeputyPollCommands(logger, _options!, _discordMessageUtilsMock!, CreateServices(), new WotbLookups(_accountsRepositoryMock!, _clansRepositoryMock!, _vehiclesRepositoryMock!), new FixedTimeProvider(DateTimeOffset.UnixEpoch));
+		_commands = new DeputyPollCommands(logger, _options!, _discordMessageUtilsMock!, CreateServices(), new WotbLookups(_accountsRepositoryMock!, _clansRepositoryMock!, _vehiclesRepositoryMock!), new FixedTimeProvider(Now));
 	}
 
 	[TestMethod]
@@ -143,6 +144,89 @@ public class DeputyPollCommandsTests : CommandTestsBase
 
 		// Assert.
 		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Description.Contains("heeft in totaal een **onbekend** aantal battles gespeeld.")));
+	}
+
+	private static readonly DateTimeOffset Now = new(2026, 6, 30, 12, 0, 0, TimeSpan.Zero);
+
+	private async Task<string> PostInactivePoll(params DateTime?[] lastBattles)
+	{
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
+		_accountsRepositoryMock!.GetTankStatisticsAsync(1).Returns([.. lastBattles.Select(time => new WotbTankStatistics { LastBattleTime = time })]);
+		string description = string.Empty;
+		await _messageServiceMock!.CreateEmbed(polls, Arg.Do<EmbedOptions>(o => description = o.Description));
+
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "inactief", "Ghost");
+
+		return description;
+	}
+
+	private static DateTime DaysAgo(double days)
+	{
+		return Now.UtcDateTime.AddDays(-days);
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_ShowsInHowManyTanksThePlayerPlayed_WhenTheSubjectIsInactive()
+	{
+		// Arrange & Act. A tank without a last battle was never played.
+		string description = await PostInactivePoll(DaysAgo(0), DaysAgo(30), DaysAgo(30.01), DaysAgo(90), DaysAgo(90.01), null);
+
+		// Assert.
+		Assert.Contains("battles gespeeld.\nSpeelde in de laatste 30 dagen in **2** verschillende tanks en in de laatste 90 dagen in **4**.\n[Meer details", description);
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_WritesOneTank_WhenThePlayerPlayedOneTankInTheLast30Days()
+	{
+		// Arrange & Act.
+		string description = await PostInactivePoll(DaysAgo(1), DaysAgo(60));
+
+		// Assert.
+		Assert.Contains("in de laatste 30 dagen in **1** tank en in de laatste 90 dagen in **2**.", description);
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_LeavesOutTheTanks_WhenThePlayerPlayedNoneInTheLast90Days()
+	{
+		// Arrange & Act.
+		string description = await PostInactivePoll(DaysAgo(91), null);
+
+		// Assert.
+		Assert.Contains("battles gespeeld.\n[Meer details", description);
+	}
+
+	[TestMethod]
+	public async Task HandleDeputyPoll_PostsPollWithoutTheTanks_WhenWargamingDoesNotGiveThem()
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
+		_accountsRepositoryMock!.GetTankStatisticsAsync(1).ThrowsAsync(new TimeoutException("Rate limited."));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", "inactief", "Ghost");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Is<EmbedOptions>(o => o.Description.Contains("battles gespeeld.\n[Meer details")));
+		VerifyLoggedWarning("Could not read the tanks of Ghost");
+	}
+
+	[TestMethod]
+	[DataRow("nieuw")]
+	[DataRow("overstap")]
+	public async Task HandleDeputyPoll_DoesNotAskForTheTanks_WhenTheSubjectIsNotInactive(string subject)
+	{
+		// Arrange.
+		(_, IDiscordChannel polls) = ArrangeDeputyPoll();
+		SetupConfirmedPlayer("Ghost", new WotbAccountInfo { AccountId = 1, Nickname = "Ghost" }, (false, "ja"));
+
+		// Act.
+		await _commands!.HandleDeputyPoll(_ctxMock!, "nlbe", subject, "Ghost", "Clan");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).CreateEmbed(polls, Arg.Any<EmbedOptions>());
+		await _accountsRepositoryMock!.DidNotReceive().GetTankStatisticsAsync(Arg.Any<long>());
 	}
 
 	[TestMethod]

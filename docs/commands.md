@@ -332,7 +332,7 @@ When you don't answer in time, the bot stops asking and does not post the poll. 
 - **Aliases:** `dp`
 - **Arguments:** `<tag> <subject> <player name> [clan name]`
   - `tag`: who is tagged: `nlbe` (deputies of NLBE), `nlbe2` (deputies of NLBE2) or `all` (all deputies). Anything else answers "Je hebt een verkeerde `Tag` meegegeven.".
-  - `subject`: `nieuw` (a new candidate for a clan, with a link to the Blitzstars statistics), `inactief` (a clan member who is inactive: shows the last battle, the total number of battles, a link to the Blitzstars statistics and the join date of the clan) or `overstap` (a member of NLBE2 who wants to move to NLBE). Anything else answers "Je hebt een verkeerde `Wat` meegegeven.".
+  - `subject`: `nieuw` (a new candidate for a clan, with a link to the Blitzstars statistics), `inactief` (a clan member who is inactive: shows the last battle, the total number of battles, in how many different tanks the member played in the last 30 and 90 days, a link to the Blitzstars statistics and the join date of the clan) or `overstap` (a member of NLBE2 who wants to move to NLBE). Anything else answers "Je hebt een verkeerde `Wat` meegegeven.".
   - `player name`: the WoTB player name.
   - `clan name`: only for `nieuw` and required there: the clan the candidate wants to join ("Je moet de clan meegeven waarin de speler wilt joinen!").
 - **Who:** `Deputy`, `DeputyNlbe`, `DeputyNlbe2`, `DiscordAdmin`
