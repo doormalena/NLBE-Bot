@@ -110,6 +110,11 @@ public abstract class CommandTestsBase
 		return new(_messageServiceMock!, _userServiceMock!, _clanServiceMock!, _mapServiceMock!, _tournamentServiceMock!, _hallOfFameServiceMock!, _weeklyEventServiceMock!);
 	}
 
+	private protected WotbLookups CreateLookups()
+	{
+		return new(_accountsRepositoryMock!, _clansRepositoryMock!, _vehiclesRepositoryMock!);
+	}
+
 	private protected IDiscordChannel SetupChannel(ulong id, Action<ChannelIdsOptions, ulong> configure)
 	{
 		configure(_options!.Value.ChannelIds, id);

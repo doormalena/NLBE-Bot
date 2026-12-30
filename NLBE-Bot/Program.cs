@@ -155,6 +155,8 @@ public static class Program
 				services.AddSingleton<WotbLookups>();
 				services.AddSingleton<BotRuntime>();
 				services.AddSingleton<BotCommands>();
+				services.AddSingleton<UserCommands>();
+				services.AddSingleton<ClanCommands>();
 				services.AddSingleton<DeputyPollCommands>();
 				services.AddSingleton<ReactionCommands>();
 				services.AddSingleton<TournamentCommands>();

@@ -5,6 +5,9 @@ using Microsoft.Extensions.Logging;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 
 /// <summary>
@@ -50,5 +53,38 @@ internal abstract class BotCommandModule(ILogger logger, IMessageService message
 	protected Task ConfirmOutcome(IDiscordCommandContext ctx, bool succeeded)
 	{
 		return succeeded ? _messageService.ConfirmCommandExecuted(ctx.Message) : _messageService.ConfirmCommandFailed(ctx.Message);
+	}
+
+	/// <summary>
+	/// Splits the arguments of a command into the option (such as <c>-i</c>, empty without one) and the text after it.
+	/// </summary>
+	protected static List<string> GetSearchTermAndCondition(params string[] parameter)
+	{
+		if (parameter.Length == 0)
+		{
+			return [string.Empty, string.Empty];
+		}
+
+		if (parameter.Length == 1)
+		{
+			return [string.Empty, parameter[0]];
+		}
+
+		// -s --> duid discordmembers aan met ``
+		bool hasOption = parameter[0].StartsWith('-');
+		string searchTerm = hasOption ? parameter[0] : string.Empty;
+		StringBuilder sb = new();
+
+		foreach (string word in hasOption ? parameter.Skip(1) : parameter)
+		{
+			if (sb.Length > 0)
+			{
+				sb.Append(' ');
+			}
+
+			sb.Append(word);
+		}
+
+		return [searchTerm, sb.ToString()];
 	}
 }
