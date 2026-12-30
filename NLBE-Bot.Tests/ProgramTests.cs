@@ -1,5 +1,6 @@
 namespace NLBE_Bot.Tests;
 
+using DSharpPlus.Net.WebSocket;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -10,6 +11,7 @@ using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Logging;
+using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using NSubstitute;
 using Serilog.Extensions.Logging;
@@ -30,13 +32,34 @@ public class ProgramTests
 		ILoggerFactory loggerFactory = Substitute.For<ILoggerFactory>();
 
 		// Act.
-		DSharpPlus.DiscordConfiguration config = Program.CreateDiscordConfiguration(options, loggerFactory);
+		DSharpPlus.DiscordConfiguration config = Program.CreateDiscordConfiguration(options, loggerFactory, Substitute.For<IDiscordConnectionState>());
 
 		// Assert.
 		Assert.IsTrue((bool?) GetConfigurationValue(config, nameof(config.AutoReconnect)));
 		Assert.IsTrue((bool?) GetConfigurationValue(config, nameof(config.ReconnectIndefinitely)));
 		Assert.AreEqual("dummy-token", GetConfigurationValue(config, nameof(config.Token)));
 		Assert.AreSame(loggerFactory, GetConfigurationValue(config, nameof(config.LoggerFactory)));
+	}
+
+	[TestMethod]
+	public void CreateDiscordConfiguration_RecordsTheClosesOfEveryConnection()
+	{
+		// Arrange.
+		BotOptions options = new()
+		{
+			DiscordToken = "dummy-token"
+		};
+
+		// Act.
+		DSharpPlus.DiscordConfiguration config = Program.CreateDiscordConfiguration(options, Substitute.For<ILoggerFactory>(), Substitute.For<IDiscordConnectionState>());
+		WebSocketClientFactoryDelegate factory = (WebSocketClientFactoryDelegate) GetConfigurationValue(config, nameof(config.WebSocketClientFactory))!;
+		using IWebSocketClient first = factory(null!);
+		using IWebSocketClient second = factory(null!);
+
+		// Assert.
+		Assert.IsInstanceOfType<CloseRecordingWebSocketClient>(first);
+		Assert.IsInstanceOfType<CloseRecordingWebSocketClient>(second);
+		Assert.AreNotSame(first, second);
 	}
 
 	// DSharpPlus only exposes the setters of its configuration.

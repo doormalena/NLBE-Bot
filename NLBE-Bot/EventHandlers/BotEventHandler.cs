@@ -295,6 +295,11 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	private const int NormalClosure = 1000;
 
 	/// <summary>
+	/// The code DSharpPlus reports when the connection broke without a close message from Discord.
+	/// </summary>
+	private const int ConnectionLost = -1;
+
+	/// <summary>
 	/// The gateway connection is up (Ready or Resumed), so alerts can be posted again.
 	/// </summary>
 	internal void HandleConnected(DateTimeOffset now)
@@ -306,21 +311,48 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	{
 		_connectionState.SetDisconnected(now);
 
-		if (closeCode == NormalClosure)
+		// The close event only has what Discord sent back; the reason of a close by the bot itself is only known here.
+		GatewayCloseRequest? request = _connectionState.TakeCloseRequest();
+
+		if (!IsReconnectedByDSharpPlus(closeCode))
+		{
+			LogCloseWithoutReconnect(closeCode, closeMessage, request);
+		}
+		else if (request?.IsReconnectRequest == true)
+		{
+			_logger.LogInformation("Discord asked the bot to reconnect (OP7). Code: {CloseCode}. DSharpPlus reconnects.", closeCode);
+		}
+		else if (closeCode == NormalClosure)
 		{
 			_logger.LogInformation("Socket closed normally. Code: {CloseCode}. Reason: {CloseMessage}.", closeCode, closeMessage);
 		}
-		else if (IsReconnectedByDSharpPlus(closeCode))
+		else if (request != null)
 		{
-			// Discord closes the connection now and then (e.g. code 4000); DSharpPlus reconnects by itself, so nothing to act on.
-			_logger.LogWarning("Socket closed unexpectedly. Code: {CloseCode}. Reason: {CloseMessage}. DSharpPlus reconnects.", closeCode, closeMessage);
+			_logger.LogWarning("The bot closed the connection to Discord. Code: {CloseCode}. Reason: {CloseMessage}. DSharpPlus reconnects.", request.Code, request.Reason);
+		}
+		else if (closeCode == ConnectionLost)
+		{
+			_logger.LogWarning("The connection to Discord was lost. Code: {CloseCode}. DSharpPlus reconnects.", closeCode);
+		}
+		else
+		{
+			_logger.LogWarning("Discord closed the connection. Code: {CloseCode}. Reason: {CloseMessage}. DSharpPlus reconnects.", closeCode, closeMessage);
+		}
+
+		return Task.CompletedTask;
+	}
+
+	private void LogCloseWithoutReconnect(int closeCode, string closeMessage, GatewayCloseRequest? request)
+	{
+		if (request?.Code == closeCode)
+		{
+			// Discord confirms the close with the code of the bot (4001 after missed heartbeats), so the settings are not the problem.
+			_logger.LogError("The bot closed the connection to Discord. Code: {CloseCode}. Reason: {CloseMessage}. DSharpPlus does not reconnect for this code: restart the bot.", closeCode, request.Reason);
 		}
 		else
 		{
 			_logger.LogError("Socket closed unexpectedly. Code: {CloseCode}. Reason: {CloseMessage}. DSharpPlus does not reconnect for this code: check the token, the gateway intents and the bot's settings in the Discord Developer Portal.", closeCode, closeMessage);
 		}
-
-		return Task.CompletedTask;
 	}
 
 	/// <summary>
