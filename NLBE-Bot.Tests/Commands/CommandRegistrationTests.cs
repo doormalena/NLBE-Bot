@@ -75,8 +75,9 @@ public class CommandRegistrationTests
 		string[] expected =
 		[
 			"bonuscode", "map", "help", "ignore",
-			"user", "userlist", "clan", "clanmembers", "playerinfo", "resethof", "migratehof", "updatehof", "restorehof",
+			"resethof", "migratehof", "updatehof", "restorehof",
 			"removeplayerhof", "renameplayerhof", "hof", "hofplayer",
+			"user", "userlist", "playerinfo", "clan", "clanmembers",
 			"deputypoll", "react", "removereaction", "tournament", "tournaments", "tagteams", "teams", "weekly"
 		];
 

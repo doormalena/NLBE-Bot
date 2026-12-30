@@ -119,6 +119,8 @@ internal class Bot(IDiscordClient discordClient,
 	{
 		FeaturesOptions features = _options.Features;
 		commands.RegisterCommands<BotCommands>();
+		commands.RegisterCommands<UserCommands>();
+		commands.RegisterCommands<ClanCommands>();
 		string[] disabledCommands =
 		[
 			.. RegisterFeature<DeputyPollCommands>(commands, features.Polls),

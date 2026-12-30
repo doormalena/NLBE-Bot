@@ -438,8 +438,8 @@ internal class UserService(ILogger<UserService> logger,
 
 		if (byLastBattle)
 		{
-			IEnumerable<Task<WotbAccountInfo?>> tasks = memberList.Select(member => _accountRepository.GetByIdAsync(member.AccountId));
-			names = [.. (await Task.WhenAll(tasks)).OfType<WotbAccountInfo>().OrderByDescending(p => p.LastBattleTime).Select(account => account.Nickname)];
+			IReadOnlyList<WotbAccountInfo> accounts = await _accountRepository.GetByIdsAsync(memberList.Select(member => member.AccountId));
+			names = [.. accounts.OrderByDescending(account => account.LastBattleTime).Select(account => account.Nickname)];
 		}
 		else
 		{

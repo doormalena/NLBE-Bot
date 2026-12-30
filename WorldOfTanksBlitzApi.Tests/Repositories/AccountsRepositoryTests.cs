@@ -4,6 +4,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NSubstitute;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
 using WorldOfTanksBlitzApi;
@@ -137,6 +138,53 @@ public class AccountsRepositoryTests
 
 		// Assert.
 		Assert.IsNull(result);
+	}
+
+	[TestMethod]
+	public async Task GetByIdsAsync_ReadsAllAccountsInOneCall()
+	{
+		// Arrange.
+		List<string> forms = CaptureForms("""{"data":{"3":{"account_id":3,"nickname":"C"},"1":{"account_id":1,"nickname":"A"},"2":null}}""");
+
+		// Act.
+		IReadOnlyList<WotbAccountInfo> result = await _repository!.GetByIdsAsync([1, 2, 3]);
+
+		// Assert.
+		string[] expectedNames = ["A", "C"];
+		CollectionAssert.AreEqual(expectedNames, result.Select(account => account.Nickname).ToArray());
+		Assert.HasCount(1, forms);
+		Assert.Contains("1,2,3", forms[0]);
+	}
+
+	[TestMethod]
+	[DataRow(0, 0)]
+	[DataRow(100, 1)]
+	[DataRow(101, 2)]
+	public async Task GetByIdsAsync_AsksForAtMost100AccountsPerCall(int accounts, int expectedCalls)
+	{
+		// Arrange.
+		List<string> forms = CaptureForms("""{"data":null}""");
+
+		// Act.
+		IReadOnlyList<WotbAccountInfo> result = await _repository!.GetByIdsAsync(Enumerable.Range(1, accounts).Select(id => (long) id));
+
+		// Assert.
+		Assert.IsEmpty(result);
+		Assert.HasCount(expectedCalls, forms);
+	}
+
+	/// <summary>
+	/// Answers every call with the same response and keeps what was sent: the repository disposes the form after the call.
+	/// </summary>
+	private List<string> CaptureForms(string response)
+	{
+		List<string> forms = [];
+		_mockConnection!.PostAsync("/account/info/", Arg.Any<MultipartFormDataContent>()).Returns(async call =>
+		{
+			forms.Add(await call.Arg<MultipartFormDataContent>().ReadAsStringAsync());
+			return response;
+		});
+		return forms;
 	}
 
 	[TestMethod]

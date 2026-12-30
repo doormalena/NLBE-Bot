@@ -185,6 +185,8 @@ public class BotTests
 
 		// Assert.
 		_commandsNextMock!.Received(1).RegisterCommands<BotCommands>();
+		_commandsNextMock!.Received(1).RegisterCommands<UserCommands>();
+		_commandsNextMock!.Received(1).RegisterCommands<ClanCommands>();
 		_commandsNextMock!.Received(1).RegisterCommands<DeputyPollCommands>();
 		_commandsNextMock!.Received(1).RegisterCommands<ReactionCommands>();
 		_commandsNextMock!.Received(1).RegisterCommands<TournamentCommands>();
