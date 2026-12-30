@@ -126,7 +126,7 @@ public class DeputyPollCommandsTests : CommandTestsBase
 			o.Title == "Poll" &&
 			o.Author.Name == "[TAG] Moderator_1" &&
 			o.Emojis.Count == 3 &&
-			o.Description.StartsWith("**Ghost** van **NLBE** heeft zijn laatste battle gespeeld op 4-3-2026 en heeft in totaal **12345** battles gespeeld.") &&
+			o.Description.StartsWith("**Ghost** van **NLBE** heeft zijn laatste battle gespeeld op 4-3-2026 en heeft in totaal **12345** battles gespeeld.\n[Meer details op Blitzstars](https://www.blitzstars.com/player/eu/Ghost), als de speler daar gevolgd wordt.\n") &&
 			o.Description.Contains("Deze speler sloot zich op 1-1-2026 aan in de clan.")));
 		VerifyLogged(LogLevel.Information, "Deputy poll (inactief) about Ghost posted in");
 	}

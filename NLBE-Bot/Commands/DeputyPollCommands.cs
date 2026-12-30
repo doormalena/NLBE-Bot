@@ -149,7 +149,7 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 		return subject.ToLower() switch
 		{
 			"nieuw" => "Er heeft zich een nieuwe kandidaat voor <clan> gemeld, <|>. Dit zijn zijn stats:\n<link>.\n\nGraag hieronder stemmen.",
-			"inactief" => "<|><clan> heeft zijn laatste battle gespeeld op <dd-mm-jjjj> en heeft in totaal <battles> battles gespeeld.\nDeze speler sloot zich op <dd-mm-yyyy> aan in de clan.\nZullen we afscheid van hem nemen?\n\nGraag hieronder stemmen.",
+			"inactief" => "<|><clan> heeft zijn laatste battle gespeeld op <dd-mm-jjjj> en heeft in totaal <battles> battles gespeeld.\n[Meer details op Blitzstars](<blitzstars>), als de speler daar gevolgd wordt.\nDeze speler sloot zich op <dd-mm-yyyy> aan in de clan.\nZullen we afscheid van hem nemen?\n\nGraag hieronder stemmen.",
 			"overstap" => "<|> zou graag willen overstappen van NLBE2 naar NLBE.\nGaan jullie hiermee akkoord?\n\nGraag hieronder stemmen.",
 			_ => null
 		};
@@ -277,6 +277,9 @@ internal class DeputyPollCommands(ILogger<DeputyPollCommands> logger,
 
 		subject = subject.Replace("<dd-mm-jjjj>", account.LastBattleTime.HasValue ? FormatDayMonthYear(account.LastBattleTime.Value.ToLocalTime(_timeProvider)) : UnknownDate);
 		subject = subject.Replace("<dd-mm-yyyy>", accountClanInfo != null && accountClanInfo.JoinedAt.HasValue ? FormatDayMonthYear(accountClanInfo.JoinedAt.Value.ToLocalTime(_timeProvider)) : UnknownDate);
+
+		// The bot can't check whether Blitzstars knows the player: the site refuses programs.
+		subject = subject.Replace("<blitzstars>", BlitzstarsLink.OfPlayer(account.Nickname));
 
 		// The Wargaming API has no battles per period, only the total. It is 0 too when the statistics are missing.
 		int battles = account.Statistics?.All?.Battles ?? 0;
