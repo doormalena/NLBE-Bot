@@ -521,9 +521,11 @@ public class BotEventHandlerTests
 	}
 
 	[TestMethod]
-	[DataRow(-1, LogLevel.Warning, "DSharpPlus reconnects.")]
-	[DataRow(4001, LogLevel.Error, "DSharpPlus does not reconnect for this code: restart the bot.")]
-	public async Task HandleSocketClosed_LogsTheReasonOfTheBot_WhenDSharpPlusClosesAfterMissedHeartbeats(int closeCode, LogLevel level, string ending)
+	[DataRow(4000)]
+	[DataRow(1000)]
+	[DataRow(-1)] // The connection broke before Discord confirmed the close.
+	[DataRow(0)] // The bot gave up waiting for the confirmation.
+	public async Task HandleSocketClosed_LogsTheReasonOfTheBot_WhenDSharpPlusClosesAfterMissedHeartbeats(int closeCode)
 	{
 		// Arrange.
 		_connectionStateMock!.TakeCloseRequest().Returns(new GatewayCloseRequest(4001, "Too many heartbeats missed"));
@@ -532,7 +534,7 @@ public class BotEventHandlerTests
 		await _handler!.HandleSocketClosed(closeCode, string.Empty, DateTimeOffset.Now);
 
 		// Assert.
-		AssertOnlyLogged(level, "The bot closed the connection to Discord. Code: 4001. Reason: Too many heartbeats missed. " + ending);
+		AssertOnlyLogged(LogLevel.Warning, "The bot closed the connection to Discord. Code: 4001. Reason: Too many heartbeats missed. DSharpPlus reconnects.");
 	}
 
 	[TestMethod]

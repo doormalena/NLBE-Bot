@@ -3,6 +3,7 @@ namespace NLBE_Bot.Models;
 using DSharpPlus.AsyncEvents;
 using DSharpPlus.EventArgs;
 using DSharpPlus.Net.WebSocket;
+using Microsoft.Extensions.Logging;
 using NLBE_Bot.Interfaces;
 using System;
 using System.Collections.Generic;
@@ -12,12 +13,34 @@ using System.Threading.Tasks;
 /// <summary>
 /// Passes everything on to the WebSocket client of DSharpPlus, and remembers in <see cref="IDiscordConnectionState"/> the code
 /// and reason when DSharpPlus closes the connection. The close event only has what Discord sent back, without the reason.
+/// It also makes sure that DSharpPlus reconnects after a close of its own (see <see cref="DisconnectAsync"/>).
 /// The messages, which include the login, are only passed on: never log or store them here.
 /// </summary>
-internal sealed class CloseRecordingWebSocketClient(IWebSocketClient client, IDiscordConnectionState connectionState) : IWebSocketClient
+internal sealed class CloseRecordingWebSocketClient : IWebSocketClient
 {
-	private readonly IWebSocketClient _client = client ?? throw new ArgumentNullException(nameof(client));
-	private readonly IDiscordConnectionState _connectionState = connectionState ?? throw new ArgumentNullException(nameof(connectionState));
+	private const int NormalClosure = 1000;
+	private const int ReconnectCode = 4000;
+
+	private readonly IWebSocketClient _client;
+	private readonly IDiscordConnectionState _connectionState;
+	private readonly ILogger<CloseRecordingWebSocketClient> _logger;
+	private readonly TimeSpan _closeTimeout;
+	private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+	private volatile bool _isGivenUp;
+
+	/// <param name="closeTimeout">How long to wait until Discord confirms a close before the connection is given up.</param>
+	public CloseRecordingWebSocketClient(IWebSocketClient client, IDiscordConnectionState connectionState, ILogger<CloseRecordingWebSocketClient> logger, TimeSpan closeTimeout)
+	{
+		_client = client ?? throw new ArgumentNullException(nameof(client));
+		_connectionState = connectionState ?? throw new ArgumentNullException(nameof(connectionState));
+		_logger = logger ?? throw new ArgumentNullException(nameof(logger));
+		_closeTimeout = closeTimeout;
+
+		// DSharpPlus must hear nothing more from a connection that was given up: it already uses a new one.
+		_client.Disconnected += (_, e) => _closed.TrySetResult() ? RaiseAsync(Disconnected, e) : Task.CompletedTask;
+		_client.MessageReceived += (_, e) => _isGivenUp ? Task.CompletedTask : RaiseAsync(MessageReceived, e);
+		_client.ExceptionThrown += (_, e) => _isGivenUp ? Task.CompletedTask : RaiseAsync(ExceptionThrown, e);
+	}
 
 	public IWebProxy Proxy => _client.Proxy;
 
@@ -28,20 +51,11 @@ internal sealed class CloseRecordingWebSocketClient(IWebSocketClient client, IDi
 		add => _client.Connected += value; remove => _client.Connected -= value;
 	}
 
-	public event AsyncEventHandler<IWebSocketClient, SocketCloseEventArgs> Disconnected
-	{
-		add => _client.Disconnected += value; remove => _client.Disconnected -= value;
-	}
+	public event AsyncEventHandler<IWebSocketClient, SocketCloseEventArgs>? Disconnected;
 
-	public event AsyncEventHandler<IWebSocketClient, SocketMessageEventArgs> MessageReceived
-	{
-		add => _client.MessageReceived += value; remove => _client.MessageReceived -= value;
-	}
+	public event AsyncEventHandler<IWebSocketClient, SocketMessageEventArgs>? MessageReceived;
 
-	public event AsyncEventHandler<IWebSocketClient, SocketErrorEventArgs> ExceptionThrown
-	{
-		add => _client.ExceptionThrown += value; remove => _client.ExceptionThrown -= value;
-	}
+	public event AsyncEventHandler<IWebSocketClient, SocketErrorEventArgs>? ExceptionThrown;
 
 	public Task ConnectAsync(Uri uri)
 	{
@@ -50,10 +64,16 @@ internal sealed class CloseRecordingWebSocketClient(IWebSocketClient client, IDi
 		return _client.ConnectAsync(uri);
 	}
 
-	public Task DisconnectAsync(int code = 1000, string message = "")
+	/// <summary>
+	/// Closes the connection. DSharpPlus gives every code but 1000 (a stop) to connect again, but it does not when Discord
+	/// confirms one of 4001 to 4999, such as its own 4001 after missed heartbeats, and it waits for that confirmation without
+	/// a limit. So Discord gets 4000 instead of those codes, and a close that is not confirmed in time is reported as closed.
+	/// </summary>
+	public Task DisconnectAsync(int code = NormalClosure, string message = "")
 	{
 		_connectionState.SetCloseRequest(new GatewayCloseRequest(code, message));
-		return _client.DisconnectAsync(code, message);
+		Task close = _client.DisconnectAsync(code is > ReconnectCode and < 5000 ? ReconnectCode : code, message);
+		return code == NormalClosure ? close : GiveUpWhenNotClosedAsync();
 	}
 
 	public Task SendMessageAsync(string message)
@@ -74,5 +94,33 @@ internal sealed class CloseRecordingWebSocketClient(IWebSocketClient client, IDi
 	public void Dispose()
 	{
 		_client.Dispose();
+	}
+
+	private async Task GiveUpWhenNotClosedAsync()
+	{
+		await Task.WhenAny(_closed.Task, Task.Delay(_closeTimeout));
+
+		if (!_closed.TrySetResult())
+		{
+			return;
+		}
+
+		_isGivenUp = true;
+		_logger.LogWarning("Discord did not confirm the close of the connection within {Seconds} seconds; the bot gives up this connection.", _closeTimeout.TotalSeconds);
+
+		try
+		{
+			await RaiseAsync(Disconnected, new SocketCloseEventArgs());
+		}
+		catch (Exception ex)
+		{
+			// DSharpPlus does not look at the result of a close, so nobody else would log this.
+			_logger.LogError(ex, "The bot could not reconnect to Discord: restart the bot.");
+		}
+	}
+
+	private Task RaiseAsync<TArgs>(AsyncEventHandler<IWebSocketClient, TArgs>? handler, TArgs e) where TArgs : AsyncEventArgs
+	{
+		return handler?.Invoke(this, e) ?? Task.CompletedTask;
 	}
 }
