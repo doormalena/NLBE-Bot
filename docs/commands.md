@@ -239,7 +239,7 @@ The bot first shows a preview of what it would change, and changes nothing until
 
 ### `nlbe updatehof`
 
-Gives tanks that are listed under an older name (`Object 140`) the name in the game (`Obj. 140`), moves tanks that the game gave another tier to that tier, writes the tier in the titles as a Roman numeral (`Tier X`), and removes a tank from a message when another message of the tier has it too. The bot first shows a preview, with every tank that moves and every score that drops out of the best 3, and changes nothing until you reply `ja` within 5 minutes. It then saves a backup of the Hall of Fame on disk before it edits anything; without a backup it changes nothing. See [Replays and Hall of Fame](replays-and-hall-of-fame.md#updatehof-and-restorehof).
+Gives tanks that are listed under an older name (`Object 140`) the name in the game (`Obj. 140`), moves tanks that the game gave another tier to that tier, writes the tier in the titles as a Roman numeral (`Tier X`), and removes a tank from a message when another message of the tier has it too. The bot first shows a preview, with every tank that moves and every score that drops out of the best 3, and changes nothing until you reply `ja` within 5 minutes. The bot also [moves tanks itself](replays-and-hall-of-fame.md#automatic-moves), a few at a time. It then saves a backup of the Hall of Fame on disk before it edits anything; without a backup it changes nothing. See [Replays and Hall of Fame](replays-and-hall-of-fame.md#updatehof-and-restorehof).
 
 - **Aliases:** `bijwerkenhof`
 - **Arguments:** none

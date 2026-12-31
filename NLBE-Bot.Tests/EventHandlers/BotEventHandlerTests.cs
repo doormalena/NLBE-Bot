@@ -22,6 +22,7 @@ public class BotEventHandlerTests
 	private IAnnounceWeeklyWinnerJob? _announceWeeklyWinnerJobMock;
 	private IReportDeploymentJob? _reportDeploymentJobMock;
 	private IBackUpHallOfFameJob? _backUpHallOfFameJobMock;
+	private IMoveHallOfFameTanksJob? _moveHallOfFameTanksJobMock;
 	private BotJobs? _jobs;
 	private IPermissionCheckService? _permissionCheckServiceMock;
 	private ICatchUpService? _catchUpServiceMock;
@@ -53,7 +54,8 @@ public class BotEventHandlerTests
 		_announceWeeklyWinnerJobMock = Substitute.For<IAnnounceWeeklyWinnerJob>();
 		_reportDeploymentJobMock = Substitute.For<IReportDeploymentJob>();
 		_backUpHallOfFameJobMock = Substitute.For<IBackUpHallOfFameJob>();
-		_jobs = new BotJobs(_verifyServerNicknamesJobMock, _announceWeeklyWinnerJobMock, _reportDeploymentJobMock, _backUpHallOfFameJobMock);
+		_moveHallOfFameTanksJobMock = Substitute.For<IMoveHallOfFameTanksJob>();
+		_jobs = new BotJobs(_verifyServerNicknamesJobMock, _announceWeeklyWinnerJobMock, _reportDeploymentJobMock, _backUpHallOfFameJobMock, _moveHallOfFameTanksJobMock);
 		_permissionCheckServiceMock = Substitute.For<IPermissionCheckService>();
 		_catchUpServiceMock = Substitute.For<ICatchUpService>();
 		_connectionStateMock = Substitute.For<IDiscordConnectionState>();
@@ -295,6 +297,40 @@ public class BotEventHandlerTests
 		await _announceWeeklyWinnerJobMock!.Received(1).Execute(_guildMock!, now);
 		await _reportDeploymentJobMock!.Received(1).Execute(_guildMock!, now);
 		await _backUpHallOfFameJobMock!.Received(1).Execute(_guildMock!, now);
+		await _moveHallOfFameTanksJobMock!.Received(1).Execute(_guildMock!, now);
+	}
+
+	[TestMethod]
+	public async Task HandleHeartbeated_KeepsRunningTheBackupAndTheOtherJobs_WhenMovingTanksFails()
+	{
+		// Arrange.
+		DateTime now = DateTime.Now;
+		_moveHallOfFameTanksJobMock!.Execute(_guildMock!, now).Returns(Task.FromException(new InvalidOperationException("move failed")));
+
+		// Act.
+		await _handler!.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now); // First call (should skip).
+		await _handler!.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now);
+		await _handler!.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now);
+
+		// Assert.
+		await _moveHallOfFameTanksJobMock!.Received(2).Execute(_guildMock!, now);
+		await _backUpHallOfFameJobMock!.Received(2).Execute(_guildMock!, now);
+		await _verifyServerNicknamesJobMock!.Received(2).Execute(_guildMock!, now);
+	}
+
+	[TestMethod]
+	public async Task HandleHeartbeated_StillMovesTanks_WhenTheBackupJobFails()
+	{
+		// Arrange.
+		DateTime now = DateTime.Now;
+		_backUpHallOfFameJobMock!.Execute(_guildMock!, now).Returns(Task.FromException(new HofBackupFailedException()));
+
+		// Act.
+		await _handler!.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now); // First call (should skip).
+		await _handler!.HandleHeartbeated(_discordClientMock!, 1, DateTimeOffset.Now, now);
+
+		// Assert.
+		await _moveHallOfFameTanksJobMock!.Received(1).Execute(_guildMock!, now);
 	}
 
 	[TestMethod]

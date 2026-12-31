@@ -40,6 +40,11 @@ internal class BotStateData
 		get; set;
 	}
 
+	public string? ReportedHofTierProblems
+	{
+		get; set;
+	}
+
 	public DateTimeOffset? LastMissedUploadsCheck
 	{
 		get; set;

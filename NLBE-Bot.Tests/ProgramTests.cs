@@ -133,6 +133,7 @@ public class ProgramTests
 		Assert.AreSame(TimeProvider.System, services.GetService<TimeProvider>());
 		Assert.IsNotNull(services.GetService<IClanService>());
 		Assert.IsNotNull(services.GetService<IAnnounceWeeklyWinnerJob>());
+		Assert.IsNotNull(services.GetService<IMoveHallOfFameTanksJob>());
 		Assert.IsNotNull(services.GetService<IVerifyServerNicknamesJob>());
 		Assert.IsNotNull(services.GetService<IDiscordMessageUtils>());
 		Assert.IsNotNull(services.GetService<IPublicIpAddress>());

@@ -71,6 +71,7 @@ flowchart TB
         weeklyJob["AnnounceWeeklyWinnerJob"]
         deployJob["ReportDeploymentJob"]
         hofJob["BackUpHallOfFameJob"]
+        tierJob["MoveHallOfFameTanksJob"]
     end
 
     subgraph services["Services"]
@@ -102,12 +103,12 @@ flowchart TB
     botSvc -->|Register| root
     root --> cmdH & memberH & msgH
     cmdH & memberH & msgH -. derive from .-> base
-    root -->|heartbeat| nickJob & weeklyJob & deployJob & hofJob
+    root -->|heartbeat| nickJob & weeklyJob & deployJob & hofJob & tierJob
 
     cmds --> services
     memberH & msgH --> services
     jobs --> services
-    memberH & nickJob --> repos
+    memberH & nickJob & tierJob --> repos
     services --> repos
     services --> ifaces
     entry --> ifaces
@@ -156,7 +157,7 @@ sequenceDiagram
     D-->>EH: GuildDownloadCompleted (check channels, roles, permissions)
     loop every heartbeat
         D-->>EH: Heartbeated (the first one, and all while events are ignored, is skipped)
-        EH->>EH: RunJobAsync(VerifyServerNicknames, AnnounceWeeklyWinner, ReportDeployment, BackUpHallOfFame)
+        EH->>EH: RunJobAsync(VerifyServerNicknames, AnnounceWeeklyWinner, ReportDeployment, BackUpHallOfFame, MoveHallOfFameTanks)
     end
 ```
 

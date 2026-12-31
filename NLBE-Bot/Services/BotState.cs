@@ -156,6 +156,25 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 		}
 	}
 
+	public string? ReportedHofTierProblems
+	{
+		get
+		{
+			lock (_lock)
+			{
+				return _data.ReportedHofTierProblems;
+			}
+		}
+		set
+		{
+			lock (_lock)
+			{
+				_data.ReportedHofTierProblems = value;
+				SaveIfEnabled();
+			}
+		}
+	}
+
 	public string? PendingScriptsWarningDeploymentId
 	{
 		get

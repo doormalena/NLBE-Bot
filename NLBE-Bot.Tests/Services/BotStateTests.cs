@@ -248,6 +248,34 @@ public class BotStateTests
 	}
 
 	[TestMethod]
+	public async Task ReportedHofTierProblems_IsKept_AfterARestart()
+	{
+		// Arrange.
+		string folder = Directory.CreateTempSubdirectory("botstate-").FullName;
+
+		try
+		{
+			string file = Path.Combine(folder, "botstate.json");
+			BotState state = new(_loggerMock, file, autoSave: false)
+			{
+				ReportedHofTierProblems = "problem"
+			};
+			await state.SaveAsync();
+			BotState restarted = new(_loggerMock, file, autoSave: false);
+
+			// Act.
+			await restarted.LoadAsync();
+
+			// Assert.
+			Assert.AreEqual("problem", restarted.ReportedHofTierProblems);
+		}
+		finally
+		{
+			Directory.Delete(folder, recursive: true);
+		}
+	}
+
+	[TestMethod]
 	public async Task PendingScriptsWarningDeploymentId_IsKept_AfterARestart()
 	{
 		// Arrange.

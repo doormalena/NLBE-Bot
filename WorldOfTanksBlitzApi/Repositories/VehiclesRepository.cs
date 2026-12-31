@@ -35,7 +35,17 @@ public class VehiclesRepository(IWotbConnection connection, IBlitzKitRepository 
 			? JsonSerializer.Deserialize<Dictionary<string, WotbVehicle>>(dataNode.ToJsonString())
 			: null;
 
-		if (vehicles != null && await _blitzKitRepository.GetAllVehiclesAsync() is { } blitzKitVehicles)
+		if (vehicles == null)
+		{
+			return null;
+		}
+
+		foreach (WotbVehicle vehicle in vehicles.Values)
+		{
+			vehicle.WargamingTier = vehicle.Tier;
+		}
+
+		if (await _blitzKitRepository.GetAllVehiclesAsync() is { } blitzKitVehicles)
 		{
 			AddBlitzKitVehicles(vehicles, blitzKitVehicles);
 		}
@@ -62,6 +72,7 @@ public class VehiclesRepository(IWotbConnection connection, IBlitzKitRepository 
 				vehicles.Add(key, vehicle);
 			}
 
+			vehicle.BlitzKitTier = blitzKitVehicle.Tier;
 			SetNames(vehicle, blitzKitVehicle, sharedNames);
 		}
 	}

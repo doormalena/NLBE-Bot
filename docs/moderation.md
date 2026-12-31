@@ -14,7 +14,7 @@ This guide is for the people who look after the bot on the Discord server: stopp
 | Command | Effect |
 |---|---|
 | `nlbe ignore` | The bot ignores all commands except `nlbe ignore` itself. |
-| `nlbe ignore events` (also `event`) | The bot ignores Discord events (new members, reactions, messages, uploaded replays, ...) and pauses the jobs (daily nickname check, weekly winner announcement). When you turn it off again, the bot catches up on what it missed. |
+| `nlbe ignore events` (also `event`) | The bot ignores Discord events (new members, reactions, messages, uploaded replays, ...) and pauses the jobs (such as the daily nickname check, the weekly winner announcement and the daily check of the Hall of Fame tiers). When you turn it off again, the bot catches up on what it missed. |
 
 Who may use it: members with the DiscordAdmin, Deputy, Administrator or TournamentDirectors role (`[RequireBotRoles]` on the `Ignore` command). Anyone else gets the answer "Geen toegang".
 
@@ -48,7 +48,7 @@ flowchart TD
 | Member flows: welcome and registration, rules acceptance, member update, leave | Keep working. | Stopped. |
 | Replay uploads (results, Hall of Fame, weekly event scores), tournament sign-ups, other message and reaction handling | Keep working. | Stopped. |
 | Catching up after downtime (missed registrations, rules acceptances, weekly event tank choice and replays) | Keeps working. | Skipped while events are ignored. It runs on startup, after a reconnect with a new session, and when events are turned back on. |
-| Daily nickname check and the weekly winner announcement | Keep working. | Paused: each heartbeat skips the jobs (Debug log: 'Jobs skipped for this heartbeat: events are ignored'). They run again from the next heartbeat after events are turned back on; a job decides itself whether it is due. |
+| Daily nickname check, the weekly winner announcement, and the daily backup and tier check of the Hall of Fame | Keep working. | Paused: each heartbeat skips the jobs (Debug log: 'Jobs skipped for this heartbeat: events are ignored'). They run again from the next heartbeat after events are turned back on; a job decides itself whether it is due. |
 | Alerts in Bot Notifications | Keep working. | Keep working. |
 
 Notes:
@@ -186,6 +186,17 @@ Every message the bot posts in a channel is an embed whose colour says what it m
 | Blurple | Hall of Fame | The tier messages |
 
 A problem with the weekly event or the Hall of Fame is orange or red. The lines in the tournament log channel stay plain text, because the bot reads them back. Private messages have no colour. A mention inside an embed notifies nobody, so the bot puts a mention that has to above it.
+
+### Tanks that changed tier
+
+Once a day and when it starts, the bot moves the tanks in the Hall of Fame that the game gave another tier (see [Automatic moves](replays-and-hall-of-fame.md#automatic-moves)). It only posts something when a tank moved or needs attention, and each problem once until it changes.
+
+| Message | What to do |
+|---|---|
+| Blue: `Hall Of Fame: tanks naar hun nieuwe tier verplaatst`, with the scores that dropped out of the best 3 | Nothing. |
+| Orange: `Hall Of Fame: deze tanks staan niet in hun huidige tier` | Nothing was moved. The message says why: more than 5 tanks at once (check the list and run `nlbe updatehof`), tier messages of another bot (run `nlbe migratehof` first), or a message that cannot be read (see the log). |
+| Orange: `Hall Of Fame: de tier van deze tanks is niet zeker` | Check the tier in the game. `nlbe updatehof` uses the tier of Wargaming, or that of BlitzKit when Wargaming does not have the tank, so only run it when that tier is right. |
+| Red: `Hall Of Fame: de back-up is mislukt, dus er is geen tank verplaatst` or `Hall Of Fame: het verplaatsen van deze tanks is mislukt` | See the log. The bot tries again the next day, and no score is lost. |
 
 ### Deployment messages
 
