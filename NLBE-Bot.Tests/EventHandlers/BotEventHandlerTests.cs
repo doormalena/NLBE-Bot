@@ -6,6 +6,7 @@ using NLBE_Bot.Configuration;
 using NLBE_Bot.EventHandlers;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
+using NLBE_Bot.Models;
 using NLBE_Bot.Services;
 using NSubstitute;
 using System;
@@ -490,6 +491,69 @@ public class BotEventHandlerTests
 			Arg.Is<object>(v => v!.ToString()!.Contains("DSharpPlus does not reconnect")),
 			null,
 			Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	[DataRow(4000)]
+	[DataRow(-1)] // The connection broke before Discord confirmed the close.
+	public async Task HandleSocketClosed_LogsInformation_WhenDiscordAskedToReconnect(int closeCode)
+	{
+		// Arrange.
+		_connectionStateMock!.TakeCloseRequest().Returns(new GatewayCloseRequest(4000, "OP7 acknowledged"));
+
+		// Act.
+		await _handler!.HandleSocketClosed(closeCode, string.Empty, DateTimeOffset.Now);
+
+		// Assert.
+		AssertOnlyLogged(LogLevel.Information, $"Discord asked the bot to reconnect (OP7). Code: {closeCode}. DSharpPlus reconnects.");
+	}
+
+	[TestMethod]
+	[DataRow(4000, "Discord closed the connection. Code: 4000. Reason: . DSharpPlus reconnects.")]
+	[DataRow(-1, "The connection to Discord was lost. Code: -1. DSharpPlus reconnects.")]
+	public async Task HandleSocketClosed_LogsWhatHappened_WhenTheBotDidNotCloseTheConnection(int closeCode, string expected)
+	{
+		// Act.
+		await _handler!.HandleSocketClosed(closeCode, string.Empty, DateTimeOffset.Now);
+
+		// Assert.
+		AssertOnlyLogged(LogLevel.Warning, expected);
+	}
+
+	[TestMethod]
+	[DataRow(-1, LogLevel.Warning, "DSharpPlus reconnects.")]
+	[DataRow(4001, LogLevel.Error, "DSharpPlus does not reconnect for this code: restart the bot.")]
+	public async Task HandleSocketClosed_LogsTheReasonOfTheBot_WhenDSharpPlusClosesAfterMissedHeartbeats(int closeCode, LogLevel level, string ending)
+	{
+		// Arrange.
+		_connectionStateMock!.TakeCloseRequest().Returns(new GatewayCloseRequest(4001, "Too many heartbeats missed"));
+
+		// Act.
+		await _handler!.HandleSocketClosed(closeCode, string.Empty, DateTimeOffset.Now);
+
+		// Assert.
+		AssertOnlyLogged(level, "The bot closed the connection to Discord. Code: 4001. Reason: Too many heartbeats missed. " + ending);
+	}
+
+	[TestMethod]
+	public async Task HandleSocketClosed_LogsError_WhenDiscordRefusesTheBotAfterAReconnectRequest()
+	{
+		// Arrange.
+		_connectionStateMock!.TakeCloseRequest().Returns(new GatewayCloseRequest(4000, "OP7 acknowledged"));
+
+		// Act.
+		await _handler!.HandleSocketClosed(4004, "Authentication failed", DateTimeOffset.Now);
+
+		// Assert.
+		AssertOnlyLogged(LogLevel.Error, "Socket closed unexpectedly. Code: 4004. Reason: Authentication failed. DSharpPlus does not reconnect for this code: check the token, the gateway intents and the bot's settings in the Discord Developer Portal.");
+	}
+
+	private void AssertOnlyLogged(LogLevel level, string message)
+	{
+		object?[][] entries = [.. _loggerMock!.ReceivedCalls().Where(call => call.GetMethodInfo().Name == nameof(ILogger.Log)).Select(call => call.GetArguments())];
+		Assert.HasCount(1, entries);
+		Assert.AreEqual(message, entries[0][2]!.ToString());
+		Assert.AreEqual(level, entries[0][0]);
 	}
 
 	[TestMethod]

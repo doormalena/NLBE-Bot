@@ -34,4 +34,14 @@ internal interface IDiscordConnectionState
 	/// from the start of the first to the end of the last.
 	/// </summary>
 	public ConnectionOutage? TakeOutage();
+
+	/// <summary>
+	/// The bot itself starts closing the connection.
+	/// </summary>
+	public void SetCloseRequest(GatewayCloseRequest request);
+
+	/// <summary>
+	/// Returns the close the bot started for the current connection, if any, and forgets it.
+	/// </summary>
+	public GatewayCloseRequest? TakeCloseRequest();
 }

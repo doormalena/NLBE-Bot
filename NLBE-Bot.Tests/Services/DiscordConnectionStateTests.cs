@@ -75,4 +75,19 @@ public class DiscordConnectionStateTests
 		Assert.AreEqual(new ConnectionOutage(Start, Start.AddMinutes(3)), outage);
 		Assert.AreEqual(TimeSpan.FromMinutes(3), outage!.Duration);
 	}
+
+	[TestMethod]
+	public void TakeCloseRequest_ReturnsTheRequestOnce_WhenTheBotClosesTheConnection()
+	{
+		// Arrange.
+		DiscordConnectionState state = new();
+		GatewayCloseRequest request = new(4000, "OP7 acknowledged");
+
+		// Act.
+		state.SetCloseRequest(request);
+
+		// Assert.
+		Assert.AreEqual(request, state.TakeCloseRequest());
+		Assert.IsNull(state.TakeCloseRequest(), "The request must not explain the close of the next connection.");
+	}
 }
