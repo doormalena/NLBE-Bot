@@ -1,6 +1,6 @@
 # Commands
 
-This document lists every command of NLBE-Bot: what it does, its aliases, its arguments, who may use it, and an example. It describes the behavior as built today, in `NLBE-Bot/Services/BotCommands.cs` and the command classes in `NLBE-Bot/Commands/`. For the member flows that need no command (joining, rules, nicknames), see [User management](user-management.md).
+This document lists every command of NLBE-Bot: what it does, its aliases, its arguments, who may use it, and an example. It describes the behavior as built today, in the command classes in `NLBE-Bot/Commands/`. For the member flows that need no command (joining, rules, nicknames), see [User management](user-management.md).
 
 A test (`CommandsDocumentationTests`) fails when a command has no section here, so this list can't silently fall behind the code. The bot's own `nlbe help` and `nlbe help <command>` show the same information in Dutch, limited to what the caller may use.
 
