@@ -973,10 +973,10 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	{
 		return Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, HallOfFameChannelName, out IDiscordChannel hallOfFameChannel)
 			? new HofTierCheckResult()
-			: await ChangeHallOfFame(() => MoveTanksWithCertainTier(hallOfFameChannel, vehicles, maxTanks));
+			: await ChangeHallOfFame(() => CheckTiers(hallOfFameChannel, vehicles, maxTanks));
 	}
 
-	private async Task<HofTierCheckResult> MoveTanksWithCertainTier(IDiscordChannel hallOfFameChannel, IReadOnlyCollection<WotbVehicle> vehicles, int maxTanks)
+	private async Task<HofTierCheckResult> CheckTiers(IDiscordChannel hallOfFameChannel, IReadOnlyCollection<WotbVehicle> vehicles, int maxTanks)
 	{
 		List<IDiscordMessage> messages = await ReadTierMessages(hallOfFameChannel);
 		List<(int Tier, TierMessage Message)> tierMessages = ParseTierMessages(messages, out int unreadable, LogLevel.Warning);
