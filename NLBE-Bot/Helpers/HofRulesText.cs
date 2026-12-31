@@ -38,9 +38,9 @@ internal static class HofRulesText
 			**Meedoen**
 			Zit je in NLBE of NLBE2? Post je replay in <#{masteryReplaysChannelId}>, als bestand of als link van WotInspector. De bot controleert hem en antwoordt met het resultaat.
 
-			**Welke replays tellen mee**
+			**Welke replays komen in aanmerking**
 			• Je haalde minstens een mastery badge 3e klasse, of de meeste damage van alle spelers in de battle. Bij toernooireplays is dat niet nodig.
-			• Het is een standaardbattle (encounter of supremacy) in een normale, rating- of toernooibattle. Speciale modi en training rooms tellen niet mee.
+			• Het is een standaardbattle (encounter of supremacy) in een normale, rating- of toernooibattle. Speciale modi en training rooms zijn uitgesloten.
 			• Winst of verlies maakt niet uit.
 
 			**Plaats**
