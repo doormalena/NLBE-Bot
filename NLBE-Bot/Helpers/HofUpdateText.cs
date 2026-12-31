@@ -17,7 +17,8 @@ internal static class HofUpdateText
 		return update.Messages > 0;
 	}
 
-	public static string UpdatePreview(HofUpdateResult update, int timeoutInMinutes)
+	/// <returns>The preview in one or more messages, so it never leaves out a tank that moves or a score that is dropped. The last one asks for the confirmation.</returns>
+	public static IReadOnlyList<string> UpdatePreview(HofUpdateResult update, int timeoutInMinutes)
 	{
 		StringBuilder sb = new();
 		sb.AppendLine("**Voorbeeld van `nlbe updatehof`: er is nog niets aangepast.**");
@@ -27,12 +28,38 @@ internal static class HofUpdateText
 		sb.AppendLine($"Tanks met een oude naam: **{update.Renames.Count} hernoemen**");
 		HofMigrationText.AppendList(sb, update.Renames.Select(rename =>
 			$"- {TierText.Format(rename.Tier)}: {rename.OldName} → {rename.NewName}{(rename.IsMerged ? " (samengevoegd)" : string.Empty)}"));
+		sb.AppendLine($"Tanks die in het spel een andere tier hebben: **{update.Moves.Count} verplaatsen**");
+		HofMigrationText.AppendList(sb, update.Moves.Select(move =>
+			$"- {move.Tank}: {TierText.Format(move.OldTier)} → {TierText.Format(move.NewTier)}{(move.IsMerged ? " (samengevoegd)" : string.Empty)}"), int.MaxValue);
 		sb.AppendLine($"Tanks die in twee berichten van een tier staan: **{update.DoubleTanks.Count} dubbele verwijderen**");
 		HofMigrationText.AppendList(sb, update.DoubleTanks.Select(tank => $"- {TierText.Format(tank.Tier)}: {tank.Tank}"));
-		AppendEntries(sb, $"**Let op:** een tank houdt de beste {Constants.HOF_AMOUNT_PER_TANK} scores, dus deze vervallen:", update.DroppedEntries);
+		AppendEntries(sb, $"**Let op:** een tank houdt de beste {Constants.HOF_AMOUNT_PER_TANK} scores, dus deze vervallen:", update.DroppedEntries, int.MaxValue);
 
 		AppendSkipped(sb, update);
-		return HofMigrationText.WithConfirmation(sb, timeoutInMinutes);
+		return ToMessages(sb.ToString(), HofMigrationText.ConfirmationLine(timeoutInMinutes));
+	}
+
+	/// <summary>
+	/// Divides a text over as many messages as it needs, between two lines, and ends the last one with <paramref name="ending"/>.
+	/// </summary>
+	private static List<string> ToMessages(string text, string ending)
+	{
+		List<string> messages = [];
+		StringBuilder message = new();
+
+		foreach (string line in text.TrimEnd().Split('\n'))
+		{
+			if (message.Length + line.Length + ending.Length >= HofMigrationText.MaxMessageLength)
+			{
+				messages.Add(message.ToString().TrimEnd());
+				message.Clear();
+			}
+
+			message.Append(line).Append('\n');
+		}
+
+		messages.Add(message.ToString().TrimEnd() + ending);
+		return messages;
 	}
 
 	/// <summary>
@@ -49,7 +76,7 @@ internal static class HofUpdateText
 	public static string UpdateSummary(HofUpdateResult update)
 	{
 		return "**Hall Of Fame bijgewerkt!**\n" +
-			   $"{update.Messages} bericht(en) aangepast: {update.Renames.Count} tank(s) hernoemd, {update.DoubleTanks.Count} dubbele tank(s) verwijderd, {update.Titles} titel(s) met Romeinse cijfers.\n" +
+			   $"{update.Messages} bericht(en) aangepast: {update.Moves.Count} tank(s) naar hun huidige tier verplaatst, {update.Renames.Count} tank(s) hernoemd, {update.DoubleTanks.Count} dubbele tank(s) verwijderd, {update.Titles} titel(s) met Romeinse cijfers.\n" +
 			   $"Mislukt: {update.Failed}{(update.Failed > 0 ? " (zie het log)" : string.Empty)}.\n" +
 			   "Klopt er iets niet? Met `nlbe restorehof` zet je de back-up van net terug.";
 	}
@@ -101,13 +128,13 @@ internal static class HofUpdateText
 		}
 	}
 
-	private static void AppendEntries(StringBuilder sb, string header, List<TankHof> entries)
+	private static void AppendEntries(StringBuilder sb, string header, List<TankHof> entries, int maxItems = HofMigrationText.MaxListedItems)
 	{
 		if (entries.Count > 0)
 		{
 			sb.AppendLine(header);
 			HofMigrationText.AppendList(sb, entries.Select(entry =>
-				$"- {entry.Speler.EscapeUserText().AdaptToChat()}: {entry.Tank} (tier {TierText.ToRoman(entry.Tier)}), {entry.Damage} dmg"));
+				$"- {entry.Speler.EscapeUserText().AdaptToChat()}: {entry.Tank} (tier {TierText.ToRoman(entry.Tier)}), {entry.Damage} dmg"), maxItems);
 		}
 	}
 

@@ -36,7 +36,8 @@ internal interface IHallOfFameService
 
 	/// <summary>
 	/// Gives every tank in the Hall of Fame that is listed under one of its other names (<c>Object 140</c>) its current name
-	/// (<c>Obj. 140</c>), and every tier message the current title (<c>Tier X</c>). Saves a backup first.
+	/// (<c>Obj. 140</c>), moves the tanks that the game gave another tier to that tier, and gives every tier message the current title
+	/// (<c>Tier X</c>). Saves a backup first.
 	/// </summary>
 	/// <exception cref="HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
 	/// <param name="preview">When <c>true</c>, only works out what would change.</param>
