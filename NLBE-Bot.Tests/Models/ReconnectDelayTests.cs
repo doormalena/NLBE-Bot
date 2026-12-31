@@ -12,11 +12,14 @@ public class ReconnectDelayTests
 	[TestMethod]
 	public void Take_ReturnsAGrowingDelay_WhenConnectionsKeepClosing()
 	{
+		// Arrange.
+		double[] expected = [0, 10, 20, 40, 80, 160, 300, 300];
+
 		// Act.
 		double[] delays = [.. Enumerable.Range(0, 100).Select(_ => CloseAndTake(TimeSpan.FromSeconds(1)).TotalSeconds)];
 
 		// Assert.
-		CollectionAssert.AreEqual(new double[] { 0, 10, 20, 40, 80, 160, 300, 300 }, delays[..8]);
+		CollectionAssert.AreEqual(expected, delays[..8]);
 		Assert.AreEqual(300, delays[^1]);
 	}
 
