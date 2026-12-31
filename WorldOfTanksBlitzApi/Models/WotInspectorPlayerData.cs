@@ -1,6 +1,7 @@
 namespace WorldOfTanksBlitzApi.Models;
 
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Serialization;
 
 public class WotInspectorPlayerData
@@ -222,8 +223,19 @@ public class WotInspectorPlayerData
 		get; internal set;
 	}
 
+	/// <summary>
+	/// The achievements of the player by ID; <c>null</c> when WotInspector does not say.
+	/// </summary>
 	[JsonInclude, JsonPropertyName("achievements")]
-	public Dictionary<string, int> Achievements { get; internal set; } = [];
+	public Dictionary<string, int>? Achievements
+	{
+		get; internal set;
+	}
+
+	/// <summary>
+	/// The mastery badge among the achievements; <c>null</c> when WotInspector does not give the achievements.
+	/// </summary>
+	public MasteryBadge? MasteryBadge => Achievements?.Keys.Select(ToMasteryBadge).DefaultIfEmpty().Max();
 
 	[JsonInclude, JsonPropertyName("vehicle_descr")]
 	public int VehicleDescr
@@ -259,5 +271,17 @@ public class WotInspectorPlayerData
 	public int DamageBlocked
 	{
 		get; internal set;
+	}
+
+	private static MasteryBadge ToMasteryBadge(string achievementId)
+	{
+		return achievementId switch // The IDs are in WotInspectorAchievementMapping.json.
+		{
+			"476" => Models.MasteryBadge.ThirdClass,
+			"475" => Models.MasteryBadge.SecondClass,
+			"474" => Models.MasteryBadge.FirstClass,
+			"448" => Models.MasteryBadge.AceTanker,
+			_ => Models.MasteryBadge.None
+		};
 	}
 }
