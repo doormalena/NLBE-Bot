@@ -55,7 +55,7 @@ flowchart TD
 | Command | Needs feature | Who | What it does |
 |---|---|---|---|
 | [`nlbe help`](#nlbe-help) | | Everyone | Lists the commands, or explains one. |
-| [`nlbe user`](#nlbe-user) | | Everyone | Shows a Discord member (by name) or Discord user (by ID). |
+| [`nlbe user`](#nlbe-user) | | Everyone | Shows a Discord member (by nickname or username) or Discord user (by ID). |
 | [`nlbe userlist`](#nlbe-userlist) | | Everyone | Lists server members, filtered and sorted. |
 | [`nlbe playerinfo`](#nlbe-playerinfo) | | Everyone | Shows World of Tanks Blitz account info. |
 | [`nlbe clan`](#nlbe-clan) | | Everyone | Shows a clan. |
@@ -110,7 +110,7 @@ Shows information about a Discord member of this server, or about any Discord us
 
 - **Aliases:** `gebruiker`, `speler`
 - **Arguments:**
-  - `<search term>`: searched in `username#discriminator` of the members of the server, case insensitive and as part of the name. One match is shown at once. With several matches the bot lists them; reply with the number (or click the number emoji) to choose. More matches than fit in one list asks you to be more specific.
+  - `<search term>`: a part of the nickname on the server, which includes the clan tag, or of `username#discriminator`, case insensitive. One match is shown at once. With several matches the bot lists their nicknames, each with the username, and those whose nickname matches first; reply with the number (or click the number emoji) to choose. More matches than fit in one list asks you to be more specific.
   - `-i <id>`: look the Discord user up by ID, also when they are not in this server.
 - **Who:** everyone
 - **Example:** `nlbe user sjt`, `nlbe user -i 123456789012345678`
