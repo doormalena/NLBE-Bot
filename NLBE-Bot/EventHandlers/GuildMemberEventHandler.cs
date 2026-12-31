@@ -384,7 +384,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	}
 
 	/// <summary>
-	/// Keeps the clan tag in a member's nickname in line with their clan role, for example when a deputy gives or takes the
+	/// Keeps the clan tag in a member's nickname in line with their clan role, for example when an admin gives or takes the
 	/// <c>Nlbe</c>/<c>Nlbe2</c> role or the member changes their nickname (see <see cref="IUserService.GetNicknameMatchingClanRole"/>).
 	/// Discord raises this event for any change to a member (roles, nickname, avatar, timeout), and again after the bot changes the
 	/// nickname; by then the nickname matches, so nothing more happens.
@@ -819,8 +819,8 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		else if (clanInfo.ClanId.HasValue && _options.ClanIds.Contains(clanInfo.ClanId.Value))
 		{
 			// The bot cannot verify that the member owns this WoTB account (anyone can give any player name), so a deputy checks it
-			// before giving the clan role. The bot asks the deputies when the member accepts the rules (see MessageEventHandler).
-			_logger.LogInformation("The WoTB player of {Username} is in clan {ClanTag}; the nickname gets no clan tag until a deputy gives the clan role.", member.Username, clanInfo.Clan.Tag);
+			// before a Discord admin gives the clan role. The bot asks them when the member accepts the rules (see MessageEventHandler).
+			_logger.LogInformation("The WoTB player of {Username} is in clan {ClanTag}; the nickname gets no clan tag until a Discord admin gives the clan role.", member.Username, clanInfo.Clan.Tag);
 		}
 		else if (clanInfo.Clan != null && clanInfo.Clan.Tag != null)
 		{

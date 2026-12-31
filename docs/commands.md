@@ -90,7 +90,7 @@ The permissions in the code (`[RequireBotRoles]`, `[AllowEveryone]`) use role ke
 | `DiscordAdmin` | The moderators of the Discord server. |
 | `Deputy` | The deputies of the clans, both clans together. |
 | `DeputyNlbe`, `DeputyNlbe2` | The deputies of the NLBE clan and of the NLBE2 clan. |
-| `Nlbe`, `Nlbe2` | Members of the NLBE clan and of the NLBE2 clan (given by a deputy, see [User management](user-management.md)). |
+| `Nlbe`, `Nlbe2` | Members of the NLBE clan and of the NLBE2 clan (given by a Discord admin after a deputy checked the account, see [User management](user-management.md)). |
 | `TournamentDirectors` | Tournament organisers (`Toernooi directie`). |
 
 ## Players and clans

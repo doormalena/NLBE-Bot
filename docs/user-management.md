@@ -41,7 +41,7 @@ stateDiagram-v2
 | `Noob` | Joined and still registering. Only sees the welcome channel. |
 | `MustReadRules` | Registered and must still accept the rules. |
 | `Members` | Full member. Checked by the daily nickname check. |
-| `Nlbe` / `Nlbe2` | Clan roles for the NLBE clans. A deputy gives them by hand. |
+| `Nlbe` / `Nlbe2` | Clan roles for the NLBE clans. A Discord admin gives them by hand, after a deputy checked the account. Deputies can't give roles: they have no Manage Roles permission. |
 
 ## Join and registration
 
@@ -76,7 +76,7 @@ flowchart TD
 
     selected --> clan["ClansRepository.GetAccountClanInfoAsync"]
     clan --> own{"Clan in<br/>NLBEBot:ClanIds?"}
-    own -->|yes| ownTag["Empty tag, until a deputy<br/>gives the clan role"]
+    own -->|yes| ownTag["Empty tag, until a Discord admin<br/>gives the clan role"]
     own -->|no, other clan| tag["Use the clan tag"]
     own -->|no clan| noTag["Empty tag"]
     ownTag & tag & noTag --> nick["UserService.ChangeMemberNickname<br/>'[TAG] PlayerName'"]
@@ -122,7 +122,7 @@ sequenceDiagram
 
 Notes:
 
-- The bot can't verify that the member owns the account they name. Anyone can give any player name. That is why it never gives a clan role itself. A member whose player is in an NLBE clan gets no clan tag, and the bot [asks the deputies](#clan-role-request) for the role when the member accepts the rules.
+- The bot can't verify that the member owns the account they name. Anyone can give any player name. That is why it never gives a clan role itself. A member whose player is in an NLBE clan gets no clan tag, and the bot [asks the deputies to check the member and the Discord admins to give the role](#clan-role-request) when the member accepts the rules.
 - A member who stops after 5 attempts, or gives no player name, keeps the `Noob` role until a moderator helps them. The bot remembers them (`IBotState.MembersWaitingForModerator`), so it does not ask them again when it catches up after downtime.
 
 ## Rules acceptance
@@ -153,7 +153,7 @@ flowchart TD
     already -->|no| hasRoles{"Had MustReadRules,<br/>or has roles?"}
     hasRoles -->|no| noMember(["Not given the Members role"])
     hasRoles -->|yes| grant["Give the Members role"]
-    grant --> request{"Player in an NLBE clan, no clan role,<br/>and the request to the deputies posted?"}
+    grant --> request{"Player in an NLBE clan, no clan role,<br/>and the request in the deputies channel posted?"}
     request -->|yes| welcomeCheck["Welcome in the general channel,<br/>with: a deputy checks the clan role"]
     request -->|no| welcome["Welcome in the general channel"]
     welcome & welcomeCheck --> hasTag{"Nickname has a clan tag?<br/>(also '[]')"}
@@ -173,15 +173,15 @@ Rules acceptance doesn't change a nickname that has a clan tag. Registration has
 
 ### Clan role request
 
-When the bot welcomes a member in the general channel, it looks up the clan of the WoTB player in their nickname. Is that one of the NLBE clans (`NLBEBot:ClanIds`), and does the member have neither the `Nlbe` nor the `Nlbe2` role, then `ClanRoleRequestService` posts the orange embed "Clanrol controleren" in the deputies channel (`ChannelIds:Deputies`). It mentions the deputies of that clan (`RoleIds:DeputyNlbe` or `DeputyNlbe2`, or `Deputy` when that role is not configured or does not exist) and asks them to check that the account really belongs to the member before they give the clan role. The [member-updated flow](#member-updated) then sets the tag.
+When the bot welcomes a member in the general channel, it looks up the clan of the WoTB player in their nickname. Is that one of the NLBE clans (`NLBEBot:ClanIds`), and does the member have neither the `Nlbe` nor the `Nlbe2` role, then `ClanRoleRequestService` posts the orange embed "Clanrol controleren" in the deputies channel (`ChannelIds:Deputies`). It mentions two roles: the deputies of that clan (`RoleIds:DeputyNlbe` or `DeputyNlbe2`, or `Deputy` when that role is not configured or does not exist), who check that the account really belongs to the member and say so in the channel, and the Discord admins (`RoleIds:DiscordAdmin`), who then give the clan role. A role that does not exist is left out. The [member-updated flow](#member-updated) then sets the tag.
 
 - The welcome in the general channel then has the line "De clanrol van dit lid wordt nog gecontroleerd door een deputy.", without the name of the clan, because nobody checked it yet. The line is only there when the request was really posted, and it stays after the role is given.
 - The request never blocks the `Members` role or the welcome. When the clan lookup fails, the deputies channel is missing or the post fails, the bot logs it and welcomes the member as usual. The request is not repeated; the [daily nickname check](#daily-nickname-check) is the safety net: it reports the member under "Clanrol wijkt af" in Bot Notifications every day until the role is right.
-- A member who already accepted the rules and reacts again is not welcomed again, so the deputies are not asked again either.
+- A member who already accepted the rules and reacts again is not welcomed again, so there is no second request either.
 
 ## Member updated
 
-When a member's roles or nickname change, the bot makes the clan tag in the nickname match the member's clan role (`Nlbe` or `Nlbe2`). The usual cases are a deputy giving or taking the clan role, and a member editing their own nickname.
+When a member's roles or nickname change, the bot makes the clan tag in the nickname match the member's clan role (`Nlbe` or `Nlbe2`). The usual cases are a Discord admin giving or taking the clan role, and a member editing their own nickname.
 
 When the bot takes an NLBE tag out of the nickname of a member without the clan role, it sets the tag of their real clan right away and explains the change; see [Removed clan tag](#removed-clan-tag).
 
@@ -435,7 +435,7 @@ Notes:
 | `NLBEBot:RoleIds:Members` | Rules acceptance, daily nickname check |
 | `NLBEBot:NicknameCheck:DaysBeforeRemovalProposal` | Daily nickname check: after how many checks in a row a nickname without a WoTB player becomes a removal proposal (default 5) |
 | `NLBEBot:RoleIds:Nlbe`, `Nlbe2` | Member updated (clan tag from the clan role), rules acceptance (no clan role request) |
-| `NLBEBot:RoleIds:DeputyNlbe`, `DeputyNlbe2`, `Deputy` | Rules acceptance (mentioned in the clan role request) |
+| `NLBEBot:RoleIds:DeputyNlbe`, `DeputyNlbe2`, `Deputy`, `DiscordAdmin` | Rules acceptance (mentioned in the clan role request) |
 | `NLBEBot:ClanIds` | Join (own clans: no clan tag), rules acceptance (clan role request) |
 | `NLBEBot:NewPlayerWaitTimeInDays` (default `1`) | Join and catching up (time to answer before the kick) |
 
@@ -445,20 +445,20 @@ Notes:
 
 These are things noticed while documenting the current behavior. They have not been changed.
 
-- During registration, members of the NLBE clans get an empty tag (`[] Name`) until a deputy gives the clan role. See [Improvement: clan role approval](#improvement-clan-role-approval).
+- During registration, members of the NLBE clans get an empty tag (`[] Name`) until a Discord admin gives the clan role. See [Improvement: clan role approval](#improvement-clan-role-approval).
 
 ## Improvement: clan role approval
 
-**Problem.** The bot can't verify that a new member owns the WoTB account they name, because anyone can give any player name. So registration doesn't give a clan role. For a player in one of the NLBE clans (`NLBEBot:ClanIds`), it leaves the tag empty, and [asks the deputies](#clan-role-request) to check the member and give the role. Until a deputy does, the member is shown as `[] Name`. This has two drawbacks:
+**Problem.** The bot can't verify that a new member owns the WoTB account they name, because anyone can give any player name. So registration doesn't give a clan role. For a player in one of the NLBE clans (`NLBEBot:ClanIds`), it leaves the tag empty, and [asks the deputies to check the member and a Discord admin to give the role](#clan-role-request). Until that is done, the member is shown as `[] Name`. This has two drawbacks:
 
-- The deputy has to give the role by hand.
+- It takes two people: the deputy checks the account, and because deputies can't give roles, a Discord admin gives the role by hand.
 - A request that nobody handles is not repeated in the deputies channel; only the daily report "Clanrol wijkt af" in Bot Notifications still shows it.
 
 Both directions below end in the same place. The bot gives the clan role (`Nlbe`/`Nlbe2`), and the existing member-updated flow sets the tag from it. No new nickname code is needed. They differ in how ownership of the account is established.
 
 ### Direction A: deputy approval in Discord
 
-The bot asks the deputies of the clan to confirm the member, and a reaction on that request gives the role. The request itself is [built](#clan-role-request); the reactions are not.
+The bot asks the deputies of the clan to confirm the member, and the bot gives the role after a reaction of a deputy on that request, so no Discord admin is needed. The request itself is [built](#clan-role-request); the reactions are not.
 
 ```mermaid
 sequenceDiagram

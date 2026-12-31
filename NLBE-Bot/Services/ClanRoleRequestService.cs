@@ -74,15 +74,16 @@ internal class ClanRoleRequestService(IOptions<BotOptions> options,
 	{
 		string clan = InGameName.Format(clanTag);
 		IDiscordEmbed embed = MessageStyle.CreateEmbed(MessageSeverity.Warning, "Clanrol controleren",
-			$"{member.Mention} gaf bij de registratie de spelersnaam **{InGameName.Format(playerName)}** op. Die speler zit in het spel bij **{clan}**, maar het lid heeft de clanrol nog niet. " +
-			$"Controleer of het account echt van dit lid is en geef dan de rol **{clan}**. De bot zet de clantag er daarna zelf bij.");
+			$"{member.Mention} gaf bij de registratie de spelersnaam **{InGameName.Format(playerName)}** op. Die speler zit in het spel bij **{clan}**, maar het lid heeft de clanrol nog niet.\n\n" +
+			"**Deputies:** controleer of het account echt van dit lid is en meld dat hier.\n" +
+			$"**Discord-admins:** geef na die bevestiging de rol **{clan}**. De bot zet de clantag er daarna zelf bij.");
 
 		try
 		{
-			// The mention goes next to the embed: a mention in an embed notifies nobody.
-			IDiscordRole? deputyRole = GetDeputyRole(guild, clanTag);
-			await (deputyRole == null ? deputiesChannel.SendMessageAsync(embed) : deputiesChannel.SendMessageAsync(deputyRole.Mention, embed));
-			_logger.LogInformation("Asked the deputies to check {Username} (WoTB player {PlayerName}) and give them the clan role {ClanTag}.", member.Username, playerName, clanTag);
+			// The mentions go next to the embed: a mention in an embed notifies nobody.
+			string mentions = GetMentions(guild, clanTag);
+			await (mentions.Length == 0 ? deputiesChannel.SendMessageAsync(embed) : deputiesChannel.SendMessageAsync(mentions, embed));
+			_logger.LogInformation("Asked the deputies to check {Username} (WoTB player {PlayerName}) and the Discord admins to give them the clan role {ClanTag}.", member.Username, playerName, clanTag);
 			return true;
 		}
 		catch (Exception ex)
@@ -90,6 +91,16 @@ internal class ClanRoleRequestService(IOptions<BotOptions> options,
 			_logger.LogError(ex, "Could not ask the deputies to check {Username} (WoTB player {PlayerName}) for the clan role {ClanTag}. Give the bot's role View Channel, Send Messages and Embed Links in the Deputies channel.", member.Username, playerName, clanTag);
 			return false;
 		}
+	}
+
+	/// <summary>
+	/// The deputies check the account, and a Discord admin gives the role: deputies can't give roles on Discord. A role that does not
+	/// exist is logged and left out.
+	/// </summary>
+	private string GetMentions(IDiscordGuild guild, string clanTag)
+	{
+		IDiscordRole? adminRole = Guard.ReturnIfNull(guild.GetRole(_options.RoleIds.DiscordAdmin), _logger, "Discord admin role", out IDiscordRole role) ? null : role;
+		return string.Join(' ', new[] { GetDeputyRole(guild, clanTag), adminRole }.OfType<IDiscordRole>().Select(mentionedRole => mentionedRole.Mention));
 	}
 
 	/// <summary>

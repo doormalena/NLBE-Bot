@@ -141,7 +141,7 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 			(nameof(channels.MasteryReplays), channels.MasteryReplays, replays | Permissions.ReadMessageHistory, true),
 			// Manage Messages is needed to delete the messages of a previous bot in MigrateHOF.
 			(nameof(channels.HallOfFame), channels.HallOfFame, ShowEmbeds | Permissions.ReadMessageHistory | Permissions.ManageMessages, true),
-			// Without Polls the channel is optional; when it is configured, the bot asks the deputies there to give new members the clan role.
+			// Without Polls the channel is optional; when it is configured, the bot asks there to check new members and give them the clan role.
 			(nameof(channels.Deputies), channels.Deputies, features.Polls ? polls : ShowEmbeds | Permissions.MentionEveryone, features.Polls || channels.Deputies != 0),
 			(nameof(channels.DeputiesPolls), channels.DeputiesPolls, polls, features.Polls),
 			(nameof(channels.TournamentLog), channels.TournamentLog, Permissions.AccessChannels | Permissions.SendMessages | Permissions.ReadMessageHistory, features.Tournaments || features.ReactionTools),

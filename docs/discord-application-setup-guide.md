@@ -52,7 +52,7 @@ NLBE‑Bot uses prefix text commands (`nlbe …`), not slash commands, so the `a
 - Read Message History  
 - Send Messages  
 - View Channels  
-- Mention Everyone (for the clan role requests to the deputies, and the Tournaments and Polls features)  
+- Mention Everyone (for the clan role requests in the `Deputies` channel, and the Tournaments and Polls features)  
 
 See [6. Required Discord Permissions](#6-required-discord-permissions) for why each permission is needed.
 
@@ -115,7 +115,7 @@ Replace `<APPLICATION_ID>` with the application ID:
 | Manage Roles | Giving new members the Noob role, swapping it for the MustReadRules role, and swapping MustReadRules for the Members role when the rules are accepted. |
 | Manage Nicknames | Setting the `[clan] name` nickname after a new member registers, updating it when the rules are accepted or a member changes their name, and correcting nicknames in the daily nickname check. |
 | Kick Members | Removing a new member who doesn't answer the bot's question in the welcome channel within `NewPlayerWaitTimeInDays`. |
-| Mention Everyone | Optional. Requests to moderators in the bot notifications channel (members who never finished registering, or who the bot could not remove) mention the `DiscordAdmin` role. The request in the `Deputies` channel to check a new member and give them the clan role mentions the deputy role of the clan. Tournaments: the tournament announcement mentions `@everyone`. Polls: `Deputypoll` mentions the deputy roles. Role mentions only notify without this permission when the role is set to "Allow anyone to @mention this role". |
+| Mention Everyone | Optional. Requests to moderators in the bot notifications channel (members who never finished registering, or who the bot could not remove) mention the `DiscordAdmin` role. The request in the `Deputies` channel to check a new member and give them the clan role mentions the deputy role of the clan and the `DiscordAdmin` role. Tournaments: the tournament announcement mentions `@everyone`. Polls: `Deputypoll` mentions the deputy roles. Role mentions only notify without this permission when the role is set to "Allow anyone to @mention this role". |
 
 Not needed, and can be removed if the bot already has them: Attach Files, Ban Members, Change Nickname, Connect, Moderate Members, Use External Emojis, Use Application (Slash) Commands, Administrator.
 
@@ -142,7 +142,7 @@ If channel permission overrides are used, make sure the bot keeps these permissi
 | `Maps` | View, Read Message History |
 | `BotNotifications` | View, Send, Embed Links (alerts, member reports) |
 | Any channel where members use commands | View, Send, Embed Links, Add Reactions, Manage Messages |
-| `Deputies` (when configured; required with Polls) | View, Send, Embed Links, Mention Everyone (to ask the deputies to give a new member the clan role); with Polls also Add Reactions |
+| `Deputies` (when configured; required with Polls) | View, Send, Embed Links, Mention Everyone (to ask to check a new member and give them the clan role); with Polls also Add Reactions |
 | `DeputiesPolls` (Polls) | View, Send, Embed Links, Add Reactions, Mention Everyone |
 | `TournamentLog` (Tournaments, ReactionTools) | View, Send, Read Message History |
 | `TournamentSignUp` (Tournaments) | View, Send, Embed Links, Add Reactions, Read Message History, Manage Messages, Mention Everyone |

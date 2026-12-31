@@ -15,7 +15,7 @@ internal interface IUserService
 	/// <summary>
 	/// Returns the member's nickname with the clan tag in line with their clan role. With the <c>Nlbe</c> or <c>Nlbe2</c> role the tag
 	/// becomes that role's name (<c>[NLBE2] Player</c>), also when the tag was missing, different or missed a bracket. Without a
-	/// clan role an NLBE tag is emptied (<c>[] Player</c>), since only deputies give the clan role. Any other nickname is returned
+	/// clan role an NLBE tag is emptied (<c>[] Player</c>), since only a Discord admin gives the clan role. Any other nickname is returned
 	/// unchanged, without trailing spaces.
 	/// </summary>
 	public string GetNicknameMatchingClanRole(IDiscordMember member);

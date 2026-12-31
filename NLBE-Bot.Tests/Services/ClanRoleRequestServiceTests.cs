@@ -24,6 +24,7 @@ public class ClanRoleRequestServiceTests
 	private const ulong DeputyRoleId = 20;
 	private const ulong DeputyNlbeRoleId = 21;
 	private const ulong DeputyNlbe2RoleId = 22;
+	private const ulong DiscordAdminRoleId = 23;
 	private const ulong NlbeRoleId = 31;
 	private const ulong Nlbe2RoleId = 32;
 
@@ -51,6 +52,7 @@ public class ClanRoleRequestServiceTests
 				Deputy = DeputyRoleId,
 				DeputyNlbe = DeputyNlbeRoleId,
 				DeputyNlbe2 = DeputyNlbe2RoleId,
+				DiscordAdmin = DiscordAdminRoleId,
 				Nlbe = NlbeRoleId,
 				Nlbe2 = Nlbe2RoleId
 			}
@@ -62,7 +64,7 @@ public class ClanRoleRequestServiceTests
 		_guildMock = Substitute.For<IDiscordGuild>();
 		_guildMock.GetChannel(DeputiesChannelId).Returns(_deputiesChannelMock);
 
-		foreach (ulong roleId in new[] { DeputyRoleId, DeputyNlbeRoleId, DeputyNlbe2RoleId })
+		foreach (ulong roleId in new[] { DeputyRoleId, DeputyNlbeRoleId, DeputyNlbe2RoleId, DiscordAdminRoleId })
 		{
 			IDiscordRole role = CreateRole(roleId);
 			_guildMock.GetRole(roleId).Returns(role);
@@ -79,9 +81,9 @@ public class ClanRoleRequestServiceTests
 	}
 
 	[TestMethod]
-	[DataRow(NlbeClanId, "NLBE", "<@&21>")]
-	[DataRow(Nlbe2ClanId, "NLBE2", "<@&22>")]
-	public async Task RequestClanRoleAsync_AsksTheDeputiesOfTheClan_WhenThePlayerIsInAnNlbeClan(long clanId, string clanTag, string expectedMention)
+	[DataRow(NlbeClanId, "NLBE", "<@&21> <@&23>")]
+	[DataRow(Nlbe2ClanId, "NLBE2", "<@&22> <@&23>")]
+	public async Task RequestClanRoleAsync_AsksTheDeputiesOfTheClanAndTheAdmins_WhenThePlayerIsInAnNlbeClan(long clanId, string clanTag, string expectedMention)
 	{
 		// Arrange.
 		ArrangeClan(clanId, clanTag);
@@ -92,8 +94,9 @@ public class ClanRoleRequestServiceTests
 		// Assert.
 		Assert.IsTrue(requested);
 		string title = MessageStyle.AddSymbol(MessageSeverity.Warning, "Clanrol controleren");
-		string text = $"<@123> gaf bij de registratie de spelersnaam **Test\\_Player** op. Die speler zit in het spel bij **{clanTag}**, maar het lid heeft de clanrol nog niet. " +
-			$"Controleer of het account echt van dit lid is en geef dan de rol **{clanTag}**. De bot zet de clantag er daarna zelf bij.";
+		string text = $"<@123> gaf bij de registratie de spelersnaam **Test\\_Player** op. Die speler zit in het spel bij **{clanTag}**, maar het lid heeft de clanrol nog niet.\n\n" +
+			"**Deputies:** controleer of het account echt van dit lid is en meld dat hier.\n" +
+			$"**Discord-admins:** geef na die bevestiging de rol **{clanTag}**. De bot zet de clantag er daarna zelf bij.";
 		await _deputiesChannelMock.Received(1).SendMessageAsync(expectedMention, Arg.Is<IDiscordEmbed>(embed => embed!.Title == title && embed.Description == text));
 		await _deputiesChannelMock.Received(1).SendMessageAsync(expectedMention, EmbedArg.Contains(MessageSeverity.Warning, clanTag));
 		VerifyLogged(LogLevel.Information, "Asked the deputies to check DiscordUser");
@@ -116,11 +119,37 @@ public class ClanRoleRequestServiceTests
 
 		// Assert.
 		Assert.IsTrue(requested);
-		await _deputiesChannelMock.Received(1).SendMessageAsync("<@&20>", Arg.Any<IDiscordEmbed>());
+		await _deputiesChannelMock.Received(1).SendMessageAsync("<@&20> <@&23>", Arg.Any<IDiscordEmbed>());
 	}
 
 	[TestMethod]
-	public async Task RequestClanRoleAsync_PostsWithoutAMention_WhenNoDeputyRoleExists()
+	[DataRow(false, true, "<@&23>", "Deputy role is missing", DisplayName = "No deputy role: only the Discord admins")]
+	[DataRow(true, false, "<@&21>", "Discord admin role is missing", DisplayName = "No Discord admin role: only the deputies")]
+	public async Task RequestClanRoleAsync_MentionsTheOtherRole_WhenOneIsMissing(bool deputiesExist, bool adminsExist, string expectedMention, string expectedLog)
+	{
+		// Arrange.
+		if (!deputiesExist)
+		{
+			_guildMock.GetRole(DeputyNlbeRoleId).Returns((IDiscordRole?) null);
+			_guildMock.GetRole(DeputyRoleId).Returns((IDiscordRole?) null);
+		}
+
+		if (!adminsExist)
+		{
+			_guildMock.GetRole(DiscordAdminRoleId).Returns((IDiscordRole?) null);
+		}
+
+		// Act.
+		bool requested = await _service.RequestClanRoleAsync(_guildMock, _memberMock);
+
+		// Assert.
+		Assert.IsTrue(requested);
+		await _deputiesChannelMock.Received(1).SendMessageAsync(expectedMention, Arg.Any<IDiscordEmbed>());
+		VerifyLogged(LogLevel.Error, expectedLog);
+	}
+
+	[TestMethod]
+	public async Task RequestClanRoleAsync_PostsWithoutAMention_WhenNoneOfTheRolesExists()
 	{
 		// Arrange.
 		_guildMock.GetRole(Arg.Any<ulong>()).Returns((IDiscordRole?) null);

@@ -171,7 +171,12 @@ The daily nickname check asks a member whose nickname matches no WoTB player by 
 
 ### New members who need a clan role
 
-When a new member accepts the rules and the player name they gave is in an NLBE clan, the bot posts the orange embed "Clanrol controleren" in the deputies channel and mentions the deputies of that clan. Anyone can give any player name, so first check that the account really belongs to the member, for example by asking them in the game. Then give the clan role; the bot adds the clan tag itself. If it is not their account, don't give the role, and correct the nickname. Nobody handled the request, or it could not be posted? The daily check keeps reporting the member under "Clanrol wijkt af" in Bot Notifications. See [Clan role request](user-management.md#clan-role-request).
+When a new member accepts the rules and the player name they gave is in an NLBE clan, the bot posts the orange embed "Clanrol controleren" in the deputies channel and mentions the deputies of that clan and the Discord admins. Deputies can't give roles on Discord, so it takes two steps:
+
+1. **A deputy** checks that the account really belongs to the member, and says so in the deputies channel. Anyone can give any player name, so ask the member in the game, for example.
+2. **A Discord admin** then gives the clan role; the bot adds the clan tag itself.
+
+If it is not their account, don't give the role, and correct the nickname. Nobody handled the request, or it could not be posted? The daily check keeps reporting the member under "Clanrol wijkt af" in Bot Notifications. See [Clan role request](user-management.md#clan-role-request).
 
 ### Removed clan tags
 
