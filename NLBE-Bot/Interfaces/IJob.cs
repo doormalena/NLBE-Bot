@@ -15,3 +15,5 @@ internal interface IAnnounceWeeklyWinnerJob : IJob;
 internal interface IReportDeploymentJob : IJob;
 
 internal interface IBackUpHallOfFameJob : IJob;
+
+internal interface IMoveHallOfFameTanksJob : IJob;

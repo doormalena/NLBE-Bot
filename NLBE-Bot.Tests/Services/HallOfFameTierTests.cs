@@ -305,6 +305,255 @@ public class HallOfFameTierTests
 
 	#endregion
 
+	#region MoveTanksToCurrentTier
+
+	[TestMethod]
+	public async Task MoveTanksToCurrentTier_MovesSeveralTanks_AndChangesNothingElse()
+	{
+		// Arrange. The Object 140 has an old name and the E 50 is listed twice: only nlbe updatehof corrects those.
+		_hallOfFame.Add(CreateTier(10, ("Object 140", [("Frank", 6, 2500)])));
+		_hallOfFame.Add(CreateTier(9, ("E 50", [("Erin", 5, 1500)]), ("Kampfpanzer 70", [("Dave", 4, 4500)])));
+		_hallOfFame.Add(CreateTier(9, ("E 50", [("Erin", 5, 1500)])));
+		_hallOfFame.Add(CreateTier(8, (Moved, [("Alice", 1, 4000), ("Bob", 2, 3000)]), ("Lion", [("Carol", 3, 2000)])));
+
+		// Act.
+		HofTierCheckResult result = await CheckAsync();
+		HofTierCheckResult again = await CheckAsync();
+
+		// Assert.
+		HofTankMove[] expected = [new(9, 10, "Kpz 70", IsMerged: false), new(8, 9, Moved, IsMerged: false)];
+		CollectionAssert.AreEqual(expected, result.Moves);
+		Assert.AreEqual(HofTierCheckStatus.Checked, result.Status);
+		Assert.IsEmpty(result.FailedMoves);
+		Assert.IsEmpty(result.NotMoved);
+		Assert.IsEmpty(again.Moves);
+		AssertHallOfFame("X: Object 140 (Frank 2500), Kpz 70 (Dave 4500) | IX: E 50 (Erin 1500), T-34-3 (Alice 4000, Bob 3000) | IX: E 50 (Erin 1500) | VIII: Lion (Carol 2000)");
+		await _backupStoreMock.Received(1).SaveAsync(Arg.Is<HofBackup>(backup => backup.Reason == HofBackup.TierMoveReason && backup.Messages.Count == 4));
+		AssertLogged(LogLevel.Information, "Moved the tank T-34-3 in the Hall of Fame from tier 8 to tier 9");
+	}
+
+	[TestMethod]
+	public async Task MoveTanksToCurrentTier_WritesNothing_WhenEveryTankIsInItsTier()
+	{
+		// Arrange. The old title and the old name stay.
+		_hallOfFame.Add(new DiscordEmbedWrapper(new DiscordEmbedBuilder(CreateTier(9, ("E 50", [("Erin", 5, 1500)])).Inner) { Title = "Tier :nine:" }.Build()));
+		_hallOfFame.Add(CreateTier(8, ("Unknown tank", [("Alice", 1, 4000)]), ("Chi-Ha", [("Bob", 2, 3000)])));
+		_hallOfFame.FailWrite(0);
+
+		// Act.
+		HofTierCheckResult result = await CheckAsync();
+
+		// Assert.
+		Assert.AreEqual(HofTierCheckStatus.Checked, result.Status);
+		Assert.IsEmpty(result.Moves);
+		Assert.IsEmpty(result.NotMoved);
+		Assert.AreEqual("Tier :nine:", _hallOfFame.Read()[1].Embeds[0].Title);
+		await _backupStoreMock.DidNotReceiveWithAnyArgs().SaveAsync(default!);
+	}
+
+	[TestMethod]
+	public async Task MoveTanksToCurrentTier_ReportsTheDroppedScores_WhenTheTankIsInBothTiers()
+	{
+		// Arrange.
+		_hallOfFame.Add(CreateTier(9, (Moved, [("Alice", 1, 4000), ("Dave", 4, 2500), ("Erin", 5, 1000)])));
+		_hallOfFame.Add(CreateTier(8, (Moved, [("Alice", 1, 4000), ("Bob", 2, 3000), ("Carol", 3, 2000)])));
+
+		// Act.
+		HofTierCheckResult result = await CheckAsync();
+
+		// Assert.
+		string[] dropped = ["Carol 2000", "Erin 1000"];
+		CollectionAssert.AreEqual(dropped, DescribeAll(result.DroppedEntries));
+		Assert.AreEqual(new HofTankMove(8, 9, Moved, IsMerged: true), result.Moves.Single());
+		AssertHallOfFame("IX: T-34-3 (Alice 4000, Bob 3000, Dave 2500) | VIII: -");
+	}
+
+	[TestMethod]
+	public async Task MoveTanksToCurrentTier_MovesNothing_WhenTheBackupFails()
+	{
+		// Arrange.
+		_hallOfFame.Add(CreateTier(9));
+		_hallOfFame.Add(CreateTier(8, (Moved, [("Alice", 1, 4000)])));
+		_backupStoreMock.SaveAsync(Arg.Any<HofBackup>()).Returns(false);
+
+		// Act.
+		HofTierCheckResult result = await CheckAsync();
+
+		// Assert.
+		Assert.AreEqual(HofTierCheckStatus.BackupFailed, result.Status);
+		Assert.AreEqual(new HofListedTank(Moved, 8, 9, 9), result.NotMoved.Single());
+		AssertHallOfFame("IX: - | VIII: T-34-3 (Alice 4000)");
+	}
+
+	[TestMethod]
+	[DataRow(9, null, DisplayName = "BlitzKit does not have the tank")]
+	[DataRow(null, 9, DisplayName = "Wargaming does not have the tank")]
+	[DataRow(9, 8, DisplayName = "BlitzKit has the old tier")]
+	[DataRow(8, 9, DisplayName = "Wargaming has the old tier")]
+	[DataRow(9, 0, DisplayName = "BlitzKit has no tier")]
+	public async Task MoveTanksToCurrentTier_LeavesATankWithoutACertainTier_AndMovesTheOthers(int? wargamingTier, int? blitzKitTier)
+	{
+		// Arrange.
+		_hallOfFame.Add(CreateTier(10));
+		_hallOfFame.Add(CreateTier(9, ("Kpz 70", [("Dave", 4, 4500)])));
+		_hallOfFame.Add(CreateTier(8, (Moved, [("Alice", 1, 4000)])));
+
+		// Act.
+		HofTierCheckResult result = await CheckAsync(CreateVehicle(1, Moved, wargamingTier, blitzKitTier), CreateVehicle(2, "Kpz 70", 10, 10));
+
+		// Assert.
+		Assert.AreEqual(HofTierCheckStatus.Checked, result.Status);
+		Assert.AreEqual(new HofListedTank(Moved, 8, wargamingTier, blitzKitTier), result.NotMoved.Single());
+		Assert.AreEqual("Kpz 70", result.Moves.Single().Tank);
+		AssertHallOfFame("X: Kpz 70 (Dave 4500) | IX: - | VIII: T-34-3 (Alice 4000)");
+	}
+
+	[TestMethod]
+	public async Task MoveTanksToCurrentTier_DoesNotReportATankInItsTier_WhenOnlyOneSourceHasIt()
+	{
+		// Arrange.
+		_hallOfFame.Add(CreateTier(8, (Moved, [("Alice", 1, 4000)])));
+
+		// Act.
+		HofTierCheckResult result = await CheckAsync(CreateVehicle(1, Moved, null, 8));
+
+		// Assert.
+		Assert.IsEmpty(result.NotMoved);
+	}
+
+	[TestMethod]
+	[DataRow(2, false)]
+	[DataRow(1, true)]
+	public async Task MoveTanksToCurrentTier_MovesNothing_WhenMoreTanksThanTheLimitAreInAnotherTier(int maxTanks, bool isTooMany)
+	{
+		// Arrange. The tank without a certain tier counts too.
+		_hallOfFame.Add(CreateTier(10));
+		_hallOfFame.Add(CreateTier(9, ("Kpz 70", [("Dave", 4, 4500)])));
+		_hallOfFame.Add(CreateTier(8, (Moved, [("Alice", 1, 4000)])));
+		string before = Describe();
+
+		// Act.
+		HofTierCheckResult result = await CheckAsync(maxTanks, CreateVehicle(1, Moved, null, 9), CreateVehicle(2, "Kpz 70", 10, 10));
+
+		// Assert.
+		Assert.AreEqual(isTooMany ? HofTierCheckStatus.TooManyTanks : HofTierCheckStatus.Checked, result.Status);
+		Assert.HasCount(isTooMany ? 2 : 1, result.NotMoved);
+		Assert.AreEqual(isTooMany, before == Describe());
+		await _backupStoreMock.ReceivedWithAnyArgs(isTooMany ? 0 : 1).SaveAsync(default!);
+	}
+
+	[TestMethod]
+	public async Task MoveTanksToCurrentTier_MovesNothing_WhenATierMessageCannotBeUsed()
+	{
+		// Arrange.
+		_hallOfFame.Add(CreateTier(9), authorId: 99);
+		_hallOfFame.Add(CreateTier(8, (Moved, [("Alice", 1, 4000)])));
+		string before = Describe();
+
+		// Act.
+		HofTierCheckResult foreign = await CheckAsync();
+		_hallOfFame.Add(new DiscordEmbedWrapper(new DiscordEmbedBuilder { Title = TierText.Format(7) }.AddField("Tiger I", "no entry").Build()));
+		string withUnreadable = _hallOfFame.Read()[0].Embeds[0].Fields.Single().Value;
+		_hallOfFame.Remove(1);
+		HofTierCheckResult unreadable = await CheckAsync();
+
+		// Assert.
+		Assert.AreEqual(HofTierCheckStatus.ForeignMessages, foreign.Status);
+		Assert.AreEqual(HofTierCheckStatus.UnreadableMessages, unreadable.Status);
+		Assert.HasCount(1, foreign.NotMoved);
+		Assert.HasCount(1, unreadable.NotMoved);
+		Assert.Contains("VIII: T-34-3 (Alice 4000)", before);
+		Assert.AreEqual("no entry", withUnreadable);
+		await _backupStoreMock.DidNotReceiveWithAnyArgs().SaveAsync(default!);
+	}
+
+	[TestMethod]
+	public async Task MoveTanksToCurrentTier_FinishesTheNextDay_WhenItFailedHalfway()
+	{
+		// Arrange. The old tier refuses the edit, so the tank is in both tiers then.
+		_hallOfFame.Add(CreateTier(9, (Moved, [("Dave", 4, 3500), ("Erin", 5, 1000)])));
+		_hallOfFame.Add(CreateTier(8, (Moved, [("Alice", 1, 4000), ("Bob", 2, 3000)])));
+		_hallOfFame.RefusedMessages.Add(2);
+
+		// Act.
+		HofTierCheckResult failed = await CheckAsync();
+		string afterFailure = Describe();
+		_hallOfFame.RefusedMessages.Clear();
+		HofTierCheckResult nextDay = await CheckAsync();
+
+		// Assert.
+		string[] dropped = ["Erin 1000"];
+		Assert.AreEqual("IX: T-34-3 (Alice 4000, Dave 3500, Bob 3000) | VIII: T-34-3 (Alice 4000, Bob 3000)", afterFailure);
+		Assert.IsEmpty(failed.Moves);
+		Assert.AreEqual(new HofTankMove(8, 9, Moved, IsMerged: true), failed.FailedMoves.Single());
+		CollectionAssert.AreEqual(dropped, DescribeAll(failed.DroppedEntries), "This score is gone now, so it must be reported now.");
+		Assert.HasCount(1, nextDay.Moves);
+		Assert.IsEmpty(nextDay.FailedMoves);
+		Assert.IsEmpty(nextDay.DroppedEntries);
+		AssertHallOfFame("IX: T-34-3 (Alice 4000, Dave 3500, Bob 3000) | VIII: -");
+	}
+
+	[TestMethod]
+	public async Task MoveTanksToCurrentTier_ReportsNoDroppedScore_WhenTheNewTierCouldNotBeEdited()
+	{
+		// Arrange.
+		_hallOfFame.Add(CreateTier(9, (Moved, [("Dave", 4, 3500), ("Erin", 5, 1000)])));
+		_hallOfFame.Add(CreateTier(8, (Moved, [("Alice", 1, 4000), ("Bob", 2, 3000)])));
+		_hallOfFame.RefusedMessages.Add(1);
+		string before = Describe();
+
+		// Act.
+		HofTierCheckResult result = await CheckAsync();
+
+		// Assert.
+		AssertHallOfFame(before);
+		Assert.HasCount(1, result.FailedMoves);
+		Assert.IsEmpty(result.DroppedEntries);
+	}
+
+	[TestMethod]
+	public async Task MoveTanksToCurrentTier_WaitsForACommand_ThatChangesTheHallOfFame()
+	{
+		// Arrange.
+		_hallOfFame.Add(CreateTier(9));
+		_hallOfFame.Add(CreateTier(8, (Moved, [("Alice", 1, 4000)])));
+		TaskCompletionSource release = new();
+		Task held = _hallOfFame.HoldWrite(release);
+
+		// Act. The command is halfway when the daily check starts.
+		Task<HofUpdateResult> command = _service.UpdateTanksAndTitles(_guildMock);
+		await held;
+		Task<HofTierCheckResult> check = CheckAsync();
+		Task<HofEntryResult> upload = AddAsync("Bob", 2, 3000);
+		bool isWaiting = !check.IsCompleted && !upload.IsCompleted;
+		release.SetResult();
+		HofUpdateResult commandResult = await command;
+		HofTierCheckResult checkResult = await check;
+		await upload;
+
+		// Assert.
+		Assert.IsTrue(isWaiting);
+		Assert.HasCount(1, commandResult.Moves);
+		Assert.IsEmpty(checkResult.Moves);
+		AssertHallOfFame("IX: T-34-3 (Alice 4000, Bob 3000) | VIII: -");
+	}
+
+	[TestMethod]
+	public async Task MoveTanksToCurrentTier_DoesNothing_WhenTheChannelIsMissing()
+	{
+		// Arrange.
+		_guildMock.GetChannel(HallOfFameChannelId).Returns((IDiscordChannel?) null);
+
+		// Act.
+		HofTierCheckResult result = await CheckAsync();
+
+		// Assert.
+		Assert.IsEmpty(result.Moves);
+		await _hallOfFame.Channel.DidNotReceiveWithAnyArgs().GetMessagesAsync(default);
+	}
+
+	#endregion
+
 	#region AddEntry
 
 	[TestMethod]
@@ -412,6 +661,34 @@ public class HallOfFameTierTests
 	}
 
 	#endregion
+
+	private Task<HofTierCheckResult> CheckAsync(params WotbVehicle[] vehicles)
+	{
+		return CheckAsync(5, vehicles);
+	}
+
+	private Task<HofTierCheckResult> CheckAsync(int maxTanks, params WotbVehicle[] vehicles)
+	{
+		WotbVehicle[] all =
+		[
+			CreateVehicle(1, Moved, 9, 9), CreateVehicle(2, "Kpz 70", 10, 10, "Kampfpanzer 70"), CreateVehicle(3, "Lion", null, 8), CreateVehicle(4, "E 50", 9, 9),
+			CreateVehicle(5, "Type 97 Chi-Ha", 3, 3, "Chi-Ha"), CreateVehicle(6, "Type 2597 Chi-Ha", 4, 4, "Chi-Ha"), CreateVehicle(7, "Obj. 140", 10, 10, "Object 140")
+		];
+		return _service.MoveTanksToCurrentTier(_guildMock, vehicles.Length > 0 ? vehicles : all, maxTanks);
+	}
+
+	private static WotbVehicle CreateVehicle(long id, string name, int? wargamingTier, int? blitzKitTier, params string[] aliases)
+	{
+		return new WotbVehicle
+		{
+			TankId = id,
+			Name = name,
+			Tier = wargamingTier ?? blitzKitTier ?? 0,
+			WargamingTier = wargamingTier,
+			BlitzKitTier = blitzKitTier,
+			Aliases = aliases
+		};
+	}
 
 	private Task<HofEntryResult> AddAsync(string player, int replay, int damage, int tier = 9)
 	{

@@ -29,8 +29,7 @@ internal static class HofUpdateText
 		HofMigrationText.AppendList(sb, update.Renames.Select(rename =>
 			$"- {TierText.Format(rename.Tier)}: {rename.OldName} → {rename.NewName}{(rename.IsMerged ? " (samengevoegd)" : string.Empty)}"));
 		sb.AppendLine($"Tanks die in het spel een andere tier hebben: **{update.Moves.Count} verplaatsen**");
-		HofMigrationText.AppendList(sb, update.Moves.Select(move =>
-			$"- {move.Tank}: {TierText.Format(move.OldTier)} → {TierText.Format(move.NewTier)}{(move.IsMerged ? " (samengevoegd)" : string.Empty)}"), int.MaxValue);
+		HofMigrationText.AppendList(sb, update.Moves.Select(MoveLine), int.MaxValue);
 		sb.AppendLine($"Tanks die in twee berichten van een tier staan: **{update.DoubleTanks.Count} dubbele verwijderen**");
 		HofMigrationText.AppendList(sb, update.DoubleTanks.Select(tank => $"- {TierText.Format(tank.Tier)}: {tank.Tank}"));
 		AppendEntries(sb, $"**Let op:** een tank houdt de beste {Constants.HOF_AMOUNT_PER_TANK} scores, dus deze vervallen:", update.DroppedEntries, int.MaxValue);
@@ -39,10 +38,15 @@ internal static class HofUpdateText
 		return ToMessages(sb.ToString(), HofMigrationText.ConfirmationLine(timeoutInMinutes));
 	}
 
+	public static string MoveLine(HofTankMove move)
+	{
+		return $"- {move.Tank}: {TierText.Format(move.OldTier)} → {TierText.Format(move.NewTier)}{(move.IsMerged ? " (samengevoegd)" : string.Empty)}";
+	}
+
 	/// <summary>
 	/// Divides a text over as many messages as it needs, between two lines, and ends the last one with <paramref name="ending"/>.
 	/// </summary>
-	private static List<string> ToMessages(string text, string ending)
+	public static IReadOnlyList<string> ToMessages(string text, string ending = "")
 	{
 		List<string> messages = [];
 		StringBuilder message = new();
@@ -115,7 +119,12 @@ internal static class HofUpdateText
 
 	private static string Reason(HofBackup backup)
 	{
-		return backup.Reason == HofBackup.DailyReason ? "dagelijkse back-up" : $"gemaakt vóór `{backup.Reason}`";
+		return backup.Reason switch
+		{
+			HofBackup.DailyReason => "dagelijkse back-up",
+			HofBackup.TierMoveReason => "gemaakt vóór het automatisch verplaatsen van tanks",
+			_ => $"gemaakt vóór `{backup.Reason}`"
+		};
 	}
 
 	private static void AppendRecentBackups(StringBuilder sb, HofBackupResult restore)
@@ -128,7 +137,7 @@ internal static class HofUpdateText
 		}
 	}
 
-	private static void AppendEntries(StringBuilder sb, string header, List<TankHof> entries, int maxItems = HofMigrationText.MaxListedItems)
+	public static void AppendEntries(StringBuilder sb, string header, List<TankHof> entries, int maxItems = HofMigrationText.MaxListedItems)
 	{
 		if (entries.Count > 0)
 		{

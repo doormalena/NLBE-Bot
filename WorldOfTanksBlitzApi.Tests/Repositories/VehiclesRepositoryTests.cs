@@ -310,6 +310,36 @@ public class VehiclesRepositoryTests
 	}
 
 	[TestMethod]
+	public async Task GetAllAsync_GivesTheTierOfEachSource_SoADifferenceCanBeSeen()
+	{
+		// Arrange.
+		SetupObject140FromWargaming();
+		SetupBlitzKit(new WotbVehicle { TankId = 16897, Name = "Obj. 140", Tier = 9 }, new WotbVehicle { TankId = 7169, Name = "IS-7", Tier = 10 });
+
+		// Act. BlitzKit gives the same objects every time.
+		await _repository!.GetAllAsync();
+		Dictionary<string, WotbVehicle>? vehicles = await _repository!.GetAllAsync();
+
+		// Assert.
+		Assert.AreEqual((10, 9), (vehicles!["16897"].WargamingTier, vehicles["16897"].BlitzKitTier));
+		Assert.AreEqual((null, 10), (vehicles["7169"].WargamingTier, vehicles["7169"].BlitzKitTier));
+	}
+
+	[TestMethod]
+	public async Task GetAllAsync_GivesOnlyTheTierOfWargaming_WhenBlitzKitIsUnavailable()
+	{
+		// Arrange.
+		SetupObject140FromWargaming();
+		_blitzKitRepositoryMock!.GetAllVehiclesAsync().Returns((IReadOnlyDictionary<long, WotbVehicle>?) null);
+
+		// Act.
+		Dictionary<string, WotbVehicle>? vehicles = await _repository!.GetAllAsync();
+
+		// Assert.
+		Assert.AreEqual((10, null), (vehicles!["16897"].WargamingTier, vehicles["16897"].BlitzKitTier));
+	}
+
+	[TestMethod]
 	public async Task GetAllAsync_KeepsTheNameOfWargaming_WhenBlitzKitGivesTwoTanksTheSameName()
 	{
 		// Arrange.

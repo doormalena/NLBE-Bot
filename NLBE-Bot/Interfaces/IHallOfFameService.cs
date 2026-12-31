@@ -4,6 +4,7 @@ using NLBE_Bot.Models;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using WorldOfTanksBlitzApi.Models;
 
 internal interface IHallOfFameService
 {
@@ -42,6 +43,14 @@ internal interface IHallOfFameService
 	/// <exception cref="HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
 	/// <param name="preview">When <c>true</c>, only works out what would change.</param>
 	public Task<HofUpdateResult> UpdateTanksAndTitles(IDiscordGuild guild, bool preview = false);
+
+	/// <summary>
+	/// Moves the tanks that the game gave another tier to that tier, without a confirmation. So unlike <see cref="UpdateTanksAndTitles"/>
+	/// it only moves a tank when Wargaming and BlitzKit give the same tier, and nothing when more than <paramref name="maxTanks"/> tanks
+	/// are not in their current tier. It saves a backup first, and it does not rename other tanks.
+	/// </summary>
+	/// <param name="vehicles">All tanks, from <c>IVehiclesRepository.GetAllAsync</c>.</param>
+	public Task<HofTierCheckResult> MoveTanksToCurrentTier(IDiscordGuild guild, IReadOnlyCollection<WotbVehicle> vehicles, int maxTanks);
 
 	/// <summary>
 	/// Works out what putting back a backup would change, without changing anything.
