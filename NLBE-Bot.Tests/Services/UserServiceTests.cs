@@ -575,6 +575,26 @@ public class UserServiceTests
 	}
 
 	[TestMethod]
+	public async Task ShowMemberInfo_ShowsWhenTheAccountWasCreated_WhenMemberIsProvided()
+	{
+		// Arrange.
+		_memberMock!.Roles.Returns([]);
+		_memberMock.Presence.Returns(null as DSharpPlus.Entities.DiscordPresence);
+		_memberMock.JoinedAt.Returns(new DateTimeOffset(2025, 1, 2, 3, 4, 5, TimeSpan.Zero));
+		_memberMock.CreationTimestamp.Returns(new DateTimeOffset(2020, 5, 17, 0, 0, 0, TimeSpan.Zero));
+		EmbedOptions? embed = null;
+		await _messageServiceMock!.CreateEmbed(_channelMock!, Arg.Do<EmbedOptions>(o => embed = o));
+
+		// Act.
+		await _userService!.ShowMemberInfo(_channelMock!, _memberMock);
+
+		// Assert.
+		Assert.IsNotNull(embed);
+		Assert.AreEqual("17-05-2020 2:00:00", embed.Fields!.SingleOrDefault(field => field.Name == "Gecreëerd op")?.Value); // In local time (UTC+2 in the tests).
+		Assert.AreEqual("2-01-2025 5:04:05", embed.Fields!.Single(field => field.Name == "Gejoined op").Value);
+	}
+
+	[TestMethod]
 	public async Task ShowMemberInfo_SaysMemberHasNoRole_WhenMemberHasNoRoles()
 	{
 		// Arrange.

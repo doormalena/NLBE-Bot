@@ -448,6 +448,14 @@ internal interface IDiscordMember
 	}
 
 	/// <summary>
+	/// When the Discord account was created.
+	/// </summary>
+	public DateTimeOffset CreationTimestamp
+	{
+		get;
+	}
+
+	/// <summary>
 	/// Whether the member is online now (online, idle or do not disturb); needs the Presence intent.
 	/// </summary>
 	public bool IsOnline

@@ -207,7 +207,8 @@ internal class UserService(ILogger<UserService> logger,
 			InlineField("Bijnaam", discordMember.DisplayName.AdaptToChat()),
 			InlineField("GebruikersID", discordMember.Id.ToString()),
 			InlineField("Rol" + (discordMember.Roles.Count() > 1 ? "len" : string.Empty), (roles.Length > 0 ? roles : "`Had geen rol`").AdaptToChat()),
-			InlineField("Gejoined op", discordMember.JoinedAt.ToLocalTime(_timeProvider).ConvertToDate())
+			InlineField("Gejoined op", discordMember.JoinedAt.ToLocalTime(_timeProvider).ConvertToDate()),
+			InlineField("Gecreëerd op", discordMember.CreationTimestamp.ToLocalTime(_timeProvider).ConvertToDate())
 		];
 
 		if (discordMember.Presence != null)
