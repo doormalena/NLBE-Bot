@@ -33,7 +33,7 @@ public class CommandRegistrationTests
 
 	private static readonly string[] AlwaysRegistered =
 	[
-		"bonuscode", "clan", "clanmembers", "help", "hof", "hofplayer", "ignore", "map", "migratehof", "playerinfo",
+		"bonuscode", "clan", "clanmembers", "help", "hof", "hofplayer", "hofrules", "ignore", "map", "migratehof", "playerinfo",
 		"removeplayerhof", "renameplayerhof", "resethof", "restorehof", "updatehof", "user", "userlist"
 	];
 
@@ -75,7 +75,7 @@ public class CommandRegistrationTests
 		string[] expected =
 		[
 			"bonuscode", "map", "help", "ignore",
-			"resethof", "migratehof", "updatehof", "restorehof",
+			"resethof", "migratehof", "updatehof", "restorehof", "hofrules",
 			"removeplayerhof", "renameplayerhof", "hof", "hofplayer",
 			"user", "userlist", "playerinfo", "clan", "clanmembers",
 			"deputypoll", "react", "removereaction", "tournament", "tournaments", "tagteams", "teams", "weekly"
@@ -127,6 +127,24 @@ public class CommandRegistrationTests
 		CollectionAssert.AreEquivalent(optionalNames, registered);
 		CollectionAssert.IsSubsetOf(AlwaysRegistered, commands.Keys.ToArray());
 		_loggerMock.Received(1).Log(LogLevel.Information, Arg.Any<EventId>(), Arg.Is<object>(v => v!.ToString() == "Disabled commands: " + loggedAsDisabled + "."), null, Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	[DataRow("hofrules **Regels**\n\n• Post in <#5>  \n• \"Twee\"", "**Regels**\n\n• Post in <#5>  \n• \"Twee\"")]
+	[DataRow("hofregels\n**Regels**", "\n**Regels**")]
+	public async Task HofRules_GetsTheTextAsItWasTyped(string message, string expectedArguments)
+	{
+		// Arrange.
+		await StartBotAsync(AllFeatures());
+
+		// Act.
+		Command? command = _client!.GetCommandsNext().FindCommand(message, out string? rawArguments);
+
+		// Assert.
+		CommandArgument argument = command!.Overloads.Single().Arguments.Single();
+		Assert.AreEqual(expectedArguments.Trim(), rawArguments?.Trim());
+		Assert.IsTrue(argument.IsCatchAll, "The text is split into words.");
+		Assert.AreEqual(typeof(string), argument.Type, "The text is split into words.");
 	}
 
 	private static FeaturesOptions AllFeatures()

@@ -364,6 +364,74 @@ internal class HallOfFameCommands(ILogger<HallOfFameCommands> logger,
 		return result.Failed == 0;
 	}
 
+	[Command("HofRules")]
+	[RequireBotRoles(BotRole.Administrator, BotRole.DiscordAdmin)]
+	[Aliases("hofregels")]
+	[Description("Plaatst of wijzigt het bericht met de regels boven de tiers in de Hall Of Fame. Zonder tekst toont het de tekst van nu, om te kopiëren en aan te passen. " +
+				 "Toont eerst een voorbeeld; pas na het antwoord 'ja' wordt er iets aangepast.")]
+	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
+	public Task HofRules(CommandContext ctx, [RemainingText] string tekst = "")
+	{
+		return HandleHofRules(new CommandContextWrapper(ctx), tekst);
+	}
+
+	internal async Task HandleHofRules(IDiscordCommandContext ctx, string? text = null)
+	{
+		await RunHofChangeAsync(ctx, async caller =>
+		{
+			await _messageService.ConfirmCommandExecuting(ctx.Message);
+			await ConfirmOutcome(ctx, await ShowOrChangeHofRules(ctx, caller, text?.Trim() ?? string.Empty));
+		});
+	}
+
+	/// <returns><c>false</c> when something went wrong; not when it was not confirmed.</returns>
+	private async Task<bool> ShowOrChangeHofRules(IDiscordCommandContext ctx, IDiscordMember caller, string text)
+	{
+		if (HofRulesText.FindProblem(text) is { } problem)
+		{
+			_logger.LogInformation("Hall of Fame rules not changed: {Username} gave a text of {Length} characters that can't be used.", caller.Username, text.Length);
+			await _messageService.SaySomethingWentWrong(ctx.Channel, caller, ctx.Guild.Name, problem, MessageSeverity.Warning);
+			return false;
+		}
+
+		HofRulesResult current = await _hallOfFameService.GetRules(ctx.Guild);
+
+		if (current.Status is not (HofRulesStatus.Found or HofRulesStatus.Missing))
+		{
+			return await AnswerHofRules(ctx, caller, current.Status);
+		}
+
+		bool isDefault = text.Length == 0;
+
+		if (isDefault && current.Status == HofRulesStatus.Found)
+		{
+			_logger.LogInformation("Showed the text of the Hall of Fame rules to {Username}.", caller.Username);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, HofRulesText.HowToChange(), MessageSeverity.Information);
+			await ctx.Channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Information, HofRulesText.ToCodeBlock(current.Text!)));
+			return true;
+		}
+
+		string newText = isDefault ? HofRulesText.Default(_options.ChannelIds.MasteryReplays) : text;
+		await ctx.Channel.SendMessageAsync(HofRulesText.CreatePreview(newText));
+
+		if (!await AskHofConfirmation(ctx, caller, HofRulesText.ConfirmPreview(current.Status == HofRulesStatus.Missing, isDefault, HofConfirmationTimeoutInMinutes), "rules"))
+		{
+			return true;
+		}
+
+		return await AnswerHofRules(ctx, caller, (await _hallOfFameService.SetRules(ctx.Guild, newText)).Status);
+	}
+
+	private async Task<bool> AnswerHofRules(IDiscordCommandContext ctx, IDiscordMember caller, HofRulesStatus status)
+	{
+		bool succeeded = status is HofRulesStatus.Placed or HofRulesStatus.Changed;
+		_logger.Log(succeeded ? LogLevel.Information : LogLevel.Warning, "Hall of Fame rules of {Username}: {Status}.", caller.Username, status);
+
+		(string answer, MessageSeverity severity) = HofRulesText.Answer(status);
+		await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, answer, severity);
+		return succeeded;
+	}
+
 	[Command("RemovePlayerHOF")]
 	[RequireBotRoles(BotRole.DiscordAdmin, BotRole.Deputy)]
 	[Aliases("verwijderspelerhof")]

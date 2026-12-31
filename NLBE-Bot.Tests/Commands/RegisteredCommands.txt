@@ -47,6 +47,13 @@ hofplayer
   checks: RequireBotRoles(Nlbe, Nlbe2), RequireCommandsEnabled, RequireConfiguredServer
   description: Geeft een lijst van plekken dat de speler in de Hall Of Fame gehaald heeft.
 
+hofrules
+  registered as: hofregels, hofrules
+  aliases: hofregels
+  arguments: String... tekst =
+  checks: RequireBotRoles(Administrator, DiscordAdmin), RequireCommandsEnabled, RequireConfiguredServer
+  description: Plaatst of wijzigt het bericht met de regels boven de tiers in de Hall Of Fame. Zonder tekst toont het de tekst van nu, om te kopiëren en aan te passen. Toont eerst een voorbeeld; pas na het antwoord 'ja' wordt er iets aangepast.
+
 ignore
   registered as: ignore
   aliases:

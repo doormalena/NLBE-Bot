@@ -70,6 +70,7 @@ flowchart TD
 | [`nlbe migratehof`](#nlbe-migratehof) | | `Administrator`, `DiscordAdmin` | Moves the Hall of Fame messages to this bot and restores missing entries. |
 | [`nlbe updatehof`](#nlbe-updatehof) | | `Administrator`, `DiscordAdmin` | Replaces old tank names and tier titles in the Hall of Fame, moves tanks to their current tier and removes double tanks, after a backup. |
 | [`nlbe restorehof`](#nlbe-restorehof) | | `Administrator`, `DiscordAdmin` | Puts back a backup of the Hall of Fame. |
+| [`nlbe hofrules`](#nlbe-hofrules) | | `Administrator`, `DiscordAdmin` | Places the post with the rules at the top of the Hall of Fame, or shows or changes its text. |
 | [`nlbe weekly`](#nlbe-weekly) | `WeeklyEvent` | `Administrator`, `DiscordAdmin` | Sets the tank of the next weekly event. |
 | [`nlbe tournament`](#nlbe-tournament) | `Tournaments` | `TournamentDirectors` | Posts a tournament sign-up. |
 | [`nlbe tournaments`](#nlbe-tournaments) | `Tournaments` | `TournamentDirectors` | Shows the Wargaming tournaments. |
@@ -254,6 +255,17 @@ Puts back a backup of the Hall of Fame: without a number the newest one that dif
 - **Arguments:** `[number]`: the number of a backup in the preview, 1 for the newest
 - **Who:** `Administrator`, `DiscordAdmin`
 - **Example:** `nlbe restorehof` or `nlbe restorehof 3`, then `ja`
+
+### `nlbe hofrules`
+
+Changes the post with the rules above the tiers of the Hall of Fame, without a release. With a text, the bot shows how the post will look, and changes nothing until you reply `ja` within 5 minutes. When there is no post yet, it is placed above the highest tier; the bot saves a backup of the Hall of Fame first. Line breaks, markdown and channel links stay as you type them. Without a text, the bot shows the current text to copy, or offers a default text when there is no post.
+
+The rules in the text are not linked to the rules the bot applies: whoever changes a rule has to change the text too. See [Replays and Hall of Fame](replays-and-hall-of-fame.md#the-post-with-the-rules).
+
+- **Aliases:** `hofregels`
+- **Arguments:** `[text]`: the whole new text, without a code block, at most 4,088 characters. Discord allows 2,000 characters in a message (4,000 with Nitro), with the command.
+- **Who:** `Administrator`, `DiscordAdmin`
+- **Example:** `nlbe hofrules`, or `nlbe hofrules Hier staan per tank de beste replays.`, then `ja`
 
 ## Weekly event
 

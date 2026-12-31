@@ -71,6 +71,19 @@ internal interface IHallOfFameService
 	/// <exception cref="HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
 	public Task<HofBackupResult> RestoreBackup(IDiscordGuild guild, HofBackup backup);
 
+	/// <summary>
+	/// Reads the post with the rules at the top of the Hall of Fame.
+	/// </summary>
+	/// <returns>Found (with its text) or missing, or why it cannot be changed: a missing channel, or tier messages of another bot.</returns>
+	public Task<HofRulesResult> GetRules(IDiscordGuild guild);
+
+	/// <summary>
+	/// Changes the text of the post with the rules. When there is none, places it above the highest tier, after saving a backup.
+	/// When that fails halfway, no score is lost, and calling it again finishes it.
+	/// </summary>
+	/// <exception cref="HofBackupFailedException">The backup could not be saved; nothing was changed.</exception>
+	public Task<HofRulesResult> SetRules(IDiscordGuild guild, string text);
+
 	public Task<List<Tuple<string, List<TankHof>>>> GetTankHofsPerPlayer(IDiscordGuild guild);
 
 	/// <summary>

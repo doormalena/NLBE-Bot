@@ -723,7 +723,7 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	private async Task<IDiscordMessage> InsertTierMessage(IDiscordChannel hallOfFameChannel, IReadOnlyList<IDiscordMessage> messagesNewestFirst, int tier)
 	{
 		List<IDiscordMessage> lowerTierMessages = [.. messagesNewestFirst
-			.Where(message => message.Embeds != null && message.Embeds.Count > 0)
+			.Where(message => GetTierOrZero(message) > 0) // Not the rules or a message of someone else: those stay where they are.
 			.TakeWhile(message => GetTierOrZero(message) < tier)
 			.Reverse()];
 
@@ -735,19 +735,33 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return await hallOfFameChannel.SendMessageAsync(null!, CreateHOFResetEmbed(tier));
 		}
 
-		// From the bottom up, so the content of a message is always copied before it is replaced: a failure halfway loses nothing.
-		// The lowest tier gets a new message at the end of the channel.
-		await hallOfFameChannel.SendMessageAsync(null!, lowerTierMessages[^1].Embeds[0]);
-
-		// Every other lower tier message takes over the content of the tier above it.
-		for (int i = lowerTierMessages.Count - 1; i > 0; i--)
-		{
-			await lowerTierMessages[i].ModifyAsync(null!, lowerTierMessages[i - 1].Embeds[0]);
-		}
+		await MoveContentDown(hallOfFameChannel, lowerTierMessages);
 
 		// The highest lower tier message becomes the new tier message.
 		await lowerTierMessages[0].ModifyAsync(CreateHOFResetEmbed(tier));
 		return await hallOfFameChannel.GetMessageAsync(lowerTierMessages[0].Id);
+	}
+
+	/// <summary>
+	/// Moves the content of tier messages one message down, so the first one can be replaced. The last one gets a new message at the end
+	/// of the channel. From the bottom up, so the content of a message is always copied before it is replaced: a failure halfway loses nothing.
+	/// </summary>
+	/// <param name="tierMessages">The messages, oldest first.</param>
+	private static async Task MoveContentDown(IDiscordChannel hallOfFameChannel, List<IDiscordMessage> tierMessages)
+	{
+		await hallOfFameChannel.SendMessageAsync(null!, tierMessages[^1].Embeds[0]);
+		await MoveContentDown(tierMessages, tierMessages.Count - 1);
+	}
+
+	/// <summary>
+	/// Moves the content of the messages above <paramref name="last"/> one message down, which replaces the content of that one.
+	/// </summary>
+	private static async Task MoveContentDown(List<IDiscordMessage> tierMessages, int last)
+	{
+		for (int i = last; i > 0; i--)
+		{
+			await tierMessages[i].ModifyAsync(null!, tierMessages[i - 1].Embeds[0]);
+		}
 	}
 
 	private int GetTierOrZero(IDiscordMessage message)
@@ -928,6 +942,123 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 		}
 
 		return players;
+	}
+
+	public async Task<HofRulesResult> GetRules(IDiscordGuild guild)
+	{
+		if (Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, HallOfFameChannelName, out IDiscordChannel hallOfFameChannel))
+		{
+			return new HofRulesResult(HofRulesStatus.ChannelMissing);
+		}
+
+		IReadOnlyList<IDiscordMessage> messages = await hallOfFameChannel.GetMessagesAsync(HofMessageHistoryLimit) ?? [];
+
+		if (!GetTierMessages(messages).TrueForAll(IsOwnMessage))
+		{
+			return new HofRulesResult(HofRulesStatus.ForeignMessages);
+		}
+
+		return FindOwnRules(messages) is { } rules
+			? new HofRulesResult(HofRulesStatus.Found, rules.Embeds[0].Description ?? string.Empty)
+			: new HofRulesResult(HofRulesStatus.Missing);
+	}
+
+	public async Task<HofRulesResult> SetRules(IDiscordGuild guild, string text)
+	{
+		return Guard.ReturnIfNull(guild.GetChannel(_options.ChannelIds.HallOfFame), _logger, HallOfFameChannelName, out IDiscordChannel hallOfFameChannel)
+			? new HofRulesResult(HofRulesStatus.ChannelMissing)
+			: new HofRulesResult(await ChangeHallOfFame(() => WriteRules(hallOfFameChannel, text)));
+	}
+
+	private async Task<HofRulesStatus> WriteRules(IDiscordChannel hallOfFameChannel, string text)
+	{
+		IReadOnlyList<IDiscordMessage> messages = await hallOfFameChannel.GetMessagesAsync(HofMessageHistoryLimit) ?? [];
+		List<IDiscordMessage> tierMessages = GetTierMessages(messages);
+
+		if (!tierMessages.TrueForAll(IsOwnMessage))
+		{
+			return HofRulesStatus.ForeignMessages;
+		}
+
+		IDiscordMessage? rules = FindOwnRules(messages);
+
+		if (rules == null)
+		{
+			await SaveBackup(tierMessages, "nlbe hofrules");
+			_version++;
+		}
+
+		try
+		{
+			if (rules != null)
+			{
+				await rules.ModifyAsync(HofRulesText.CreatePost(text));
+				_logger.LogInformation("Changed the text of the Hall of Fame rules in message {MessageId}.", rules.Id);
+				return HofRulesStatus.Changed;
+			}
+
+			await InsertRules(hallOfFameChannel, tierMessages, HofRulesText.CreatePost(text));
+			return HofRulesStatus.Placed;
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Error while writing the Hall of Fame rules. No scores are lost. When the post had to be placed, a tier can be in the channel twice until `nlbe hofrules` runs again.");
+			return rules == null ? HofRulesStatus.PlaceFailed : HofRulesStatus.ChangeFailed;
+		}
+	}
+
+	/// <summary>
+	/// Places the rules above the highest tier, by moving every tier one message down.
+	/// </summary>
+	/// <param name="tierMessages">The tier messages, oldest first.</param>
+	private async Task InsertRules(IDiscordChannel hallOfFameChannel, List<IDiscordMessage> tierMessages, IDiscordEmbed rules)
+	{
+		if (tierMessages.Count == 0)
+		{
+			await hallOfFameChannel.SendMessageAsync(null!, rules);
+			_logger.LogInformation("Placed the Hall of Fame rules; there are no tier messages.");
+			return;
+		}
+
+		// When an earlier attempt failed halfway, a tier is in the channel twice. Moving down to that message finishes it.
+		int spare = tierMessages.FindIndex(message => IsSpare(message, tierMessages));
+
+		if (spare < 0)
+		{
+			await MoveContentDown(hallOfFameChannel, tierMessages);
+		}
+		else
+		{
+			await MoveContentDown(tierMessages, spare);
+		}
+
+		await tierMessages[0].ModifyAsync(rules);
+		_logger.LogInformation("Placed the Hall of Fame rules above {MessageCount} tier message(s).", tierMessages.Count);
+	}
+
+	/// <summary>
+	/// Whether the content of a tier message is not needed: the next message has the same, or it is empty while its tier has another message.
+	/// </summary>
+	private bool IsSpare(IDiscordMessage message, List<IDiscordMessage> tierMessages)
+	{
+		int next = tierMessages.IndexOf(message) + 1;
+		HofBackupMessage content = CreateBackup(message);
+
+		return (next < tierMessages.Count && HasSameContent(content, CreateBackup(tierMessages[next]))) ||
+			   (content.Fields.Count == 0 && tierMessages.Exists(other => other != message && GetTierOrZero(other) == GetTierOrZero(message)));
+	}
+
+	/// <summary>
+	/// The post with the rules that this bot placed: recognized by its title, because its text can be anything.
+	/// </summary>
+	private IDiscordMessage? FindOwnRules(IReadOnlyList<IDiscordMessage> messages)
+	{
+		return messages.LastOrDefault(message => IsRulesMessage(message) && IsOwnMessage(message)); // The oldest one, at the top.
+	}
+
+	private static bool IsRulesMessage(IDiscordMessage message)
+	{
+		return message.Embeds is { Count: > 0 } && message.Embeds[0].Title == HofRulesText.Title;
 	}
 
 	public Task<HofPlayerChange> RemovePlayer(IDiscordChannel hallOfFameChannel, string playerName)
@@ -1456,7 +1587,15 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	/// </summary>
 	private async Task<List<IDiscordMessage>> ReadTierMessages(IDiscordChannel hallOfFameChannel)
 	{
-		IReadOnlyList<IDiscordMessage> messages = await hallOfFameChannel.GetMessagesAsync(HofMessageHistoryLimit) ?? [];
+		return GetTierMessages(await hallOfFameChannel.GetMessagesAsync(HofMessageHistoryLimit) ?? []);
+	}
+
+	/// <summary>
+	/// The tier messages, oldest first.
+	/// </summary>
+	/// <param name="messages">The messages of the channel, newest first.</param>
+	private List<IDiscordMessage> GetTierMessages(IReadOnlyList<IDiscordMessage> messages)
+	{
 		return [.. messages.Reverse().Where(message => GetTierOrZero(message) > 0)];
 	}
 
@@ -1804,12 +1943,15 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 
 		// Every tier message is reposted, also the bot's own, because a message can only be added at the end of the channel.
 		// The old messages are only deleted after all of them were reposted, so a failure never loses entries.
-		foreach (IDiscordMessage message in hofMessages)
+		// The rules come first, to stay on top. There can be two posts with them after such a failure; the newest one is posted again.
+		List<IDiscordMessage> rules = [.. messages.Where(message => IsRulesMessage(message) && message.Author?.IsBot == true)];
+
+		foreach (IDiscordMessage message in rules.Take(1).Concat(hofMessages))
 		{
 			await hallOfFameChannel.SendMessageAsync(null!, message.Embeds[0]);
 		}
 
-		foreach (IDiscordMessage message in hofMessages)
+		foreach (IDiscordMessage message in rules.Concat(hofMessages))
 		{
 			await message.DeleteAsync();
 		}

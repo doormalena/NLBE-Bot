@@ -16,7 +16,7 @@ internal sealed class FakeHallOfFameChannel
 	/// </summary>
 	public const int MaxMessageLength = 6000;
 
-	private sealed record StoredMessage(ulong Id, ulong AuthorId, IDiscordEmbed Embed);
+	private sealed record StoredMessage(ulong Id, ulong AuthorId, bool IsByBot, IDiscordEmbed Embed);
 
 	private readonly Lock _lock = new();
 	private readonly List<StoredMessage> _messages = []; // Oldest first.
@@ -44,6 +44,14 @@ internal sealed class FakeHallOfFameChannel
 	}
 
 	/// <summary>
+	/// The number of messages that were sent, changed or deleted, also when that failed.
+	/// </summary>
+	public int Writes
+	{
+		get; private set;
+	}
+
+	/// <summary>
 	/// The messages as they are now, newest first.
 	/// </summary>
 	public IReadOnlyList<IDiscordMessage> Read()
@@ -57,11 +65,11 @@ internal sealed class FakeHallOfFameChannel
 	/// <summary>
 	/// Adds a message below the others.
 	/// </summary>
-	public void Add(IDiscordEmbed embed, ulong? authorId = null)
+	public void Add(IDiscordEmbed embed, ulong? authorId = null, bool isByBot = true)
 	{
 		lock (_lock)
 		{
-			_messages.Add(new StoredMessage(++_lastId, authorId ?? _botUserId, AsStoredByDiscord(embed)));
+			_messages.Add(new StoredMessage(++_lastId, authorId ?? _botUserId, isByBot, AsStoredByDiscord(embed)));
 		}
 	}
 
@@ -136,6 +144,7 @@ internal sealed class FakeHallOfFameChannel
 
 		lock (_lock)
 		{
+			Writes++;
 			bool isFailing = _writesBeforeFailure-- == 0;
 
 			if (!isFailing || _isFailedWriteApplied)
@@ -164,6 +173,7 @@ internal sealed class FakeHallOfFameChannel
 	{
 		IDiscordUser author = Substitute.For<IDiscordUser>();
 		author.Id.Returns(stored.AuthorId);
+		author.IsBot.Returns(stored.IsByBot);
 		IDiscordMessage message = Substitute.For<IDiscordMessage>();
 		message.Id.Returns(stored.Id);
 		message.Author.Returns(author);
@@ -178,13 +188,15 @@ internal sealed class FakeHallOfFameChannel
 	{
 		return WriteAsync(() =>
 		{
-			if (RefusedMessages.Contains(id))
+			int index = IndexOf(id);
+
+			// Discord only lets a bot edit its own messages.
+			if (RefusedMessages.Contains(id) || _messages[index].AuthorId != _botUserId)
 			{
 				throw new InvalidOperationException("Bad request: 400");
 			}
 
 			RefuseWhenTooLong(embed);
-			int index = IndexOf(id);
 			_messages[index] = _messages[index] with
 			{
 				Embed = AsStoredByDiscord(embed)

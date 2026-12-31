@@ -17,6 +17,11 @@ internal static class EmbedLength
 	public const int Max = 6000;
 
 	/// <summary>
+	/// Discord refuses an embed with a longer description.
+	/// </summary>
+	public const int MaxDescription = 4096;
+
+	/// <summary>
 	/// From this length on, a message is almost full.
 	/// </summary>
 	public const int AlmostFull = Max * 9 / 10;

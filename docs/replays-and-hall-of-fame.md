@@ -127,6 +127,12 @@ A tier message holds at most 15 tanks and 6,000 characters; when a tier has more
 
 Older tier messages have the tier as a number emoji in the title (`Tier :nine:`). The bot still reads those, so nothing has to be migrated: such a message gets the Roman numeral the next time the bot changes it.
 
+### The post with the rules
+
+Above the tiers is a post of the bot with the rules, titled `Welkom in de Hall of Fame van NLBE`. An admin places it and changes its text with [`nlbe hofrules`](#hofrules). The bot recognizes it by its title and by being the author. All other commands and new scores leave it alone and on top. The backups do not have it, because they only have the tiers.
+
+**The text does not follow the rules in the code.** When a rule changes, such as the number of replays per tank or which battles count, change the post with `nlbe hofrules` as well, and the default text in `HofRulesText.Default`.
+
 ### When a message is full
 
 [Discord refuses a message](https://docs.discord.com/developers/resources/message#embed-object-embed-limits) with more than 6,000 characters in its title, description, field names and field values together. The links to the replays count in full. The bot checks the length before it changes a message:
@@ -209,6 +215,7 @@ All commands start with `nlbe ` and show ⏳ while running and ✅ when done (�
 | `nlbe migratehof` | `migreerhof` | `Administrator`, `DiscordAdmin` | Reposts the Hall of Fame as this bot and restores missed entries. |
 | `nlbe updatehof` | `bijwerkenhof` | `Administrator`, `DiscordAdmin` | Replaces old tank names and tier titles, moves tanks to their current tier and removes double tanks, after a backup. |
 | `nlbe restorehof` | `herstelhof` | `Administrator`, `DiscordAdmin` | Puts back a backup. |
+| `nlbe hofrules [text]` | `hofregels` | `Administrator`, `DiscordAdmin` | Places the post with the rules, or shows or changes its text. |
 
 ### hof and hofplayer
 
@@ -258,7 +265,7 @@ The preview (`Voorbeeld van nlbe migratehof: er is nog niets aangepast.`) shows 
 
 After the confirmation, the bot saves a [backup](#updatehof-and-restorehof). Then:
 
-1. **Repost.** Every tier message is posted again by this bot, in the same order, and only then are the old messages deleted, so a failure never loses entries. Answer: `**<n> Hall Of Fame bericht(en) opnieuw geplaatst!**` (or `**Alle Hall Of Fame berichten zijn al van deze bot.**`).
+1. **Repost.** Every tier message is posted again by this bot, in the same order (after the [post with the rules](#the-post-with-the-rules), when there is one), and only then are the old messages deleted, so a failure never loses entries. Answer: `**<n> Hall Of Fame bericht(en) opnieuw geplaatst!**` (or `**Alle Hall Of Fame berichten zijn al van deze bot.**`).
 2. **Restore.** The bot reads the `MasteryReplays` channel from the moment it joined the server and:
    - adds results of the bot that report a Hall of Fame position (the `Hoera!` line, in older messages `Hall of Fame position` or `Positie in HOF`) but are not in the Hall of Fame;
    - checks replay uploads of NLBE members that the bot never finished, as if they were just uploaded (the result is posted as a reply to the upload). This includes messages with a WotInspector link, also from before the bot could read links.
@@ -306,9 +313,26 @@ A problem is reported once, also when the bot restarts (`IBotState.ReportedHofTi
 
 After `nlbe restorehof` puts back a backup from before a move, the tank is under its old tier again, so the bot moves it again at the next check.
 
-**Backup.** Every command that changes the Hall of Fame (`updatehof`, `restorehof`, `resethof`, `migratehof`, `removeplayerhof` and `renameplayerhof`) makes a backup before its first edit, after `ja` when it asks for it. The bot saves all tier messages as they are in Discord to `hof-backups\hof-<date>-<time>.json` in its own folder (UTC time). When that fails, nothing is changed: `**De back-up kon niet gemaakt worden, dus er is niets aangepast.** Zie het log.` There is no backup when the command has nothing to change. The bot makes a backup before an [automatic move](#automatic-moves) too. New replays are covered by a daily backup: the bot saves one at the start of every day, and when it starts, if the Hall of Fame differs from the newest backup (`BackUpHallOfFameJob`; a failure is tried again after an hour). Backups are never deleted by the bot, and the updater leaves the folder alone.
+**Backup.** Every command that changes the Hall of Fame (`updatehof`, `restorehof`, `resethof`, `migratehof`, `removeplayerhof`, `renameplayerhof`, and `hofrules` when it places the post) makes a backup before its first edit, after `ja` when it asks for it. The bot saves all tier messages as they are in Discord to `hof-backups\hof-<date>-<time>.json` in its own folder (UTC time). When that fails, nothing is changed: `**De back-up kon niet gemaakt worden, dus er is niets aangepast.** Zie het log.` There is no backup when the command has nothing to change. The bot makes a backup before an [automatic move](#automatic-moves) too. New replays are covered by a daily backup: the bot saves one at the start of every day, and when it starts, if the Hall of Fame differs from the newest backup (`BackUpHallOfFameJob`; a failure is tried again after an hour). Backups are never deleted by the bot, and the updater leaves the folder alone.
 
 **Restore.** `nlbe restorehof` puts back the newest backup that differs from the Hall of Fame as it is now, so a daily backup of after a mistake is skipped: titles, tank names and scores. Its preview lists the last 10 backups with their number, and `nlbe restorehof <number>` chooses another one. The preview also lists the scores that were added after the backup, because they disappear; `nlbe migratehof` can add them again from their results. It saves a backup of the current Hall of Fame first, so running it again undoes the restore. To put back a backup that is not among the last 10, move the newer files out of `hof-backups\` first.
+
+### hofrules
+
+`nlbe hofrules <text>` changes the text of the [post with the rules](#the-post-with-the-rules). The bot shows a preview of the post and waits for `ja` from the same user within 5 minutes; any other answer, or no answer, cancels it with `**Geannuleerd: er is niets aangepast.**`. Everything after the command is the text, with its line breaks, markdown and channel links.
+
+| Situation | What the bot does |
+|---|---|
+| There is a post, and a text is given | Changes the text of the post. The tiers are not touched. |
+| There is no post yet | Places it above the highest tier, after a [backup](#updatehof-and-restorehof). Discord can only add a message at the end, so the content of every tier moves one message down, from the lowest tier up, and the rules are written last. |
+| No text, and there is a post | Shows the current text in a code block, to copy and change. |
+| No text, and there is no post | Offers the default text. |
+| The text has a code block (three backticks) or more than 4,088 characters | Refuses it and says why. |
+| Another bot posted some of the tier messages | Changes nothing: run `nlbe migratehof` first. |
+
+When placing the post fails halfway, no score is lost, but a tier can be in the channel twice. Run the same command again: the bot sees the double tier and finishes the move. `nlbe restorehof` can put the tiers back as they were instead.
+
+The bot never touches a post of a person. An older opening post stays above the post of the bot until an admin deletes it by hand.
 
 ## Catching up on missed uploads
 

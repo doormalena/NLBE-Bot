@@ -432,12 +432,140 @@ public class HallOfFameCommandsTests : CommandTestsBase
 	}
 
 	[TestMethod]
+	public async Task HandleHofRules_ShowsThePreviewAndPlacesThePost_WhenConfirmed()
+	{
+		// Arrange.
+		SetCommand("HofRules", DiscordAdminRoleId);
+		const string text = "**Regels**\n• Post in <#5>";
+		_hallOfFameServiceMock!.GetRules(_guildMock!).Returns(new HofRulesResult(HofRulesStatus.Missing));
+		_hallOfFameServiceMock!.SetRules(_guildMock!, text).Returns(new HofRulesResult(HofRulesStatus.Placed));
+		ArrangeConfirmation("ja");
+
+		// Act.
+		await _commands!.HandleHofRules(_ctxMock!, text);
+
+		// Assert.
+		Received.InOrder(() =>
+		{
+			_channelMock!.SendMessageAsync(Arg.Is<IDiscordEmbed>(embed => embed!.Title == HofRulesText.PreviewTitle && embed.Description == text));
+			_messageServiceMock!.SendMessage(_channelMock!, _memberMock!, "TestGuild", HofRulesText.ConfirmPreview(isNew: true, isDefault: false, 5), MessageSeverity.Information);
+			_channelMock!.GetNextMessageAsync(_ctxMock!.User, TimeSpan.FromMinutes(5));
+			_hallOfFameServiceMock!.SetRules(_guildMock!, text);
+			_messageServiceMock!.SendMessage(_channelMock!, _memberMock!, "TestGuild", HofRulesText.Answer(HofRulesStatus.Placed).Text, MessageSeverity.Information);
+		});
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+	}
+
+	[TestMethod]
+	public async Task HandleHofRules_OffersTheDefaultText_WhenThereIsNoPostAndNoText()
+	{
+		// Arrange.
+		SetCommand("HofRules", DiscordAdminRoleId);
+		_options!.Value.ChannelIds.MasteryReplays = 555;
+		string text = HofRulesText.Default(555);
+		_hallOfFameServiceMock!.GetRules(_guildMock!).Returns(new HofRulesResult(HofRulesStatus.Missing));
+		_hallOfFameServiceMock!.SetRules(_guildMock!, text).Returns(new HofRulesResult(HofRulesStatus.Placed));
+		ArrangeConfirmation("ja");
+
+		// Act.
+		await _commands!.HandleHofRules(_ctxMock!);
+
+		// Assert.
+		await _channelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(embed => embed!.Description == text));
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("standaardtekst")), MessageSeverity.Information);
+		await _hallOfFameServiceMock!.Received(1).SetRules(_guildMock!, text);
+	}
+
+	[TestMethod]
+	[DataRow("")]
+	[DataRow("  \n ")]
+	public async Task HandleHofRules_ShowsTheTextToCopy_WhenThereIsAPostAndNoText(string text)
+	{
+		// Arrange.
+		SetCommand("HofRules", DiscordAdminRoleId);
+		_hallOfFameServiceMock!.GetRules(_guildMock!).Returns(new HofRulesResult(HofRulesStatus.Found, "**Regels** in <#5>"));
+
+		// Act.
+		await _commands!.HandleHofRules(_ctxMock!, text);
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", HofRulesText.HowToChange(), MessageSeverity.Information);
+		await _channelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(embed => embed!.Description == "```\n**Regels** in <#5>\n```"));
+		await _channelMock!.DidNotReceiveWithAnyArgs().GetNextMessageAsync(default!, default);
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().SetRules(default!, default!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+	}
+
+	[TestMethod]
+	[DataRow("nee", false)]
+	[DataRow(null, true)]
+	public async Task HandleHofRules_ChangesNothing_WhenNotConfirmed(string? reply, bool timedOut)
+	{
+		// Arrange.
+		SetCommand("HofRules", DiscordAdminRoleId);
+		_hallOfFameServiceMock!.GetRules(_guildMock!).Returns(new HofRulesResult(HofRulesStatus.Found, "Oud"));
+		ArrangeConfirmation(reply, timedOut);
+
+		// Act.
+		await _commands!.HandleHofRules(_ctxMock!, "Nieuw");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", "**Geannuleerd: er is niets aangepast.**", MessageSeverity.Information);
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().SetRules(default!, default!);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+	}
+
+	[TestMethod]
+	[DataRow(4089, "te lang")]
+	[DataRow(0, "codeblok")]
+	public async Task HandleHofRules_RefusesTheText_WhenItCannotBePosted(int length, string expected)
+	{
+		// Arrange.
+		SetCommand("HofRules", DiscordAdminRoleId);
+
+		// Act.
+		await _commands!.HandleHofRules(_ctxMock!, length > 0 ? new string('x', length) : "```Regels```");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains(expected)), MessageSeverity.Warning);
+		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().SetRules(default!, default!);
+		await AssertOnlyFailureConfirmed();
+	}
+
+	[TestMethod]
+	[DataRow(HofRulesStatus.ChannelMissing, true)]
+	[DataRow(HofRulesStatus.ForeignMessages, true)]
+	[DataRow(HofRulesStatus.ForeignMessages, false)]
+	[DataRow(HofRulesStatus.PlaceFailed, false)]
+	[DataRow(HofRulesStatus.ChangeFailed, false)]
+	public async Task HandleHofRules_SaysWhatIsWrong_WhenThePostCannotBeChanged(object status, bool beforeThePreview)
+	{
+		// Arrange.
+		SetCommand("HofRules", DiscordAdminRoleId);
+		HofRulesResult failure = new((HofRulesStatus) status);
+		_hallOfFameServiceMock!.GetRules(_guildMock!).Returns(beforeThePreview ? failure : new HofRulesResult(HofRulesStatus.Missing));
+		_hallOfFameServiceMock!.SetRules(_guildMock!, "Regels").Returns(failure);
+		ArrangeConfirmation("ja");
+
+		// Act.
+		await _commands!.HandleHofRules(_ctxMock!, "Regels");
+
+		// Assert.
+		(string text, MessageSeverity severity) = HofRulesText.Answer(failure.Status);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", text, severity);
+		await _hallOfFameServiceMock!.Received(beforeThePreview ? 0 : 1).SetRules(_guildMock!, "Regels");
+		await _channelMock!.Received(beforeThePreview ? 0 : 1).SendMessageAsync(Arg.Any<IDiscordEmbed>());
+		await AssertOnlyFailureConfirmed();
+	}
+
+	[TestMethod]
 	[DataRow("ResetHOF")]
 	[DataRow("MigrateHOF")]
 	[DataRow("RemovePlayerHOF")]
 	[DataRow("RenamePlayerHOF")]
 	[DataRow("UpdateHOF")]
 	[DataRow("RestoreHOF")]
+	[DataRow("HofRules")]
 	public async Task HofCommands_SayNothingWasChanged_WhenTheBackupFails(string command)
 	{
 		// Arrange.
@@ -456,6 +584,8 @@ public class HallOfFameCommandsTests : CommandTestsBase
 		_hallOfFameServiceMock!.UpdateTanksAndTitles(_guildMock!, false).ThrowsAsync(failure);
 		_hallOfFameServiceMock!.PreviewBackup(_guildMock!, 0).Returns(new HofBackupResult { Backup = backup, Messages = 1 });
 		_hallOfFameServiceMock!.RestoreBackup(_guildMock!, backup).ThrowsAsync(failure);
+		_hallOfFameServiceMock!.GetRules(_guildMock!).Returns(new HofRulesResult(HofRulesStatus.Missing));
+		_hallOfFameServiceMock!.SetRules(_guildMock!, "Regels").ThrowsAsync(failure);
 
 		// Act.
 		await (command switch
@@ -465,6 +595,7 @@ public class HallOfFameCommandsTests : CommandTestsBase
 			"RemovePlayerHOF" => _commands!.HandleRemovePlayerFromHOF(_ctxMock!, "Alice"),
 			"RenamePlayerHOF" => _commands!.HandleRenamePlayerHOF(_ctxMock!, "Alice", "Eve"),
 			"UpdateHOF" => _commands!.HandleUpdateHof(_ctxMock!),
+			"HofRules" => _commands!.HandleHofRules(_ctxMock!, "Regels"),
 			_ => _commands!.HandleRestoreHof(_ctxMock!)
 		});
 
