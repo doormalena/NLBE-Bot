@@ -92,10 +92,7 @@ internal static class HofRulesText
 	/// <summary>
 	/// What to answer above the current text of the post.
 	/// </summary>
-	public static string HowToChange()
-	{
-		return "**Dit is de tekst van het regelsbericht.** Kopieer de tekst hieronder, pas hem aan en voer `nlbe hofrules <nieuwe tekst>` uit. Je ziet dan eerst een voorbeeld.";
-	}
+	public const string HowToChange = "**Dit is de tekst van het regelsbericht.** Kopieer de tekst hieronder, pas hem aan en voer `nlbe hofrules <nieuwe tekst>` uit. Je ziet dan eerst een voorbeeld.";
 
 	public static string ConfirmPreview(bool isNew, bool isDefault, int timeoutInMinutes)
 	{

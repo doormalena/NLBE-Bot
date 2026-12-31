@@ -489,7 +489,7 @@ public class HallOfFameCommandsTests : CommandTestsBase
 		await _commands!.HandleHofRules(_ctxMock!, text);
 
 		// Assert.
-		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", HofRulesText.HowToChange(), MessageSeverity.Information);
+		await _messageServiceMock!.Received(1).SendMessage(_channelMock!, _memberMock!, "TestGuild", HofRulesText.HowToChange, MessageSeverity.Information);
 		await _channelMock!.Received(1).SendMessageAsync(Arg.Is<IDiscordEmbed>(embed => embed!.Description == "```\n**Regels** in <#5>\n```"));
 		await _channelMock!.DidNotReceiveWithAnyArgs().GetNextMessageAsync(default!, default);
 		await _hallOfFameServiceMock!.DidNotReceiveWithAnyArgs().SetRules(default!, default!);

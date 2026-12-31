@@ -406,7 +406,7 @@ internal class HallOfFameCommands(ILogger<HallOfFameCommands> logger,
 		if (isDefault && current.Status == HofRulesStatus.Found)
 		{
 			_logger.LogInformation("Showed the text of the Hall of Fame rules to {Username}.", caller.Username);
-			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, HofRulesText.HowToChange(), MessageSeverity.Information);
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, HofRulesText.HowToChange, MessageSeverity.Information);
 			await ctx.Channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Information, HofRulesText.ToCodeBlock(current.Text!)));
 			return true;
 		}
