@@ -251,6 +251,7 @@ public class HallOfFameOverlapTests
 			VehicleDescr = VehicleId,
 			BattleType = 0,
 			RoomType = 1,
+			MasteryBadge = MasteryBadge.AceTanker,
 			Protagonist = AccountId,
 			PlayersData = [new WotInspectorPlayerData { DbId = AccountId, ClanId = ClanId }]
 		};
