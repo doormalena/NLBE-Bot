@@ -47,6 +47,7 @@ public class CatchUpServiceTests
 		{
 			_guildMemberHandlerMock!.CatchUpRegistrations(_discordClientMock!, _guildMock!);
 			_messageHandlerMock!.CatchUpRulesAcceptances(_guildMock!);
+			_messageHandlerMock!.CatchUpClanRoleAnswers(_guildMock!);
 			_messageHandlerMock!.CatchUpWeeklyEventChoice(_guildMock!, now);
 			_messageHandlerMock!.CatchUpReplayResults(_guildMock!, now);
 			_messageHandlerMock!.CatchUpUploads(_guildMock!, now);

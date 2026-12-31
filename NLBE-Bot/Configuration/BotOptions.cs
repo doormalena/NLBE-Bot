@@ -24,7 +24,7 @@ internal class BotOptions : IValidatableObject
 
 	/// <summary>
 	/// The Wargaming IDs of the NLBE clans. Only replays of their members get into the Hall of Fame, and for a new member whose
-	/// player is in one of these clans the bot asks the deputies to check the member and a Discord admin to give the clan role.
+	/// player is in one of these clans the bot asks the deputies to confirm the member before it gives the clan role.
 	/// </summary>
 	[MinLength(1)]
 	public long[] ClanIds

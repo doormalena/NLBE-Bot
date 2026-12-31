@@ -397,6 +397,11 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		{
 			IEnumerable<IDiscordRole> roles = member.Roles;
 
+			if (roles.Any(role => role.Id == _options.RoleIds.Nlbe || role.Id == _options.RoleIds.Nlbe2))
+			{
+				_botState!.SetRefusedClanRole(member.Id, null); // An admin decided otherwise than the deputy who refused it.
+			}
+
 			// Members who are still registering (Noob) or never registered (no roles) get their nickname from the registration. A member
 			// without a server nickname shows their Discord name, which is not ours to tag; the daily nickname check reports it.
 			if (roles.Any(role => role.Id.Equals(_options.RoleIds.Noob)) || !roles.Any() || string.IsNullOrEmpty(nickname))
@@ -818,9 +823,9 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		}
 		else if (clanInfo.ClanId.HasValue && _options.ClanIds.Contains(clanInfo.ClanId.Value))
 		{
-			// The bot cannot verify that the member owns this WoTB account (anyone can give any player name), so a deputy checks it
-			// before a Discord admin gives the clan role. The bot asks them when the member accepts the rules (see MessageEventHandler).
-			_logger.LogInformation("The WoTB player of {Username} is in clan {ClanTag}; the nickname gets no clan tag until a Discord admin gives the clan role.", member.Username, clanInfo.Clan.Tag);
+			// The bot cannot verify that the member owns this WoTB account (anyone can give any player name), so a deputy confirms it
+			// before the bot gives the clan role. The bot asks them when the member accepts the rules (see MessageEventHandler).
+			_logger.LogInformation("The WoTB player of {Username} is in clan {ClanTag}; the nickname gets no clan tag until a deputy confirms the member.", member.Username, clanInfo.Clan.Tag);
 		}
 		else if (clanInfo.Clan != null && clanInfo.Clan.Tag != null)
 		{

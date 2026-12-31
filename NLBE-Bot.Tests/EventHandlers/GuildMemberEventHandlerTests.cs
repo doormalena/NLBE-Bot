@@ -776,6 +776,30 @@ public class GuildMemberEventHandlerTests
 	}
 
 	[TestMethod]
+	[DataRow(true, 1)]
+	[DataRow(false, 0)]
+	public async Task HandleMemberUpdated_ForgetsTheRefusedClanRole_WhenTheMemberHasAClanRole(bool hasClanRole, int expected)
+	{
+		// Arrange.
+		IDiscordGuild guild = Substitute.For<IDiscordGuild>();
+		guild.Id.Returns(_options!.Value.ServerId);
+		_options.Value.RoleIds.Nlbe = 3331;
+		IDiscordRole role = Substitute.For<IDiscordRole>();
+		role.Id.Returns(hasClanRole ? 3331UL : 999UL);
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Id.Returns(42UL);
+		member.Roles.Returns([role]);
+		IBotState botState = Substitute.For<IBotState>();
+		_handler!.Register(_discordClientMock!, botState);
+
+		// Act.
+		await _handler.HandleMemberUpdated(guild, member, nickname: null); // Also without a server nickname.
+
+		// Assert.
+		botState.Received(expected).SetRefusedClanRole(42, null);
+	}
+
+	[TestMethod]
 	public async Task HandleMemberUpdated_LogsAnError_WhenTheNicknameChangeIsNotAllowed()
 	{
 		// Arrange.

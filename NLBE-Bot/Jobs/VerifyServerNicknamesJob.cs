@@ -53,6 +53,9 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		}
 	}
 
+	/// <summary>In the report, instead of the action: a deputy refused the clan role of this member.</summary>
+	private const string RefusedAction = "geweigerd door deputy";
+
 	private static bool ShouldVerifyServerNicknames(DateTime now, DateTime? lastUpdate)
 	{
 		// Run once per day, at or after 00:00, but only if not already run today.
@@ -139,11 +142,12 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 		// The clan role decides the NLBE tags (see IUserService.GetNicknameMatchingClanRole), so the check never sets a nickname that
 		// the clan role check in GuildMemberEventHandler would undo. A deputy decides whether the role should change.
 		string expectedDisplayName = _userService.ApplyClanRole(member, inGameNickname);
+		bool isRefused = IsClanRoleRefused(member, inGameNickname, expectedDisplayName);
 
 		if (!expectedDisplayName.Equals(inGameNickname, StringComparison.Ordinal))
 		{
 			_logger.LogDebug("Clan of {Username} in the game ({InGameNickname}) does not match their clan role ({ExpectedNickname}).", member.Username, inGameNickname, expectedDisplayName);
-			results.ClanRoleMismatches.Add(new ClanRoleMismatch(member, inGameNickname, expectedDisplayName));
+			results.ClanRoleMismatches.Add(new ClanRoleMismatch(member, inGameNickname, expectedDisplayName, isRefused));
 		}
 
 		if (!member.DisplayName.Equals(expectedDisplayName, StringComparison.Ordinal))
@@ -154,6 +158,29 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 	}
 
 	/// <summary>
+	/// Whether a deputy refused the member the role of the clan the player is in now. The refusal is forgotten when the member has a
+	/// clan role or the player is in another clan.
+	/// </summary>
+	private bool IsClanRoleRefused(IDiscordMember member, string inGameNickname, string expectedNickname)
+	{
+		string? refusedTag = _botState.GetRefusedClanRole(member.Id);
+
+		if (refusedTag == null)
+		{
+			return false;
+		}
+
+		if (UserService.SplitClanTag(inGameNickname).ClanTag == refusedTag && string.IsNullOrEmpty(UserService.SplitClanTag(expectedNickname).ClanTag))
+		{
+			return true;
+		}
+
+		_logger.LogDebug("The refused clan role {ClanTag} of {Username} is forgotten: they have a clan role, or the player changed clans.", refusedTag, member.Username);
+		_botState.SetRefusedClanRole(member.Id, null);
+		return false;
+	}
+
+	/// <summary>
 	/// Tells the moderators in Bot Notifications about members whose clan in the game differs from their clan role, so they can
 	/// give or take the role. The bot does not change roles itself.
 	/// </summary>
@@ -161,7 +188,8 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 	{
 		MemberReport report = new("Clanrol wijkt af",
 			"De clan in het spel komt niet overeen met de clanrol op Discord. Pas de clanrol aan zoals in de kolom Actie, of voeg " +
-			"de speler in het spel toe aan de clan van de rol. Tot die tijd volgt de bijnaam de clanrol.",
+			"de speler in het spel toe aan de clan van de rol. Tot die tijd volgt de bijnaam de clanrol." +
+			(mismatches.Any(mismatch => mismatch.IsRefused) ? $" Bij \u201C{RefusedAction}\u201D is niets te doen." : string.Empty),
 			["Lid", "Clan: spel / rol", "Actie"])
 		{
 			Footer = footer
@@ -174,7 +202,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 
 			string? gameTag = UserService.SplitClanTag(mismatch.InGameNickname).ClanTag;
 			string? roleTag = UserService.SplitClanTag(mismatch.ExpectedNickname).ClanTag;
-			report.AddRow(mismatch.Member.Mention, $"{MemberReport.Text(NoClanIfEmpty(gameTag))} / {MemberReport.Text(NoClanIfEmpty(roleTag))}", DescribeClanRoleAction(gameTag, roleTag));
+			report.AddRow(mismatch.Member.Mention, $"{MemberReport.Text(NoClanIfEmpty(gameTag))} / {MemberReport.Text(NoClanIfEmpty(roleTag))}", mismatch.IsRefused ? RefusedAction : DescribeClanRoleAction(gameTag, roleTag));
 		}
 
 		await report.PostAsync(_messageService, botNotificationsChannel);
@@ -386,7 +414,7 @@ internal class VerifyServerNicknamesJob(IUserService userService,
 	}
 
 	/// <summary>A member whose clan in the game differs from their clan role.</summary>
-	private sealed record ClanRoleMismatch(IDiscordMember Member, string InGameNickname, string ExpectedNickname);
+	private sealed record ClanRoleMismatch(IDiscordMember Member, string InGameNickname, string ExpectedNickname, bool IsRefused);
 
 	private sealed class NicknameCheckResults
 	{

@@ -171,12 +171,21 @@ The daily nickname check asks a member whose nickname matches no WoTB player by 
 
 ### New members who need a clan role
 
-When a new member accepts the rules and the player name they gave is in an NLBE clan, the bot posts the orange embed "Clanrol controleren" in the deputies channel and mentions the deputies of that clan and the Discord admins. Deputies can't give roles on Discord, so it takes two steps:
+When a new member accepts the rules and the player name they gave is in an NLBE clan, the bot posts the orange embed "Clanrol controleren" in the deputies channel and mentions the deputies of that clan. **A deputy of that clan** checks that the account really belongs to the member (anyone can give any player name, so ask the member in the game, for example) and answers with a reaction on the message:
 
-1. **A deputy** checks that the account really belongs to the member, and says so in the deputies channel. Anyone can give any player name, so ask the member in the game, for example.
-2. **A Discord admin** then gives the clan role; the bot adds the clan tag itself.
+- ✅ it is their account: the bot gives the clan role and adds the clan tag.
+- ❌ it is not: the member gets no clan role. The bot tells nobody else, so correct the nickname or talk to the member yourself. The bot never asks again; a Discord admin can still give the role by hand.
 
-If it is not their account, don't give the role, and correct the nickname. Nobody handled the request, or it could not be posted? The daily check keeps reporting the member under "Clanrol wijkt af" in Bot Notifications. See [Clan role request](user-management.md#clan-role-request).
+Only the deputy role of that clan counts, not `Deputy`, `DiscordAdmin` or the deputy role of the other clan. The bot removes every other reaction. When it is finished, the message turns blue and shows who answered and when. Other messages it can post there:
+
+| Message | What to do |
+|---|---|
+| "Clanrol nog niet gegeven" (orange) | The bot could not check something, or there is both a ✅ and a ❌. Nothing changed; do what the message says. |
+| "Clanrol niet gegeven" (blue) | Nothing: the member left, already has a clan role, or the player is no longer in the clan. |
+| "Clanrol niet gegeven" (red) | A Discord admin gives the role by hand. Check that the bot has Manage Roles and that its role is above the clan roles. |
+| "Clanrol controleren" without reactions, with a mention of the Discord admins | The clan has no deputy role in the configuration or on the server. A deputy checks the account and says so in the channel; a Discord admin then gives the role. |
+
+Nobody answered the request, or it could not be posted? The daily check keeps reporting the member under "Clanrol wijkt af" in Bot Notifications. After a ❌ it shows "geweigerd door deputy", and there is nothing to do. See [Clan role request](user-management.md#clan-role-request).
 
 ### Removed clan tags
 

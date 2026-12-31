@@ -856,6 +856,87 @@ public class MessageEventHandlerTests
 
 	#endregion
 
+	#region Clan role requests
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)] // Reactions of other bots are removed too.
+	public async Task HandleMessageReactionAdded_HandlesTheAnswer_InTheDeputiesChannel(bool userIsBot)
+	{
+		// Arrange.
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		(IDiscordChannel channel, IDiscordMessage message, IDiscordUser user) = ArrangeDeputiesReaction(userIsBot);
+		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
+
+		// Act.
+		await _handler.HandleMessageReactionAdded(message, _guildMock, channel, user, emoji);
+
+		// Assert.
+		await _clanRoleRequestServiceMock.Received(1).HandleReactionAddedAsync(_guildMock, 77, user, emoji);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionRemoved_ChecksTheRequest_InTheDeputiesChannel()
+	{
+		// Arrange.
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		(IDiscordChannel channel, IDiscordMessage message, IDiscordUser user) = ArrangeDeputiesReaction(false);
+
+		// Act.
+		await _handler.HandleMessageReactionRemoved(message, _guildMock, channel, user, Substitute.For<IDiscordEmoji>());
+
+		// Assert.
+		await _clanRoleRequestServiceMock.Received(1).HandleReactionRemovedAsync(_guildMock, 77);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReaction_IgnoresClanRoleRequests_InAnotherChannel()
+	{
+		// Arrange.
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		(IDiscordChannel channel, IDiscordMessage message, IDiscordUser user) = ArrangeDeputiesReaction(false);
+		channel.Id.Returns(778UL);
+
+		// Act.
+		await _handler.HandleMessageReactionAdded(message, _guildMock, channel, user, Substitute.For<IDiscordEmoji>());
+		await _handler.HandleMessageReactionRemoved(message, _guildMock, channel, user, Substitute.For<IDiscordEmoji>());
+
+		// Assert.
+		await _clanRoleRequestServiceMock.DidNotReceiveWithAnyArgs().HandleReactionAddedAsync(default!, default, default!, default!);
+		await _clanRoleRequestServiceMock.DidNotReceiveWithAnyArgs().HandleReactionRemovedAsync(default!, default);
+	}
+
+	[TestMethod]
+	[DataRow(false, 1)]
+	[DataRow(true, 0)]
+	public async Task CatchUpClanRoleAnswers_HandlesTheMissedAnswers_UnlessEventsAreIgnored(bool ignoreEvents, int expected)
+	{
+		// Arrange.
+		IBotState botState = Substitute.For<IBotState>();
+		botState.IgnoreEvents.Returns(ignoreEvents);
+		_handler.Register(_discordClientMock, botState);
+
+		// Act.
+		await _handler.CatchUpClanRoleAnswers(_guildMock);
+
+		// Assert.
+		await _clanRoleRequestServiceMock.Received(expected).CatchUpAnswersAsync(_guildMock);
+	}
+
+	private (IDiscordChannel Channel, IDiscordMessage Message, IDiscordUser User) ArrangeDeputiesReaction(bool userIsBot)
+	{
+		_options.Value.ChannelIds.Deputies = 777UL;
+		IDiscordChannel channel = Substitute.For<IDiscordChannel>();
+		channel.Id.Returns(777UL);
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.Id.Returns(77UL);
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		user.IsBot.Returns(userIsBot);
+		return (channel, message, user);
+	}
+
+	#endregion
+
 	#region HandleMessageReactionRemoved
 
 	[TestMethod]

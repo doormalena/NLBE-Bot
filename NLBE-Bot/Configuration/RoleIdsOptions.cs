@@ -22,7 +22,8 @@ public class RoleIdsOptions
 	}
 
 	/// <summary>
-	/// Required for <see cref="FeaturesOptions.Polls"/>.
+	/// Required for <see cref="FeaturesOptions.Polls"/>. Its members are the only ones who can confirm a new member for the NLBE
+	/// clan role; without it a Discord admin is asked to give that role.
 	/// </summary>
 	public ulong DeputyNlbe
 	{
@@ -30,7 +31,8 @@ public class RoleIdsOptions
 	}
 
 	/// <summary>
-	/// Required for <see cref="FeaturesOptions.Polls"/>.
+	/// Required for <see cref="FeaturesOptions.Polls"/>. Its members are the only ones who can confirm a new member for the NLBE2
+	/// clan role; without it a Discord admin is asked to give that role.
 	/// </summary>
 	public ulong DeputyNlbe2
 	{

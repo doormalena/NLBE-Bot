@@ -128,6 +128,8 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 		FeaturesOptions features = _options.Features;
 		const Permissions replays = ShowEmbeds | Permissions.AddReactions | Permissions.ManageMessages;
 		const Permissions polls = ShowEmbeds | Permissions.AddReactions | Permissions.MentionEveryone;
+		// Read Message History and Manage Messages are needed to read the answers on a clan role request and to remove the reactions that do not count.
+		const Permissions deputies = polls | Permissions.ReadMessageHistory | Permissions.ManageMessages;
 
 		List<(string, ulong, Permissions, bool)> all =
 		[
@@ -141,8 +143,8 @@ internal class PermissionCheckService(IOptions<BotOptions> options, IOptions<Ale
 			(nameof(channels.MasteryReplays), channels.MasteryReplays, replays | Permissions.ReadMessageHistory, true),
 			// Manage Messages is needed to delete the messages of a previous bot in MigrateHOF.
 			(nameof(channels.HallOfFame), channels.HallOfFame, ShowEmbeds | Permissions.ReadMessageHistory | Permissions.ManageMessages, true),
-			// Without Polls the channel is optional; when it is configured, the bot asks there to check new members and give them the clan role.
-			(nameof(channels.Deputies), channels.Deputies, features.Polls ? polls : ShowEmbeds | Permissions.MentionEveryone, features.Polls || channels.Deputies != 0),
+			// Without Polls the channel is optional; when it is configured, the bot asks the deputies there to confirm new members for their clan role.
+			(nameof(channels.Deputies), channels.Deputies, deputies, features.Polls || channels.Deputies != 0),
 			(nameof(channels.DeputiesPolls), channels.DeputiesPolls, polls, features.Polls),
 			(nameof(channels.TournamentLog), channels.TournamentLog, Permissions.AccessChannels | Permissions.SendMessages | Permissions.ReadMessageHistory, features.Tournaments || features.ReactionTools),
 			(nameof(channels.TournamentSignUp), channels.TournamentSignUp, replays | Permissions.ReadMessageHistory | Permissions.MentionEveryone, features.Tournaments),

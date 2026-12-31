@@ -321,6 +321,12 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	{
 		await ExecuteIfAllowedAsync("MessageReactionAdded", guild, async () =>
 		{
+			if (IsDeputiesChannel(channel))
+			{
+				await _clanRoleRequestService.HandleReactionAddedAsync(guild, message.Id, user, emoji);
+				return;
+			}
+
 			if (user.IsBot)
 			{
 				return;
@@ -413,6 +419,16 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 
 			_logger.LogInformation("Checked {MessageCount} message(s) in {ChannelName} for missed rules acceptances: {AcceptedCount} found.", messages.Count, rulesChannel.Name, accepted);
 		}, channelId: _options.ChannelIds.Rules);
+	}
+
+	public async Task CatchUpClanRoleAnswers(IDiscordGuild guild)
+	{
+		await ExecuteIfAllowedAsync("Startup:MissedClanRoleAnswers", guild, () => _clanRoleRequestService.CatchUpAnswersAsync(guild), channelId: _options.ChannelIds.Deputies);
+	}
+
+	private bool IsDeputiesChannel(IDiscordChannel channel)
+	{
+		return _options.ChannelIds.Deputies != 0 && channel.Id == _options.ChannelIds.Deputies; // 0 when it is not configured.
 	}
 
 	/// <summary>
@@ -707,6 +723,12 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 	{
 		await ExecuteIfAllowedAsync("MessageReactionRemoved", guild, async () =>
 		{
+			if (IsDeputiesChannel(channel))
+			{
+				await _clanRoleRequestService.HandleReactionRemovedAsync(guild, message.Id);
+				return;
+			}
+
 			if (channel.Id != _options.ChannelIds.TournamentSignUp)
 			{
 				return;
