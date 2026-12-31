@@ -7,8 +7,8 @@ using System.Net.WebSockets;
 using System.Text;
 
 /// <summary>
-/// A gateway on this computer that greets every connection like Discord. The first connection gets no answer to its heartbeats
-/// and ends as <see cref="FirstConnectionEnd"/> says; the later ones work.
+/// A gateway on this computer that greets every connection like Discord. The first connection ends as
+/// <see cref="FirstConnectionEnd"/> says; the later ones work.
 /// </summary>
 internal sealed class FakeDiscordGateway : IDisposable
 {
@@ -85,7 +85,9 @@ internal sealed class FakeDiscordGateway : IDisposable
 	{
 		try
 		{
-			await SendAsync(socket, isFirst ? "{\"op\":10,\"d\":{\"heartbeat_interval\":50}}" : "{\"op\":10,\"d\":{\"heartbeat_interval\":40000}}");
+			// Only a connection that has to miss heartbeats gets a short interval: a refusal can be read late on a slow computer.
+			bool missesHeartbeats = isFirst && _end != FirstConnectionEnd.Refuse;
+			await SendAsync(socket, missesHeartbeats ? "{\"op\":10,\"d\":{\"heartbeat_interval\":50}}" : "{\"op\":10,\"d\":{\"heartbeat_interval\":40000}}");
 
 			if (isFirst && _end == FirstConnectionEnd.Refuse)
 			{
