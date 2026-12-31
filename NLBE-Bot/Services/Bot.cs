@@ -118,6 +118,7 @@ internal class Bot(IDiscordClient discordClient,
 	private void RegisterCommands(ICommandsNextExtension commands)
 	{
 		FeaturesOptions features = _options.Features;
+		commands.RegisterCommands<GeneralCommands>();
 		commands.RegisterCommands<BotCommands>();
 		commands.RegisterCommands<UserCommands>();
 		commands.RegisterCommands<ClanCommands>();
