@@ -181,7 +181,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	private Task OnSocketClosed(DiscordClient sender, SocketCloseEventArgs e)
 	{
-		return HandleSocketClosed(e.CloseCode, e.CloseMessage, DateTimeOffset.Now);
+		return HandleSocketClosed(new DiscordClientWrapper(sender), e.CloseCode, e.CloseMessage, DateTimeOffset.Now);
 	}
 
 	internal void HandleClientErrored(string eventName, Exception exception)
@@ -307,12 +307,19 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 		_connectionState.SetConnected(now);
 	}
 
-	internal Task HandleSocketClosed(int closeCode, string closeMessage, DateTimeOffset now)
+	internal async Task HandleSocketClosed(IDiscordClient discordClient, int closeCode, string closeMessage, DateTimeOffset now)
 	{
 		_connectionState.SetDisconnected(now);
 
 		// The close event only has what Discord sent back; the reason of a close by the bot itself is only known here.
 		GatewayCloseRequest? request = _connectionState.TakeCloseRequest();
+		GatewayClose? hiddenClose = _connectionState.TakeHiddenClose();
+
+		if (hiddenClose?.NeedsNewSession == true)
+		{
+			// The connection is closed already, so this only makes DSharpPlus forget the session before it connects again.
+			await discordClient.ReconnectAsync(startNewSession: true);
+		}
 
 		if (!IsReconnectedByDSharpPlus(closeCode))
 		{
@@ -336,15 +343,14 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 		}
 		else
 		{
-			_logger.LogWarning("Discord closed the connection. Code: {CloseCode}. Reason: {CloseMessage}. DSharpPlus reconnects.", closeCode, closeMessage);
+			_logger.LogWarning("Discord closed the connection. Code: {CloseCode}. Reason: {CloseMessage}. DSharpPlus reconnects.", hiddenClose?.Code ?? closeCode, hiddenClose?.Reason ?? closeMessage);
 		}
-
-		return Task.CompletedTask;
 	}
 
 	/// <summary>
-	/// With AutoReconnect, DSharpPlus reconnects after any close code below 4001 or from 5000 up. Codes 4001 to 4999 (e.g. 4004,
-	/// authentication failed, or 4014, disallowed intents) need someone to fix the bot's configuration.
+	/// With AutoReconnect, DSharpPlus reconnects after any close code below 4001 or from 5000 up. Of the codes 4001 to
+	/// 4999 only those that need someone to fix the bot's configuration get here (e.g. 4004, authentication failed, or 4014,
+	/// disallowed intents): <see cref="CloseRecordingWebSocketClient"/> hides those after which Discord allows a reconnect.
 	/// </summary>
 	internal static bool IsReconnectedByDSharpPlus(int closeCode)
 	{

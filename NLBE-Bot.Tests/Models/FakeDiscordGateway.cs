@@ -5,6 +5,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
+using System.Text.Json;
+using System.Threading.Channels;
 
 /// <summary>
 /// A gateway on this computer that greets every connection like Discord. The first connection ends as
@@ -12,15 +14,25 @@ using System.Text;
 /// </summary>
 internal sealed class FakeDiscordGateway : IDisposable
 {
+	internal const int IdentifyOpCode = 2;
+	internal const int ResumeOpCode = 6;
+
 	private readonly HttpListener _listener = new();
 	private readonly CancellationTokenSource _stop = new();
 	private readonly FirstConnectionEnd _end;
 	private readonly TaskCompletionSource _reconnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
 	private int _connections;
 
-	public FakeDiscordGateway(FirstConnectionEnd end)
+	private readonly int _closeCode;
+	private readonly bool _acceptsResume;
+
+	/// <param name="closeCode">The code for <see cref="FirstConnectionEnd.CloseItself"/>.</param>
+	/// <param name="acceptsResume">False to answer an attempt to resume the session with Invalid Session (opcode 9).</param>
+	public FakeDiscordGateway(FirstConnectionEnd end, int closeCode = 0, bool acceptsResume = true)
 	{
 		_end = end;
+		_closeCode = closeCode;
+		_acceptsResume = acceptsResume;
 		int port = FindFreePort();
 		Uri = new Uri($"ws://localhost:{port}/");
 		_listener.Prefixes.Add($"http://localhost:{port}/");
@@ -37,6 +49,11 @@ internal sealed class FakeDiscordGateway : IDisposable
 	/// The close codes the bot sent.
 	/// </summary>
 	public ConcurrentQueue<int> ReceivedCloseCodes { get; } = new();
+
+	/// <summary>
+	/// How the bot logged in after the first connection: opcode 2 for a new session, 6 to resume the old one.
+	/// </summary>
+	public Channel<int> Logins { get; } = Channel.CreateUnbounded<int>();
 
 	/// <summary>
 	/// Completes when the bot connects for the second time.
@@ -86,12 +103,12 @@ internal sealed class FakeDiscordGateway : IDisposable
 		try
 		{
 			// Only a connection that has to miss heartbeats gets a short interval: a refusal can be read late on a slow computer.
-			bool missesHeartbeats = isFirst && _end != FirstConnectionEnd.Refuse;
+			bool missesHeartbeats = isFirst && _end != FirstConnectionEnd.CloseItself;
 			await SendAsync(socket, missesHeartbeats ? "{\"op\":10,\"d\":{\"heartbeat_interval\":50}}" : "{\"op\":10,\"d\":{\"heartbeat_interval\":40000}}");
 
-			if (isFirst && _end == FirstConnectionEnd.Refuse)
+			if (isFirst && _end == FirstConnectionEnd.CloseItself)
 			{
-				await socket.CloseOutputAsync((WebSocketCloseStatus) 4004, "Authentication failed.", _stop.Token);
+				await socket.CloseOutputAsync((WebSocketCloseStatus) _closeCode, "Closed by test", _stop.Token);
 			}
 
 			byte[] buffer = new byte[4096];
@@ -100,6 +117,11 @@ internal sealed class FakeDiscordGateway : IDisposable
 			do
 			{
 				result = await socket.ReceiveAsync(buffer, _stop.Token);
+
+				if (!isFirst && result.MessageType == WebSocketMessageType.Text)
+				{
+					await HandleMessageAsync(socket, buffer.AsMemory(0, result.Count));
+				}
 			}
 			while (result.MessageType != WebSocketMessageType.Close);
 
@@ -125,6 +147,22 @@ internal sealed class FakeDiscordGateway : IDisposable
 		}
 	}
 
+	private async Task HandleMessageAsync(WebSocket socket, ReadOnlyMemory<byte> message)
+	{
+		using JsonDocument json = JsonDocument.Parse(message);
+		int opCode = json.RootElement.GetProperty("op").GetInt32();
+
+		if (opCode is IdentifyOpCode or ResumeOpCode)
+		{
+			Logins.Writer.TryWrite(opCode);
+		}
+
+		if (opCode == ResumeOpCode && !_acceptsResume)
+		{
+			await SendAsync(socket, "{\"op\":9,\"d\":false}");
+		}
+	}
+
 	private Task SendAsync(WebSocket socket, string message)
 	{
 		return socket.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, true, _stop.Token);
@@ -139,6 +177,6 @@ internal enum FirstConnectionEnd
 	/// <summary>Never confirm the close of the bot, as when the connection hangs.</summary>
 	StaySilent,
 
-	/// <summary>Refuse the bot with code 4004.</summary>
-	Refuse
+	/// <summary>Close the connection right after the greeting.</summary>
+	CloseItself
 }

@@ -7,13 +7,15 @@ using Microsoft.Extensions.Logging;
 using NLBE_Bot.Interfaces;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Net;
 using System.Threading.Tasks;
 
 /// <summary>
 /// Passes everything on to the WebSocket client of DSharpPlus, and remembers in <see cref="IDiscordConnectionState"/> the code
 /// and reason when DSharpPlus closes the connection. The close event only has what Discord sent back, without the reason.
-/// It also makes sure that DSharpPlus reconnects after a close of its own (see <see cref="DisconnectAsync"/>).
+/// It also makes sure that DSharpPlus reconnects after a close of its own (see <see cref="DisconnectAsync"/>) and after a close by
+/// Discord that allows it (see <see cref="GatewayClose"/>), but not too often (see <see cref="ReconnectDelay"/>).
 /// The messages, which include the login, are only passed on: never log or store them here.
 /// </summary>
 internal sealed class CloseRecordingWebSocketClient : IWebSocketClient
@@ -23,21 +25,25 @@ internal sealed class CloseRecordingWebSocketClient : IWebSocketClient
 
 	private readonly IWebSocketClient _client;
 	private readonly IDiscordConnectionState _connectionState;
+	private readonly ReconnectDelay _reconnectDelay;
 	private readonly ILogger<CloseRecordingWebSocketClient> _logger;
 	private readonly TimeSpan _closeTimeout;
 	private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 	private volatile bool _isGivenUp;
+	private long _connectedAt;
 
+	/// <param name="reconnectDelay">Shared by all connections.</param>
 	/// <param name="closeTimeout">How long to wait until Discord confirms a close before the connection is given up.</param>
-	public CloseRecordingWebSocketClient(IWebSocketClient client, IDiscordConnectionState connectionState, ILogger<CloseRecordingWebSocketClient> logger, TimeSpan closeTimeout)
+	public CloseRecordingWebSocketClient(IWebSocketClient client, IDiscordConnectionState connectionState, ReconnectDelay reconnectDelay, ILogger<CloseRecordingWebSocketClient> logger, TimeSpan closeTimeout)
 	{
 		_client = client ?? throw new ArgumentNullException(nameof(client));
 		_connectionState = connectionState ?? throw new ArgumentNullException(nameof(connectionState));
+		_reconnectDelay = reconnectDelay ?? throw new ArgumentNullException(nameof(reconnectDelay));
 		_logger = logger ?? throw new ArgumentNullException(nameof(logger));
 		_closeTimeout = closeTimeout;
 
 		// DSharpPlus must hear nothing more from a connection that was given up: it already uses a new one.
-		_client.Disconnected += (_, e) => _closed.TrySetResult() ? RaiseAsync(Disconnected, e) : Task.CompletedTask;
+		_client.Disconnected += (_, e) => _closed.TrySetResult() ? ReportCloseAsync(HideWhenReconnectIsAllowed(e)) : Task.CompletedTask;
 		_client.MessageReceived += (_, e) => _isGivenUp ? Task.CompletedTask : RaiseAsync(MessageReceived, e);
 		_client.ExceptionThrown += (_, e) => _isGivenUp ? Task.CompletedTask : RaiseAsync(ExceptionThrown, e);
 	}
@@ -57,11 +63,20 @@ internal sealed class CloseRecordingWebSocketClient : IWebSocketClient
 
 	public event AsyncEventHandler<IWebSocketClient, SocketErrorEventArgs>? ExceptionThrown;
 
-	public Task ConnectAsync(Uri uri)
+	public async Task ConnectAsync(Uri uri)
 	{
+		TimeSpan delay = _reconnectDelay.Take();
+
+		if (delay > TimeSpan.Zero)
+		{
+			_logger.LogWarning("The connections to Discord keep closing soon after they are made; the bot waits {Seconds} seconds before it connects again.", delay.TotalSeconds);
+			await Task.Delay(delay);
+		}
+
 		// A close that never got its close event must not explain the close of this connection.
 		_connectionState.TakeCloseRequest();
-		return _client.ConnectAsync(uri);
+		_connectedAt = Stopwatch.GetTimestamp();
+		await _client.ConnectAsync(uri);
 	}
 
 	/// <summary>
@@ -110,13 +125,34 @@ internal sealed class CloseRecordingWebSocketClient : IWebSocketClient
 
 		try
 		{
-			await RaiseAsync(Disconnected, new SocketCloseEventArgs());
+			await ReportCloseAsync(new SocketCloseEventArgs());
 		}
 		catch (Exception ex)
 		{
 			// DSharpPlus does not look at the result of a close, so nobody else would log this.
 			_logger.LogError(ex, "The bot could not reconnect to Discord: restart the bot.");
 		}
+	}
+
+	/// <summary>
+	/// DSharpPlus does not reconnect after the codes 4001 to 4999, but does after an event without a code. The code itself can't be
+	/// changed, so the real one goes to the log through the connection state.
+	/// </summary>
+	private SocketCloseEventArgs HideWhenReconnectIsAllowed(SocketCloseEventArgs e)
+	{
+		if (!GatewayClose.AllowsReconnect(e.CloseCode))
+		{
+			return e;
+		}
+
+		_connectionState.SetHiddenClose(new GatewayClose(e.CloseCode, e.CloseMessage));
+		return new SocketCloseEventArgs();
+	}
+
+	private Task ReportCloseAsync(SocketCloseEventArgs e)
+	{
+		_reconnectDelay.ConnectionClosed(Stopwatch.GetElapsedTime(_connectedAt));
+		return RaiseAsync(Disconnected, e);
 	}
 
 	private Task RaiseAsync<TArgs>(AsyncEventHandler<IWebSocketClient, TArgs>? handler, TArgs e) where TArgs : AsyncEventArgs

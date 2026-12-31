@@ -44,4 +44,14 @@ internal interface IDiscordConnectionState
 	/// Returns the close the bot started for the current connection, if any, and forgets it.
 	/// </summary>
 	public GatewayCloseRequest? TakeCloseRequest();
+
+	/// <summary>
+	/// Discord closed the connection with a code that DSharpPlus does not get to see, so that it reconnects.
+	/// </summary>
+	public void SetHiddenClose(GatewayClose close);
+
+	/// <summary>
+	/// Returns the close DSharpPlus did not get to see for the current connection, if any, and forgets it.
+	/// </summary>
+	public GatewayClose? TakeHiddenClose();
 }

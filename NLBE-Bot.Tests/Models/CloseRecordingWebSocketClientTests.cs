@@ -20,6 +20,7 @@ public class CloseRecordingWebSocketClientTests
 
 	private readonly IWebSocketClient _innerClient = Substitute.For<IWebSocketClient>();
 	private readonly DiscordConnectionState _connectionState = new();
+	private readonly ReconnectDelay _reconnectDelay = new(TimeSpan.FromMilliseconds(200), TimeSpan.FromMinutes(5));
 	private readonly ILogger<CloseRecordingWebSocketClient> _logger = Substitute.For<ILogger<CloseRecordingWebSocketClient>>();
 	private readonly AsyncEventHandler<IWebSocketClient, SocketCloseEventArgs> _disconnected = Substitute.For<AsyncEventHandler<IWebSocketClient, SocketCloseEventArgs>>();
 
@@ -140,11 +141,36 @@ public class CloseRecordingWebSocketClientTests
 	}
 
 	[TestMethod]
+	public async Task ConnectAsync_Waits_WhenConnectionsKeepClosing()
+	{
+		// Arrange.
+		for (int i = 0; i < 2; i++)
+		{
+			using CloseRecordingWebSocketClient closed = CreateClient();
+			await closed.ConnectAsync(new Uri("wss://gateway.test"));
+			RaiseDisconnected();
+		}
+
+		_innerClient.ClearReceivedCalls();
+		_logger.ClearReceivedCalls();
+		using CloseRecordingWebSocketClient client = CreateClient();
+
+		// Act.
+		Task connect = client.ConnectAsync(new Uri("wss://gateway.test"));
+
+		// Assert.
+		await _innerClient.DidNotReceiveWithAnyArgs().ConnectAsync(null!);
+		await connect;
+		await _innerClient.ReceivedWithAnyArgs(1).ConnectAsync(null!);
+		AssertLogged(LogLevel.Warning, null);
+	}
+
+	[TestMethod]
 	public async Task ConnectAsync_ForgetsTheRequestOfTheConnectionBefore()
 	{
 		// Arrange.
 		Uri uri = new("wss://gateway.test");
-		using CloseRecordingWebSocketClient previousClient = new(Substitute.For<IWebSocketClient>(), _connectionState, _logger, TimeSpan.FromMinutes(1));
+		using CloseRecordingWebSocketClient previousClient = new(Substitute.For<IWebSocketClient>(), _connectionState, _reconnectDelay, _logger, TimeSpan.FromMinutes(1));
 		_ = previousClient.DisconnectAsync(4000, "OP7 acknowledged"); // Its close event never came.
 		using CloseRecordingWebSocketClient client = CreateClient();
 
@@ -238,14 +264,15 @@ public class CloseRecordingWebSocketClientTests
 	public void Constructor_ThrowsArgumentNullException_WhenAnyParameterIsNull()
 	{
 		// Act & Assert.
-		Assert.ThrowsExactly<ArgumentNullException>(() => new CloseRecordingWebSocketClient(null!, _connectionState, _logger, TimeSpan.Zero));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new CloseRecordingWebSocketClient(_innerClient, null!, _logger, TimeSpan.Zero));
-		Assert.ThrowsExactly<ArgumentNullException>(() => new CloseRecordingWebSocketClient(_innerClient, _connectionState, null!, TimeSpan.Zero));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new CloseRecordingWebSocketClient(null!, _connectionState, _reconnectDelay, _logger, TimeSpan.Zero));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new CloseRecordingWebSocketClient(_innerClient, null!, _reconnectDelay, _logger, TimeSpan.Zero));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new CloseRecordingWebSocketClient(_innerClient, _connectionState, null!, _logger, TimeSpan.Zero));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new CloseRecordingWebSocketClient(_innerClient, _connectionState, _reconnectDelay, null!, TimeSpan.Zero));
 	}
 
 	private CloseRecordingWebSocketClient CreateClient(TimeSpan? closeTimeout = null)
 	{
-		return new CloseRecordingWebSocketClient(_innerClient, _connectionState, _logger, closeTimeout ?? TimeSpan.FromMinutes(1));
+		return new CloseRecordingWebSocketClient(_innerClient, _connectionState, _reconnectDelay, _logger, closeTimeout ?? TimeSpan.FromMinutes(1));
 	}
 
 	private void RaiseDisconnected()

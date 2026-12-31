@@ -33,6 +33,7 @@ internal interface IDiscordClient
 	public IDiscordInteractivityExtension GetInteractivity();
 	public Task<IDiscordMessage> SendMessageAsync(IDiscordChannel channel, string content, IDiscordEmbed? embed = null);
 	public Task DisconnectAsync();
+	public Task ReconnectAsync(bool startNewSession);
 
 	public event AsyncEventHandler<DiscordClient, ReadyEventArgs> Ready;
 	public event AsyncEventHandler<DiscordClient, HeartbeatEventArgs> Heartbeated;

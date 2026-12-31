@@ -459,7 +459,7 @@ public class BotEventHandlerTests
 	public async Task HandleSocketClosed_LogsWarning_WhenDSharpPlusReconnects(int closeCode)
 	{
 		// Act.
-		await _handler!.HandleSocketClosed(closeCode, "Closed by test", DateTimeOffset.Now);
+		await _handler!.HandleSocketClosed(_discordClientMock!, closeCode, "Closed by test", DateTimeOffset.Now);
 
 		// Assert.
 		_loggerMock!.Received(1).Log(
@@ -482,7 +482,7 @@ public class BotEventHandlerTests
 	public async Task HandleSocketClosed_LogsError_WhenDSharpPlusDoesNotReconnect(int closeCode)
 	{
 		// Act.
-		await _handler!.HandleSocketClosed(closeCode, "Closed by test", DateTimeOffset.Now);
+		await _handler!.HandleSocketClosed(_discordClientMock!, closeCode, "Closed by test", DateTimeOffset.Now);
 
 		// Assert.
 		_loggerMock!.Received(1).Log(
@@ -502,7 +502,7 @@ public class BotEventHandlerTests
 		_connectionStateMock!.TakeCloseRequest().Returns(new GatewayCloseRequest(4000, "OP7 acknowledged"));
 
 		// Act.
-		await _handler!.HandleSocketClosed(closeCode, string.Empty, DateTimeOffset.Now);
+		await _handler!.HandleSocketClosed(_discordClientMock!, closeCode, string.Empty, DateTimeOffset.Now);
 
 		// Assert.
 		AssertOnlyLogged(LogLevel.Information, $"Discord asked the bot to reconnect (OP7). Code: {closeCode}. DSharpPlus reconnects.");
@@ -514,7 +514,7 @@ public class BotEventHandlerTests
 	public async Task HandleSocketClosed_LogsWhatHappened_WhenTheBotDidNotCloseTheConnection(int closeCode, string expected)
 	{
 		// Act.
-		await _handler!.HandleSocketClosed(closeCode, string.Empty, DateTimeOffset.Now);
+		await _handler!.HandleSocketClosed(_discordClientMock!, closeCode, string.Empty, DateTimeOffset.Now);
 
 		// Assert.
 		AssertOnlyLogged(LogLevel.Warning, expected);
@@ -531,10 +531,26 @@ public class BotEventHandlerTests
 		_connectionStateMock!.TakeCloseRequest().Returns(new GatewayCloseRequest(4001, "Too many heartbeats missed"));
 
 		// Act.
-		await _handler!.HandleSocketClosed(closeCode, string.Empty, DateTimeOffset.Now);
+		await _handler!.HandleSocketClosed(_discordClientMock!, closeCode, string.Empty, DateTimeOffset.Now);
 
 		// Assert.
 		AssertOnlyLogged(LogLevel.Warning, "The bot closed the connection to Discord. Code: 4001. Reason: Too many heartbeats missed. DSharpPlus reconnects.");
+	}
+
+	[TestMethod]
+	[DataRow(4008, false)]
+	[DataRow(4009, true)]
+	public async Task HandleSocketClosed_LogsTheCodeOfDiscord_WhenDSharpPlusDidNotSeeIt(int closeCode, bool startsNewSession)
+	{
+		// Arrange.
+		_connectionStateMock!.TakeHiddenClose().Returns(new GatewayClose(closeCode, "Closed by test"));
+
+		// Act.
+		await _handler!.HandleSocketClosed(_discordClientMock!, 0, string.Empty, DateTimeOffset.Now);
+
+		// Assert.
+		AssertOnlyLogged(LogLevel.Warning, $"Discord closed the connection. Code: {closeCode}. Reason: Closed by test. DSharpPlus reconnects.");
+		await _discordClientMock!.Received(startsNewSession ? 1 : 0).ReconnectAsync(true);
 	}
 
 	[TestMethod]
@@ -544,7 +560,7 @@ public class BotEventHandlerTests
 		_connectionStateMock!.TakeCloseRequest().Returns(new GatewayCloseRequest(4000, "OP7 acknowledged"));
 
 		// Act.
-		await _handler!.HandleSocketClosed(4004, "Authentication failed", DateTimeOffset.Now);
+		await _handler!.HandleSocketClosed(_discordClientMock!, 4004, "Authentication failed", DateTimeOffset.Now);
 
 		// Assert.
 		AssertOnlyLogged(LogLevel.Error, "Socket closed unexpectedly. Code: 4004. Reason: Authentication failed. DSharpPlus does not reconnect for this code: check the token, the gateway intents and the bot's settings in the Discord Developer Portal.");
@@ -565,7 +581,7 @@ public class BotEventHandlerTests
 		DateTimeOffset now = new(2026, 12, 14, 7, 51, 20, TimeSpan.FromHours(1));
 
 		// Act.
-		await _handler!.HandleSocketClosed(4000, string.Empty, now);
+		await _handler!.HandleSocketClosed(_discordClientMock!, 4000, string.Empty, now);
 
 		// Assert.
 		_connectionStateMock!.Received(1).SetDisconnected(now);
@@ -588,7 +604,7 @@ public class BotEventHandlerTests
 	public async Task HandleSocketClosed_NormalClosure()
 	{
 		// Act.
-		await _handler!.HandleSocketClosed(1000, "Closed by test", DateTimeOffset.Now);
+		await _handler!.HandleSocketClosed(_discordClientMock!, 1000, "Closed by test", DateTimeOffset.Now);
 
 		// Assert.
 		_loggerMock!.Received(1).Log(
