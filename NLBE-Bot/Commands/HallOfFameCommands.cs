@@ -228,7 +228,7 @@ internal class HallOfFameCommands(ILogger<HallOfFameCommands> logger,
 	[Command("UpdateHOF")]
 	[RequireBotRoles(BotRole.Administrator, BotRole.DiscordAdmin)]
 	[Aliases("bijwerkenhof")]
-	[Description("Geeft tanks met een oude naam in de Hall Of Fame de naam uit het spel, zet de tier in de titels in Romeinse cijfers en verwijdert dubbele tanks. " +
+	[Description("Geeft tanks met een oude naam in de Hall Of Fame de naam uit het spel, verplaatst tanks naar de tier die ze nu hebben, zet de tier in de titels in Romeinse cijfers en verwijdert dubbele tanks. " +
 				 "Toont eerst een voorbeeld; pas na het antwoord 'ja' wordt er een back-up gemaakt en iets aangepast.")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task UpdateHof(CommandContext ctx)
@@ -262,7 +262,14 @@ internal class HallOfFameCommands(ILogger<HallOfFameCommands> logger,
 			return preview.Failed == 0;
 		}
 
-		if (!await AskHofConfirmation(ctx, caller, HofUpdateText.UpdatePreview(preview, HofConfirmationTimeoutInMinutes), "update"))
+		IReadOnlyList<string> texts = HofUpdateText.UpdatePreview(preview, HofConfirmationTimeoutInMinutes);
+
+		foreach (string text in texts.SkipLast(1))
+		{
+			await _messageService.SendMessage(ctx.Channel, caller, ctx.Guild.Name, text, MessageSeverity.Information);
+		}
+
+		if (!await AskHofConfirmation(ctx, caller, texts[^1], "update"))
 		{
 			return true;
 		}

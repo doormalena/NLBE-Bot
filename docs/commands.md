@@ -68,7 +68,7 @@ flowchart TD
 | [`nlbe renameplayerhof`](#nlbe-renameplayerhof) | | `DiscordAdmin`, `Deputy` | Renames a player in the Hall of Fame. |
 | [`nlbe resethof`](#nlbe-resethof) | | `Administrator`, `DiscordAdmin` | Empties the Hall of Fame. |
 | [`nlbe migratehof`](#nlbe-migratehof) | | `Administrator`, `DiscordAdmin` | Moves the Hall of Fame messages to this bot and restores missing entries. |
-| [`nlbe updatehof`](#nlbe-updatehof) | | `Administrator`, `DiscordAdmin` | Replaces old tank names and tier titles in the Hall of Fame and removes double tanks, after a backup. |
+| [`nlbe updatehof`](#nlbe-updatehof) | | `Administrator`, `DiscordAdmin` | Replaces old tank names and tier titles in the Hall of Fame, moves tanks to their current tier and removes double tanks, after a backup. |
 | [`nlbe restorehof`](#nlbe-restorehof) | | `Administrator`, `DiscordAdmin` | Puts back a backup of the Hall of Fame. |
 | [`nlbe weekly`](#nlbe-weekly) | `WeeklyEvent` | `Administrator`, `DiscordAdmin` | Sets the tank of the next weekly event. |
 | [`nlbe tournament`](#nlbe-tournament) | `Tournaments` | `TournamentDirectors` | Posts a tournament sign-up. |
@@ -239,7 +239,7 @@ The bot first shows a preview of what it would change, and changes nothing until
 
 ### `nlbe updatehof`
 
-Gives tanks that are listed under an older name (`Object 140`) the name in the game (`Obj. 140`), writes the tier in the titles as a Roman numeral (`Tier X`), and removes a tank from a message when another message of the tier has it too. The bot first shows a preview, and changes nothing until you reply `ja` within 5 minutes. It then saves a backup of the Hall of Fame on disk before it edits anything; without a backup it changes nothing. See [Replays and Hall of Fame](replays-and-hall-of-fame.md#updatehof-and-restorehof).
+Gives tanks that are listed under an older name (`Object 140`) the name in the game (`Obj. 140`), moves tanks that the game gave another tier to that tier, writes the tier in the titles as a Roman numeral (`Tier X`), and removes a tank from a message when another message of the tier has it too. The bot first shows a preview, with every tank that moves and every score that drops out of the best 3, and changes nothing until you reply `ja` within 5 minutes. It then saves a backup of the Hall of Fame on disk before it edits anything; without a backup it changes nothing. See [Replays and Hall of Fame](replays-and-hall-of-fame.md#updatehof-and-restorehof).
 
 - **Aliases:** `bijwerkenhof`
 - **Arguments:** none

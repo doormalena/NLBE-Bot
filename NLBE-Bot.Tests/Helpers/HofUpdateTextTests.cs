@@ -3,6 +3,7 @@ namespace NLBE_Bot.Tests.Helpers;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Models;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 [TestClass]
@@ -23,11 +24,13 @@ public class HofUpdateTextTests
 		update.Renames.Add(new HofTankRename(10, "Object 140", "Obj. 140", IsMerged: true));
 		update.Renames.Add(new HofTankRename(8, "M26 Pershing", "Pershing", IsMerged: false));
 		update.NotRenamed.Add(new HofTankRename(9, "Object 430", "Obj. 430", IsMerged: false));
+		update.Moves.Add(new HofTankMove(8, 9, "T-34-3", IsMerged: true));
+		update.Moves.Add(new HofTankMove(9, 10, "Kpz 70", IsMerged: false));
 		update.DoubleTanks.Add(new HofDoubleTank(6, "Jackson"));
 		update.DroppedEntries.Add(Entry);
 
 		// Act.
-		string result = HofUpdateText.UpdatePreview(update, 5);
+		string result = HofUpdateText.UpdatePreview(update, 5).Single();
 
 		// Assert.
 		Assert.StartsWith("**Voorbeeld van `nlbe updatehof`: er is nog niets aangepast.**", result);
@@ -35,6 +38,9 @@ public class HofUpdateTextTests
 		Assert.Contains("**2 hernoemen**", result);
 		Assert.Contains("- Tier X: Object 140 → Obj. 140 (samengevoegd)", result);
 		Assert.Contains("- Tier VIII: M26 Pershing → Pershing", result);
+		Assert.Contains("**2 verplaatsen**", result);
+		Assert.Contains("- T-34-3: Tier VIII → Tier IX (samengevoegd)", result);
+		Assert.Contains("- Kpz 70: Tier IX → Tier X", result);
 		Assert.Contains("**1 dubbele verwijderen**", result);
 		Assert.Contains("- Tier VI: Jackson", result);
 		Assert.Contains("vervallen", result);
@@ -59,7 +65,7 @@ public class HofUpdateTextTests
 	}
 
 	[TestMethod]
-	public void UpdatePreview_FitsInADiscordMessage_WithManyChanges()
+	public void UpdatePreview_NamesEveryMoveAndDroppedScore_InMessagesThatDiscordAccepts()
 	{
 		// Arrange.
 		HofUpdateResult update = new()
@@ -68,12 +74,20 @@ public class HofUpdateTextTests
 		};
 		update.Renames.AddRange(Enumerable.Range(1, 200).Select(i => new HofTankRename(10, new string('a', 90) + i, new string('b', 90), IsMerged: false)));
 
+		update.Moves.AddRange(Enumerable.Range(1, 40).Select(i => new HofTankMove(8, 9, $"Moved {i}!", IsMerged: true)));
+		update.DroppedEntries.AddRange(Enumerable.Range(1, 80).Select(i => new TankHof("https://example.com/a", $"Player{i}!", "Obj. 140", 2000, 10)));
+
 		// Act.
-		string result = HofUpdateText.UpdatePreview(update, 5);
+		IReadOnlyList<string> result = HofUpdateText.UpdatePreview(update, 5);
 
 		// Assert.
-		Assert.IsLessThanOrEqualTo(HofMigrationText.MaxMessageLength, result.Length);
-		Assert.EndsWith("Typ **ja** binnen 5 minuten om dit uit te voeren.", result);
+		string all = string.Concat(result);
+		Assert.IsGreaterThan(1, result.Count);
+		Assert.IsTrue(result.All(message => message.Length is > 0 and <= HofMigrationText.MaxMessageLength), "A message is empty or too long.");
+		Assert.IsTrue(Enumerable.Range(1, 40).All(i => all.Contains($"Moved {i}!")), "A tank that moves is not named.");
+		Assert.IsTrue(Enumerable.Range(1, 80).All(i => all.Contains($"Player{i}!")), "A dropped score is not named.");
+		Assert.EndsWith("Typ **ja** binnen 5 minuten om dit uit te voeren.", result[^1]);
+		Assert.HasCount(1, result.Where(message => message.Contains("Typ **ja**")));
 	}
 
 	[TestMethod]
