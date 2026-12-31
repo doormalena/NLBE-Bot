@@ -7,7 +7,7 @@ This document describes what the bot does with replays that members post (a file
 | [Posting a replay](#posting-a-replay) | `MessageEventHandler.HandleMessageCreated` |
 | [Why a replay is refused](#why-a-replay-is-refused) | `AttachmentService.ReadReplayAsync` |
 | [The Hall of Fame](#the-hall-of-fame) | `HallOfFameService` |
-| [Hall of Fame commands](#hall-of-fame-commands) | `BotCommands` |
+| [Hall of Fame commands](#hall-of-fame-commands) | `HallOfFameCommands` |
 | [Catching up on missed uploads](#catching-up-on-missed-uploads) | `MessageEventHandler.CatchUpUploads`, `HallOfFameService.ProcessMissedUploads` |
 | [Catching up on missed replay results](#catching-up-on-missed-replay-results) | `MessageEventHandler.CatchUpReplayResults` |
 | [Replacing the bot application](#replacing-the-bot-application) | `nlbe migratehof` |

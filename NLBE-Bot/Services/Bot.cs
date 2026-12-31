@@ -119,7 +119,7 @@ internal class Bot(IDiscordClient discordClient,
 	{
 		FeaturesOptions features = _options.Features;
 		commands.RegisterCommands<GeneralCommands>();
-		commands.RegisterCommands<BotCommands>();
+		commands.RegisterCommands<HallOfFameCommands>();
 		commands.RegisterCommands<UserCommands>();
 		commands.RegisterCommands<ClanCommands>();
 		string[] disabledCommands =

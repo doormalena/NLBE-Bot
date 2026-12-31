@@ -125,7 +125,7 @@ flowchart TB
 |---|---|---|
 | Host | Configuration, dependency injection, logging and the Windows Service lifetime | `Program.cs`, `Services/Bot.cs` |
 | Event handlers | Turn DSharpPlus events into calls with interfaces, then apply the guild and ignore checks | `EventHandlers/` |
-| Commands | The `nlbe …` commands and their permission checks | `Commands/`, `Services/BotCommands.cs` |
+| Commands | The `nlbe …` commands and their permission checks | `Commands/` |
 | Jobs | Periodic work started from Discord heartbeats | `Jobs/` |
 | Services | Domain logic behind interfaces | `Services/`, `Interfaces/` |
 | Discord abstraction | Interfaces and thin wrappers over DSharpPlus types that can be mocked in tests | `Interfaces/DiscordInterfaces.cs`, `Models/DiscordWrappers.cs` |
