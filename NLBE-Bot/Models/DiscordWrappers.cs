@@ -38,6 +38,11 @@ internal class DiscordClientWrapper(DiscordClient discordClient) : IDiscordClien
 		return _discordClient.DisconnectAsync();
 	}
 
+	public Task ReconnectAsync(bool startNewSession)
+	{
+		return _discordClient.ReconnectAsync(startNewSession);
+	}
+
 	public ICommandsNextExtension UseCommandsNext(CommandsNextConfiguration config)
 	{
 		return new CommandsNextExtensionWrapper(_discordClient.UseCommandsNext(config));

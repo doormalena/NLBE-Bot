@@ -16,6 +16,7 @@ internal sealed class DiscordConnectionState : IDiscordConnectionState
 	private DateTimeOffset? _disconnectedSince;
 	private ConnectionOutage? _outage;
 	private GatewayCloseRequest? _closeRequest;
+	private GatewayClose? _hiddenClose;
 
 	public bool IsConnected
 	{
@@ -91,6 +92,24 @@ internal sealed class DiscordConnectionState : IDiscordConnectionState
 			GatewayCloseRequest? request = _closeRequest;
 			_closeRequest = null;
 			return request;
+		}
+	}
+
+	public void SetHiddenClose(GatewayClose close)
+	{
+		lock (_lock)
+		{
+			_hiddenClose = close;
+		}
+	}
+
+	public GatewayClose? TakeHiddenClose()
+	{
+		lock (_lock)
+		{
+			GatewayClose? close = _hiddenClose;
+			_hiddenClose = null;
+			return close;
 		}
 	}
 }
