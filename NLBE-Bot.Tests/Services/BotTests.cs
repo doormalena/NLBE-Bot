@@ -184,6 +184,7 @@ public class BotTests
 		await StartAndStopBotAsync();
 
 		// Assert.
+		_commandsNextMock!.Received(1).RegisterCommands<GeneralCommands>();
 		_commandsNextMock!.Received(1).RegisterCommands<BotCommands>();
 		_commandsNextMock!.Received(1).RegisterCommands<UserCommands>();
 		_commandsNextMock!.Received(1).RegisterCommands<ClanCommands>();
