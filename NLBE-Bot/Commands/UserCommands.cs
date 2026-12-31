@@ -40,7 +40,7 @@ internal class UserCommands(IDiscordClient discordClient,
 	[Command("User")]
 	[AllowEveryone]
 	[Aliases("gebruiker", "speler")]
-	[Description("Geeft info over een speler.\n-i --> op ID zoeken (zoekt ook buiten de discord server)\nAnders zoekt de bot op basis van de originele gebruikersnamen van de personen in deze server." +
+	[Description("Geeft info over een speler.\n-i --> op ID zoeken (zoekt ook buiten de discord server)\nAnders zoekt de bot op een deel van de bijnaam in deze server, ook op de clantag. Past geen bijnaam, dan zoekt de bot op de Discord-gebruikersnaam." +
 		"\nBijvoorbeeld:`" + Constants.Prefix + "gebruiker naam` --> zoekt op naam, ook als de naam een getal is\n`" + Constants.Prefix + "gebruiker -i 123456789012345678` --> zoekt op Discord ID")]
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	public Task Player(CommandContext ctx, params string[] optioneel_zoeken_op_id__zoekterm)
@@ -107,10 +107,18 @@ internal class UserCommands(IDiscordClient discordClient,
 		return found;
 	}
 
+	/// <summary>
+	/// Searches the nicknames on the server, which members know each other by, and only when none matches <c>username#discriminator</c>.
+	/// </summary>
 	private async Task<bool> ShowMemberByName(IDiscordCommandContext ctx, IDiscordMember caller, string conditie)
 	{
 		IReadOnlyCollection<IDiscordMember> members = await ctx.Guild.GetAllMembersAsync();
-		List<IDiscordMember> foundMemberList = [.. members.Where(member => (member.Username.ToLower() + "#" + member.Discriminator).Contains(conditie, StringComparison.OrdinalIgnoreCase))];
+		List<IDiscordMember> foundMemberList = [.. members.Where(member => member.DisplayName.Contains(conditie, StringComparison.OrdinalIgnoreCase))];
+
+		if (foundMemberList.Count == 0)
+		{
+			foundMemberList = [.. members.Where(member => (member.Username + "#" + member.Discriminator).Contains(conditie, StringComparison.OrdinalIgnoreCase))];
+		}
 
 		if (foundMemberList.Count > 1)
 		{
@@ -138,7 +146,9 @@ internal class UserCommands(IDiscordClient discordClient,
 
 		for (int i = 0; i < foundMemberList.Count; i++)
 		{
-			sbFound.AppendLine(i + 1 + ". `" + foundMemberList[i].Username + "#" + foundMemberList[i].Discriminator.ToString() + "`");
+			IDiscordMember member = foundMemberList[i];
+			// The whole nickname, not only the player name in it, because the search term can be in any part of it.
+			sbFound.AppendLine($"{i + 1}. {InGameName.Format(member.DisplayName)} ({InGameName.Format(member.Username)}#{member.Discriminator})");
 		}
 
 		if (sbFound.Length >= 1024)

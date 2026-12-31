@@ -157,7 +157,7 @@ user
   aliases: gebruiker, speler
   arguments: String... optioneel_zoeken_op_id__zoekterm
   checks: RequireCommandsEnabled, RequireConfiguredServer
-  description: Geeft info over een speler.\n-i --> op ID zoeken (zoekt ook buiten de discord server)\nAnders zoekt de bot op basis van de originele gebruikersnamen van de personen in deze server.\nBijvoorbeeld:`nlbe gebruiker naam` --> zoekt op naam, ook als de naam een getal is\n`nlbe gebruiker -i 123456789012345678` --> zoekt op Discord ID
+  description: Geeft info over een speler.\n-i --> op ID zoeken (zoekt ook buiten de discord server)\nAnders zoekt de bot op een deel van de bijnaam in deze server, ook op de clantag. Past geen bijnaam, dan zoekt de bot op de Discord-gebruikersnaam.\nBijvoorbeeld:`nlbe gebruiker naam` --> zoekt op naam, ook als de naam een getal is\n`nlbe gebruiker -i 123456789012345678` --> zoekt op Discord ID
 
 userlist
   registered as: gebruikerslijst, gl, userlist
