@@ -68,6 +68,7 @@ public class ReplayServiceTests
 				new WotInspectorPlayerData
 				{
 					DbId = 12345,
+					Achievements = [],
 					Team = 1,
 					ClanTag = "CLAN",
 					VehicleDescr = vehicleId,
@@ -316,7 +317,7 @@ public class ReplayServiceTests
 	public async Task GetReplayCard_LoadsTheAchievementsOnce_WhenTheyWereLoaded()
 	{
 		// Arrange.
-		_battle!.PlayersData[0].Achievements.Add("403", 1);
+		_battle!.PlayersData[0].Achievements!.Add("403", 1);
 		_achievementsRepositoryMock!.GetAllAsync().Returns(Task.FromResult<Dictionary<string, WotbAchievement>?>(new()
 		{
 			["sniperSeries"] = new WotbAchievement { AchievementId = "sniperSeries", Name = "Sniper", WotInspectorId = 403 }
@@ -334,7 +335,7 @@ public class ReplayServiceTests
 	public async Task GetReplayCard_LoadsTheAchievementsAgain_WhenLoadingFailed()
 	{
 		// Arrange.
-		_battle!.PlayersData[0].Achievements.Add("403", 1);
+		_battle!.PlayersData[0].Achievements!.Add("403", 1);
 		_achievementsRepositoryMock!.GetAllAsync().Returns(Task.FromResult<Dictionary<string, WotbAchievement>?>(null));
 
 		// Act.
@@ -362,7 +363,7 @@ public class ReplayServiceTests
 		for (int i = 1; i <= count; i++)
 		{
 			achievements["a" + i] = new WotbAchievement { AchievementId = "a" + i, Name = "Achievement with a long name " + i, WotInspectorId = i, Order = i };
-			_battle!.PlayersData[0].Achievements.Add(i.ToString(), 1);
+			_battle!.PlayersData[0].Achievements!.Add(i.ToString(), 1);
 		}
 
 		_achievementsRepositoryMock!.GetAllAsync().Returns(achievements);
