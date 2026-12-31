@@ -41,8 +41,11 @@ public class WotInspectorBattle
 		get; internal set;
 	}
 
+	/// <summary>
+	/// The mastery badge the player earned in this battle; <c>null</c> when WotInspector does not say.
+	/// </summary>
 	[JsonInclude, JsonPropertyName("mastery_badge")]
-	public int MasteryBadge
+	public MasteryBadge? MasteryBadge
 	{
 		get; internal set;
 	}

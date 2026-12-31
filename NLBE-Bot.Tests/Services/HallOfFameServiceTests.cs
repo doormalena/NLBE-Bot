@@ -316,6 +316,71 @@ public class HallOfFameServiceTests
 		await tierMessage.Received(1).ModifyAsync(Arg.Any<IDiscordEmbed>());
 	}
 
+	[TestMethod]
+	public async Task Handle_RejectsReplay_AndStillShowsTheCard_WhenThePlayerEarnedNoMasteryBadge()
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		battle.MasteryBadge = MasteryBadge.None;
+		ArrangeReplay(battle);
+		ArrangeHallOfFame(CreateTierMessage(8, 1));
+
+		// Act.
+		Tuple<string, IDiscordMessage?> result = await HandleAsync();
+
+		// Assert.
+		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
+			"**Voor de Hall Of Fame heb je minstens een mastery badge van de 3e klasse nodig in deze battle. Plaats een replay waarin je die badge hebt gehaald.**", MessageSeverity.Warning);
+		await _replayServiceMock.Received(1).GetReplayCard(_guildMock, battle); // Also registers the score for the weekly event.
+		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description.Length == 0));
+		Assert.AreEqual(HallOfFameService.RejectedResult, result.Item1);
+		Assert.AreSame(_replyMessageMock, result.Item2);
+		AssertHallOfFameUnchanged();
+		AssertLogged(LogLevel.Information, "no mastery badge");
+	}
+
+	[TestMethod]
+	[DataRow(MasteryBadge.ThirdClass, 1)]
+	[DataRow(MasteryBadge.SecondClass, 1)]
+	[DataRow(MasteryBadge.FirstClass, 1)]
+	[DataRow(MasteryBadge.AceTanker, 1)]
+	[DataRow(MasteryBadge.ThirdClass, 2)]
+	public async Task Handle_AcceptsReplay_WithAnyMasteryBadge_AfterAWinOrALoss(MasteryBadge badge, int battleResult)
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		battle.MasteryBadge = badge;
+		battle.BattleResult = battleResult;
+		ArrangeReplay(battle);
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1);
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await tierMessage.Received(1).ModifyAsync(Arg.Any<IDiscordEmbed>());
+		_loggerMock.DidNotReceive().Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
+	}
+
+	[TestMethod]
+	public async Task Handle_AcceptsReplayAndLogsWarning_WhenWotInspectorDoesNotSayWhichBadgeWasEarned()
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		battle.MasteryBadge = null;
+		ArrangeReplay(battle);
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1);
+		ArrangeHallOfFame(tierMessage);
+
+		// Act.
+		await HandleAsync();
+
+		// Assert.
+		await tierMessage.Received(1).ModifyAsync(Arg.Any<IDiscordEmbed>());
+		AssertLogged(LogLevel.Warning, "mastery badge");
+	}
+
 	#endregion
 
 	#region Handle: adding replays
@@ -1773,6 +1838,9 @@ public class HallOfFameServiceTests
 		CollectionAssert.AreEqual(CarolAlice, entries.Select(entry => entry.Speler).ToArray());
 		Assert.AreEqual(ReplayBaseUrl + "r1", entries[0].Link);
 		Assert.AreEqual(5000, entries[0].Damage);
+
+		// An earlier result keeps its place without looking at the battle again, so also without a mastery badge.
+		await _replayServiceMock.DidNotReceiveWithAnyArgs().GetReplayInfo(default!, default!, default!);
 	}
 
 	[TestMethod]
@@ -2385,6 +2453,7 @@ public class HallOfFameServiceTests
 			VehicleDescr = VehicleId,
 			BattleType = 0,
 			RoomType = 1,
+			MasteryBadge = MasteryBadge.AceTanker,
 			Protagonist = ProtagonistAccountId
 		};
 		SetClan(battle, NlbeClanId);
@@ -2411,6 +2480,11 @@ public class HallOfFameServiceTests
 	private void ArrangeHallOfFame(params IDiscordMessage[] messagesNewestFirst)
 	{
 		_hallOfFameChannelMock.GetMessagesAsync(100).Returns(messagesNewestFirst);
+	}
+
+	private void AssertLogged(LogLevel level, string text)
+	{
+		_loggerMock.Received(1).Log(level, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains(text)), null, Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	private void AssertHallOfFameUnchanged()

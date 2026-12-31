@@ -34,6 +34,23 @@ public class WotInspectorBattleTests
 	}
 
 	[TestMethod]
+	[DataRow("""{"mastery_badge":0}""", MasteryBadge.None)]
+	[DataRow("""{"mastery_badge":1}""", MasteryBadge.ThirdClass)]
+	[DataRow("""{"mastery_badge":2}""", MasteryBadge.SecondClass)]
+	[DataRow("""{"mastery_badge":3}""", MasteryBadge.FirstClass)]
+	[DataRow("""{"mastery_badge":4}""", MasteryBadge.AceTanker)]
+	[DataRow("""{"mastery_badge":null}""", null)]
+	[DataRow("{}", null)]
+	public void MasteryBadge_IsRead_AndIsNullWhenWotInspectorDoesNotSay(string json, MasteryBadge? expected)
+	{
+		// Act.
+		WotInspectorBattle battle = JsonSerializer.Deserialize<WotInspectorBattle>(json)!;
+
+		// Assert.
+		Assert.AreEqual(expected, battle.MasteryBadge);
+	}
+
+	[TestMethod]
 	[DataRow(0, "Encounter")]
 	[DataRow(1, "Supremacy")]
 	[DataRow(-1, "")]

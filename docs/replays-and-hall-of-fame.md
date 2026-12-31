@@ -152,7 +152,9 @@ flowchart TD
     room -->|no| rej2["'De battle mag niet in een ... room gespeeld zijn!'<br/>Result without position, reaction X"]
     room -->|yes| clan{"Clan of the player in the replay<br/>in NLBEBot:ClanIds?"}
     clan -->|no| rej3["'Enkel replays van NLBE-clanleden mogen gebruikt worden!'<br/>Reaction X"]
-    clan -->|yes| tank{"Tank found?"}
+    clan -->|yes| badge{"Mastery badge earned<br/>in this battle?"}
+    badge -->|no| rej5["'Voor de Hall Of Fame heb je minstens een mastery badge van de 3e klasse nodig'<br/>Result without position, reaction X"]
+    badge -->|"yes, or not known"| tank{"Tank found?"}
     tank -->|no| rej4["'De tank van de replay kon niet gevonden worden!'<br/>Reaction X"]
     tank -->|yes| present{"Replay already<br/>in the Hall of Fame?"}
     present -->|yes| already["'Helaas... Deze replay staat al in de Hall Of Fame.'<br/>Reaction thumbs down"]
@@ -171,7 +173,7 @@ The rules in short:
 
 - **Who:** the player in the replay must be in one of the NLBE clans (`NLBEBot:ClanIds`, by default 865 and 48814). This is the clan the replay says the player is in at the time of the battle, not the Discord role of the poster: a clan member posting a replay of someone outside the clan is refused.
 - **Which battles:** standard battles only (encounter and supremacy), in a normal, tournament or rating room. Special game modes and training rooms are refused with the answers above. For these rejections, the bot still posts the replay card (without a Hall of Fame line) after its answer.
-- **No mastery badge needed:** despite the name of the `MasteryReplays` channel, the bot does not check which mastery badge the player earned. A replay without a badge can get a position, and an Ace Tanker badge gives no advantage: only the damage counts.
+- **Mastery badge:** the player must have earned at least a 3rd class mastery badge in that battle. 3rd, 2nd and 1st class and Ace Tanker all count, after a win or a loss, also when the player already had the badge for that tank. A better badge gives no advantage: only the damage decides the place. Without a badge, the bot refuses the replay and still posts the replay card (without a Hall of Fame line), so the score counts for the weekly event. When WotInspector does not say which badge was earned, the replay is not refused and the bot logs a warning. Scores from before this rule stay in the Hall of Fame, also with `nlbe migratehof`, `nlbe updatehof` and `nlbe restorehof`.
 - **Per tier and tank:** the entries are kept per tank, under the tier of the tank. A tank has at most 3 positions.
 - **Order:** by damage, highest first. With equal damage, the entry that was added last comes first. A player can hold more than one position in the same tank.
 - **Tank names:** as in the game (see [Weekly event](weekly-event.md#tank-names)). When a tank is still listed under its older name, such as `Object 140`, a new replay of it is added there, so the tank is not listed twice. [`nlbe updatehof`](#updatehof-and-restorehof) gives those tanks their current name (`Obj. 140`).
@@ -185,6 +187,7 @@ Other answers the bot can give while checking a replay:
 
 | Answer | When |
 |---|---|
+| `**Voor de Hall Of Fame heb je minstens een mastery badge van de 3e klasse nodig in deze battle. Plaats een replay waarin je die badge hebt gehaald.**` | The player earned no mastery badge in that battle. The replay card follows. |
 | `**Er ging iets mis bij het controleren van de HOF!**` followed by `**Dit is een speciale replay waardoor de gegevens niet fatsoenlijk ingelezen konden worden!**` | An unexpected error while checking the replay (logged at `Error`). |
 | `**De Hall Of Fame kon niet aangepast worden! De bot probeert het later nog een keer.**` (first failure) or `**De Hall Of Fame kon niet aangepast worden! Vraag een moderator om hulp of plaats de replay later opnieuw.**` (the upload already has 🔁) | The tier message could not be edited. The upload gets 🔁 and is checked once more by the next catch-up or `nlbe migratehof`. The message gets the tool reaction as a maintenance mark. See [Replacing the bot application](#replacing-the-bot-application). |
 | `**Het bericht van de tier van de replay kon niet gevonden worden! De bot probeert het later nog een keer.**` (or, when the upload already has 🔁, `... Vraag een moderator om hulp of plaats de replay later opnieuw.**`) | The upload gets 🔁, like above. No tier message was found or created, for example when the `HallOfFame` channel is missing, or when the channel holds tier messages of another bot (see below). |
