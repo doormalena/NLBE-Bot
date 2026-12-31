@@ -110,7 +110,7 @@ Shows information about a Discord member of this server, or about any Discord us
 
 - **Aliases:** `gebruiker`, `speler`
 - **Arguments:**
-  - `<search term>`: a part of the nickname on the server, which includes the clan tag, case insensitive. Only when no nickname matches, the bot searches `username#discriminator`. One match is shown at once. With several matches the bot lists their nicknames, each with the username; reply with the number (or click the number emoji) to choose. More matches than fit in one list asks you to be more specific.
+  - `<search term>`: a part of the nickname on the server, which includes the clan tag, or of `username#discriminator`, case insensitive. One match is shown at once. With several matches the bot lists their nicknames, each with the username, and those whose nickname matches first; reply with the number (or click the number emoji) to choose. More matches than fit in one list asks you to be more specific.
   - `-i <id>`: look the Discord user up by ID, also when they are not in this server.
 - **Who:** everyone
 - **Example:** `nlbe user sjt`, `nlbe user -i 123456789012345678`

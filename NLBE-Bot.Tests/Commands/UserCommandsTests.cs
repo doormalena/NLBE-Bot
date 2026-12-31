@@ -222,19 +222,21 @@ public class UserCommandsTests : CommandTestsBase
 	}
 
 	[TestMethod]
-	public async Task HandlePlayer_ShowsMemberWithTheNickname_WhenTheUsernameOfAnotherMemberMatchesToo()
+	public async Task HandlePlayer_ListsNicknameMatchesFirst_WhenTheUsernameOfAnotherMemberMatchesToo()
 	{
 		// Arrange.
 		SetCommand("user");
-		IDiscordMember player = CreateServerMember("someone_123", "0", "[NLBE] Player");
-		SetServerMembers(CreateServerMember("player_one", "0", "Alice"), player);
+		IDiscordMember usernameMatch = CreateServerMember("player_one", "0", "Alice");
+		SetServerMembers(usernameMatch, CreateServerMember("someone_123", "0", "[NLBE] Player"));
+		SetupReply("2");
+		string expected = @"1. \[NLBE\] Player (someone\_123#0)" + Environment.NewLine + @"2. Alice (player\_one#0)" + Environment.NewLine;
 
 		// Act.
 		await _commands!.HandlePlayer(_ctxMock!, "player");
 
 		// Assert.
-		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, player);
-		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayMultipleResults(default!, default!);
+		await _messageServiceMock!.Received(1).SayMultipleResults(_channelMock!, expected);
+		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, usernameMatch);
 	}
 
 	[TestMethod]
