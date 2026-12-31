@@ -1,26 +1,25 @@
-namespace NLBE_Bot.Tests.Services;
+namespace NLBE_Bot.Tests.Commands;
 
 using DSharpPlus;
 using Microsoft.Extensions.Logging;
+using NLBE_Bot.Commands;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
-using NLBE_Bot.Services;
-using NLBE_Bot.Tests.Commands;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 
 [TestClass]
-public class BotCommandsTests : CommandTestsBase
+public class HallOfFameCommandsTests : CommandTestsBase
 {
-	private BotCommands? _commands;
+	private HallOfFameCommands? _commands;
 
 	[TestInitialize]
 	public void Setup()
 	{
-		ILogger<BotCommands> logger = Substitute.For<ILogger<BotCommands>>();
+		ILogger<HallOfFameCommands> logger = Substitute.For<ILogger<HallOfFameCommands>>();
 		_loggerMock = logger;
-		_commands = new BotCommands(logger, _options!, CreateServices());
+		_commands = new HallOfFameCommands(logger, _options!, CreateServices());
 	}
 
 	[TestMethod]
@@ -810,4 +809,16 @@ public class BotCommandsTests : CommandTestsBase
 	}
 
 	#endregion
+
+	[TestMethod]
+	public void Constructor_ThrowsArgumentNullException_WhenAnyDependencyIsNull()
+	{
+		// Arrange.
+		ILogger<HallOfFameCommands> logger = Substitute.For<ILogger<HallOfFameCommands>>();
+
+		// Act & Assert.
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameCommands(null!, _options!, CreateServices()));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameCommands(logger, null!, CreateServices()));
+		Assert.ThrowsExactly<ArgumentNullException>(() => new HallOfFameCommands(logger, _options!, null!));
+	}
 }

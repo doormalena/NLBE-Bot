@@ -162,7 +162,7 @@ internal class CommandEventHandler(ILogger<CommandEventHandler> logger,
 
 	internal Task HandleCommandExecuted(IDiscordCommand? command)
 	{
-		// Also raised for commands that were ignored or denied; BotCommands logs the actual outcome.
+		// Also raised for commands that were ignored or denied; the command logs the actual outcome.
 		_logger.LogDebug("Command executed: {CommandName}", command?.Name);
 		return Task.CompletedTask;
 	}

@@ -1,15 +1,15 @@
-namespace NLBE_Bot.Services;
+namespace NLBE_Bot.Commands;
 
 using DSharpPlus.CommandsNext;
 using DSharpPlus.CommandsNext.Attributes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NLBE_Bot;
-using NLBE_Bot.Commands;
 using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
+using NLBE_Bot.Services;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -17,11 +17,14 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
+/// <summary>
+/// The commands that show and change the Hall of Fame.
+/// </summary>
 [RequireConfiguredServer]
 [RequireCommandsEnabled]
-internal class BotCommands(ILogger<BotCommands> logger,
-						   IOptions<BotOptions> options,
-						   BotServices services) : BotCommandModule(logger, services.Messages)
+internal class HallOfFameCommands(ILogger<HallOfFameCommands> logger,
+								  IOptions<BotOptions> options,
+								  BotServices services) : BotCommandModule(logger, services.Messages)
 {
 	private const string HofChannelNotFound = "**Hall Of Fame kanaal kon niet gevonden worden!**";
 	private const string HofRestoreNotPossible = "**De Hall Of Fame kon niet hersteld worden: het mastery-replays kanaal of de bot zelf is niet gevonden.**";
@@ -29,7 +32,7 @@ internal class BotCommands(ILogger<BotCommands> logger,
 	private const int MAX_NAME_LENGTH_IN_WOTB = 25;
 	private const int MAX_TANK_NAME_LENGTH_IN_WOTB = 14;
 
-	private readonly ILogger<BotCommands> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+	private readonly ILogger<HallOfFameCommands> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 	private readonly BotOptions _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
 	private readonly IMessageService _messageService = services?.Messages ?? throw new ArgumentNullException(nameof(services));
 	private readonly IHallOfFameService _hallOfFameService = services.HallOfFame;
