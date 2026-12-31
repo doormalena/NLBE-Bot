@@ -3,6 +3,7 @@ namespace NLBE_Bot;
 using DSharpPlus;
 using DSharpPlus.Interactivity;
 using DSharpPlus.Interactivity.Extensions;
+using DSharpPlus.Net.WebSocket;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -273,7 +274,7 @@ public static class Program
 		IOptions<BotOptions>? optionsWrapper = provider.GetService<IOptions<BotOptions>>() ?? throw new InvalidOperationException("IOptions<BotOptions> is not registered in the service provider.");
 		BotOptions options = optionsWrapper.Value;
 
-		DiscordClient client = new(CreateDiscordConfiguration(options, provider.GetRequiredService<ILoggerFactory>()));
+		DiscordClient client = new(CreateDiscordConfiguration(options, provider.GetRequiredService<ILoggerFactory>(), provider.GetRequiredService<IDiscordConnectionState>()));
 		client.UseInteractivity(new InteractivityConfiguration
 		{
 			Timeout = TimeSpan.FromSeconds(options.DiscordTimeOutInSeconds)
@@ -282,7 +283,7 @@ public static class Program
 		return new DiscordClientWrapper(client);
 	}
 
-	internal static DiscordConfiguration CreateDiscordConfiguration(BotOptions options, ILoggerFactory loggerFactory)
+	internal static DiscordConfiguration CreateDiscordConfiguration(BotOptions options, ILoggerFactory loggerFactory, IDiscordConnectionState connectionState)
 	{
 		return new DiscordConfiguration
 		{
@@ -293,6 +294,7 @@ public static class Program
 			ReconnectIndefinitely = true,
 			Intents = DiscordIntents.AllUnprivileged | DiscordIntents.MessageContents | DiscordIntents.GuildMembers | DiscordIntents.GuildPresences,
 			LoggerFactory = loggerFactory,
+			WebSocketClientFactory = proxy => new CloseRecordingWebSocketClient(WebSocketClient.CreateNew(proxy), connectionState),
 		};
 	}
 }
