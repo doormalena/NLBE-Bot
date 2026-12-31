@@ -92,9 +92,9 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	{
 		await SendMessage(channel, member, guildName, "**Geen documenten in de bijlage gevonden!**", MessageSeverity.Warning);
 	}
-	public async Task SayNoResponse(IDiscordChannel channel)
+	public async Task SayNoResponse(IDiscordChannel channel, IDiscordUser? mentionedUser = null)
 	{
-		await channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Warning, "`Time-out: Geen antwoord.`"));
+		await SendToUserAsync(channel, mentionedUser, MessageStyle.CreateEmbed(MessageSeverity.Warning, "`Time-out: Geen antwoord.`"));
 	}
 	public async Task SayNoResponse(IDiscordChannel channel, IDiscordMember member, string guildName)
 	{
@@ -106,14 +106,14 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		await channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Je moest een cijfer geven!**"));
 	}
 
-	public async Task SayNumberTooSmall(IDiscordChannel channel)
+	public async Task SayNumberTooSmall(IDiscordChannel channel, IDiscordUser? mentionedUser = null)
 	{
-		await channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Dat cijfer was te klein!**"));
+		await SendToUserAsync(channel, mentionedUser, MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Dat cijfer was te klein!**"));
 	}
 
-	public async Task SayNumberTooBig(IDiscordChannel channel)
+	public async Task SayNumberTooBig(IDiscordChannel channel, IDiscordUser? mentionedUser = null)
 	{
-		await channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Dat cijfer was te groot!**"));
+		await SendToUserAsync(channel, mentionedUser, MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Dat cijfer was te groot!**"));
 	}
 
 	public async Task SayBeMoreSpecific(IDiscordChannel channel)
@@ -127,9 +127,9 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		await CreateEmbed(channel, embedOptions);
 	}
 
-	public Task<IDiscordMessage?> SayMultipleResults(IDiscordChannel channel, string description)
+	public Task<IDiscordMessage?> SayMultipleResults(IDiscordChannel channel, string description, IDiscordUser? mentionedUser = null)
 	{
-		return SendStandardEmbedAsync(channel, MessageSeverity.Information, "Meerdere resultaten gevonden", description.AdaptToChat());
+		return SendStandardEmbedAsync(channel, MessageSeverity.Information, "Meerdere resultaten gevonden", description.AdaptToChat(), mentionedUser);
 	}
 
 	public async Task SayNoResults(IDiscordChannel channel, string description)
@@ -153,13 +153,22 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	}
 
 	/// <summary>
+	/// Sends a message, with a mention of the user it is for next to it when there is one: the cleanup of the welcome channel
+	/// (<see cref="ChannelService"/>) only finds the messages of the bot that mention the member.
+	/// </summary>
+	private static Task<IDiscordMessage> SendToUserAsync(IDiscordChannel channel, IDiscordUser? mentionedUser, IDiscordEmbed embed)
+	{
+		return mentionedUser == null ? channel.SendMessageAsync(embed) : channel.SendMessageAsync(mentionedUser.Mention, embed);
+	}
+
+	/// <summary>
 	/// Sends an embed with a title. A failure is logged with the title and the channel, so the Say* helpers can be told apart.
 	/// </summary>
-	private async Task<IDiscordMessage?> SendStandardEmbedAsync(IDiscordChannel channel, MessageSeverity severity, string title, string description)
+	private async Task<IDiscordMessage?> SendStandardEmbedAsync(IDiscordChannel channel, MessageSeverity severity, string title, string description, IDiscordUser? mentionedUser = null)
 	{
 		try
 		{
-			return await channel.SendMessageAsync(MessageStyle.CreateEmbed(severity, title, description));
+			return await SendToUserAsync(channel, mentionedUser, MessageStyle.CreateEmbed(severity, title, description));
 		}
 		catch (Exception ex)
 		{
@@ -169,9 +178,10 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 		return null;
 	}
 
-	public async Task<int> WaitForReply(IDiscordChannel channel, IDiscordUser user, string description, IReadOnlyList<string> names)
+	public async Task<int> WaitForReply(IDiscordChannel channel, IDiscordUser user, string description, IReadOnlyList<string> names, bool mentionUser = false)
 	{
-		IDiscordMessage? discMessage = await SayMultipleResults(channel, description + "\n" + ChooseFromListInstruction);
+		IDiscordUser? mentionedUser = mentionUser ? user : null;
+		IDiscordMessage? discMessage = await SayMultipleResults(channel, description + "\n" + ChooseFromListInstruction, mentionedUser);
 		IDiscordInteractivityExtension interactivity = _discordClient.GetInteractivity();
 		// Compare IDs: the wrappers are created on every access, so they are never the same objects.
 		IDiscordInteractivityResult<IDiscordMessage> message = await interactivity.WaitForMessageAsync(x => x.Channel?.Id == channel.Id && x.Author?.Id == user.Id);
@@ -179,15 +189,15 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 
 		if (!message.TimedOut)
 		{
-			choice = await ChooseFromAnswerAsync(channel, message.Result.Content?.Trim() ?? string.Empty, names);
+			choice = await ChooseFromAnswerAsync(channel, mentionedUser, message.Result.Content?.Trim() ?? string.Empty, names);
 		}
 		else if (discMessage != null)
 		{
-			choice = await ChooseFromReactionsAsync(channel, user, discMessage, names.Count);
+			choice = await ChooseFromReactionsAsync(channel, user, mentionedUser, discMessage, names.Count);
 		}
 		else
 		{
-			await SayNoResponse(channel);
+			await SayNoResponse(channel, mentionedUser);
 			choice = -1;
 		}
 
@@ -207,7 +217,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	/// Reads a typed answer: the number of an option, or its name.
 	/// </summary>
 	/// <returns>The zero-based index of the chosen option, or -1 when the answer is not in the list.</returns>
-	private async Task<int> ChooseFromAnswerAsync(IDiscordChannel channel, string answer, IReadOnlyList<string> names)
+	private async Task<int> ChooseFromAnswerAsync(IDiscordChannel channel, IDiscordUser? mentionedUser, string answer, IReadOnlyList<string> names)
 	{
 		if (!int.TryParse(answer, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number))
 		{
@@ -215,7 +225,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 
 			if (index < 0)
 			{
-				await channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Dat staat niet in de lijst!** " + ChooseFromListInstruction));
+				await SendToUserAsync(channel, mentionedUser, MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Dat staat niet in de lijst!** " + ChooseFromListInstruction));
 			}
 
 			return index;
@@ -223,13 +233,13 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 
 		if (number > names.Count)
 		{
-			await SayNumberTooBig(channel);
+			await SayNumberTooBig(channel, mentionedUser);
 			return -1;
 		}
 
 		if (number < 1)
 		{
-			await SayNumberTooSmall(channel);
+			await SayNumberTooSmall(channel, mentionedUser);
 			return -1;
 		}
 
@@ -240,7 +250,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 	/// Reads the choice from the number emoji the user reacted with on the list, used when they typed no answer in time.
 	/// </summary>
 	/// <returns>The zero-based index of the chosen option, or -1 without exactly one valid reaction.</returns>
-	private async Task<int> ChooseFromReactionsAsync(IDiscordChannel channel, IDiscordUser user, IDiscordMessage listMessage, int count)
+	private async Task<int> ChooseFromReactionsAsync(IDiscordChannel channel, IDiscordUser user, IDiscordUser? mentionedUser, IDiscordMessage listMessage, int count)
 	{
 		List<IDiscordEmoji> reacted = [];
 
@@ -259,13 +269,13 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 
 		if (reacted.Count > 1)
 		{
-			await channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Je mocht maar 1 reactie geven!**"));
+			await SendToUserAsync(channel, mentionedUser, MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Je mocht maar 1 reactie geven!**"));
 			return -1;
 		}
 
 		if (reacted.Count == 0)
 		{
-			await SayNoResponse(channel);
+			await SayNoResponse(channel, mentionedUser);
 			return -1;
 		}
 
@@ -278,7 +288,7 @@ internal class MessageService(IDiscordClient discordClient, ILogger<MessageServi
 			return index - 1;
 		}
 
-		await channel.SendMessageAsync(MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Dat was geen van de optionele emoji's!**"));
+		await SendToUserAsync(channel, mentionedUser, MessageStyle.CreateEmbed(MessageSeverity.Warning, "**Dat was geen van de optionele emoji's!**"));
 		return -1;
 	}
 
