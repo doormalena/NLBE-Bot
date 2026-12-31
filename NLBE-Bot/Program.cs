@@ -283,8 +283,16 @@ public static class Program
 		return new DiscordClientWrapper(client);
 	}
 
+	/// <summary>
+	/// Discord normally confirms a close within a second.
+	/// </summary>
+	private static readonly TimeSpan GatewayCloseTimeout = TimeSpan.FromSeconds(10);
+
 	internal static DiscordConfiguration CreateDiscordConfiguration(BotOptions options, ILoggerFactory loggerFactory, IDiscordConnectionState connectionState)
 	{
+		// The longest delay keeps a connection that Discord closes again and again under 300 logins a day.
+		ReconnectDelay reconnectDelay = new(firstDelay: TimeSpan.FromSeconds(10), longestDelay: TimeSpan.FromMinutes(5));
+
 		return new DiscordConfiguration
 		{
 			Token = options.DiscordToken,
@@ -294,7 +302,7 @@ public static class Program
 			ReconnectIndefinitely = true,
 			Intents = DiscordIntents.AllUnprivileged | DiscordIntents.MessageContents | DiscordIntents.GuildMembers | DiscordIntents.GuildPresences,
 			LoggerFactory = loggerFactory,
-			WebSocketClientFactory = proxy => new CloseRecordingWebSocketClient(WebSocketClient.CreateNew(proxy), connectionState),
+			WebSocketClientFactory = proxy => new CloseRecordingWebSocketClient(WebSocketClient.CreateNew(proxy), connectionState, reconnectDelay, loggerFactory.CreateLogger<CloseRecordingWebSocketClient>(), GatewayCloseTimeout),
 		};
 	}
 }

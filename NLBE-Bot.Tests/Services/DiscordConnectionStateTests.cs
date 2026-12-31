@@ -77,6 +77,21 @@ public class DiscordConnectionStateTests
 	}
 
 	[TestMethod]
+	public void TakeHiddenClose_ReturnsTheCloseOnce()
+	{
+		// Arrange.
+		DiscordConnectionState state = new();
+		GatewayClose close = new(4009, "Session timed out.");
+
+		// Act.
+		state.SetHiddenClose(close);
+
+		// Assert.
+		Assert.AreEqual(close, state.TakeHiddenClose());
+		Assert.IsNull(state.TakeHiddenClose());
+	}
+
+	[TestMethod]
 	public void TakeCloseRequest_ReturnsTheRequestOnce_WhenTheBotClosesTheConnection()
 	{
 		// Arrange.
