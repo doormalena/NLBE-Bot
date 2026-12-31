@@ -259,11 +259,13 @@ public class WotInspectorBattle
 		_ => string.Empty,
 	};
 
+	public bool IsTournament => RoomType is 4 or 5;
+
 	public string RoomTypeAsString => RoomType switch
 	{
 		1 => "Normal",
 		2 => "Training",
-		4 or 5 => "Tournament",
+		_ when IsTournament => "Tournament",
 		7 => "Rating",
 		8 => "Mad Games",
 		22 => "Realistic",

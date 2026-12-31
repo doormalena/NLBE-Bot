@@ -207,12 +207,13 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 	}
 
 	/// <summary>
-	/// Whether the player earned a mastery badge or did the most damage of all players. When WotInspector does not say which badge
+	/// Whether the player earned a mastery badge or did the most damage of all players. A tournament battle always counts, because
+	/// players can't earn a mastery badge in it. When WotInspector does not say which badge
 	/// was earned, the battle counts, so a change at WotInspector does not refuse every replay.
 	/// </summary>
 	private bool IsGoodEnoughBattle(WotInspectorBattle battle)
 	{
-		if (battle.HasMostDamage)
+		if (battle.IsTournament || battle.HasMostDamage)
 		{
 			return true;
 		}

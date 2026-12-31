@@ -317,12 +317,14 @@ public class HallOfFameServiceTests
 	}
 
 	[TestMethod]
-	[DataRow(999, 1000)] // Second place.
-	[DataRow(0, 0)] // No damage never counts, also when nobody has more.
-	public async Task Handle_RejectsReplay_AndStillShowsTheCard_WithoutAMasteryBadgeOrTheMostDamage(int damage, int enemyDamage)
+	[DataRow(1, 999, 1000)] // Second place in a normal battle.
+	[DataRow(7, 999, 1000)] // Second place in a rating battle.
+	[DataRow(1, 0, 0)] // No damage never counts, also when nobody has more.
+	public async Task Handle_RejectsReplay_AndStillShowsTheCard_WithoutAMasteryBadgeOrTheMostDamage(int roomType, int damage, int enemyDamage)
 	{
 		// Arrange.
 		WotInspectorBattle battle = CreateBattle("abc", damage);
+		battle.RoomType = roomType;
 		battle.MasteryBadge = MasteryBadge.None;
 		AddOtherPlayers(battle, 10, enemyDamage);
 		ArrangeReplay(battle);
@@ -372,6 +374,24 @@ public class HallOfFameServiceTests
 		battle.MasteryBadge = MasteryBadge.None;
 		battle.BattleResult = battleResult;
 		AddOtherPlayers(battle, 10, enemyDamage);
+
+		// Act & Assert.
+		await AssertAccepted(battle);
+		AssertNoWarningLogged();
+	}
+
+	[TestMethod]
+	[DataRow(4, MasteryBadge.None)]
+	[DataRow(5, MasteryBadge.None)]
+	[DataRow(4, null)]
+	[DataRow(5, null)]
+	public async Task Handle_AcceptsTournamentReplay_WithoutAMasteryBadgeOrTheMostDamage(int roomType, MasteryBadge? badge)
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		battle.RoomType = roomType;
+		battle.MasteryBadge = badge;
+		AddOtherPlayers(battle, 3000);
 
 		// Act & Assert.
 		await AssertAccepted(battle);
