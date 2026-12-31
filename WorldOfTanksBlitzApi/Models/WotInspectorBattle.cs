@@ -42,7 +42,7 @@ public class WotInspectorBattle
 	}
 
 	/// <summary>
-	/// The mastery badge the player earned in this battle; <c>null</c> when WotInspector does not say.
+	/// The mastery badge as WotInspector reports it; <c>null</c> when it does not. Use <see cref="EarnedMasteryBadge"/>.
 	/// </summary>
 	[JsonInclude, JsonPropertyName("mastery_badge")]
 	public MasteryBadge? MasteryBadge
@@ -281,6 +281,17 @@ public class WotInspectorBattle
 		2 => "Defeat",
 		_ => "Draw"
 	};
+
+	/// <summary>
+	/// The mastery badge the player earned in this battle, from the achievements when the battle does not have it; <c>null</c> when
+	/// WotInspector does not say.
+	/// </summary>
+	public MasteryBadge? EarnedMasteryBadge => MasteryBadge ?? ProtagonistPlayerData?.MasteryBadge;
+
+	/// <summary>
+	/// Whether nobody in the battle, in either team, did more damage than the player. False without damage.
+	/// </summary>
+	public bool HasMostDamage => ProtagonistPlayerData is { DamageMade: > 0 } player && PlayersData.TrueForAll(other => other.DamageMade <= player.DamageMade);
 
 	public WotInspectorPlayerData? ProtagonistPlayerData => PlayersData != null && Protagonist > 0
 			? PlayersData.FirstOrDefault(p => p.DbId == Protagonist)

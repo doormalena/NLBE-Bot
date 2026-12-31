@@ -317,11 +317,14 @@ public class HallOfFameServiceTests
 	}
 
 	[TestMethod]
-	public async Task Handle_RejectsReplay_AndStillShowsTheCard_WhenThePlayerEarnedNoMasteryBadge()
+	[DataRow(999, 1000)] // Second place.
+	[DataRow(0, 0)] // No damage never counts, also when nobody has more.
+	public async Task Handle_RejectsReplay_AndStillShowsTheCard_WithoutAMasteryBadgeOrTheMostDamage(int damage, int enemyDamage)
 	{
 		// Arrange.
-		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		WotInspectorBattle battle = CreateBattle("abc", damage);
 		battle.MasteryBadge = MasteryBadge.None;
+		AddOtherPlayers(battle, 10, enemyDamage);
 		ArrangeReplay(battle);
 		ArrangeHallOfFame(CreateTierMessage(8, 1));
 
@@ -330,7 +333,7 @@ public class HallOfFameServiceTests
 
 		// Assert.
 		await _messageServiceMock.Received(1).SaySomethingWentWrong(_masteryReplaysChannelMock, _memberMock, "NLBE",
-			"**Voor de Hall Of Fame heb je minstens een mastery badge van de 3e klasse nodig in deze battle. Plaats een replay waarin je die badge hebt gehaald.**", MessageSeverity.Warning);
+			"**Deze replay telt niet mee voor de Hall Of Fame. Je hebt in de battle minstens een mastery badge van de 3e klasse nodig, of de meeste damage van alle spelers. Plaats een replay die daaraan voldoet.**", MessageSeverity.Warning);
 		await _replayServiceMock.Received(1).GetReplayCard(_guildMock, battle); // Also registers the score for the weekly event.
 		await _messageServiceMock.Received(1).CreateEmbed(_masteryReplaysChannelMock, Arg.Is<EmbedOptions>(e => e!.Description.Length == 0));
 		Assert.AreEqual(HallOfFameService.RejectedResult, result.Item1);
@@ -345,40 +348,71 @@ public class HallOfFameServiceTests
 	[DataRow(MasteryBadge.FirstClass, 1)]
 	[DataRow(MasteryBadge.AceTanker, 1)]
 	[DataRow(MasteryBadge.ThirdClass, 2)]
-	public async Task Handle_AcceptsReplay_WithAnyMasteryBadge_AfterAWinOrALoss(MasteryBadge badge, int battleResult)
+	public async Task Handle_AcceptsReplay_WithAnyMasteryBadge_WithoutTheMostDamage(MasteryBadge badge, int battleResult)
 	{
 		// Arrange.
 		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
 		battle.MasteryBadge = badge;
 		battle.BattleResult = battleResult;
-		ArrangeReplay(battle);
-		IDiscordMessage tierMessage = CreateTierMessage(8, 1);
-		ArrangeHallOfFame(tierMessage);
+		AddOtherPlayers(battle, 3000);
 
-		// Act.
-		await HandleAsync();
-
-		// Assert.
-		await tierMessage.Received(1).ModifyAsync(Arg.Any<IDiscordEmbed>());
-		_loggerMock.DidNotReceive().Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
+		// Act & Assert.
+		await AssertAccepted(battle);
+		AssertNoWarningLogged();
 	}
 
 	[TestMethod]
-	public async Task Handle_AcceptsReplayAndLogsWarning_WhenWotInspectorDoesNotSayWhichBadgeWasEarned()
+	[DataRow(1, 999)]
+	[DataRow(2, 999)]
+	[DataRow(2, 1000)] // Shared first place.
+	public async Task Handle_AcceptsReplay_WithTheMostDamage_WithoutAMasteryBadge(int battleResult, int enemyDamage)
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		battle.MasteryBadge = MasteryBadge.None;
+		battle.BattleResult = battleResult;
+		AddOtherPlayers(battle, 10, enemyDamage);
+
+		// Act & Assert.
+		await AssertAccepted(battle);
+		AssertNoWarningLogged();
+	}
+
+	[TestMethod]
+	public async Task Handle_RejectsReplay_WhenOnlyTheAchievementsShowThatThereIsNoBadge()
 	{
 		// Arrange.
 		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
 		battle.MasteryBadge = null;
+		battle.ProtagonistPlayerData!.Achievements = new()
+		{
+			["403"] = 1
+		};
+		AddOtherPlayers(battle, 3000);
 		ArrangeReplay(battle);
-		IDiscordMessage tierMessage = CreateTierMessage(8, 1);
-		ArrangeHallOfFame(tierMessage);
 
 		// Act.
 		await HandleAsync();
 
 		// Assert.
-		await tierMessage.Received(1).ModifyAsync(Arg.Any<IDiscordEmbed>());
-		AssertLogged(LogLevel.Warning, "mastery badge");
+		AssertHallOfFameUnchanged();
+		AssertLogged(LogLevel.Information, "no mastery badge");
+	}
+
+	[TestMethod]
+	[DataRow(3000, 1)]
+	[DataRow(500, 0)] // The most damage already counts, so the badge does not matter.
+	public async Task Handle_AcceptsReplay_AndOnlyWarnsWhenTheBadgeMatters_WhenWotInspectorDoesNotSayWhichBadgeWasEarned(int enemyDamage, int warnings)
+	{
+		// Arrange.
+		WotInspectorBattle battle = CreateBattle("abc", damage: 1000);
+		battle.MasteryBadge = null;
+		battle.ProtagonistPlayerData!.Achievements = null;
+		AddOtherPlayers(battle, enemyDamage);
+
+		// Act & Assert.
+		await AssertAccepted(battle);
+		_loggerMock.Received(warnings).Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Is<object>(o => o!.ToString()!.Contains("mastery badge")), null, Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	#endregion
@@ -2467,7 +2501,31 @@ public class HallOfFameServiceTests
 	private static void SetClan(WotInspectorBattle battle, long clanId)
 	{
 		battle.ProtagonistClan = 500000000 + clanId;
-		battle.PlayersData = [new WotInspectorPlayerData { DbId = ProtagonistAccountId, ClanId = clanId }];
+		battle.PlayersData = [new WotInspectorPlayerData { DbId = ProtagonistAccountId, ClanId = clanId, DamageMade = battle.DamageMade }];
+	}
+
+	private static void AddOtherPlayers(WotInspectorBattle battle, params int[] damages)
+	{
+		battle.PlayersData.AddRange(damages.Select((damage, index) => new WotInspectorPlayerData { DbId = ProtagonistAccountId + index + 1, DamageMade = damage }));
+	}
+
+	/// <summary>
+	/// Checks the replay and asserts that it is added to the Hall of Fame, which has no scores yet.
+	/// </summary>
+	private async Task AssertAccepted(WotInspectorBattle battle)
+	{
+		ArrangeReplay(battle);
+		IDiscordMessage tierMessage = CreateTierMessage(8, 1);
+		ArrangeHallOfFame(tierMessage);
+
+		await HandleAsync();
+
+		await tierMessage.Received(1).ModifyAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	private void AssertNoWarningLogged()
+	{
+		_loggerMock.DidNotReceive().Log(LogLevel.Warning, Arg.Any<EventId>(), Arg.Any<object>(), Arg.Any<Exception?>(), Arg.Any<Func<object, Exception?, string>>());
 	}
 
 	private void ArrangeReplay(WotInspectorBattle battle)

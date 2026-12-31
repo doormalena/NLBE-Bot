@@ -162,15 +162,11 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 			return ToRejectedResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Enkel replays van NLBE-clanleden mogen gebruikt worden!**", MessageSeverity.Warning));
 		}
 
-		// Only for new replays, so not in AddEntry: scores from before this rule are restored without a badge.
-		if (battle.MasteryBadge == null)
+		// Only for new replays, so not in AddEntry: scores from before this rule are restored without looking at the battle.
+		if (!IsGoodEnoughBattle(battle))
 		{
-			_logger.LogWarning("WotInspector does not say which mastery badge the player earned in replay {BattleId}; it is checked for the Hall of Fame without it.", battle.Id);
-		}
-		else if (battle.MasteryBadge < MasteryBadge.ThirdClass)
-		{
-			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: no mastery badge earned in this battle.", battle.Id, ReplayFile.CleanText(battle.PlayerName));
-			IDiscordMessage? rejection = await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Voor de Hall Of Fame heb je minstens een mastery badge van de 3e klasse nodig in deze battle. Plaats een replay waarin je die badge hebt gehaald.**", MessageSeverity.Warning);
+			_logger.LogInformation("Replay {BattleId} of {PlayerName} rejected for the Hall of Fame: no mastery badge and not the most damage in this battle.", battle.Id, ReplayFile.CleanText(battle.PlayerName));
+			IDiscordMessage? rejection = await _messageService.SaySomethingWentWrong(channel, member, guild.Name, "**Deze replay telt niet mee voor de Hall Of Fame. Je hebt in de battle minstens een mastery badge van de 3e klasse nodig, of de meeste damage van alle spelers. Plaats een replay die daaraan voldoet.**", MessageSeverity.Warning);
 			return await ShowReplayResult(guild, battle, channel, rejection);
 		}
 
@@ -208,6 +204,26 @@ internal class HallOfFameService(ILogger<HallOfFameService> logger,
 				_logger.LogWarning("No Hall of Fame message found or created for tier {Tier} ({VehicleName}); replay {BattleId} not added.", vehicle.Tier, vehicle.Name, battle.Id);
 				return ToRetryableResult(await _messageService.SaySomethingWentWrong(channel, member, guild.Name, $"**Het bericht van de tier van de replay kon niet gevonden worden!{GetRetryNote(lastCreatedDiscordMessage)}**", MessageSeverity.Error));
 		}
+	}
+
+	/// <summary>
+	/// Whether the player earned a mastery badge or did the most damage of all players. When WotInspector does not say which badge
+	/// was earned, the battle counts, so a change at WotInspector does not refuse every replay.
+	/// </summary>
+	private bool IsGoodEnoughBattle(WotInspectorBattle battle)
+	{
+		if (battle.HasMostDamage)
+		{
+			return true;
+		}
+
+		if (battle.EarnedMasteryBadge == null)
+		{
+			_logger.LogWarning("WotInspector does not say which mastery badge the player earned in replay {BattleId}; it is checked for the Hall of Fame without it.", battle.Id);
+			return true;
+		}
+
+		return battle.EarnedMasteryBadge >= MasteryBadge.ThirdClass;
 	}
 
 	/// <summary>

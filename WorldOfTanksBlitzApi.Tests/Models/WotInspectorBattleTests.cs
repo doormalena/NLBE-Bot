@@ -51,6 +51,68 @@ public class WotInspectorBattleTests
 	}
 
 	[TestMethod]
+	[DataRow("""{"476":12}""", MasteryBadge.ThirdClass)]
+	[DataRow("""{"401":2,"475":12}""", MasteryBadge.SecondClass)]
+	[DataRow("""{"474":12}""", MasteryBadge.FirstClass)]
+	[DataRow("""{"448":12}""", MasteryBadge.AceTanker)]
+	[DataRow("""{"401":2}""", MasteryBadge.None)]
+	[DataRow("{}", MasteryBadge.None)]
+	[DataRow("null", null)]
+	public void EarnedMasteryBadge_ComesFromTheAchievements_WhenTheBattleDoesNotHaveIt(string achievements, MasteryBadge? expected)
+	{
+		// Act.
+		WotInspectorBattle battle = JsonSerializer.Deserialize<WotInspectorBattle>("""{"protagonist":1,"players_data":[{"dbid":2,"achievements":{"448":1}},{"dbid":1,"achievements":""" + achievements + "}]}")!;
+
+		// Assert.
+		Assert.AreEqual(expected, battle.EarnedMasteryBadge);
+	}
+
+	[TestMethod]
+	public void EarnedMasteryBadge_IsTheBadgeOfTheBattle_WhenItHasOne()
+	{
+		// Act.
+		WotInspectorBattle battle = JsonSerializer.Deserialize<WotInspectorBattle>("""{"protagonist":1,"mastery_badge":0,"players_data":[{"dbid":1,"achievements":{"448":1}}]}""")!;
+
+		// Assert.
+		Assert.AreEqual(MasteryBadge.None, battle.EarnedMasteryBadge);
+	}
+
+	[TestMethod]
+	[DataRow(1000, new[] { 900, 999 }, true)]
+	[DataRow(1000, new[] { 900, 1000 }, true)]
+	[DataRow(1000, new[] { 900, 1001 }, false)]
+	[DataRow(1000, new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1001 }, false)]
+	[DataRow(1000, new int[0], true)]
+	[DataRow(0, new[] { 0, 0 }, false)]
+	public void HasMostDamage_ComparesThePlayerWithAllOthers(int damage, int[] others, bool expected)
+	{
+		// Arrange. The damage of the battle itself must not count: only the player data is comparable.
+		WotInspectorBattle battle = new()
+		{
+			Protagonist = 1,
+			DamageMade = 5000,
+			PlayersData = [.. others.Select((other, index) => new WotInspectorPlayerData { DbId = index + 2, DamageMade = other }), new WotInspectorPlayerData { DbId = 1, DamageMade = damage }]
+		};
+
+		// Act & Assert.
+		Assert.AreEqual(expected, battle.HasMostDamage);
+	}
+
+	[TestMethod]
+	public void HasMostDamage_IsFalse_WhenThePlayerIsNotInThePlayerData()
+	{
+		// Arrange.
+		WotInspectorBattle battle = new()
+		{
+			Protagonist = 1,
+			DamageMade = 5000
+		};
+
+		// Act & Assert.
+		Assert.IsFalse(battle.HasMostDamage);
+	}
+
+	[TestMethod]
 	[DataRow(0, "Encounter")]
 	[DataRow(1, "Supremacy")]
 	[DataRow(-1, "")]
