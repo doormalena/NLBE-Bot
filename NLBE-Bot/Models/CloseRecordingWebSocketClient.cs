@@ -98,7 +98,7 @@ internal sealed class CloseRecordingWebSocketClient : IWebSocketClient
 
 	private async Task GiveUpWhenNotClosedAsync()
 	{
-		await Task.WhenAny(_closed.Task, Task.Delay(_closeTimeout));
+		await _closed.Task.WaitAsync(_closeTimeout).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
 		if (!_closed.TrySetResult())
 		{
