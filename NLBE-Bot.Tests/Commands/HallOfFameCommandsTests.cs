@@ -750,6 +750,31 @@ public class HallOfFameCommandsTests : CommandTestsBase
 	}
 
 	[TestMethod]
+	public async Task HandleUpdateHof_PostsTheWholePreview_BeforeItWaitsForTheConfirmation()
+	{
+		// Arrange.
+		SetCommand("UpdateHOF", DiscordAdminRoleId);
+		HofUpdateResult preview = new()
+		{
+			Messages = 2
+		};
+		preview.DroppedEntries.AddRange(Enumerable.Range(1, 60).Select(i => new TankHof("https://example.com/a", $"Player{i}", "T-34-3", 2000, 8)));
+		_hallOfFameServiceMock!.UpdateTanksAndTitles(_guildMock!, true).Returns(preview);
+		ArrangeConfirmation("nee");
+
+		// Act.
+		await _commands!.HandleUpdateHof(_ctxMock!);
+
+		// Assert.
+		Received.InOrder(() =>
+		{
+			_messageServiceMock!.SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("Player1:") && !s.Contains("Typ **ja**")), MessageSeverity.Information);
+			_messageServiceMock!.SendMessage(_channelMock!, _memberMock!, "TestGuild", Arg.Is<string>(s => s!.Contains("Player60:") && s.Contains("Typ **ja**")), MessageSeverity.Information);
+			_channelMock!.GetNextMessageAsync(_ctxMock!.User, TimeSpan.FromMinutes(5));
+		});
+	}
+
+	[TestMethod]
 	public async Task HandleUpdateHof_ChangesNothing_WhenTheReplyHasNoText()
 	{
 		// Arrange.

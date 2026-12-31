@@ -23,6 +23,25 @@ public class WotbVehicle
 		get; internal set;
 	}
 
+	/// <summary>
+	/// The tier in the encyclopedia of Wargaming, or <c>null</c> when it does not have this tank. Only known for the list of all tanks.
+	/// </summary>
+	[JsonIgnore]
+	public int? WargamingTier
+	{
+		get; internal set;
+	}
+
+	/// <summary>
+	/// The tier in the tank definitions of BlitzKit, or <c>null</c> when they do not have this tank or could not be loaded. Only known
+	/// for the list of all tanks. When it differs from <see cref="WargamingTier"/>, one of them is not up to date.
+	/// </summary>
+	[JsonIgnore]
+	public int? BlitzKitTier
+	{
+		get; internal set;
+	}
+
 	[JsonInclude, JsonPropertyName("type")]
 	public string Type { get; internal set; } = string.Empty;
 

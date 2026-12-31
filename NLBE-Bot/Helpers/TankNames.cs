@@ -28,7 +28,17 @@ internal static class TankNames
 	public static WotbVehicle? FindByName(IReadOnlyCollection<WotbVehicle> vehicles, string name)
 	{
 		return vehicles.FirstOrDefault(vehicle => string.Equals(vehicle.Name, name, StringComparison.OrdinalIgnoreCase))
-			?? (vehicles.Where(vehicle => IsNameOf(vehicle, name)).Take(2).ToList() is [WotbVehicle match] ? match : null);
+			?? FindOnlyMatch(vehicles, name);
+	}
+
+	/// <summary>
+	/// The tank that has <paramref name="name"/> as its name or as one of its other names, or null when there is none or more than one. Unlike
+	/// <see cref="FindByName"/> it does not prefer the tank with that name to another one that had it: for what must never happen to the
+	/// wrong tank, such as moving its scores to another tier.
+	/// </summary>
+	public static WotbVehicle? FindOnlyMatch(IReadOnlyCollection<WotbVehicle> vehicles, string name)
+	{
+		return vehicles.Where(vehicle => IsNameOf(vehicle, name)).Take(2).ToList() is [WotbVehicle match] ? match : null;
 	}
 
 	/// <summary>

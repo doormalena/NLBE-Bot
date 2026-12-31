@@ -190,6 +190,27 @@ public class BlitzKitRepositoryTests
 	}
 
 	[TestMethod]
+	public async Task LoadedAt_IsTheTimeOfTheCopy_UntilItIsDownloadedAgain()
+	{
+		// Arrange.
+		DateTimeOffset now = _timeProvider.GetUtcNow();
+		_cacheMock.ReadAsync().Returns(new BlitzKitCacheEntry(LionDefinitions, now.AddDays(-3)));
+		_connectionMock.GetBytesAsync(BlitzKitRepository.TankDefinitionsRequest, TanksUrl).Returns(_ => throw new HttpRequestException("down"), _ => LionDefinitions);
+
+		// Act.
+		DateTimeOffset? before = _repository.LoadedAt;
+		await _repository.GetAllVehiclesAsync();
+		await _repository.RefreshAsync();
+		DateTimeOffset? afterFailure = _repository.LoadedAt;
+		await _repository.RefreshAsync();
+
+		// Assert.
+		Assert.IsNull(before);
+		Assert.AreEqual(now.AddDays(-3), afterFailure);
+		Assert.AreEqual(now, _repository.LoadedAt);
+	}
+
+	[TestMethod]
 	public async Task RefreshAsync_DownloadsTheDefinitionsOnce_WhenThereIsNoCopy()
 	{
 		// Act.

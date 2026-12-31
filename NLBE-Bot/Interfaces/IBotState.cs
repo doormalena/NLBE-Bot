@@ -50,6 +50,15 @@ internal interface IBotState
 	}
 
 	/// <summary>
+	/// Identifies the problems of the daily tier check of the Hall of Fame that were reported in Bot Notifications and still exist;
+	/// <c>null</c> when there are none. So a problem is reported once, also after a restart, and again when it changed.
+	/// </summary>
+	public string? ReportedHofTierProblems
+	{
+		get; set;
+	}
+
+	/// <summary>
 	/// When the mastery replays channel was last checked for uploads the bot missed; <c>null</c> before the first check.
 	/// </summary>
 	public DateTimeOffset? LastMissedUploadsCheck
