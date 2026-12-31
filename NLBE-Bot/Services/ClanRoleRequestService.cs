@@ -171,11 +171,11 @@ internal class ClanRoleRequestService(IOptions<BotOptions> options,
 	/// </summary>
 	private async Task CloseEarlierRequestsAsync(IDiscordChannel deputiesChannel, ulong memberId, ulong newMessageId)
 	{
-		foreach (ClanRoleRequest earlier in _botState.GetClanRoleRequests().Where(request => request.MemberId == memberId && request.MessageId != newMessageId))
+		foreach (ulong earlierMessageId in _botState.GetClanRoleRequests().Where(request => request.MemberId == memberId && request.MessageId != newMessageId).Select(request => request.MessageId))
 		{
-			await HandleOpenRequestAsync(deputiesChannel, earlier.MessageId, (message, request) =>
+			await HandleOpenRequestAsync(deputiesChannel, earlierMessageId, (message, request) =>
 				CloseAsync(message, request, MessageSeverity.Information, RequestTitle, "Dit verzoek is vervangen door een nieuwer verzoek."));
-			_botState.RemoveClanRoleRequest(earlier.MessageId); // Also when its message could not be updated.
+			_botState.RemoveClanRoleRequest(earlierMessageId); // Also when its message could not be updated.
 		}
 	}
 
@@ -288,22 +288,21 @@ internal class ClanRoleRequestService(IOptions<BotOptions> options,
 	/// </summary>
 	private async Task HandleAnswersAsync(IDiscordGuild guild, IDiscordMessage message, ClanRoleRequest request, IReadOnlyList<(IDiscordEmoji Emoji, IDiscordUser User)> reactions)
 	{
-		List<IDiscordMember> confirming = [];
-		List<IDiscordMember> refusing = [];
+		List<(IDiscordMember Deputy, bool IsYes)> answers = [];
 		bool couldNotCheck = false;
 
 		foreach ((IDiscordEmoji emoji, IDiscordUser user) in reactions.Where(reaction => reaction.User.Id != _options.BotUserId))
 		{
-			List<IDiscordMember>? answers = emoji.Name switch
+			bool? isYes = emoji.Name switch
 			{
-				YesEmoji => confirming,
-				NoEmoji => refusing,
+				YesEmoji => true,
+				NoEmoji => false,
 				_ => null
 			};
 
 			try
 			{
-				IDiscordMember? deputy = answers == null ? null : await GetDeputyAsync(guild, request, user);
+				IDiscordMember? deputy = isYes == null ? null : await GetDeputyAsync(guild, request, user);
 
 				if (deputy == null)
 				{
@@ -311,7 +310,7 @@ internal class ClanRoleRequestService(IOptions<BotOptions> options,
 				}
 				else
 				{
-					answers!.Add(deputy);
+					answers.Add((deputy, isYes == true));
 				}
 			}
 			catch (Exception ex)
@@ -324,18 +323,27 @@ internal class ClanRoleRequestService(IOptions<BotOptions> options,
 		if (couldNotCheck)
 		{
 			await ReplyAsync(message, MessageSeverity.Warning, null, "Clanrol nog niet gegeven", "De bot kon niet controleren wie er op dit verzoek antwoordde, dus er is niets veranderd. Haal je reactie weg en reageer later opnieuw.");
+			return;
 		}
-		else if (confirming.Count > 0 && refusing.Count > 0)
+
+		if (answers.Count == 0)
+		{
+			return;
+		}
+
+		(IDiscordMember firstDeputy, bool isConfirmed) = answers[0];
+
+		if (answers.Exists(answer => answer.IsYes != isConfirmed))
 		{
 			await AskForOneAnswerAsync(guild, message, request);
 		}
-		else if (confirming.Count > 0)
+		else if (isConfirmed)
 		{
-			await ConfirmAsync(guild, message, request, confirming[0]);
+			await ConfirmAsync(guild, message, request, firstDeputy);
 		}
-		else if (refusing.Count > 0)
+		else
 		{
-			await RefuseAsync(guild, message, request, refusing[0]);
+			await RefuseAsync(guild, message, request, firstDeputy);
 		}
 	}
 
