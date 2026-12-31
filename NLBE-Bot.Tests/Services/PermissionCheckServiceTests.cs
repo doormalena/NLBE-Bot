@@ -167,16 +167,31 @@ public class PermissionCheckServiceTests
 	}
 
 	[TestMethod]
-	public void Check_IgnoresTheDeputiesChannel_WhenPollsAreDisabled()
+	public void Check_IgnoresTheDeputiesChannel_WhenItIsNotConfiguredAndPollsAreDisabled()
 	{
 		// Arrange.
-		_guildMock.GetChannel(9).Returns((IDiscordChannel?) null);
+		_options.ChannelIds.Deputies = 0;
+		_guildMock.GetChannel(0).Returns((IDiscordChannel?) null);
 
 		// Act.
 		int problems = _service.Check(_guildMock);
 
 		// Assert.
 		Assert.AreEqual(0, problems);
+	}
+
+	[TestMethod]
+	public void Check_ReportsMissingPermissionsInTheDeputiesChannel_WhenPollsAreDisabled()
+	{
+		// Arrange.
+		SetupChannel(9, Permissions.AccessChannels | Permissions.SendMessages | Permissions.EmbedLinks);
+
+		// Act.
+		int problems = _service.Check(_guildMock);
+
+		// Assert.
+		Assert.AreEqual(1, problems);
+		VerifyLogged(LogLevel.Error, "MentionEveryone in channel channel-9 (9) of setting ChannelIds:Deputies");
 	}
 
 	[TestMethod]

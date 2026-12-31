@@ -25,13 +25,15 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 								   BotServices services,
 								   IVehiclesRepository vehiclesRepository,
 								   IDiscordMessageUtils discordMessageUtils,
-								   IReplayService replayService) : EventHandlerBase(options, logger), IMessageEventHandler
+								   IReplayService replayService,
+								   IClanRoleRequestService clanRoleRequestService) : EventHandlerBase(options, logger), IMessageEventHandler
 {
 	private readonly IVehiclesRepository _vehiclesRepository = vehiclesRepository ?? throw new ArgumentNullException(nameof(vehiclesRepository));
 	private readonly IUserService _userService = services?.Users ?? throw new ArgumentNullException(nameof(services));
 	private readonly IDiscordMessageUtils _discordMessageUtils = discordMessageUtils ?? throw new ArgumentNullException(nameof(discordMessageUtils));
 	private readonly IWeeklyEventService _weeklyEventService = services.WeeklyEvents;
 	private readonly IReplayService _replayService = replayService ?? throw new ArgumentNullException(nameof(replayService));
+	private readonly IClanRoleRequestService _clanRoleRequestService = clanRoleRequestService ?? throw new ArgumentNullException(nameof(clanRoleRequestService));
 	private readonly ITournamentService _tournamentService = services.Tournaments;
 	private readonly IHallOfFameService _hallOfFameService = services.HallOfFame;
 	private readonly IMessageService _messageService = services.Messages;
@@ -620,14 +622,14 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		}
 		else
 		{
-			await AcceptRulesForMemberAsync(member, generalChannel, membersRole);
+			await AcceptRulesForMemberAsync(guild, member, generalChannel, membersRole);
 		}
 	}
 
 	/// <summary>
 	/// Removes the MustReadRules role from a member who accepted the rules, and makes them a member unless they already were one.
 	/// </summary>
-	private async Task AcceptRulesForMemberAsync(IDiscordMember member, IDiscordChannel generalChannel, IDiscordRole membersRole)
+	private async Task AcceptRulesForMemberAsync(IDiscordGuild guild, IDiscordMember member, IDiscordChannel generalChannel, IDiscordRole membersRole)
 	{
 		_logger.LogInformation("Member {Username} accepted the rules.", member.Username);
 		bool wasMember = member.Roles?.Any(role => role.Id.Equals(_options.RoleIds.Members)) == true;
@@ -641,7 +643,10 @@ internal class MessageEventHandler(IOptions<BotOptions> options,
 		else if (hadRulesNotReadrole || member.Roles == null || member.Roles.Any())
 		{
 			await member.GrantRoleAsync(membersRole);
-			await generalChannel.SendMessageAsync(member.Mention, MessageStyle.CreateEmbed(MessageSeverity.Information, "Welkom op de NLBE discord server. Good luck, have fun!"));
+			// General only says that a deputy checks the clan role when the deputies were really asked.
+			bool clanRoleRequested = await _clanRoleRequestService.RequestClanRoleAsync(guild, member);
+			string welcome = "Welkom op de NLBE discord server. Good luck, have fun!" + (clanRoleRequested ? "\n\nDe clanrol van dit lid wordt nog gecontroleerd door een deputy." : string.Empty);
+			await generalChannel.SendMessageAsync(member.Mention, MessageStyle.CreateEmbed(MessageSeverity.Information, welcome));
 			_logger.LogInformation("Gave {Username} the Members role and welcomed them in {ChannelName}.", member.Username, generalChannel.Name);
 			await SetNicknameWhenClanTagIsMissingAsync(member);
 		}

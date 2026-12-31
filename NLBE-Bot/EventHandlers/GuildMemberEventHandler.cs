@@ -818,10 +818,9 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		}
 		else if (clanInfo.ClanId.HasValue && _options.ClanIds.Contains(clanInfo.ClanId.Value))
 		{
-			// The bot cannot verify that the member owns this WoTB account (anyone can give any player name), so a deputy
-			// checks it before giving the clan role.
-			_logger.LogInformation("{Username} is in clan {ClanTag}; asked to request the clan role from a deputy.", member.Username, clanInfo.Clan.Tag);
-			await TrySendPrivateMessageAsync(member, "Indien je echt van **" + clanInfo.Clan.Tag + "** bent dan moet je even vragen of iemand jouw de **" + clanInfo.Clan.Tag + "** rol wilt geven.");
+			// The bot cannot verify that the member owns this WoTB account (anyone can give any player name), so a deputy checks it
+			// before giving the clan role. The bot asks the deputies when the member accepts the rules (see MessageEventHandler).
+			_logger.LogInformation("The WoTB player of {Username} is in clan {ClanTag}; the nickname gets no clan tag until a deputy gives the clan role.", member.Username, clanInfo.Clan.Tag);
 		}
 		else if (clanInfo.Clan != null && clanInfo.Clan.Tag != null)
 		{

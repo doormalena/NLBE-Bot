@@ -253,9 +253,10 @@ public class GuildMemberEventHandlerTests
 		await welcomeChannel.Received().SendMessageAsync(Arg.Any<string>(), EmbedArg.Contains(MessageSeverity.Information, "Welkom"));
 		await _messageServiceMock.Received().AskQuestion(welcomeChannel, user, Arg.Any<string>(), Arg.Any<TimeSpan>(), Arg.Any<MessageSeverity>());
 		await member.Received().SendMessageAsync(Arg.Is<string>(msg => msg!.Contains("regels")));
+		await member.Received(1).SendMessageAsync(Arg.Any<string>()); // The bot asks the deputies for the clan role, not the member.
 		await member.Received().GrantRoleAsync(rulesNotReadRole);
 		await member.Received().RevokeRoleAsync(noobRole);
-		await _userServiceMock.Received().ChangeMemberNickname(member, Arg.Is<string>(name => name!.Contains(accountInfo.Nickname)));
+		await _userServiceMock.Received(1).ChangeMemberNickname(member, "[] WargamingUser"); // Without the clan tag, until a deputy gives the clan role.
 		_loggerMock!.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
@@ -292,10 +293,10 @@ public class GuildMemberEventHandlerTests
 		await _handler!.HandleMemberAdded(_discordClientMock!, guild, member);
 
 		// Assert.
-		await member.Received(2).SendMessageAsync(Arg.Any<string>());
+		await member.Received(1).SendMessageAsync(Arg.Any<string>());
 		await member.Received(1).GrantRoleAsync(mustReadRulesRole);
 		await _channelServiceMock!.Received(1).CleanChannelAsync(welcomeChannel, member);
-		_loggerMock!.Received(2).Log(
+		_loggerMock!.Received(1).Log(
 			LogLevel.Warning,
 			Arg.Any<EventId>(),
 			Arg.Is<object>(o => o!.ToString()!.Contains("Could not send a private message to Tester")),

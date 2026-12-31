@@ -38,6 +38,7 @@ public class MessageEventHandlerTests
 	private IDiscordChannel _generalChannelMock = null!;
 	private IDiscordChannel _tournamentSignUpChannelMock = null!;
 	private IDiscordChannel _replayChannelMock = null!;
+	private IClanRoleRequestService _clanRoleRequestServiceMock = null!;
 
 	#region TestInitialize
 
@@ -105,6 +106,7 @@ public class MessageEventHandlerTests
 		_weeklyEventServiceMock = Substitute.For<IWeeklyEventService>();
 		_mapServiceMock = Substitute.For<IMapService>();
 		_replayServiceMock = Substitute.For<IReplayService>();
+		_clanRoleRequestServiceMock = Substitute.For<IClanRoleRequestService>();
 		_replayServiceMock.GetReplayCard(default!, default!).ReturnsForAnyArgs(_ => new EmbedOptions());
 		_tournamentServiceMock = Substitute.For<ITournamentService>();
 		_hallOfFameServiceMock = Substitute.For<IHallOfFameService>();
@@ -116,7 +118,8 @@ public class MessageEventHandlerTests
 			new BotServices(_messageServiceMock, _userServiceMock, Substitute.For<IClanService>(), _mapServiceMock, _tournamentServiceMock, _hallOfFameServiceMock, _weeklyEventServiceMock),
 			_vehiclesRepositoryMock,
 			_discordMessageUtilsMock,
-			_replayServiceMock
+			_replayServiceMock,
+			_clanRoleRequestServiceMock
 		);
 	}
 
@@ -126,7 +129,7 @@ public class MessageEventHandlerTests
 	public void Constructor_Throws_WhenTheServicesAreMissing()
 	{
 		// Act.
-		ArgumentNullException exception = Assert.ThrowsExactly<ArgumentNullException>(() => new MessageEventHandler(_options, _loggerMock, null!, _vehiclesRepositoryMock, _discordMessageUtilsMock, _replayServiceMock));
+		ArgumentNullException exception = Assert.ThrowsExactly<ArgumentNullException>(() => new MessageEventHandler(_options, _loggerMock, null!, _vehiclesRepositoryMock, _discordMessageUtilsMock, _replayServiceMock, _clanRoleRequestServiceMock));
 
 		// Assert.
 		Assert.AreEqual("services", exception.ParamName);
@@ -1149,6 +1152,40 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
+	public async Task HandleMessageReactionAdded_SaysInGeneralThatADeputyChecksTheClanRole_WhenTheDeputiesWereAsked()
+	{
+		// Arrange.
+		RulesAcceptance rules = ArrangeRulesAcceptance("[] Player", new WotbPlayerNameInfo("[]", "Player"));
+		rules.Member.Mention.Returns("<@123>");
+		_clanRoleRequestServiceMock.RequestClanRoleAsync(_guildMock, rules.Member).Returns(true);
+
+		// Act.
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert.
+		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
+		await _generalChannelMock.Received(1).SendMessageAsync("<@123>", EmbedArg.Is(MessageSeverity.Information,
+			"Welkom op de NLBE discord server. Good luck, have fun!\n\nDe clanrol van dit lid wordt nog gecontroleerd door een deputy."));
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_OnlyWelcomesInGeneral_WhenTheDeputiesWereNotAsked()
+	{
+		// Arrange.
+		RulesAcceptance rules = ArrangeRulesAcceptance("[] Player", new WotbPlayerNameInfo("[]", "Player"));
+		rules.Member.Mention.Returns("<@123>");
+		_clanRoleRequestServiceMock.RequestClanRoleAsync(_guildMock, rules.Member).Returns(false);
+
+		// Act.
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert.
+		await _clanRoleRequestServiceMock.Received(1).RequestClanRoleAsync(_guildMock, rules.Member);
+		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
+		await _generalChannelMock.Received(1).SendMessageAsync("<@123>", EmbedArg.Is(MessageSeverity.Information, "Welkom op de NLBE discord server. Good luck, have fun!"));
+	}
+
+	[TestMethod]
 	public async Task HandleMessageReactionAdded_DoesNotWelcomeAgain_WhenAlreadyMember()
 	{
 		// Arrange.
@@ -1164,6 +1201,7 @@ public class MessageEventHandlerTests
 		await rules.Message.Received(1).DeleteReactionAsync(rules.Emoji, rules.User);
 		await rules.Member.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
 		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default!, default!);
+		await _clanRoleRequestServiceMock.DidNotReceiveWithAnyArgs().RequestClanRoleAsync(default!, default!);
 		_loggerMock.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),
