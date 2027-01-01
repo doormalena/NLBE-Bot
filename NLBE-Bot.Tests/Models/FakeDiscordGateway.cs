@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -11,18 +12,19 @@ using System.Threading.Channels;
 /// <summary>
 /// A gateway on this computer that greets every connection like Discord. The first connection ends as
 /// <see cref="FirstConnectionEnd"/> says; the later ones work.
+/// It answers the WebSocket handshake itself instead of using <see cref="HttpListener"/>, which can't choose a free port and on
+/// Linux throws when it closes while one of its connections is closing.
 /// </summary>
 internal sealed class FakeDiscordGateway : IDisposable
 {
 	internal const int IdentifyOpCode = 2;
 	internal const int ResumeOpCode = 6;
 
-	private readonly HttpListener _listener = new();
+	private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
 	private readonly CancellationTokenSource _stop = new();
+	private readonly CancellationToken _stopToken;
 	private readonly FirstConnectionEnd _end;
 	private readonly TaskCompletionSource _reconnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
-	private int _connections;
-
 	private readonly int _closeCode;
 	private readonly bool _acceptsResume;
 
@@ -33,10 +35,9 @@ internal sealed class FakeDiscordGateway : IDisposable
 		_end = end;
 		_closeCode = closeCode;
 		_acceptsResume = acceptsResume;
-		int port = FindFreePort();
-		Uri = new Uri($"ws://localhost:{port}/");
-		_listener.Prefixes.Add($"http://localhost:{port}/");
+		_stopToken = _stop.Token;
 		_listener.Start();
+		Uri = new Uri($"ws://{_listener.LocalEndpoint}/");
 		_ = AcceptAsync();
 	}
 
@@ -63,87 +64,109 @@ internal sealed class FakeDiscordGateway : IDisposable
 	public void Dispose()
 	{
 		_stop.Cancel();
-		_listener.Close();
+		_listener.Dispose();
 		_stop.Dispose();
-	}
-
-	private static int FindFreePort()
-	{
-		using TcpListener listener = new(IPAddress.Loopback, 0);
-		listener.Start();
-		return ((IPEndPoint) listener.LocalEndpoint).Port;
 	}
 
 	private async Task AcceptAsync()
 	{
 		try
 		{
+			bool isFirst = true;
+
 			while (true)
 			{
-				HttpListenerContext context = await _listener.GetContextAsync();
-				HttpListenerWebSocketContext socketContext = await context.AcceptWebSocketAsync(null);
-				bool isFirst = Interlocked.Increment(ref _connections) == 1;
+				TcpClient client = await _listener.AcceptTcpClientAsync(_stopToken);
+				_ = ServeAsync(client, isFirst);
+				isFirst = false;
+			}
+		}
+		catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException)
+		{
+			// The test is done.
+		}
+	}
+
+	private async Task ServeAsync(TcpClient client, bool isFirst)
+	{
+		try
+		{
+			using (client)
+			{
+				using WebSocket socket = await AcceptWebSocketAsync(client.GetStream());
 
 				if (!isFirst)
 				{
 					_reconnected.TrySetResult();
 				}
 
-				_ = ServeAsync(socketContext.WebSocket, isFirst);
+				await ServeAsync(socket, isFirst);
 			}
 		}
-		catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+		catch (Exception ex) when (ex is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException)
 		{
-			// The test is done.
+			// The bot dropped the connection, or the test is done.
 		}
+	}
+
+	private async Task<WebSocket> AcceptWebSocketAsync(NetworkStream stream)
+	{
+		const string keyHeader = "Sec-WebSocket-Key:";
+		string? key = null;
+
+		// The bot sends nothing after the request until it has the answer, so the reader can't take a part of the first message.
+		using StreamReader reader = new(stream, Encoding.ASCII, leaveOpen: true);
+
+		while (await reader.ReadLineAsync(_stopToken) is { Length: > 0 } line)
+		{
+			if (line.StartsWith(keyHeader, StringComparison.OrdinalIgnoreCase))
+			{
+				key = line[keyHeader.Length..].Trim();
+			}
+		}
+
+		// The WebSocket protocol prescribes this text and SHA-1 (RFC 6455, section 4.2.2).
+		string accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+		string answer = $"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n";
+		await stream.WriteAsync(Encoding.ASCII.GetBytes(answer), _stopToken);
+		return WebSocket.CreateFromStream(stream, new WebSocketCreationOptions { IsServer = true });
 	}
 
 	private async Task ServeAsync(WebSocket socket, bool isFirst)
 	{
-		try
+		// Only a connection that has to miss heartbeats gets a short interval: a refusal can be read late on a slow computer.
+		bool missesHeartbeats = isFirst && _end != FirstConnectionEnd.CloseItself;
+		await SendAsync(socket, missesHeartbeats ? "{\"op\":10,\"d\":{\"heartbeat_interval\":50}}" : "{\"op\":10,\"d\":{\"heartbeat_interval\":40000}}");
+
+		if (isFirst && _end == FirstConnectionEnd.CloseItself)
 		{
-			// Only a connection that has to miss heartbeats gets a short interval: a refusal can be read late on a slow computer.
-			bool missesHeartbeats = isFirst && _end != FirstConnectionEnd.CloseItself;
-			await SendAsync(socket, missesHeartbeats ? "{\"op\":10,\"d\":{\"heartbeat_interval\":50}}" : "{\"op\":10,\"d\":{\"heartbeat_interval\":40000}}");
+			await socket.CloseOutputAsync((WebSocketCloseStatus) _closeCode, "Closed by test", _stopToken);
+		}
 
-			if (isFirst && _end == FirstConnectionEnd.CloseItself)
+		byte[] buffer = new byte[4096];
+		WebSocketReceiveResult result;
+
+		do
+		{
+			result = await socket.ReceiveAsync(buffer, _stopToken);
+
+			if (!isFirst && result.MessageType == WebSocketMessageType.Text)
 			{
-				await socket.CloseOutputAsync((WebSocketCloseStatus) _closeCode, "Closed by test", _stop.Token);
-			}
-
-			byte[] buffer = new byte[4096];
-			WebSocketReceiveResult result;
-
-			do
-			{
-				result = await socket.ReceiveAsync(buffer, _stop.Token);
-
-				if (!isFirst && result.MessageType == WebSocketMessageType.Text)
-				{
-					await HandleMessageAsync(socket, buffer.AsMemory(0, result.Count));
-				}
-			}
-			while (result.MessageType != WebSocketMessageType.Close);
-
-			ReceivedCloseCodes.Enqueue((int) result.CloseStatus!);
-
-			if (isFirst && _end == FirstConnectionEnd.StaySilent)
-			{
-				await Task.Delay(Timeout.Infinite, _stop.Token);
-			}
-
-			if (socket.State == WebSocketState.CloseReceived)
-			{
-				await socket.CloseOutputAsync(result.CloseStatus.Value, null, _stop.Token);
+				await HandleMessageAsync(socket, buffer.AsMemory(0, result.Count));
 			}
 		}
-		catch (Exception ex) when (ex is OperationCanceledException or WebSocketException or ObjectDisposedException or HttpListenerException)
+		while (result.MessageType != WebSocketMessageType.Close);
+
+		ReceivedCloseCodes.Enqueue((int) result.CloseStatus!);
+
+		if (isFirst && _end == FirstConnectionEnd.StaySilent)
 		{
-			// The bot dropped the connection, or the test is done.
+			await Task.Delay(Timeout.Infinite, _stopToken);
 		}
-		finally
+
+		if (socket.State == WebSocketState.CloseReceived)
 		{
-			socket.Abort();
+			await socket.CloseOutputAsync(result.CloseStatus.Value, null, _stopToken);
 		}
 	}
 
@@ -165,7 +188,7 @@ internal sealed class FakeDiscordGateway : IDisposable
 
 	private Task SendAsync(WebSocket socket, string message)
 	{
-		return socket.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, true, _stop.Token);
+		return socket.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, true, _stopToken);
 	}
 }
 
