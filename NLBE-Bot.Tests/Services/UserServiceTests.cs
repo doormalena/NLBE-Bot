@@ -421,8 +421,10 @@ public class UserServiceTests
 		EmbedOptions generalCard = await ShowCard(user);
 
 		// Assert.
-		CollectionAssert.AreEqual(new[] { "Gebruikersnaam", "GebruikersID", "Gecreëerd op", "Bijnaam", "Rol", "Gejoined op", "Niet bevestigd!" }, memberCard.Fields!.Select(field => field.Name).ToArray());
-		CollectionAssert.AreEqual(new[] { "Gebruikersnaam", "GebruikersID", "Gecreëerd op", "Discord Medailles" }, generalCard.Fields!.Select(field => field.Name).ToArray());
+		string[] memberFields = ["Gebruikersnaam", "GebruikersID", "Gecreëerd op", "Bijnaam", "Rol", "Gejoined op", "Niet bevestigd!"];
+		string[] generalFields = ["Gebruikersnaam", "GebruikersID", "Gecreëerd op", "Discord Medailles"];
+		CollectionAssert.AreEqual(memberFields, memberCard.Fields!.Select(field => field.Name).ToArray());
+		CollectionAssert.AreEqual(generalFields, generalCard.Fields!.Select(field => field.Name).ToArray());
 	}
 
 	[TestMethod]
