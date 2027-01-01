@@ -704,7 +704,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	/// </summary>
 	private async Task RemoveUnresponsiveMemberAsync(IDiscordChannel channel, IDiscordUser user, IDiscordGuild guild)
 	{
-		await _messageService.SayNoResponse(channel);
+		await _messageService.SayNoResponse(channel, user);
 		_logger.LogInformation("No answer from {Username} within {WaitDays} day(s); removing them from the server.", user.Username, _options.NewPlayerWaitTimeInDays);
 		_botState!.SetRegistrationStarted(user.Id, null);
 		IDiscordMember? member = await guild.GetMemberAsync(user.Id);
@@ -793,7 +793,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 
 		for (int attempt = 1; attempt <= MaxRegistrationAttempts; attempt++)
 		{
-			int selected = await _messageService.WaitForReply(channel, user, sb.ToString(), [.. accounts.Select(account => account.Nickname)]);
+			int selected = await _messageService.WaitForReply(channel, user, sb.ToString(), [.. accounts.Select(account => account.Nickname)], mentionUser: true);
 
 			if (selected >= 0 && selected < accounts.Count)
 			{

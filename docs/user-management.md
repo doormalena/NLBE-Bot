@@ -109,7 +109,7 @@ sequenceDiagram
     WG-->>H: Matching accounts
     opt more than one account
         H->>WG: GetByIdAsync + GetAccountClanInfoAsync (per account)
-        H->>MS: WaitForReply(numbered list)
+        H->>MS: WaitForReply(numbered list, with a mention)
         M->>D: Number
         MS-->>H: Choice
     end
@@ -124,6 +124,7 @@ Notes:
 
 - The bot can't verify that the member owns the account they name. Anyone can give any player name. That is why it never gives a clan role itself. Members of the NLBE clans are asked to request the role from a deputy.
 - A member who stops after 5 attempts, or gives no player name, keeps the `Noob` role until a moderator helps them. The bot remembers them (`IBotState.MembersWaitingForModerator`), so it does not ask them again when it catches up after downtime.
+- Every message the bot posts in the welcome channel mentions the member it is for, also the list of accounts and the answers to a wrong choice. The cleanup recognises the bot's messages by that mention, so it also finds them after a restart, and leaves the messages to other new members.
 
 ## Rules acceptance
 

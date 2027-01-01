@@ -2,7 +2,9 @@ namespace NLBE_Bot.Tests.Services;
 
 using DSharpPlus.Entities;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using NLBE_Bot.Configuration;
 using NLBE_Bot.Helpers;
 using NLBE_Bot.Interfaces;
 using NLBE_Bot.Models;
@@ -1052,6 +1054,114 @@ public class MessageServiceTests
 		else
 		{
 			await serviceSub.Received(0).SayNoResponse(_channelMock!);
+		}
+	}
+
+	[TestMethod]
+	[DataRow("9", null, "**Dat cijfer was te groot!**", DisplayName = "Number too big")]
+	[DataRow("0", null, "**Dat cijfer was te klein!**", DisplayName = "Number too small")]
+	[DataRow("abc", null, "**Dat staat niet in de lijst!** " + MessageService.ChooseFromListInstruction, DisplayName = "Not in the list")]
+	[DataRow(null, new int[0], "`Time-out: Geen antwoord.`", DisplayName = "No answer")]
+	[DataRow(null, new[] { 1, 2 }, "**Je mocht maar 1 reactie geven!**", DisplayName = "Two reactions")]
+	[DataRow(null, new[] { 10 }, "**Dat was geen van de optionele emoji's!**", DisplayName = "A reaction that is not in the list")]
+	public async Task WaitForReply_MentionsTheUserNextToEveryMessage_WhenAsked(string? answer, int[]? reactions, string expectedText)
+	{
+		// Arrange.
+		_userMock!.Mention.Returns("<@1>");
+		ArrangeAnswer(answer, reactions ?? []);
+
+		// Act.
+		int choice = await _service!.WaitForReply(_channelMock!, _userMock, "1. Player1\n2. Player2\n", Names(2), mentionUser: true);
+
+		// Assert.
+		Assert.AreEqual(-1, choice);
+		await _channelMock!.Received(1).SendMessageAsync("<@1>", Arg.Is<IDiscordEmbed>(embed => embed!.Title == "Meerdere resultaten gevonden"));
+		await _channelMock!.Received(1).SendMessageAsync("<@1>", EmbedArg.Is(MessageSeverity.Warning, expectedText));
+		await _channelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	public async Task WaitForReply_MentionsNobody_WhenNotAsked()
+	{
+		// Arrange.
+		_userMock!.Mention.Returns("<@1>");
+		ArrangeAnswer("9", []);
+
+		// Act.
+		await _service!.WaitForReply(_channelMock!, _userMock, "1. Player1\n2. Player2\n", Names(2));
+
+		// Assert.
+		await _channelMock!.Received(2).SendMessageAsync(Arg.Any<IDiscordEmbed>());
+		await _channelMock!.DidNotReceiveWithAnyArgs().SendMessageAsync(Arg.Any<string>(), Arg.Any<IDiscordEmbed>());
+	}
+
+	[TestMethod]
+	public async Task WaitForReply_PostsOnlyMessagesThatTheCleanupFinds_WhenTheUserIsMentioned()
+	{
+		// Arrange.
+		const ulong botId = 4242;
+		_userMock!.Id.Returns(777UL);
+		_userMock.Mention.Returns("<@777>");
+		ArrangeAnswer("abc", []);
+		IDiscordMessage listForOtherMember = CreateMessage(botId, "<@888>");
+		List<IDiscordMessage> posted = [];
+		_channelMock!.SendMessageAsync(Arg.Any<IDiscordEmbed>()).Returns(_ => Post(string.Empty));
+		_channelMock.SendMessageAsync(Arg.Any<string>(), Arg.Any<IDiscordEmbed>()).Returns(call => Post(call.ArgAt<string>(0)));
+		_channelMock.GetMessagesAsync(100).Returns(_ => Task.FromResult<IReadOnlyList<IDiscordMessage>>([.. posted, listForOtherMember]));
+		ChannelService channelService = new(Substitute.For<ILogger<ChannelService>>(), Options.Create(new BotOptions { BotUserId = botId }));
+
+		// Act.
+		await _service!.WaitForReply(_channelMock, _userMock, "1. Player1\n2. Player2\n", Names(2), mentionUser: true);
+		await channelService.CleanChannelAsync(_channelMock, [777UL]);
+
+		// Assert.
+		Assert.HasCount(2, posted);
+		await _channelMock.Received(1).DeleteMessageAsync(posted[0]);
+		await _channelMock.Received(1).DeleteMessageAsync(posted[1]);
+		await _channelMock.DidNotReceive().DeleteMessageAsync(listForOtherMember);
+
+		Task<IDiscordMessage> Post(string content)
+		{
+			IDiscordMessage message = CreateMessage(botId, content);
+			posted.Add(message);
+			return Task.FromResult(message);
+		}
+	}
+
+	private static IDiscordMessage CreateMessage(ulong authorId, string content)
+	{
+		IDiscordUser author = Substitute.For<IDiscordUser>();
+		author.Id.Returns(authorId);
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.Author.Returns(author);
+		message.Content.Returns(content);
+		return message;
+	}
+
+	/// <summary>
+	/// The user types <paramref name="answer"/>, or types nothing (<c>null</c>) and reacts with these numbers on the list.
+	/// </summary>
+	private void ArrangeAnswer(string? answer, int[] reactions)
+	{
+		IDiscordMessage message = CreateMessage(777, answer ?? string.Empty);
+		IDiscordInteractivityResult<IDiscordMessage> result = Substitute.For<IDiscordInteractivityResult<IDiscordMessage>>();
+		result.TimedOut.Returns(answer == null);
+		result.Result.Returns(message);
+		IDiscordInteractivityExtension interactivity = Substitute.For<IDiscordInteractivityExtension>();
+		interactivity.WaitForMessageAsync(Arg.Any<Func<IDiscordMessage, bool>>()).Returns(Task.FromResult(result));
+		_discordClientMock!.GetInteractivity().Returns(interactivity);
+
+		IDiscordMessage list = Substitute.For<IDiscordMessage>();
+		_channelMock!.SendMessageAsync(Arg.Any<IDiscordEmbed>()).Returns(list);
+		_channelMock.SendMessageAsync(Arg.Any<string>(), Arg.Any<IDiscordEmbed>()).Returns(list);
+
+		foreach (string name in reactions.Select(Emoj.GetName))
+		{
+			IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
+			emoji.Name.Returns(name);
+			_discordMessageUtilsMock!.GetDiscordEmoji(name).Returns(emoji);
+			_discordMessageUtilsMock.GetEmojiAsString(name).Returns(name);
+			list.GetReactionsAsync(emoji).Returns(Task.FromResult<IReadOnlyList<IDiscordUser>>([_userMock!]));
 		}
 	}
 
