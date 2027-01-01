@@ -22,6 +22,8 @@ public class UserCommandsTests : CommandTestsBase
 		ILogger<UserCommands> logger = Substitute.For<ILogger<UserCommands>>();
 		_loggerMock = logger;
 		_commands = new UserCommands(_discordClientMock!, logger, _discordMessageUtilsMock!, CreateServices(), CreateLookups());
+		// Nobody is a member of the server, unless a test says so.
+		_guildMock!.GetMemberAsync(Arg.Any<ulong>()).Returns((IDiscordMember?) null);
 	}
 
 	[TestMethod]
@@ -109,6 +111,43 @@ public class UserCommandsTests : CommandTestsBase
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_ShowsMember_WhenIdBelongsToAMemberOfTheServer()
+	{
+		// Arrange.
+		SetCommand("user");
+		IDiscordMember member = CreateServerMember("someone_123", "0", "[NLBE] Player");
+		_guildMock!.GetMemberAsync(123UL).Returns(member);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "-i", "123");
+
+		// Assert.
+		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, member);
+		await _discordClientMock!.DidNotReceiveWithAnyArgs().GetUserAsync(default);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_SaysSomethingWentWrong_WhenLookingUpTheMemberFails()
+	{
+		// Arrange.
+		SetCommand("user");
+		InvalidOperationException ex = new("Discord is down");
+		_guildMock!.GetMemberAsync(5UL).ThrowsAsync(ex);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "-i", "5");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild");
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayNoResults(default!, default!);
+		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
+		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), ex, Arg.Any<Func<object, Exception?, string>>());
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
 	}
 
 	[TestMethod]
@@ -203,6 +242,79 @@ public class UserCommandsTests : CommandTestsBase
 	}
 
 	[TestMethod]
+	[DataRow("play")]
+	[DataRow("PLAYER")]
+	[DataRow("[nlbe] pl")]
+	public async Task HandlePlayer_ShowsMember_WhenOnlyTheNicknameMatches(string term)
+	{
+		// Arrange.
+		SetCommand("user");
+		IDiscordMember player = CreateServerMember("someone_123", "0", "[NLBE] Player");
+		SetServerMembers(CreateServerMember("alice", "0", "Alice"), player);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, term);
+
+		// Assert.
+		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, player);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_ListsNicknameMatchesFirst_WhenTheUsernameOfAnotherMemberMatchesToo()
+	{
+		// Arrange.
+		SetCommand("user");
+		IDiscordMember usernameMatch = CreateServerMember("player_one", "0", "Alice");
+		SetServerMembers(usernameMatch, CreateServerMember("someone_123", "0", "[NLBE] Player"));
+		SetupReply("2");
+		string expected = @"1. \[NLBE\] Player (someone\_123#0)" + Environment.NewLine + @"2. Alice (player\_one#0)" + Environment.NewLine;
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "player");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SayMultipleResults(_channelMock!, expected);
+		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, usernameMatch);
+	}
+
+	[TestMethod]
+	[DataRow("player", DisplayName = "Nickname and username match")]
+	[DataRow("someone", DisplayName = "Only the username matches")]
+	public async Task HandlePlayer_ShowsMemberOnce_WhenTheUsernameMatches(string term)
+	{
+		// Arrange.
+		SetCommand("user");
+		IDiscordMember player = CreateServerMember("Someone_player", "0", "[NLBE] Player");
+		SetServerMembers(CreateServerMember("alice", "0", "Alice"), player);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, term);
+
+		// Assert.
+		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, player);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayMultipleResults(default!, default!);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_ListsNicknamesWithUsernames_WhenSeveralNicknamesMatch()
+	{
+		// Arrange.
+		SetCommand("user");
+		IDiscordMember second = CreateServerMember("someone_456", "0", "Play`er*");
+		SetServerMembers(CreateServerMember("someone_123", "0", "[NLBE] Player"), second, CreateServerMember("alice", "0", "Alice"));
+		SetupReply("2");
+		string expected = @"1. \[NLBE\] Player (someone\_123#0)" + Environment.NewLine + @"2. Play\`er\* (someone\_456#0)" + Environment.NewLine;
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "play");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SayMultipleResults(_channelMock!, expected);
+		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, second);
+	}
+
+	[TestMethod]
 	public async Task HandlePlayer_MatchesOnDiscriminator_WhenSearchingWithHash()
 	{
 		// Arrange.
@@ -218,7 +330,7 @@ public class UserCommandsTests : CommandTestsBase
 	}
 
 	[TestMethod]
-	public async Task HandlePlayer_SaysNotFound_WhenNoUsernameMatches()
+	public async Task HandlePlayer_SaysNotFound_WhenNoNicknameOrUsernameMatches()
 	{
 		// Arrange.
 		SetCommand("user");
@@ -248,7 +360,7 @@ public class UserCommandsTests : CommandTestsBase
 		await _commands!.HandlePlayer(_ctxMock!, "bob");
 
 		// Assert.
-		await _messageServiceMock!.Received(1).SayMultipleResults(_channelMock!, Arg.Is<string>(s => s.Contains("1. `Bob#0001`") && s.Contains("2. `Bobby#0002`")));
+		await _messageServiceMock!.Received(1).SayMultipleResults(_channelMock!, Arg.Is<string>(s => s.Contains("1. Bob (Bob#0001)") && s.Contains("2. Bobby (Bobby#0002)")));
 		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, second);
 	}
 

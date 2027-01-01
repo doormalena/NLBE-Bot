@@ -33,6 +33,7 @@ internal interface IDiscordClient
 	public IDiscordInteractivityExtension GetInteractivity();
 	public Task<IDiscordMessage> SendMessageAsync(IDiscordChannel channel, string content, IDiscordEmbed? embed = null);
 	public Task DisconnectAsync();
+	public Task ReconnectAsync(bool startNewSession);
 
 	public event AsyncEventHandler<DiscordClient, ReadyEventArgs> Ready;
 	public event AsyncEventHandler<DiscordClient, HeartbeatEventArgs> Heartbeated;
@@ -173,21 +174,16 @@ internal interface IDiscordEmoji
 	public string GetDiscordName();
 	public string ToString();
 }
-internal interface IDiscordUser
+/// <summary>
+/// What a member of the server and any other Discord user have in common: the Discord account.
+/// </summary>
+internal interface IDiscordAccount
 {
-	public DiscordUser Inner
-	{
-		get;
-	}
 	public ulong Id
 	{
 		get;
 	}
 	public bool IsBot
-	{
-		get;
-	}
-	public string Mention
 	{
 		get;
 	}
@@ -203,7 +199,22 @@ internal interface IDiscordUser
 	{
 		get;
 	}
+
+	/// <summary>
+	/// When the Discord account was created.
+	/// </summary>
 	public DateTimeOffset CreationTimestamp
+	{
+		get;
+	}
+}
+internal interface IDiscordUser : IDiscordAccount
+{
+	public DiscordUser Inner
+	{
+		get;
+	}
+	public string Mention
 	{
 		get;
 	}
@@ -384,21 +395,9 @@ internal interface IDiscordRole
 		get;
 	}
 }
-internal interface IDiscordMember
+internal interface IDiscordMember : IDiscordAccount
 {
-	public ulong Id
-	{
-		get;
-	}
 	public string DisplayName
-	{
-		get;
-	}
-	public string Username
-	{
-		get;
-	}
-	public string Discriminator
 	{
 		get;
 	}
@@ -425,15 +424,7 @@ internal interface IDiscordMember
 	{
 		get;
 	}
-	public bool IsBot
-	{
-		get;
-	}
 	public IDiscordGuild Guild
-	{
-		get;
-	}
-	public string AvatarUrl
 	{
 		get;
 	}

@@ -21,7 +21,7 @@ internal enum HofUpdateProblem
 }
 
 /// <summary>
-/// What updating the tank names, tier titles and double tanks of the Hall of Fame changed or, in a preview, would change.
+/// What updating the tank names and tiers, tier titles and double tanks of the Hall of Fame changed or, in a preview, would change.
 /// </summary>
 internal sealed class HofUpdateResult
 {
@@ -56,7 +56,10 @@ internal sealed class HofUpdateResult
 	/// <summary>Tanks that were (or would be) removed from a message, because another message of the tier has them too.</summary>
 	public List<HofDoubleTank> DoubleTanks { get; } = [];
 
-	/// <summary>Entries that are not in the best ones of a tank that was listed twice.</summary>
+	/// <summary>Tanks that were (or would be) moved to the tier they have in the game now.</summary>
+	public List<HofTankMove> Moves { get; } = [];
+
+	/// <summary>Entries that are not in the best ones of a tank that was listed twice, in one tier or in two.</summary>
 	public List<TankHof> DroppedEntries { get; } = [];
 
 	public void Add(TierMessageUpdate update)
@@ -79,13 +82,23 @@ internal sealed record TierMessageUpdate(IDiscordMessage Message, List<Tuple<str
 	public List<HofDoubleTank> DoubleTanks { get; } = [];
 	public List<TankHof> DroppedEntries { get; } = [];
 
-	public bool HasChanges => HasOldTitle || Renames.Count > 0 || DoubleTanks.Count > 0;
+	/// <summary>Whether the message gets scores of a tank that was in another tier.</summary>
+	public bool HasMovedTanks
+	{
+		get; set;
+	}
+
+	public bool HasChanges => HasOldTitle || HasMovedTanks || Renames.Count > 0 || DoubleTanks.Count > 0;
 }
 
 /// <summary>
 /// A tank that is in two messages of its tier.
 /// </summary>
 internal sealed record HofDoubleTank(int Tier, string Tank);
+
+/// <param name="Tank">The current name of the tank.</param>
+/// <param name="IsMerged">Whether the tank was listed more than once, so its scores were put together.</param>
+internal sealed record HofTankMove(int OldTier, int NewTier, string Tank, bool IsMerged);
 
 /// <param name="IsMerged">Whether the message had the tank under both names.</param>
 internal sealed record HofTankRename(int Tier, string OldName, string NewName, bool IsMerged);

@@ -66,6 +66,17 @@ internal sealed class FakeHallOfFameChannel
 	}
 
 	/// <summary>
+	/// Removes a message, as when a moderator deletes it.
+	/// </summary>
+	public void Remove(ulong id)
+	{
+		lock (_lock)
+		{
+			_messages.RemoveAt(IndexOf(id));
+		}
+	}
+
+	/// <summary>
 	/// The messages that refuse every edit.
 	/// </summary>
 	public HashSet<ulong> RefusedMessages { get; } = [];

@@ -38,6 +38,11 @@ internal class DiscordClientWrapper(DiscordClient discordClient) : IDiscordClien
 		return _discordClient.DisconnectAsync();
 	}
 
+	public Task ReconnectAsync(bool startNewSession)
+	{
+		return _discordClient.ReconnectAsync(startNewSession);
+	}
+
 	public ICommandsNextExtension UseCommandsNext(CommandsNextConfiguration config)
 	{
 		return new CommandsNextExtensionWrapper(_discordClient.UseCommandsNext(config));
@@ -558,6 +563,8 @@ internal class DiscordMemberWrapper(DiscordMember member) : IDiscordMember
 	public DiscordPresence Presence => _member.Presence;
 
 	public DateTimeOffset JoinedAt => _member.JoinedAt;
+
+	public DateTimeOffset CreationTimestamp => _member.CreationTimestamp;
 
 	public bool IsOnline => _member.Presence is { Status: not UserStatus.Offline };
 

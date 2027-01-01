@@ -33,6 +33,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	private readonly IAnnounceWeeklyWinnerJob _announceWeeklyWinnerJob = jobs.AnnounceWeeklyWinner;
 	private readonly IReportDeploymentJob _reportDeploymentJob = jobs.ReportDeployment;
 	private readonly IBackUpHallOfFameJob _backUpHallOfFameJob = jobs.BackUpHallOfFame;
+	private readonly IMoveHallOfFameTanksJob _moveHallOfFameTanksJob = jobs.MoveHallOfFameTanks;
 	private readonly IPermissionCheckService _permissionCheckService = permissionCheckService ?? throw new ArgumentNullException(nameof(permissionCheckService));
 	private readonly ICatchUpService _catchUpService = catchUpService ?? throw new ArgumentNullException(nameof(catchUpService));
 	private readonly IDiscordConnectionState _connectionState = connectionState ?? throw new ArgumentNullException(nameof(connectionState));
@@ -181,7 +182,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	[ExcludeFromCodeCoverage(Justification = "Not testable due to DSharpPlus limitations.")]
 	private Task OnSocketClosed(DiscordClient sender, SocketCloseEventArgs e)
 	{
-		return HandleSocketClosed(e.CloseCode, e.CloseMessage, DateTimeOffset.Now);
+		return HandleSocketClosed(new DiscordClientWrapper(sender), e.CloseCode, e.CloseMessage, DateTimeOffset.Now);
 	}
 
 	internal void HandleClientErrored(string eventName, Exception exception)
@@ -233,6 +234,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 
 		await RunJobAsync("Job:ReportDeployment", () => _reportDeploymentJob.Execute(guild, now));
 		await RunJobAsync("Job:BackUpHallOfFame", () => _backUpHallOfFameJob.Execute(guild, now));
+		await RunJobAsync("Job:MoveHallOfFameTanks", () => _moveHallOfFameTanksJob.Execute(guild, now));
 	}
 
 	/// <summary>
@@ -307,22 +309,29 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 		_connectionState.SetConnected(now);
 	}
 
-	internal Task HandleSocketClosed(int closeCode, string closeMessage, DateTimeOffset now)
+	internal async Task HandleSocketClosed(IDiscordClient discordClient, int closeCode, string closeMessage, DateTimeOffset now)
 	{
 		_connectionState.SetDisconnected(now);
 
 		// The close event only has what Discord sent back; the reason of a close by the bot itself is only known here.
 		GatewayCloseRequest? request = _connectionState.TakeCloseRequest();
+		GatewayClose? hiddenClose = _connectionState.TakeHiddenClose();
+
+		if (hiddenClose?.NeedsNewSession == true)
+		{
+			// The connection is closed already, so this only makes DSharpPlus forget the session before it connects again.
+			await discordClient.ReconnectAsync(startNewSession: true);
+		}
 
 		if (!IsReconnectedByDSharpPlus(closeCode))
 		{
-			LogCloseWithoutReconnect(closeCode, closeMessage, request);
+			_logger.LogError("Socket closed unexpectedly. Code: {CloseCode}. Reason: {CloseMessage}. DSharpPlus does not reconnect for this code: check the token, the gateway intents and the bot's settings in the Discord Developer Portal.", closeCode, closeMessage);
 		}
 		else if (request?.IsReconnectRequest == true)
 		{
 			_logger.LogInformation("Discord asked the bot to reconnect (OP7). Code: {CloseCode}. DSharpPlus reconnects.", closeCode);
 		}
-		else if (closeCode == NormalClosure)
+		else if (closeCode == NormalClosure && request is null or { Code: NormalClosure })
 		{
 			_logger.LogInformation("Socket closed normally. Code: {CloseCode}. Reason: {CloseMessage}.", closeCode, closeMessage);
 		}
@@ -336,28 +345,14 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 		}
 		else
 		{
-			_logger.LogWarning("Discord closed the connection. Code: {CloseCode}. Reason: {CloseMessage}. DSharpPlus reconnects.", closeCode, closeMessage);
-		}
-
-		return Task.CompletedTask;
-	}
-
-	private void LogCloseWithoutReconnect(int closeCode, string closeMessage, GatewayCloseRequest? request)
-	{
-		if (request?.Code == closeCode)
-		{
-			// Discord confirms the close with the code of the bot (4001 after missed heartbeats), so the settings are not the problem.
-			_logger.LogError("The bot closed the connection to Discord. Code: {CloseCode}. Reason: {CloseMessage}. DSharpPlus does not reconnect for this code: restart the bot.", closeCode, request.Reason);
-		}
-		else
-		{
-			_logger.LogError("Socket closed unexpectedly. Code: {CloseCode}. Reason: {CloseMessage}. DSharpPlus does not reconnect for this code: check the token, the gateway intents and the bot's settings in the Discord Developer Portal.", closeCode, closeMessage);
+			_logger.LogWarning("Discord closed the connection. Code: {CloseCode}. Reason: {CloseMessage}. DSharpPlus reconnects.", hiddenClose?.Code ?? closeCode, hiddenClose?.Reason ?? closeMessage);
 		}
 	}
 
 	/// <summary>
-	/// With AutoReconnect, DSharpPlus reconnects after any close code below 4001 or from 5000 up. Codes 4001 to 4999 (e.g. 4004,
-	/// authentication failed, or 4014, disallowed intents) need someone to fix the bot's configuration.
+	/// With AutoReconnect, DSharpPlus reconnects after any close code below 4001 or from 5000 up. Of the codes 4001 to
+	/// 4999 only those that need someone to fix the bot's configuration get here (e.g. 4004, authentication failed, or 4014,
+	/// disallowed intents): <see cref="CloseRecordingWebSocketClient"/> hides those after which Discord allows a reconnect.
 	/// </summary>
 	internal static bool IsReconnectedByDSharpPlus(int closeCode)
 	{

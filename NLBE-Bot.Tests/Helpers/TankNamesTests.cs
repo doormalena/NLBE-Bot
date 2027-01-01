@@ -24,6 +24,29 @@ public class TankNamesTests
 	];
 
 	[TestMethod]
+	[DataRow("Obj. 140", "Object 140")]
+	[DataRow("object 140", "Object 140")]
+	[DataRow("Type 97 Chi-Ha", "Type 97 Chi-Ha")]
+	[DataRow("Chi-Ha", null, DisplayName = "The other name of two tanks")]
+	[DataRow("Unknown", null)]
+	public void FindOnlyMatch_ReturnsTheTank_OnlyWhenNoOtherTankHasTheName(string name, string? expected)
+	{
+		// Act & Assert.
+		Assert.AreEqual(expected, TankNames.FindOnlyMatch(Vehicles, name)?.Name);
+	}
+
+	[TestMethod]
+	public void FindOnlyMatch_ReturnsNull_WhenTheNameIsAnotherTanksOtherName()
+	{
+		// Arrange.
+		WotbVehicle[] vehicles = [Vehicle("Lion"), Vehicle("Lion (P)", "Lion")];
+
+		// Act & Assert.
+		Assert.AreEqual("Lion", TankNames.FindByName(vehicles, "Lion")?.Name);
+		Assert.IsNull(TankNames.FindOnlyMatch(vehicles, "Lion"));
+	}
+
+	[TestMethod]
 	[DataRow("Object 140", "Object 140", DisplayName = "Its name")]
 	[DataRow("object 140", "Object 140", DisplayName = "Its name in lower case")]
 	[DataRow(" Object 140 ", "Object 140", DisplayName = "Its name with spaces around it")]
