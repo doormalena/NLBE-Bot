@@ -45,7 +45,10 @@ public class HttpListenerProofTests
 		public override bool CanRead => inner.CanRead;
 		public override bool CanSeek => false;
 		public override long Length => throw new NotSupportedException();
-		public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+		public override long Position
+		{
+			get => throw new NotSupportedException(); set => throw new NotSupportedException();
+		}
 
 		public override bool CanWrite
 		{
