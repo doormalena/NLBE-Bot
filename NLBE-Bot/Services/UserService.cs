@@ -198,39 +198,59 @@ internal class UserService(ILogger<UserService> logger,
 		return new EmbedField { Name = name, Value = value, Inline = true };
 	}
 
+	/// <summary>
+	/// The card of a Discord account: the same for everyone, followed by the fields that only a member or another user has.
+	/// </summary>
+	private EmbedOptions CreateAccountCard(IDiscordAccount account, string name, List<EmbedField> extraFields)
+	{
+		return new EmbedOptions
+		{
+			Title = "Info over " + name.AdaptToChat() + (account.IsBot ? " [BOT]" : ""),
+			Fields =
+			[
+				InlineField("Gebruikersnaam", FormatUsername(account).AdaptToChat()),
+				InlineField("GebruikersID", account.Id.ToString()),
+				InlineField("Gecreëerd op", account.CreationTimestamp.ToLocalTime(_timeProvider).ConvertToDate()),
+				.. extraFields
+			],
+			Author = new DiscordEmbedBuilder.EmbedAuthor
+			{
+				Name = account.Username, // Not escaped: Discord shows no markdown in the author of an embed.
+				IconUrl = account.AvatarUrl
+			}
+		};
+	}
+
+	/// <summary>
+	/// The username, with the discriminator only when it is a real one: bots still have one, people have a placeholder of zeros.
+	/// </summary>
+	private static string FormatUsername(IDiscordAccount account)
+	{
+		bool hasDiscriminator = !string.IsNullOrEmpty(account.Discriminator?.Trim('0'));
+		return hasDiscriminator ? account.Username + "#" + account.Discriminator : account.Username;
+	}
+
 	private EmbedOptions CreateMemberInfo(IDiscordMember discordMember)
 	{
 		string roles = string.Join(", ", discordMember.Roles.Select(role => role.Name.Replace('_', '▁')));
-		List<EmbedField> embedFields =
+		List<EmbedField> memberFields =
 		[
-			InlineField("Gebruiker", (discordMember.Username + "#" + discordMember.Discriminator).AdaptToChat()),
 			InlineField("Bijnaam", discordMember.DisplayName.AdaptToChat()),
-			InlineField("GebruikersID", discordMember.Id.ToString()),
 			InlineField("Rol" + (discordMember.Roles.Count() > 1 ? "len" : string.Empty), (roles.Length > 0 ? roles : "`Had geen rol`").AdaptToChat()),
-			InlineField("Gejoined op", discordMember.JoinedAt.ToLocalTime(_timeProvider).ConvertToDate()),
-			InlineField("Gecreëerd op", discordMember.CreationTimestamp.ToLocalTime(_timeProvider).ConvertToDate())
+			InlineField("Gejoined op", discordMember.JoinedAt.ToLocalTime(_timeProvider).ConvertToDate())
 		];
 
 		if (discordMember.Presence != null)
 		{
-			embedFields.Add(InlineField("Status", FormatStatus(discordMember.Presence)));
+			memberFields.Add(InlineField("Status", FormatStatus(discordMember.Presence)));
 		}
 
 		if (discordMember.Verified == false)
 		{
-			embedFields.Add(InlineField("Niet bevestigd!", "Dit account is niet bevestigd!"));
+			memberFields.Add(InlineField("Niet bevestigd!", "Dit account is niet bevestigd!"));
 		}
 
-		return new EmbedOptions
-		{
-			Title = "Info over " + discordMember.DisplayName.AdaptToChat() + (discordMember.IsBot ? " [BOT]" : ""),
-			Fields = embedFields,
-			Author = new DiscordEmbedBuilder.EmbedAuthor
-			{
-				Name = discordMember.Username.Replace('_', '▁'),
-				IconUrl = discordMember.AvatarUrl
-			},
-		};
+		return CreateAccountCard(discordMember, discordMember.DisplayName, memberFields);
 	}
 
 	[ExcludeFromCodeCoverage(Justification = "DiscordPresence cannot be created in tests.")]
@@ -325,31 +345,17 @@ internal class UserService(ILogger<UserService> logger,
 	/// </summary>
 	private EmbedOptions CreateUserInfo(IDiscordUser discordUser)
 	{
-		List<EmbedField> embedFields =
-		[
-			InlineField("Gebruikersnaam", discordUser.Username.AdaptToChat()),
-			InlineField("GebruikersID", discordUser.Id.ToString()),
-			InlineField("Gecreëerd op", discordUser.CreationTimestamp.ToLocalTime(_timeProvider).ConvertToDate())
-		];
+		List<EmbedField> userFields = [];
 		if (discordUser.Flags is { } flags && flags != UserFlags.None)
 		{
-			embedFields.Add(InlineField("Discord Medailles", flags.ToString()));
+			userFields.Add(InlineField("Discord Medailles", flags.ToString()));
 		}
 		if (discordUser.Presence != null)
 		{
-			AddPresenceFields(embedFields, discordUser.Presence);
+			AddPresenceFields(userFields, discordUser.Presence);
 		}
 
-		return new EmbedOptions
-		{
-			Title = "Info over " + discordUser.Username.AdaptToChat() + "#" + discordUser.Discriminator + (discordUser.IsBot ? " [BOT]" : ""),
-			Fields = embedFields,
-			Author = new DiscordEmbedBuilder.EmbedAuthor
-			{
-				Name = discordUser.Username.AdaptToChat(),
-				IconUrl = discordUser.AvatarUrl
-			},
-		};
+		return CreateAccountCard(discordUser, FormatUsername(discordUser), userFields);
 	}
 
 	[ExcludeFromCodeCoverage(Justification = "DiscordPresence cannot be created in tests.")]
