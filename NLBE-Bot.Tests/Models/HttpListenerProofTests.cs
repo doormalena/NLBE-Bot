@@ -8,7 +8,7 @@ using System.Net.WebSockets;
 [TestClass]
 public class HttpListenerProofTests
 {
-	private const int Attempts = 100;
+	private const int Attempts = 200;
 	private const int Connections = 40;
 
 	public TestContext TestContext
@@ -38,7 +38,7 @@ public class HttpListenerProofTests
 			}
 
 			using Barrier barrier = new(2);
-			// The listener closes the last connection first, so the two meet halfway.
+			sockets.Reverse(); // The order in which the listener closes them, so the two keep meeting.
 			Task abort = Task.Run(() =>
 			{
 				barrier.SignalAndWait();
