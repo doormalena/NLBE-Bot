@@ -326,7 +326,7 @@ The **Pull request** workflow (`linked-issue.yml`) checks that a pull request is
 
 ### Keeping dependencies up to date
 
-Every dependency has a fixed version, so a build only changes with a commit. [Dependabot](.github/dependabot.yml) checks weekly and opens one pull request per group for the minor and patch updates, and a separate one for each major update. It offers a new version only after 14 days, so a bad or malicious release can be found and withdrawn first. Security updates don't wait.
+Every dependency has a fixed version, so a build only changes with a commit. [Dependabot](.github/dependabot.yml) checks weekly and opens one pull request per group for the minor and patch updates, and a separate one for each major update. MSTest and `Microsoft.NET.Test.Sdk` are always updated together, because MSTest needs a minimum version of the other. Dependabot offers a new version only after 14 days, so a bad or malicious release can be found and withdrawn first. Security updates don't wait.
 
 | Dependency | Version is in | Updated by |
 | --- | --- | --- |
