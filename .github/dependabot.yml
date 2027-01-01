@@ -34,8 +34,10 @@ updates:
     commit-message:
       prefix: "chore"
     groups:
-      # The setup and execute actions only work in the same version, so they are updated together, major updates too.
+      # The setup and execute actions only work in the same version, so they are updated together, major updates too. They are
+      # excluded from the other group, because Dependabot finds a group without patterns more specific than a pattern with a *.
       gitversion:
         patterns: [ "gittools/actions/*" ]
       actions-minor-and-patch:
+        exclude-patterns: [ "gittools/actions/*" ]
         update-types: [ "minor", "patch" ]
