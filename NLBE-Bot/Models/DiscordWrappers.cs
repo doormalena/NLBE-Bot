@@ -564,6 +564,8 @@ internal class DiscordMemberWrapper(DiscordMember member) : IDiscordMember
 
 	public DateTimeOffset JoinedAt => _member.JoinedAt;
 
+	public DateTimeOffset CreationTimestamp => _member.CreationTimestamp;
+
 	public bool IsOnline => _member.Presence is { Status: not UserStatus.Offline };
 
 	public bool? Verified => _member.Verified;

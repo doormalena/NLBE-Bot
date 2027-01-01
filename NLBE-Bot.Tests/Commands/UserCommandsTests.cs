@@ -22,6 +22,8 @@ public class UserCommandsTests : CommandTestsBase
 		ILogger<UserCommands> logger = Substitute.For<ILogger<UserCommands>>();
 		_loggerMock = logger;
 		_commands = new UserCommands(_discordClientMock!, logger, _discordMessageUtilsMock!, CreateServices(), CreateLookups());
+		// Nobody is a member of the server, unless a test says so.
+		_guildMock!.GetMemberAsync(Arg.Any<ulong>()).Returns((IDiscordMember?) null);
 	}
 
 	[TestMethod]
@@ -109,6 +111,43 @@ public class UserCommandsTests : CommandTestsBase
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
 		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_ShowsMember_WhenIdBelongsToAMemberOfTheServer()
+	{
+		// Arrange.
+		SetCommand("user");
+		IDiscordMember member = CreateServerMember("someone_123", "0", "[NLBE] Player");
+		_guildMock!.GetMemberAsync(123UL).Returns(member);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "-i", "123");
+
+		// Assert.
+		await _userServiceMock!.Received(1).ShowMemberInfo(_channelMock!, member);
+		await _discordClientMock!.DidNotReceiveWithAnyArgs().GetUserAsync(default);
+		await _messageServiceMock!.Received(1).ConfirmCommandExecuted(_messageMock!);
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().ConfirmCommandFailed(default!);
+	}
+
+	[TestMethod]
+	public async Task HandlePlayer_SaysSomethingWentWrong_WhenLookingUpTheMemberFails()
+	{
+		// Arrange.
+		SetCommand("user");
+		InvalidOperationException ex = new("Discord is down");
+		_guildMock!.GetMemberAsync(5UL).ThrowsAsync(ex);
+
+		// Act.
+		await _commands!.HandlePlayer(_ctxMock!, "-i", "5");
+
+		// Assert.
+		await _messageServiceMock!.Received(1).SaySomethingWentWrong(_channelMock!, _memberMock!, "TestGuild");
+		await _messageServiceMock!.DidNotReceiveWithAnyArgs().SayNoResults(default!, default!);
+		await _userServiceMock!.DidNotReceiveWithAnyArgs().ShowMemberInfo(default!, default!);
+		_loggerMock!.Received(1).Log(LogLevel.Error, Arg.Any<EventId>(), Arg.Any<object>(), ex, Arg.Any<Func<object, Exception?, string>>());
+		await _messageServiceMock!.Received(1).ConfirmCommandFailed(_messageMock!);
 	}
 
 	[TestMethod]
