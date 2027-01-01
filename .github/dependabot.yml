@@ -1,4 +1,5 @@
 # Weekly version updates. Minor and patch updates come in one pull request per ecosystem, each major update in its own.
+# Packages that belong together have their own group, for all updates.
 # New versions wait 14 days (cooldown), so a bad or malicious release can be found and withdrawn first. Security updates don't wait.
 # Not covered: the PowerShell modules (tools.Tests/requirements.psd1) and GitVersion (versionSpec in the workflows); see the README.
 # Options: https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
@@ -15,7 +16,12 @@ updates:
     commit-message:
       prefix: "chore"
     groups:
+      # MSTest needs a minimum version of Microsoft.NET.Test.Sdk, so they are updated together, major updates too. They are
+      # excluded from the other group, because Dependabot can offer a NuGet package in every group that matches.
+      test-framework:
+        patterns: [ "MSTest", "Microsoft.NET.Test.Sdk" ]
       nuget-minor-and-patch:
+        exclude-patterns: [ "MSTest", "Microsoft.NET.Test.Sdk" ]
         update-types: [ "minor", "patch" ]
 
   # The actions in .github/workflows, pinned to a commit SHA; Dependabot updates the version in the comment too.
