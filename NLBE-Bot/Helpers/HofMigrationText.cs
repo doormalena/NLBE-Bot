@@ -76,18 +76,18 @@ internal static class HofMigrationText
 			   $"Mislukt: {restore.Failed} (zie het log).";
 	}
 
-	public static void AppendList(StringBuilder sb, IEnumerable<string> lines)
+	public static void AppendList(StringBuilder sb, IEnumerable<string> lines, int maxItems = MaxListedItems)
 	{
 		List<string> all = [.. lines];
 
-		foreach (string line in all.Take(MaxListedItems))
+		foreach (string line in all.Take(maxItems))
 		{
 			sb.AppendLine(line);
 		}
 
-		if (all.Count > MaxListedItems)
+		if (all.Count > maxItems)
 		{
-			sb.AppendLine($"- … en {all.Count - MaxListedItems} meer.");
+			sb.AppendLine($"- … en {all.Count - maxItems} meer.");
 		}
 	}
 

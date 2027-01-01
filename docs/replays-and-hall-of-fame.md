@@ -177,8 +177,9 @@ The rules in short:
 - **Per tier and tank:** the entries are kept per tank, under the tier of the tank. A tank has at most 3 positions.
 - **Order:** by damage, highest first. With equal damage, the entry that was added last comes first. A player can hold more than one position in the same tank.
 - **Tank names:** as in the game (see [Weekly event](weekly-event.md#tank-names)). When a tank is still listed under its older name, such as `Object 140`, a new replay of it is added there, so the tank is not listed twice. [`nlbe updatehof`](#updatehof-and-restorehof) gives those tanks their current name (`Obj. 140`).
+- **A tank that the game moved to another tier** is moved by the bot, [once a day](#automatic-moves), or by a moderator with [`nlbe updatehof`](#updatehof-and-restorehof). Until then, a new replay of it is added to the list under the old tier, so the tank keeps one list. When both tiers list the tank, the replay is compared with the scores of both, and added under the current tier. A tank in another tier is only recognized by its current name.
 - **Replacing a result:** when a tank has 3 entries, a new replay only gets in with more damage than the lowest entry (equal damage is not enough). It then replaces the lowest entry, whoever that belongs to. The entries below move up or down accordingly.
-- **Duplicates:** a replay is recognized by its WotInspector ID, so posting the same replay again changes nothing.
+- **Duplicates:** a replay is recognized by its WotInspector ID, so posting the same replay again changes nothing, also when it is listed under another tier.
 - **At the same time:** changes are applied one at a time, also those of the commands below, so replays that come in together don't overwrite each other.
 
 The result of a replay that got a position is a [replay card](#the-result-message) posted as a reply to the upload, with the line `Hoera! Je replay staat op **plaats 2** in de Hall Of Fame. 🏆`. A replay that was not good enough gets the line `Helaas... De statistieken van deze replay waren onvoldoende om in de Hall Of Fame te komen.`.
@@ -206,7 +207,7 @@ All commands start with `nlbe ` and show ⏳ while running and ✅ when done (�
 | `nlbe renameplayerhof <old name> <new name>` | `hernoemspelerhof` | `DiscordAdmin`, `Deputy` | Changes the name of a player in the Hall of Fame. |
 | `nlbe resethof` | | `Administrator`, `DiscordAdmin` | Empties the Hall of Fame. |
 | `nlbe migratehof` | `migreerhof` | `Administrator`, `DiscordAdmin` | Reposts the Hall of Fame as this bot and restores missed entries. |
-| `nlbe updatehof` | `bijwerkenhof` | `Administrator`, `DiscordAdmin` | Replaces old tank names and tier titles and removes double tanks, after a backup. |
+| `nlbe updatehof` | `bijwerkenhof` | `Administrator`, `DiscordAdmin` | Replaces old tank names and tier titles, moves tanks to their current tier and removes double tanks, after a backup. |
 | `nlbe restorehof` | `herstelhof` | `Administrator`, `DiscordAdmin` | Puts back a backup. |
 
 ### hof and hofplayer
@@ -261,22 +262,51 @@ After the confirmation, the bot saves a [backup](#updatehof-and-restorehof). The
 2. **Restore.** The bot reads the `MasteryReplays` channel from the moment it joined the server and:
    - adds results of the bot that report a Hall of Fame position (the `Hoera!` line, in older messages `Hall of Fame position` or `Positie in HOF`) but are not in the Hall of Fame;
    - checks replay uploads of NLBE members that the bot never finished, as if they were just uploaded (the result is posted as a reply to the upload). This includes messages with a WotInspector link, also from before the bot could read links.
-3. The usual rules apply, so running the command again is safe: a replay that is in the Hall of Fame is skipped, and a tank with 3 entries only takes a replay with more damage than its lowest entry.
+3. The usual rules apply, so running the command again is safe: a replay that is in the Hall of Fame is skipped, and a tank with 3 entries only takes a replay with more damage than its lowest entry. A result of a tank that the game moved since then goes to the tier the tank has now.
 
 The final answer is `**Hall Of Fame hersteld!**` with the number of results added, already present and no longer good enough, the number of missed uploads checked and skipped (the author is no longer an NLBE member) and the number of failures (`Mislukt: <n> (zie het log).`).
 
 ### updatehof and restorehof
 
-`nlbe updatehof` replaces what is out of date in the tier messages: tanks under an older name get the name in the game, and titles with a number emoji (`Tier 9️⃣`) get a Roman numeral (`Tier IX`). It also removes a tank from a message when another message of the tier has it with the same or better scores. The preview lists:
+`nlbe updatehof` replaces what is out of date in the tier messages: tanks under an older name get the name in the game, and titles with a number emoji (`Tier 9️⃣`) get a Roman numeral (`Tier IX`). It also removes a tank from a message when another message of the tier has it with the same or better scores, and moves a tank to its current tier when the game changed that (see [below](#a-tank-in-another-tier)). The preview lists:
 
 - the number of messages and titles that change, and the tanks that are renamed (up to 10 listed);
 - the double tanks that are removed from one of their two messages (up to 10 listed);
-- the scores that are dropped, when a tank was listed twice (in two messages, or under both names in one): the best 3 are kept;
+- all tanks that move, with their old and new tier;
+- all scores that are dropped, when a tank was listed twice (in two messages, in two tiers, or under both names in one message): the best 3 are kept;
 - the tanks that keep their old name, because another message of the tier already has the current name.
+
+A long preview takes more than one message; the last one asks for the confirmation.
 
 A tank in two messages that each have a score the other one needs, a name of two tanks (`Chi-Ha`) and a name the bot does not know stay as they are. The command changes nothing when the tank list or the other names are not available, or when another bot posted some of the messages (run `nlbe migratehof` first).
 
-**Backup.** Every command that changes the Hall of Fame (`updatehof`, `restorehof`, `resethof`, `migratehof`, `removeplayerhof` and `renameplayerhof`) makes a backup before its first edit, after `ja` when it asks for it. The bot saves all tier messages as they are in Discord to `hof-backups\hof-<date>-<time>.json` in its own folder (UTC time). When that fails, nothing is changed: `**De back-up kon niet gemaakt worden, dus er is niets aangepast.** Zie het log.` There is no backup when the command has nothing to change. New replays are covered by a daily backup: the bot saves one at the start of every day, and when it starts, if the Hall of Fame differs from the newest backup (`BackUpHallOfFameJob`; a failure is tried again after an hour). Backups are never deleted by the bot, and the updater leaves the folder alone.
+#### A tank in another tier
+
+Now and then the game moves a tank to another tier. `nlbe updatehof` then moves its scores to the messages of the current tier. When the tank is already listed there, the two lists become one: each replay once, with the best 3 scores. A tank stays where it is when the bot does not know it, when its name is also a name of another tank, or when the Hall of Fame has no messages for its tier (above X).
+
+The bot first writes the tank to its new tier. Then it reads the messages again, and only removes the tank from the old tier when the new one really has its scores. When a step fails, the tank can be in both tiers, but no score is lost: `nlbe hof` and `nlbe hofplayer` count its scores once, and running `nlbe updatehof` again finishes the move.
+
+#### Automatic moves
+
+The bot also looks for these tanks itself: at the start of every day (the first heartbeat after midnight, server time) and when it starts, right after the daily backup (`MoveHallOfFameTanksJob`). It moves them in the same way, after a backup of its own, and reports every move and every score that drops out of the best 3 in Bot Notifications. When there is nothing to move, there is no message. It does nothing else that `nlbe updatehof` does: other tanks keep their name and double tanks in one tier stay. Only a message it has to edit also gets the current title (`Tier IX`), and a tank that moves gets its current name.
+
+Nobody confirms these moves, so the bot is careful:
+
+| Situation | What the bot does |
+|---|---|
+| Wargaming and BlitzKit give a tank the same tier, and it is listed under another one | Moves it. |
+| Both have the tank with a different tier, or only one of them has it and it is listed under another tier | Leaves the tank where it is and reports it, with the tier of each source. Other tanks can still move. |
+| More than 5 tanks are not in their tier (a tank without a certain tier counts too) | Moves nothing and lists them for `nlbe updatehof`. The game changes a few tanks at a time, so more can also mean that the data is wrong. |
+| The tank data is missing or incomplete (fewer than half of the tanks are in both sources), or the BlitzKit data is more than 2 days old | Checks nothing, logs one warning, and tries again every hour. |
+| Another bot posted some of the tier messages, or one cannot be read | Moves nothing and reports it. |
+| The backup fails | Moves nothing and reports it. It tries again the next day. |
+| An edit fails halfway | Reports which moves are not complete, and finishes them the next day. The scores are still in the old tier. |
+
+A problem is reported once, also when the bot restarts (`IBotState.ReportedHofTierProblems`), and again when it changes: for example when another tank is added. All changes of the Hall of Fame wait for each other, so the check never runs in the middle of a command or an upload.
+
+After `nlbe restorehof` puts back a backup from before a move, the tank is under its old tier again, so the bot moves it again at the next check.
+
+**Backup.** Every command that changes the Hall of Fame (`updatehof`, `restorehof`, `resethof`, `migratehof`, `removeplayerhof` and `renameplayerhof`) makes a backup before its first edit, after `ja` when it asks for it. The bot saves all tier messages as they are in Discord to `hof-backups\hof-<date>-<time>.json` in its own folder (UTC time). When that fails, nothing is changed: `**De back-up kon niet gemaakt worden, dus er is niets aangepast.** Zie het log.` There is no backup when the command has nothing to change. The bot makes a backup before an [automatic move](#automatic-moves) too. New replays are covered by a daily backup: the bot saves one at the start of every day, and when it starts, if the Hall of Fame differs from the newest backup (`BackUpHallOfFameJob`; a failure is tried again after an hour). Backups are never deleted by the bot, and the updater leaves the folder alone.
 
 **Restore.** `nlbe restorehof` puts back the newest backup that differs from the Hall of Fame as it is now, so a daily backup of after a mistake is skipped: titles, tank names and scores. Its preview lists the last 10 backups with their number, and `nlbe restorehof <number>` chooses another one. The preview also lists the scores that were added after the backup, because they disappear; `nlbe migratehof` can add them again from their results. It saves a backup of the current Hall of Fame first, so running it again undoes the restore. To put back a backup that is not among the last 10, move the newer files out of `hof-backups\` first.
 

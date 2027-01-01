@@ -162,7 +162,7 @@ public class GatewayReconnectTests
 
 	private BotEventHandler CreateBotEventHandler()
 	{
-		BotJobs jobs = new(Substitute.For<IVerifyServerNicknamesJob>(), Substitute.For<IAnnounceWeeklyWinnerJob>(), Substitute.For<IReportDeploymentJob>(), Substitute.For<IBackUpHallOfFameJob>());
+		BotJobs jobs = new(Substitute.For<IVerifyServerNicknamesJob>(), Substitute.For<IAnnounceWeeklyWinnerJob>(), Substitute.For<IReportDeploymentJob>(), Substitute.For<IBackUpHallOfFameJob>(), Substitute.For<IMoveHallOfFameTanksJob>());
 		return new BotEventHandler(Substitute.For<ICommandEventHandler>(), Substitute.For<IGuildMemberEventHandler>(), Substitute.For<IMessageEventHandler>(), jobs, Substitute.For<IPermissionCheckService>(), Substitute.For<ICatchUpService>(), _connectionState, _logger, Options.Create(new BotOptions()));
 	}
 

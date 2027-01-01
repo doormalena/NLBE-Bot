@@ -32,6 +32,8 @@ public sealed class BlitzKitRepository(IBlitzKitConnection connection, IBlitzKit
 	private volatile Definitions? _definitions;
 	private volatile bool _downloadFailed;
 
+	public DateTimeOffset? LoadedAt => _definitions?.LoadedAt;
+
 	public async Task<WotbVehicle?> GetVehicleAsync(long tankId)
 	{
 		Dictionary<long, WotbVehicle>? vehicles = await GetVehiclesAsync();

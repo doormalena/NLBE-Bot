@@ -33,6 +33,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 	private readonly IAnnounceWeeklyWinnerJob _announceWeeklyWinnerJob = jobs.AnnounceWeeklyWinner;
 	private readonly IReportDeploymentJob _reportDeploymentJob = jobs.ReportDeployment;
 	private readonly IBackUpHallOfFameJob _backUpHallOfFameJob = jobs.BackUpHallOfFame;
+	private readonly IMoveHallOfFameTanksJob _moveHallOfFameTanksJob = jobs.MoveHallOfFameTanks;
 	private readonly IPermissionCheckService _permissionCheckService = permissionCheckService ?? throw new ArgumentNullException(nameof(permissionCheckService));
 	private readonly ICatchUpService _catchUpService = catchUpService ?? throw new ArgumentNullException(nameof(catchUpService));
 	private readonly IDiscordConnectionState _connectionState = connectionState ?? throw new ArgumentNullException(nameof(connectionState));
@@ -233,6 +234,7 @@ internal class BotEventHandler(ICommandEventHandler commandHandler,
 
 		await RunJobAsync("Job:ReportDeployment", () => _reportDeploymentJob.Execute(guild, now));
 		await RunJobAsync("Job:BackUpHallOfFame", () => _backUpHallOfFameJob.Execute(guild, now));
+		await RunJobAsync("Job:MoveHallOfFameTanks", () => _moveHallOfFameTanksJob.Execute(guild, now));
 	}
 
 	/// <summary>
