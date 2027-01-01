@@ -11,7 +11,7 @@ public class FakeDiscordGatewayTests
 	} = null!;
 
 	[TestMethod]
-	public async Task Dispose_DoesNotThrow_WhenAConnectionWasJustMade()
+	public async Task DisposeAsync_DoesNotThrow_WhenAConnectionWasJustMade()
 	{
 		// It depends on the timing whether the gateway is still busy with the connection, so one attempt proves nothing.
 		for (int attempt = 0; attempt < 500; attempt++)
@@ -25,7 +25,7 @@ public class FakeDiscordGatewayTests
 			await gateway.Reconnected.WaitAsync(TestContext.CancellationToken);
 
 			// Act & Assert: an exception fails the test.
-			gateway.Dispose();
+			await gateway.DisposeAsync();
 		}
 	}
 }

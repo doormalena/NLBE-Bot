@@ -38,9 +38,13 @@ public class GatewayReconnectTests
 	} = null!;
 
 	[TestCleanup]
-	public void Cleanup()
+	public async Task Cleanup()
 	{
-		_gateway?.Dispose(); // First: DSharpPlus waits for the other side when it closes a connection.
+		if (_gateway != null)
+		{
+			await _gateway.DisposeAsync(); // First: DSharpPlus waits for the other side when it closes a connection.
+		}
+
 		_client?.Dispose();
 		_loggerFactory.Dispose();
 	}

@@ -12,7 +12,7 @@ using System.Threading.Channels;
 /// A gateway on this computer that greets every connection like Discord. The first connection ends as
 /// <see cref="FirstConnectionEnd"/> says; the later ones work.
 /// </summary>
-internal sealed class FakeDiscordGateway : IDisposable
+internal sealed class FakeDiscordGateway : IAsyncDisposable
 {
 	internal const int IdentifyOpCode = 2;
 	internal const int ResumeOpCode = 6;
@@ -21,6 +21,9 @@ internal sealed class FakeDiscordGateway : IDisposable
 	private readonly CancellationTokenSource _stop = new();
 	private readonly FirstConnectionEnd _end;
 	private readonly TaskCompletionSource _reconnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+	private readonly Lock _servingLock = new();
+	private readonly List<Task> _serving = [];
+	private bool _isStopping;
 	private int _connections;
 
 	private readonly int _closeCode;
@@ -60,11 +63,30 @@ internal sealed class FakeDiscordGateway : IDisposable
 	/// </summary>
 	public Task Reconnected => _reconnected.Task;
 
-	public void Dispose()
+	/// <summary>
+	/// Ends the connections before it closes the listener: on Linux the listener also writes to every open connection when it
+	/// closes, and throws when the connection closes itself at that moment.
+	/// </summary>
+	public async ValueTask DisposeAsync()
 	{
-		_stop.Cancel();
-		_listener.Close();
-		_stop.Dispose();
+		Task[] serving;
+
+		lock (_servingLock)
+		{
+			_isStopping = true;
+			serving = [.. _serving];
+		}
+
+		try
+		{
+			await _stop.CancelAsync();
+			await Task.WhenAll(serving);
+		}
+		finally
+		{
+			_listener.Close();
+			_stop.Dispose();
+		}
 	}
 
 	private static int FindFreePort()
@@ -89,7 +111,15 @@ internal sealed class FakeDiscordGateway : IDisposable
 					_reconnected.TrySetResult();
 				}
 
-				_ = ServeAsync(socketContext.WebSocket, isFirst);
+				lock (_servingLock)
+				{
+					if (_isStopping)
+					{
+						return; // Nothing else uses this connection, so the listener can close it.
+					}
+
+					_serving.Add(ServeAsync(socketContext.WebSocket, isFirst));
+				}
 			}
 		}
 		catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or InvalidOperationException)
