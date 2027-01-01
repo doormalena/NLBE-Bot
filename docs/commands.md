@@ -106,7 +106,7 @@ Lists the commands the caller may use (with the bot version), or explains one co
 
 ### `nlbe user`
 
-Shows information about a Discord member of this server, or about any Discord user by ID.
+Shows information about a Discord member of this server, or about any Discord user by ID. Everyone gets the same card of their Discord account: the username, the ID and the creation date. For a member of this server, also when searched by ID, it adds the nickname, roles, join date and status; for anyone else the Discord badges. The number behind a username (`#1234`) is only shown for bots, which still have a real one.
 
 - **Aliases:** `gebruiker`, `speler`
 - **Arguments:**

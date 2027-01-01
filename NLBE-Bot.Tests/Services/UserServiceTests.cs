@@ -356,7 +356,7 @@ public class UserServiceTests
 		// Assert.
 		Assert.IsNotNull(embed);
 		Dictionary<string, string> fields = embed.Fields!.ToDictionary(f => f.Name, f => f.Value);
-		Assert.AreEqual(@"user\_name#0001", fields["Gebruiker"]);
+		Assert.AreEqual(@"user\_name#0001", fields["Gebruikersnaam"]);
 		Assert.AreEqual("[NLBE] Player", fields["Bijnaam"]);
 		Assert.AreEqual("42", fields["GebruikersID"]);
 		Assert.AreEqual("NLBE, Leden▁NLBE", fields["Rollen"]);
@@ -384,10 +384,102 @@ public class UserServiceTests
 		Assert.IsNotNull(embed);
 		Assert.AreEqual(@"Info over some\_user#0007", embed.Title);
 		Dictionary<string, string> fields = embed.Fields!.ToDictionary(f => f.Name, f => f.Value);
-		Assert.AreEqual(@"some\_user", fields["Gebruikersnaam"]);
+		Assert.AreEqual(@"some\_user#0007", fields["Gebruikersnaam"]);
 		Assert.AreEqual("42", fields["GebruikersID"]);
 		Assert.AreEqual("HouseBravery", fields["Discord Medailles"]);
 		Assert.AreEqual("17-05-2020 2:00:00", fields["Gecreëerd op"]); // In local time (UTC+2 in the tests).
+	}
+
+	[TestMethod]
+	public async Task ShowMemberInfo_StartsBothCardsTheSame_WhenItIsTheSamePerson()
+	{
+		// Arrange.
+		(IDiscordMember member, IDiscordUser user) = CreateSamePerson("some_user", "0");
+
+		// Act.
+		EmbedOptions memberCard = await ShowCard(member);
+		EmbedOptions generalCard = await ShowCard(user);
+
+		// Assert.
+		string[] expected = [@"Gebruikersnaam: some\_user", "GebruikersID: 42", "Gecreëerd op: 17-05-2020 2:00:00"]; // In local time (UTC+2 in the tests).
+		CollectionAssert.AreEqual(expected, memberCard.Fields!.Take(3).Select(field => $"{field.Name}: {field.Value}").ToArray());
+		CollectionAssert.AreEqual(expected, generalCard.Fields!.Take(3).Select(field => $"{field.Name}: {field.Value}").ToArray());
+		Assert.AreEqual("some_user", memberCard.Author.Name); // Discord shows no markdown here, so it is not escaped.
+		Assert.AreEqual("some_user", generalCard.Author.Name);
+		Assert.AreEqual("https://example.com/avatar.png", memberCard.Author.IconUrl);
+		Assert.AreEqual("https://example.com/avatar.png", generalCard.Author.IconUrl);
+	}
+
+	[TestMethod]
+	public async Task ShowMemberInfo_ShowsTheServerFieldsOnlyOnTheCardOfAMember()
+	{
+		// Arrange.
+		(IDiscordMember member, IDiscordUser user) = CreateSamePerson("some_user", "0");
+
+		// Act.
+		EmbedOptions memberCard = await ShowCard(member);
+		EmbedOptions generalCard = await ShowCard(user);
+
+		// Assert.
+		string[] memberFields = ["Gebruikersnaam", "GebruikersID", "Gecreëerd op", "Bijnaam", "Rol", "Gejoined op", "Niet bevestigd!"];
+		string[] generalFields = ["Gebruikersnaam", "GebruikersID", "Gecreëerd op", "Discord Medailles"];
+		CollectionAssert.AreEqual(memberFields, memberCard.Fields!.Select(field => field.Name).ToArray());
+		CollectionAssert.AreEqual(generalFields, generalCard.Fields!.Select(field => field.Name).ToArray());
+	}
+
+	[TestMethod]
+	[DataRow("0", "Some-Bot")]
+	[DataRow("0000", "Some-Bot")]
+	[DataRow("", "Some-Bot")]
+	[DataRow("4459", "Some-Bot#4459")]
+	public async Task ShowMemberInfo_ShowsOnlyARealDiscriminator(string discriminator, string expected)
+	{
+		// Arrange.
+		(IDiscordMember member, IDiscordUser user) = CreateSamePerson("Some-Bot", discriminator);
+
+		// Act.
+		EmbedOptions memberCard = await ShowCard(member);
+		EmbedOptions generalCard = await ShowCard(user);
+
+		// Assert.
+		Assert.AreEqual(expected, memberCard.Fields!.Single(field => field.Name == "Gebruikersnaam").Value);
+		Assert.AreEqual(expected, generalCard.Fields!.Single(field => field.Name == "Gebruikersnaam").Value);
+		Assert.AreEqual("Info over " + expected, generalCard.Title);
+		Assert.AreEqual("Info over [NLBE] Player", memberCard.Title);
+	}
+
+	private static (IDiscordMember Member, IDiscordUser User) CreateSamePerson(string username, string discriminator)
+	{
+		DateTimeOffset created = new(2020, 5, 17, 0, 0, 0, TimeSpan.Zero);
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Id.Returns(42UL);
+		member.Username.Returns(username);
+		member.Discriminator.Returns(discriminator);
+		member.DisplayName.Returns("[NLBE] Player");
+		member.AvatarUrl.Returns("https://example.com/avatar.png");
+		member.CreationTimestamp.Returns(created);
+		member.Roles.Returns([]);
+		member.Presence.Returns(null as DSharpPlus.Entities.DiscordPresence);
+		member.Verified.Returns(false);
+
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		user.Id.Returns(42UL);
+		user.Username.Returns(username);
+		user.Discriminator.Returns(discriminator);
+		user.AvatarUrl.Returns("https://example.com/avatar.png");
+		user.CreationTimestamp.Returns(created);
+		user.Flags.Returns(DSharpPlus.UserFlags.HouseBravery);
+		user.Presence.Returns(null as DSharpPlus.Entities.DiscordPresence);
+		return (member, user);
+	}
+
+	private async Task<EmbedOptions> ShowCard(object person)
+	{
+		EmbedOptions? embed = null;
+		await _messageServiceMock!.CreateEmbed(_channelMock!, Arg.Do<EmbedOptions>(options => embed = options));
+		await _userService!.ShowMemberInfo(_channelMock!, person);
+		Assert.IsNotNull(embed);
+		return embed;
 	}
 
 	[TestMethod]
@@ -572,6 +664,26 @@ public class UserServiceTests
 			options.Fields.Any(field => field.Name == "Rollen" && field.Value == "Leden, Clan▁X") &&
 			options.Fields.Any(field => field.Name == "Gejoined op" && field.Value == "2-01-2025 5:04:05") &&
 			options.Fields.Any(field => field.Name == "Niet bevestigd!")));
+	}
+
+	[TestMethod]
+	public async Task ShowMemberInfo_ShowsWhenTheAccountWasCreated_WhenMemberIsProvided()
+	{
+		// Arrange.
+		_memberMock!.Roles.Returns([]);
+		_memberMock.Presence.Returns(null as DSharpPlus.Entities.DiscordPresence);
+		_memberMock.JoinedAt.Returns(new DateTimeOffset(2025, 1, 2, 3, 4, 5, TimeSpan.Zero));
+		_memberMock.CreationTimestamp.Returns(new DateTimeOffset(2020, 5, 17, 0, 0, 0, TimeSpan.Zero));
+		EmbedOptions? embed = null;
+		await _messageServiceMock!.CreateEmbed(_channelMock!, Arg.Do<EmbedOptions>(o => embed = o));
+
+		// Act.
+		await _userService!.ShowMemberInfo(_channelMock!, _memberMock);
+
+		// Assert.
+		Assert.IsNotNull(embed);
+		Assert.AreEqual("17-05-2020 2:00:00", embed.Fields!.SingleOrDefault(field => field.Name == "Gecreëerd op")?.Value); // In local time (UTC+2 in the tests).
+		Assert.AreEqual("2-01-2025 5:04:05", embed.Fields!.Single(field => field.Name == "Gejoined op").Value);
 	}
 
 	[TestMethod]

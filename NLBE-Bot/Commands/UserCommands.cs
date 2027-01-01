@@ -79,11 +79,13 @@ internal class UserCommands(IDiscordClient discordClient,
 
 		try
 		{
-			IDiscordUser discordUser = await _discordClient.GetUserAsync(id);
+			// A member has a nickname, roles and a join date to show, which the Discord account does not have.
+			object? user = await ctx.Guild.GetMemberAsync(id);
+			user ??= await _discordClient.GetUserAsync(id);
 
-			if (discordUser != null)
+			if (user != null)
 			{
-				await _userService.ShowMemberInfo(ctx.Channel, discordUser);
+				await _userService.ShowMemberInfo(ctx.Channel, user);
 				found = true;
 			}
 		}
