@@ -41,7 +41,7 @@ stateDiagram-v2
 | `Noob` | Joined and still registering. Only sees the welcome channel. |
 | `MustReadRules` | Registered and must still accept the rules. |
 | `Members` | Full member. Checked by the daily nickname check. |
-| `Nlbe` / `Nlbe2` | Clan roles for the NLBE clans. A deputy gives them by hand. |
+| `Nlbe` / `Nlbe2` | Clan roles for the NLBE clans. The bot gives them after a [deputy of that clan confirmed the member](#clan-role-request); a Discord admin can also give them by hand. Deputies can't give roles themselves: they have no Manage Roles permission. |
 
 ## Join and registration
 
@@ -76,10 +76,10 @@ flowchart TD
 
     selected --> clan["ClansRepository.GetAccountClanInfoAsync"]
     clan --> own{"Clan in<br/>NLBEBot:ClanIds?"}
-    own -->|yes| dmDeputy["Private message: ask a deputy<br/>for the clan role<br/>(tag stays empty)"]
+    own -->|yes| ownTag["Empty tag, until a deputy<br/>confirms the member"]
     own -->|no, other clan| tag["Use the clan tag"]
     own -->|no clan| noTag["Empty tag"]
-    dmDeputy & tag & noTag --> nick["UserService.ChangeMemberNickname<br/>'[TAG] PlayerName'"]
+    ownTag & tag & noTag --> nick["UserService.ChangeMemberNickname<br/>'[TAG] PlayerName'"]
     nick --> dmRules["Private message: read the rules"]
     dmRules --> swap["Remove Noob, give MustReadRules"]
     swap --> clean2["Delete the member's messages and the bot's messages<br/>about them from the welcome channel"]
@@ -122,7 +122,7 @@ sequenceDiagram
 
 Notes:
 
-- The bot can't verify that the member owns the account they name. Anyone can give any player name. That is why it never gives a clan role itself. Members of the NLBE clans are asked to request the role from a deputy.
+- The bot can't verify that the member owns the account they name. Anyone can give any player name. That is why it never decides on a clan role itself. A member whose player is in an NLBE clan gets no clan tag, and the bot [asks the deputies of the clan to confirm the member](#clan-role-request) when the member accepts the rules.
 - A member who stops after 5 attempts, or gives no player name, keeps the `Noob` role until a moderator helps them. The bot remembers them (`IBotState.MembersWaitingForModerator`), so it does not ask them again when it catches up after downtime.
 
 ## Rules acceptance
@@ -153,8 +153,10 @@ flowchart TD
     already -->|no| hasRoles{"Had MustReadRules,<br/>or has roles?"}
     hasRoles -->|no| noMember(["Not given the Members role"])
     hasRoles -->|yes| grant["Give the Members role"]
-    grant --> welcome["Welcome in the general channel"]
-    welcome --> hasTag{"Nickname has a clan tag?<br/>(also '[]')"}
+    grant --> request{"Player in an NLBE clan, no clan role,<br/>and the request in the deputies channel posted?"}
+    request -->|yes| welcomeCheck["Welcome in the general channel,<br/>with: a deputy checks the clan role"]
+    request -->|no| welcome["Welcome in the general channel"]
+    welcome & welcomeCheck --> hasTag{"Nickname has a clan tag?<br/>(also '[]')"}
     hasTag -->|yes| keep(["Keep the nickname"])
     hasTag -->|no| expected["UserService.GetExpectedNicknameAsync<br/>(exact player name)"]
     expected -->|not found| leave(["Keep the nickname<br/>(the daily check reports it)"])
@@ -169,9 +171,39 @@ A member who reacts while still registering (with the `Noob` role) does not get 
 
 Rules acceptance doesn't change a nickname that has a clan tag. Registration has already set it. When the roles change, the [member-updated flow](#member-updated) corrects the tag from the clan role, so a member of an NLBE clan who already has the clan role keeps `[NLBE]`. A nickname without a tag (for example when a moderator let the member in by hand) gets the nickname of the WoTB player with that exact name. The bot never falls back to the Discord username.
 
+### Clan role request
+
+When the bot welcomes a member in the general channel, it looks up the clan of the WoTB player in their nickname. Is that one of the NLBE clans (`NLBEBot:ClanIds`), and does the member have neither the `Nlbe` nor the `Nlbe2` role, then `ClanRoleRequestService` posts the orange embed "Clanrol controleren" in the deputies channel (`ChannelIds:Deputies`), with a mention of the deputies of that clan and the reactions ✅ and ❌. A deputy checks that the account really belongs to the member and answers with a reaction; the bot then gives the clan role. The [member-updated flow](#member-updated) sets the tag.
+
+```mermaid
+flowchart TD
+    react(["Reaction on an open request"]) --> who{"✅ or ❌, from someone who has the deputy role<br/>of that clan now, not the member, not a bot?"}
+    who -->|no| remove["Remove the reaction"]
+    who -->|Discord can't tell| later["Change nothing, stay open,<br/>ask to answer again later"]
+    who -->|❌| refuse["Close the request: refused.<br/>Remember it for the daily report"]
+    who -->|✅| check{"Member on the server, no clan role yet,<br/>player still in that clan?"}
+    check -->|no| closed["Close the request with the reason,<br/>change nothing"]
+    check -->|lookup failed| later
+    check -->|yes| give{"Give the clan role"}
+    give -->|given| done["Close the request: who confirmed, and when"]
+    give -->|failed| admin["Red message in the deputies channel:<br/>the Discord admins give the role by hand"]
+```
+
+**Who may answer.** Only someone with the deputy role of the clan of the request: `RoleIds:DeputyNlbe` for NLBE, `DeputyNlbe2` for NLBE2. The roles `Deputy`, `DiscordAdmin` and `Administrator` and the deputy role of the other clan do not count, for ✅ or for ❌. The bot asks Discord for the roles at the moment of the answer, never its cache, so someone who just lost the role can't answer. When Discord can't tell, nothing is given. The member of the request can never answer, and bots neither. Every other reaction on an open request is removed; when that fails it is logged, and the reaction still doesn't count.
+
+**What the bot acts on.** `IBotState` keeps the open requests by message ID, with the member, the player's account ID and the clan. The bot reads nothing from the text of the message, so a player name can't fake a request, and it only gives the `Nlbe` or `Nlbe2` role. A closed request is forgotten, so later reactions on it do nothing.
+
+- **Refused:** the member keeps `[] Name` and gets no private message. A refusal is final for the bot, but a Discord admin can still give the role. The [daily nickname check](#daily-nickname-check) shows "geweigerd door deputy" for the member. The bot forgets the refusal when the member gets a clan role, leaves the server, or the player changes clans.
+- **Both answers:** answers are handled one at a time and the first one counts. Only the [catch-up](#catching-up-after-downtime) can find ✅ and ❌ of deputies together. The bot then changes nothing and asks the deputies to agree; it goes on when only one answer is left.
+- **No deputy role:** when the deputy role of the clan is not configured or does not exist, nobody can confirm. The request then has no reactions, and asks the deputies (`Deputy`) to check the account and the Discord admins (`DiscordAdmin`) to give the role.
+- **Joined again:** a new request for the same member closes the earlier one.
+- The welcome in the general channel then has the line "De clanrol van dit lid wordt nog gecontroleerd door een deputy.", without the name of the clan, because nobody checked it yet. The line is only there when the request was really posted, and it stays after the role is given.
+- The request never blocks the `Members` role or the welcome. When the clan lookup fails, the deputies channel is missing or the post fails, the bot logs it and welcomes the member as usual. The request is not repeated; the [daily nickname check](#daily-nickname-check) is the safety net: it reports the member under "Clanrol wijkt af" in Bot Notifications every day until the role is right.
+- A member who already accepted the rules and reacts again is not welcomed again, so there is no second request either.
+
 ## Member updated
 
-When a member's roles or nickname change, the bot makes the clan tag in the nickname match the member's clan role (`Nlbe` or `Nlbe2`). The usual cases are a deputy giving or taking the clan role, and a member editing their own nickname.
+When a member's roles or nickname change, the bot makes the clan tag in the nickname match the member's clan role (`Nlbe` or `Nlbe2`). The usual cases are the bot giving the clan role after a [confirmation](#clan-role-request), a Discord admin giving or taking it, and a member editing their own nickname.
 
 When the bot takes an NLBE tag out of the nickname of a member without the clan role, it sets the tag of their real clan right away and explains the change; see [Removed clan tag](#removed-clan-tag).
 
@@ -245,7 +277,7 @@ Once a day, the bot checks that every member's nickname still matches an existin
 
 The clan role decides the NLBE tags, as in the [member-updated flow](#member-updated): the check applies `UserService.ApplyClanRole` to the nickname the WoTB API expects. A member in an NLBE clan in the game but without the clan role keeps `[] Player`, and a member with a clan role keeps that role's tag whatever their clan in the game. Otherwise the check and the member-updated flow would undo each other's change.
 
-When the clan in the game differs from the clan role, the check reports it in Bot Notifications, so a moderator can give or take the role; the bot never changes roles itself. The report says, for each member, what to do with the role:
+When the clan in the game differs from the clan role, the check reports it in Bot Notifications, so a moderator can give or take the role; the check never changes roles itself. The report says, for each member, what to do with the role:
 
 | Situation | Action in the report | Clan: spel / rol |
 |---|---|---|
@@ -253,6 +285,7 @@ When the clan in the game differs from the clan role, the check reports it in Bo
 | Clan role, another NLBE clan in the game | `rol NLBE vervangen door NLBE2` | `NLBE2 / NLBE` |
 | Clan role, a clan outside NLBE in the game | `rol NLBE afnemen` | `TAG / NLBE` |
 | No clan role, an NLBE clan in the game | `rol NLBE geven` | `NLBE / geen` |
+| The same, but a deputy [refused the role](#clan-role-request) | `geweigerd door deputy` (nothing to do) | `NLBE / geen` |
 
 The description above the table adds the alternative (add the player to the clan of the role in the game) and that the nickname follows the clan role until then.
 
@@ -390,7 +423,8 @@ flowchart TD
     wait --> rules
     again --> rules
     report --> rules["Rules channel: :ok: reactions that are still there<br/>→ normal rules acceptance"]
-    rules --> choice["Private messages of the weekly event winner<br/>after the last answer of the bot → normal tank choice"]
+    rules --> answers["Deputies channel: answers on open clan role requests<br/>→ normal clan role answer"]
+    answers --> choice["Private messages of the weekly event winner<br/>after the last answer of the bot → normal tank choice"]
     choice --> results["Replay results, and mastery replays of members outside the clan:<br/>replays without a result since the last check → normal replay result"]
     results --> uploads["Mastery replays: uploads without 👍, 👎 or ❌<br/>since the last check → normal Hall of Fame check"]
     uploads --> signups["Tournament sign-up channel (Tournaments feature only):<br/>reactions on the latest announcements of the bot<br/>that are not in the log yet → written to the log"]
@@ -405,6 +439,7 @@ Notes:
 - Cleaning the welcome channel only deletes the messages of the members concerned and the bot's messages that mention them (`<@id>` or `<@!id>`), among the latest 100; pinned messages always stay. Questions to other new members are never deleted.
 - When the bot cannot remove a member (no Kick Members permission, or the member's role is above the bot's), it asks a moderator (mentioning the `DiscordAdmin` role) in the BotNotifications channel and doesn't ask the member again.
 - The bot removes the `:ok:` reaction once it has handled it, so an `:ok:` that is still on a rules message was missed.
+- `IBotState` keeps the open [clan role requests](#clan-role-request), however old they are. The catch-up reads the reactions on each of them, with the roles the deputies have at that moment. A request whose message is deleted is forgotten.
 - Missed uploads are read from `IBotState.LastMissedUploadsCheck` (the first time: since the bot joined the server), up to the moment the check started; later uploads are handled as they come in. The moment is only saved when the check succeeded. While the Hall of Fame still has tier messages of another bot, the check is skipped with a warning to run `nlbe migratehof` first, so the uploads are checked after the migration.
 - Missed replays outside the Hall of Fame are read from `IBotState.LastMissedReplayResultsCheck`; see [Catching up on missed replay results](replays-and-hall-of-fame.md#catching-up-on-missed-replay-results). A missed tank choice is described in [The weekly event](weekly-event.md#catching-up-when-the-bot-was-offline).
 - Uploads that are being checked right now, and registrations that are running, are not started a second time.
@@ -417,14 +452,17 @@ Notes:
 | `NLBEBot:ChannelIds:Welcome` | Join (questions, welcome), leave (cleanup) |
 | `NLBEBot:ChannelIds:Rules` | Join (mention), rules acceptance |
 | `NLBEBot:ChannelIds:General` | Rules acceptance (welcome message) |
+| `NLBEBot:ChannelIds:Deputies` | Rules acceptance and catching up (clan role request and its answers); only required with the `Polls` feature |
 | `NLBEBot:ChannelIds:OldMembers` | Leave (embed) |
 | `NLBEBot:ChannelIds:BotNotifications` | Join (members the bot cannot remove, with a mention of the `DiscordAdmin` role), member updated (removed clan tag), daily nickname check (report), catching up (members who waited too long) |
 | `NLBEBot:RoleIds:Noob` | Join, member updated (skip), leave (cleanup) |
 | `NLBEBot:RoleIds:MustReadRules` | Join, rules acceptance |
 | `NLBEBot:RoleIds:Members` | Rules acceptance, daily nickname check |
 | `NLBEBot:NicknameCheck:DaysBeforeRemovalProposal` | Daily nickname check: after how many checks in a row a nickname without a WoTB player becomes a removal proposal (default 5) |
-| `NLBEBot:RoleIds:Nlbe`, `Nlbe2` | Member updated (clan tag from the clan role) |
-| `NLBEBot:ClanIds` | Join (own clans: ask a deputy for the role) |
+| `NLBEBot:RoleIds:Nlbe`, `Nlbe2` | Member updated (clan tag from the clan role), rules acceptance (no clan role request), and the answer to that request (the role the bot gives) |
+| `NLBEBot:RoleIds:DeputyNlbe`, `DeputyNlbe2` | Rules acceptance (mentioned in the clan role request of that clan, and the only ones who may answer it) |
+| `NLBEBot:RoleIds:Deputy`, `DiscordAdmin` | Rules acceptance (mentioned in the clan role request when the clan has no deputy role; `DiscordAdmin` also when the bot can't give the role) |
+| `NLBEBot:ClanIds` | Join (own clans: no clan tag), rules acceptance (clan role request) |
 | `NLBEBot:NewPlayerWaitTimeInDays` (default `1`) | Join and catching up (time to answer before the kick) |
 
 `GuildMemberEventHandler.MaxRegistrationAttempts` (5) is a constant, not a setting.
@@ -433,47 +471,16 @@ Notes:
 
 These are things noticed while documenting the current behavior. They have not been changed.
 
-- During registration, members of the NLBE clans get an empty tag (`[] Name`) until a deputy gives the clan role. See [Improvement: clan role approval](#improvement-clan-role-approval).
+- During registration, members of the NLBE clans get an empty tag (`[] Name`) until a deputy confirms them. See [Improvement: proof of ownership](#improvement-proof-of-ownership).
 
-## Improvement: clan role approval
+## Improvement: proof of ownership
 
-**Problem.** The bot can't verify that a new member owns the WoTB account they name, because anyone can give any player name. So registration doesn't give a clan role. For a player in one of the NLBE clans (`NLBEBot:ClanIds`), it leaves the tag empty and sends a private message asking the member to request the role from a deputy. Until a deputy does, the member is shown as `[] Name`. This has three drawbacks:
+**Problem.** The bot can't verify that a new member owns the WoTB account they name, because anyone can give any player name. So a deputy [confirms each member](#clan-role-request) before the bot gives the clan role. That is a real check, because deputies know their clan members, but it depends on a person and it doesn't prove ownership:
 
-- The member has to find a deputy themselves, and the deputy has to remember to give the role by hand. Members often stay at `[]` for a long time.
-- Deputies get no overview of who is waiting.
-- The daily nickname check expects `[NLBE] Name`, because the WoTB API says the player is in that clan. Without the clan role, the member-updated flow (`GetNicknameMatchingClanRole`) turns `[NLBE]` back into `[]`, so the nickname switches back and forth every day.
+- Until a deputy answers, the member is shown as `[] Name`.
+- A request that nobody answers is not repeated in the deputies channel; only the daily report "Clanrol wijkt af" in Bot Notifications still shows it. A reminder could solve that.
 
-Both directions below end in the same place. The bot gives the clan role (`Nlbe`/`Nlbe2`), and the existing member-updated flow sets the tag from it. No new nickname code is needed. They differ in how ownership of the account is established.
-
-### Direction A: deputy approval in Discord
-
-The bot asks the deputies of the clan to confirm the member, instead of asking the member to find a deputy.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor M as New member
-    participant H as GuildMemberEventHandler
-    participant DC as Deputies channel
-    actor Dep as Deputy of the clan
-    participant R as Reaction handler
-
-    M->>H: Registration: player name of an NLBE clan
-    H->>M: Nickname '[] Name', MustReadRules
-    H->>DC: Embed: '@member says they are Name (NLBE2)'<br/>with ✅ / ❌ reactions
-    Dep->>DC: ✅
-    DC->>R: MessageReactionAdded
-    R->>R: Reactor has DeputyNlbe / DeputyNlbe2<br/>for that clan?
-    R->>M: Give the clan role
-    Note over M,R: GuildMemberUpdated → GetNicknameMatchingClanRole<br/>sets '[NLBE2] Name'
-    R->>DC: Edit the embed: approved by deputy
-```
-
-- **Changes:** registration posts the request in `ChannelIds.Deputies` instead of only sending a private message. A new branch in `MessageEventHandler.HandleMessageReactionAdded` handles ✅/❌ on those embeds. The member ID and clan are stored in the embed fields, so no extra state is needed. Only a deputy with the role that matches the clan (`DeputyNlbe`, `DeputyNlbe2`) can approve. ❌ closes the request and tells the member by private message.
-- **Pros:** small, and fits the existing patterns (reaction handlers, embeds, roles from configuration). Deputies know their clan members, so this is a real check. It also gives deputies an overview of open requests.
-- **Cons:** it still depends on a person. Requests can stay open, which could be handled by a reminder in the daily job. It doesn't prove ownership; it moves the trust to the deputy.
-
-### Direction B: Wargaming OpenID verification
+### Wargaming OpenID verification
 
 The member proves ownership by signing in with their Wargaming account. The bot then knows the account ID for certain and can give the clan role itself.
 
@@ -502,4 +509,4 @@ sequenceDiagram
 
 ### Recommendation
 
-Start with direction A. It solves the daily problem (members stuck at `[]`, the nickname switching back and forth) with little risk and within the current architecture. Consider direction B later if impersonation becomes a real problem, or if the bot needs verified account IDs for other features.
+Keep the confirmation by a deputy: it works within the current architecture and with little risk. Consider the Wargaming login if impersonation becomes a real problem, or if the bot needs verified account IDs for other features.

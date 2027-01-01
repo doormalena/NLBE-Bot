@@ -340,6 +340,67 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 		}
 	}
 
+	public ClanRoleRequest? GetClanRoleRequest(ulong messageId)
+	{
+		lock (_lock)
+		{
+			return _data.ClanRoleRequests.GetValueOrDefault(messageId);
+		}
+	}
+
+	public IReadOnlyCollection<ClanRoleRequest> GetClanRoleRequests()
+	{
+		lock (_lock)
+		{
+			return [.. _data.ClanRoleRequests.Values];
+		}
+	}
+
+	public void SetClanRoleRequest(ClanRoleRequest request)
+	{
+		lock (_lock)
+		{
+			_data.ClanRoleRequests[request.MessageId] = request;
+			SaveIfEnabled();
+		}
+	}
+
+	public void RemoveClanRoleRequest(ulong messageId)
+	{
+		lock (_lock)
+		{
+			if (_data.ClanRoleRequests.Remove(messageId))
+			{
+				SaveIfEnabled();
+			}
+		}
+	}
+
+	public string? GetRefusedClanRole(ulong memberId)
+	{
+		lock (_lock)
+		{
+			return _data.RefusedClanRoles.GetValueOrDefault(memberId);
+		}
+	}
+
+	public void SetRefusedClanRole(ulong memberId, string? clanTag)
+	{
+		lock (_lock)
+		{
+			if (clanTag != null)
+			{
+				_data.RefusedClanRoles[memberId] = clanTag;
+			}
+			else if (!_data.RefusedClanRoles.Remove(memberId))
+			{
+				return;
+			}
+
+			SaveIfEnabled();
+		}
+	}
+
 	public DateTimeOffset? LastOnlineRecordedSince
 	{
 		get
@@ -385,8 +446,9 @@ internal class BotState(ILogger<BotState> logger, string stateFile = "botstate.j
 		{
 			bool removedLastOnline = _data.LastOnline.Remove(memberId);
 			bool removedProblem = _data.NicknameProblems.Remove(memberId);
+			bool removedRefusal = _data.RefusedClanRoles.Remove(memberId);
 
-			if (removedLastOnline || removedProblem)
+			if (removedLastOnline || removedProblem || removedRefusal)
 			{
 				SaveIfEnabled();
 			}

@@ -282,6 +282,40 @@ public class VerifyServerNicknamesJobTests
 	}
 
 	[TestMethod]
+	[DataRow("NLBE", "[NLBE] Player", "[] Player", "geweigerd door deputy", DisplayName = "Refused")]
+	[DataRow("NLBE", "[NLBE2] Player", "[] Player", "rol NLBE2 geven", DisplayName = "Refused, but the player is in the other clan now")]
+	[DataRow("NLBE", "[NLBE2] Player", "[NLBE] Player", "rol NLBE vervangen door NLBE2", DisplayName = "Refused, but the member has a clan role now")]
+	[DataRow("NLBE", "[NLBE] Player", "[NLBE] Player", null, DisplayName = "Refused, but the member has the clan role now")]
+	[DataRow("NLBE", "[TAG] Player", "[TAG] Player", null, DisplayName = "Refused, but the player is in another clan now")]
+	[DataRow(null, "[NLBE] Player", "[] Player", "rol NLBE geven", DisplayName = "Not refused")]
+	public async Task Execute_ReportsARefusedClanRole_UntilTheRoleOrTheClanChanges(string? refused, string inGameNickname, string expectedNickname, string? expectedAction)
+	{
+		// Arrange.
+		IDiscordChannel channelMock = Substitute.For<IDiscordChannel>();
+		_guildMock!.GetChannel(_optionsMock!.Value.ChannelIds.BotNotifications).Returns(channelMock);
+		IDiscordRole memberRole = Substitute.For<IDiscordRole>();
+		_guildMock.GetRole(Arg.Any<ulong>()).Returns(memberRole);
+		IDiscordMember member = Substitute.For<IDiscordMember>();
+		member.Id.Returns(1UL);
+		member.Roles.Returns([memberRole]);
+		member.DisplayName.Returns(expectedNickname);
+		_guildMock.GetAllMembersAsync().Returns([member]);
+		_userServiceMock!.GetWotbPlayerNameFromDisplayName(expectedNickname).Returns(new WotbPlayerNameInfo(string.Empty, "Player"));
+		_userServiceMock.GetExpectedNicknameAsync("Player").Returns(inGameNickname);
+		_userServiceMock.ApplyClanRole(member, inGameNickname).Returns(expectedNickname);
+		_botStateMock!.GetRefusedClanRole(1).Returns(refused);
+		bool isRefused = expectedAction == "geweigerd door deputy";
+
+		// Act.
+		await _job!.Execute(_guildMock, DateTime.Today);
+
+		// Assert.
+		await _messageServcieMock!.Received(expectedAction == null ? 0 : 1).CreateEmbed(channelMock, Arg.Is<EmbedOptions>(embed => embed.Title == "Clanrol wijkt af (1)" &&
+			embed.Fields.Last().Value == expectedAction && embed.Description.Contains("is niets te doen") == isRefused), null);
+		_botStateMock.Received(refused == null || isRefused ? 0 : 1).SetRefusedClanRole(1, null);
+	}
+
+	[TestMethod]
 	[DataRow(null, "NLBE", "rol NLBE afnemen", DisplayName = "Clan role, no clan in the game")]
 	[DataRow("TAG", "NLBE", "rol NLBE afnemen", DisplayName = "Clan role, other clan in the game")]
 	[DataRow("NLBE2", "NLBE", "rol NLBE vervangen door NLBE2", DisplayName = "Clan role, other NLBE clan in the game")]

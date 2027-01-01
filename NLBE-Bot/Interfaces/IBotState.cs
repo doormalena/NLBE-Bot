@@ -121,9 +121,27 @@ internal interface IBotState
 	public void SetLastOnline(ulong memberId, DateTimeOffset time);
 
 	/// <summary>
-	/// Forgets what the bot keeps about a member who left: when they were last online, and their nickname problem.
+	/// Forgets what the bot keeps about a member who left: when they were last online, their nickname problem, and a refused clan role.
 	/// </summary>
 	public void ForgetMember(ulong memberId);
+
+	/// <returns>The open request to confirm a member that is in this message in the Deputies channel; <c>null</c> when there is none (any more).</returns>
+	public ClanRoleRequest? GetClanRoleRequest(ulong messageId);
+
+	/// <returns>A copy of the open requests to confirm a member.</returns>
+	public IReadOnlyCollection<ClanRoleRequest> GetClanRoleRequests();
+
+	/// <summary>Stores an open request by its <see cref="ClanRoleRequest.MessageId"/>.</summary>
+	public void SetClanRoleRequest(ClanRoleRequest request);
+
+	/// <summary>Forgets a request that is handled, so nobody can answer it again.</summary>
+	public void RemoveClanRoleRequest(ulong messageId);
+
+	/// <returns>The tag of the clan whose role a deputy refused to this member; <c>null</c> when nobody did.</returns>
+	public string? GetRefusedClanRole(ulong memberId);
+
+	/// <param name="clanTag">The tag of the clan; <c>null</c> to forget the refusal.</param>
+	public void SetRefusedClanRole(ulong memberId, string? clanTag);
 
 	public Task SaveAsync();
 }

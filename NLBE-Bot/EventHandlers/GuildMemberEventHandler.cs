@@ -384,7 +384,7 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 	}
 
 	/// <summary>
-	/// Keeps the clan tag in a member's nickname in line with their clan role, for example when a deputy gives or takes the
+	/// Keeps the clan tag in a member's nickname in line with their clan role, for example when an admin gives or takes the
 	/// <c>Nlbe</c>/<c>Nlbe2</c> role or the member changes their nickname (see <see cref="IUserService.GetNicknameMatchingClanRole"/>).
 	/// Discord raises this event for any change to a member (roles, nickname, avatar, timeout), and again after the bot changes the
 	/// nickname; by then the nickname matches, so nothing more happens.
@@ -396,6 +396,11 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		await ExecuteIfAllowedAsync("GuildMemberUpdated", guild, async () =>
 		{
 			IEnumerable<IDiscordRole> roles = member.Roles;
+
+			if (roles.Any(role => role.Id == _options.RoleIds.Nlbe || role.Id == _options.RoleIds.Nlbe2))
+			{
+				_botState!.SetRefusedClanRole(member.Id, null); // An admin decided otherwise than the deputy who refused it.
+			}
 
 			// Members who are still registering (Noob) or never registered (no roles) get their nickname from the registration. A member
 			// without a server nickname shows their Discord name, which is not ours to tag; the daily nickname check reports it.
@@ -818,10 +823,9 @@ internal class GuildMemberEventHandler(ILogger<GuildMemberEventHandler> logger,
 		}
 		else if (clanInfo.ClanId.HasValue && _options.ClanIds.Contains(clanInfo.ClanId.Value))
 		{
-			// The bot cannot verify that the member owns this WoTB account (anyone can give any player name), so a deputy
-			// checks it before giving the clan role.
-			_logger.LogInformation("{Username} is in clan {ClanTag}; asked to request the clan role from a deputy.", member.Username, clanInfo.Clan.Tag);
-			await TrySendPrivateMessageAsync(member, "Indien je echt van **" + clanInfo.Clan.Tag + "** bent dan moet je even vragen of iemand jouw de **" + clanInfo.Clan.Tag + "** rol wilt geven.");
+			// The bot cannot verify that the member owns this WoTB account (anyone can give any player name), so a deputy confirms it
+			// before the bot gives the clan role. The bot asks them when the member accepts the rules (see MessageEventHandler).
+			_logger.LogInformation("The WoTB player of {Username} is in clan {ClanTag}; the nickname gets no clan tag until a deputy confirms the member.", member.Username, clanInfo.Clan.Tag);
 		}
 		else if (clanInfo.Clan != null && clanInfo.Clan.Tag != null)
 		{

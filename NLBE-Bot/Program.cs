@@ -186,6 +186,7 @@ public static class Program
 				services.AddSingleton<ITournamentService, TournamentService>();
 				services.AddSingleton(TimeProvider.System);
 				services.AddSingleton<IClanService, ClanService>();
+				services.AddSingleton<IClanRoleRequestService, ClanRoleRequestService>();
 				services.AddSingleton<IPermissionCheckService, PermissionCheckService>();
 				services.AddSingleton<IAnnounceWeeklyWinnerJob, AnnounceWeeklyWinnerJob>();
 				services.AddSingleton<IVerifyServerNicknamesJob, VerifyServerNicknamesJob>();

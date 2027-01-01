@@ -237,6 +237,12 @@ internal interface IDiscordChannel
 	public Task<IDiscordInteractivityResult<IDiscordMessage>> GetNextMessageAsync(IDiscordUser user, TimeSpan timeoutOverride);
 	public Task DeleteMessageAsync(IDiscordMessage message);
 	public Task<IDiscordMessage> GetMessageAsync(ulong id);
+
+	/// <summary>
+	/// Gets a message with its reactions as they are now: always asks Discord, never the cache.
+	/// </summary>
+	/// <returns><c>null</c> when the message does not exist (any more).</returns>
+	public Task<IDiscordMessage?> GetMessageFromDiscordAsync(ulong id);
 	public Task<IDiscordMessage> SendMessageAsync(string content);
 	public Task<IDiscordMessage> SendMessageAsync(IDiscordEmbed embed);
 	public Task<IDiscordMessage> SendMessageAsync(string content, IDiscordEmbed embed);
@@ -364,6 +370,12 @@ internal interface IDiscordGuild
 	}
 	public Task<IReadOnlyCollection<IDiscordMember>> GetAllMembersAsync();
 	public Task<IDiscordMember?> GetMemberAsync(ulong userId);
+
+	/// <summary>
+	/// Gets a member with their roles as they are now: always asks Discord, never the cache. Use it to decide what someone may do.
+	/// </summary>
+	/// <returns><c>null</c> when the user is not a member of the server.</returns>
+	public Task<IDiscordMember?> GetMemberFromDiscordAsync(ulong userId);
 	public IDiscordMember? CurrentMember
 	{
 		get;

@@ -169,6 +169,24 @@ Once the member has a role other than Noob (or has left), the bot forgets them a
 
 The daily nickname check asks a member whose nickname matches no WoTB player by private message, and reports them in Bot Notifications with the day count, when they were last online and since when they are a member (for example `3/5 · 18-12-2026 · 12-03-2024`). From `NLBEBot:NicknameCheck:DaysBeforeRemovalProposal` checks in a row on (default 5), the bot no longer sends a private message, and the report "Voorstel: leden verwijderen" proposes to remove them every day, until the nickname matches again. Remove the member, or fix the nickname by hand. "Laatst online" needs the Presence intent; see [Nicknames without a WoTB player](user-management.md#nicknames-without-a-wotb-player).
 
+### New members who need a clan role
+
+When a new member accepts the rules and the player name they gave is in an NLBE clan, the bot posts the orange embed "Clanrol controleren" in the deputies channel and mentions the deputies of that clan. **A deputy of that clan** checks that the account really belongs to the member (anyone can give any player name, so ask the member in the game, for example) and answers with a reaction on the message:
+
+- ✅ it is their account: the bot gives the clan role and adds the clan tag.
+- ❌ it is not: the member gets no clan role. The bot tells nobody else, so correct the nickname or talk to the member yourself. The bot never asks again; a Discord admin can still give the role by hand.
+
+Only the deputy role of that clan counts, not `Deputy`, `DiscordAdmin` or the deputy role of the other clan. The bot removes every other reaction. When it is finished, the message turns blue and shows who answered and when. Other messages it can post there:
+
+| Message | What to do |
+|---|---|
+| "Clanrol nog niet gegeven" (orange) | The bot could not check something, or there is both a ✅ and a ❌. Nothing changed; do what the message says. |
+| "Clanrol niet gegeven" (blue) | Nothing: the member left, already has a clan role, or the player is no longer in the clan. |
+| "Clanrol niet gegeven" (red) | A Discord admin gives the role by hand. Check that the bot has Manage Roles and that its role is above the clan roles. |
+| "Clanrol controleren" without reactions, with a mention of the Discord admins | The clan has no deputy role in the configuration or on the server. A deputy checks the account and says so in the channel; a Discord admin then gives the role. |
+
+Nobody answered the request, or it could not be posted? The daily check keeps reporting the member under "Clanrol wijkt af" in Bot Notifications. After a ❌ it shows "geweigerd door deputy", and there is nothing to do. See [Clan role request](user-management.md#clan-role-request).
+
 ### Removed clan tags
 
 The rules in #regels ask for a nickname with the clan a member is really in. The bot therefore only accepts the tag `[NLBE]` or `[NLBE2]` with the matching clan role; the rules do not mention that role. When a member without that role puts the tag in their nickname, or loses the role, the bot replaces it by the tag of their clan in the game, explains it to them by private message, and posts "Clantag verwijderd" in Bot Notifications with the old and the new nickname. A blue message needs no action. An orange one means that the private message could not be sent: explain it to the member yourself. If the member does belong to the clan, add the player to the clan in the game (if they are not in it yet) and give them the clan role; the bot then puts the tag back. With only the role, the daily check reports "Clanrol wijkt af". See [Removed clan tag](user-management.md#removed-clan-tag).

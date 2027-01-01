@@ -16,8 +16,9 @@ public class ChannelIdsOptions
 	}
 
 	/// <summary>
-	/// The deputies (moderators) channel, where <c>deputypoll</c> runs; required with <see cref="FeaturesOptions.Polls"/>. The bot
-	/// posts its member reports in <see cref="BotNotifications"/>.
+	/// The deputies (moderators) channel, where <c>deputypoll</c> runs and where the bot asks the deputies to confirm a new
+	/// member for the clan role. Only required with <see cref="FeaturesOptions.Polls"/>: without it, nobody is asked. The bot posts its member
+	/// reports in <see cref="BotNotifications"/>.
 	/// </summary>
 	public ulong Deputies
 	{

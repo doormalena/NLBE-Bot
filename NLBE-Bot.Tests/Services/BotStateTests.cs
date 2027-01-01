@@ -549,6 +549,63 @@ public class BotStateTests
 		}
 	}
 
+	[TestMethod]
+	public async Task ClanRoleRequests_AreKept_AfterARestart()
+	{
+		// Arrange.
+		string tempFile = Path.GetTempFileName();
+		BotState state = new(_loggerMock, tempFile);
+		ClanRoleRequest request = new()
+		{
+			MessageId = 10,
+			MemberId = 1,
+			PlayerName = "Test_Player",
+			AccountId = 42,
+			ClanId = 865,
+			ClanTag = "NLBE",
+			HasConflict = true
+		};
+
+		try
+		{
+			// Act.
+			state.SetClanRoleRequest(new ClanRoleRequest { MessageId = 11 });
+			state.SetClanRoleRequest(request);
+			state.RemoveClanRoleRequest(11);
+			state.RemoveClanRoleRequest(12);
+			state.SetRefusedClanRole(1, "NLBE");
+			BotState loaded = await WaitUntilSavedAsync(tempFile, loaded => loaded.GetRefusedClanRole(1) != null);
+
+			// Assert.
+			Assert.AreEqual(request, loaded.GetClanRoleRequest(10));
+			Assert.IsNull(loaded.GetClanRoleRequest(11));
+			Assert.HasCount(1, loaded.GetClanRoleRequests());
+			Assert.AreEqual("NLBE", loaded.GetRefusedClanRole(1));
+		}
+		finally
+		{
+			await DeleteWhenSavedAsync(tempFile);
+		}
+	}
+
+	[TestMethod]
+	public void SetRefusedClanRole_ForgetsTheRefusal_WhenThereIsNoClan()
+	{
+		// Arrange.
+		BotState state = new(_loggerMock, autoSave: false);
+		state.SetRefusedClanRole(1, "NLBE");
+		state.SetRefusedClanRole(2, "NLBE2");
+
+		// Act.
+		state.SetRefusedClanRole(1, null);
+		state.SetRefusedClanRole(3, null);
+		state.ForgetMember(2);
+
+		// Assert.
+		Assert.IsNull(state.GetRefusedClanRole(1));
+		Assert.IsNull(state.GetRefusedClanRole(2));
+	}
+
 	/// <summary>
 	/// Saves run in the background: reads the file until <paramref name="saved"/> holds, or gives up after two seconds.
 	/// </summary>

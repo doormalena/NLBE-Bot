@@ -41,13 +41,14 @@ internal class CatchUpService(IGuildMemberEventHandler guildMemberHandler,
 			// Each part logs, and catches, its own errors. Resumed registrations are not awaited: they wait days for an answer.
 			await _guildMemberHandler.CatchUpRegistrations(discordClient, guild);
 			await _messageHandler.CatchUpRulesAcceptances(guild);
+			await _messageHandler.CatchUpClanRoleAnswers(guild);
 			// Before the replays: a missed tank choice starts the event that the replays may count for.
 			await _messageHandler.CatchUpWeeklyEventChoice(guild, now);
 			// Before the uploads: the first time, it starts from the last check of the uploads.
 			await _messageHandler.CatchUpReplayResults(guild, now);
 			await _messageHandler.CatchUpUploads(guild, now);
 			await _messageHandler.CatchUpTournamentSignUps(guild);
-			_logger.LogInformation("Catch-up of missed events finished: registrations, rules acceptances, weekly event tank choice, replays and tournament sign-ups checked.");
+			_logger.LogInformation("Catch-up of missed events finished: registrations, rules acceptances, clan role answers, weekly event tank choice, replays and tournament sign-ups checked.");
 		}
 		catch (Exception ex)
 		{

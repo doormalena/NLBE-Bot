@@ -78,7 +78,7 @@ flowchart TB
         userSvc["UserService"]
         msgSvc["MessageService"]
         chanSvc["ChannelService"]
-        otherSvc["HallOfFame, Replay, Map,<br/>Tournament, WeeklyEvent,<br/>Clan, Attachment,<br/>PermissionCheck"]
+        otherSvc["HallOfFame, Replay, Map,<br/>Tournament, WeeklyEvent,<br/>Clan, ClanRoleRequest, Attachment,<br/>PermissionCheck"]
     end
 
     subgraph discordLayer["Discord abstraction"]

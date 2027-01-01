@@ -13,6 +13,11 @@ internal interface IMessageEventHandler
 	public Task CatchUpRulesAcceptances(IDiscordGuild guild);
 
 	/// <summary>
+	/// Handles the answers of deputies on the clan role requests that were given while the bot was offline or hung.
+	/// </summary>
+	public Task CatchUpClanRoleAnswers(IDiscordGuild guild);
+
+	/// <summary>
 	/// Checks the replay uploads in the mastery replays channel that were missed while the bot was offline or hung.
 	/// </summary>
 	/// <param name="now">When the check started; uploads from then on are handled as they come in.</param>

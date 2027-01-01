@@ -89,8 +89,8 @@ The permissions in the code (`[RequireBotRoles]`, `[AllowEveryone]`) use role ke
 | `Administrator` | Server administrators (`Beheerder`). |
 | `DiscordAdmin` | The moderators of the Discord server. |
 | `Deputy` | The deputies of the clans, both clans together. |
-| `DeputyNlbe`, `DeputyNlbe2` | The deputies of the NLBE clan and of the NLBE2 clan. |
-| `Nlbe`, `Nlbe2` | Members of the NLBE clan and of the NLBE2 clan (given by a deputy, see [User management](user-management.md)). |
+| `DeputyNlbe`, `DeputyNlbe2` | The deputies of the NLBE clan and of the NLBE2 clan. Only they can [confirm a new member](user-management.md#clan-role-request) of their clan. |
+| `Nlbe`, `Nlbe2` | Members of the NLBE clan and of the NLBE2 clan (given by the bot after a deputy of that clan confirmed the member, see [User management](user-management.md)). |
 | `TournamentDirectors` | Tournament organisers (`Toernooi directie`). |
 
 ## Players and clans

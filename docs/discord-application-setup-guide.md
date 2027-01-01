@@ -52,7 +52,7 @@ NLBE‑Bot uses prefix text commands (`nlbe …`), not slash commands, so the `a
 - Read Message History  
 - Send Messages  
 - View Channels  
-- Mention Everyone (only for the Tournaments or Polls feature)  
+- Mention Everyone (for the clan role requests in the `Deputies` channel, and the Tournaments and Polls features)  
 
 See [6. Required Discord Permissions](#6-required-discord-permissions) for why each permission is needed.
 
@@ -100,7 +100,7 @@ The permissions below were derived from the Discord API calls in the code. Featu
 Replace `<APPLICATION_ID>` with the application ID:
 
 - Default features: `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot&permissions=402746438`
-- With Tournaments or Polls enabled (adds Mention Everyone): `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot&permissions=402877510`
+- With a `Deputies` channel, Tournaments or Polls (adds Mention Everyone): `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot&permissions=402877510`
 
 ### Server permissions
 
@@ -110,12 +110,12 @@ Replace `<APPLICATION_ID>` with the application ID:
 | Send Messages | Welcome and goodbye messages, replay results, Hall of Fame messages, command replies, and error reports in the bot notifications channel. |
 | Embed Links | Every message of the bot in a channel is an embed (see [Colours of the messages](moderation.md#colours-of-the-messages)), except the tournament log lines. Without it, they are not shown. |
 | Add Reactions | Marking commands and uploads as in progress, done or failed, and the reaction choices on bot messages. Only standard (Unicode) emojis are used, so Use External Emojis is not needed. |
-| Read Message History | Reading the Hall of Fame tier messages, map images in the maps channel, old messages in the welcome channel, and reactions on messages in the rules channel. |
-| Manage Messages | Removing the in-progress reaction from a member's command message, removing a member's `:ok:` reaction in the rules channel after processing it, and cleaning up a member's messages in the welcome channel. |
-| Manage Roles | Giving new members the Noob role, swapping it for the MustReadRules role, and swapping MustReadRules for the Members role when the rules are accepted. |
+| Read Message History | Reading the Hall of Fame tier messages, map images in the maps channel, old messages in the welcome channel, reactions on messages in the rules channel, and the answers on clan role requests in the `Deputies` channel. |
+| Manage Messages | Removing the in-progress reaction from a member's command message, removing a member's `:ok:` reaction in the rules channel after processing it, cleaning up a member's messages in the welcome channel, and removing reactions that do not count from clan role requests in the `Deputies` channel. |
+| Manage Roles | Giving new members the Noob role, swapping it for the MustReadRules role, and swapping MustReadRules for the Members role when the rules are accepted. Giving the `Nlbe` or `Nlbe2` role after a deputy confirmed the member. |
 | Manage Nicknames | Setting the `[clan] name` nickname after a new member registers, updating it when the rules are accepted or a member changes their name, and correcting nicknames in the daily nickname check. |
 | Kick Members | Removing a new member who doesn't answer the bot's question in the welcome channel within `NewPlayerWaitTimeInDays`. |
-| Mention Everyone | Optional. Requests to moderators in the bot notifications channel (members who never finished registering, or who the bot could not remove) mention the `DiscordAdmin` role. Tournaments: the tournament announcement mentions `@everyone`. Polls: `Deputypoll` mentions the deputy roles. Role mentions only notify without this permission when the role is set to "Allow anyone to @mention this role". |
+| Mention Everyone | Optional. Requests to moderators in the bot notifications channel (members who never finished registering, or who the bot could not remove) mention the `DiscordAdmin` role. The request in the `Deputies` channel to confirm a new member mentions the deputy role of the clan, or the `Deputy` and `DiscordAdmin` roles when the clan has none; when the bot can't give the role it mentions `DiscordAdmin`. Tournaments: the tournament announcement mentions `@everyone`. Polls: `Deputypoll` mentions the deputy roles. Role mentions only notify without this permission when the role is set to "Allow anyone to @mention this role". |
 
 Not needed, and can be removed if the bot already has them: Attach Files, Ban Members, Change Nickname, Connect, Moderate Members, Use External Emojis, Use Application (Slash) Commands, Administrator.
 
@@ -124,6 +124,7 @@ Not needed, and can be removed if the bot already has them: Attach Files, Ban Me
 Discord only lets a bot change roles and nicknames of members whose highest role is **below** the bot's highest role. Move the bot's role in **Server Settings → Roles**:
 
 - Above **Noob**, **MustReadRules** and **Members** (`NLBEBot:RoleIds`), or giving roles to new members fails.
+- Above the clan roles (`NLBEBot:RoleIds:Nlbe` and `Nlbe2`), or giving the clan role after a deputy confirmed a member fails.
 - Above the highest role of the members whose nickname it should correct. The bot can never change the server owner's nickname.
 - Above new members' roles, so it can kick them.
 
@@ -142,7 +143,7 @@ If channel permission overrides are used, make sure the bot keeps these permissi
 | `Maps` | View, Read Message History |
 | `BotNotifications` | View, Send, Embed Links (alerts, member reports) |
 | Any channel where members use commands | View, Send, Embed Links, Add Reactions, Manage Messages |
-| `Deputies` (Polls) | View, Send, Embed Links, Add Reactions, Mention Everyone |
+| `Deputies` (when configured; required with Polls) | View, Send, Embed Links, Mention Everyone, Add Reactions, Read Message History, Manage Messages (to ask the deputies to confirm a new member, read their answers and remove other reactions) |
 | `DeputiesPolls` (Polls) | View, Send, Embed Links, Add Reactions, Mention Everyone |
 | `TournamentLog` (Tournaments, ReactionTools) | View, Send, Read Message History |
 | `TournamentSignUp` (Tournaments) | View, Send, Embed Links, Add Reactions, Read Message History, Manage Messages, Mention Everyone |

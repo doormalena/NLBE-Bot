@@ -88,4 +88,20 @@ internal class BotStateData
 	{
 		get; set;
 	}
+
+	/// <summary>
+	/// The open requests in the Deputies channel to confirm a member, by message ID.
+	/// </summary>
+	public Dictionary<ulong, ClanRoleRequest> ClanRoleRequests
+	{
+		get; set;
+	} = [];
+
+	/// <summary>
+	/// The tag of the clan whose role a deputy refused, by member ID.
+	/// </summary>
+	public Dictionary<ulong, string> RefusedClanRoles
+	{
+		get; set;
+	} = [];
 }

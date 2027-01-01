@@ -38,6 +38,7 @@ public class MessageEventHandlerTests
 	private IDiscordChannel _generalChannelMock = null!;
 	private IDiscordChannel _tournamentSignUpChannelMock = null!;
 	private IDiscordChannel _replayChannelMock = null!;
+	private IClanRoleRequestService _clanRoleRequestServiceMock = null!;
 
 	#region TestInitialize
 
@@ -105,6 +106,7 @@ public class MessageEventHandlerTests
 		_weeklyEventServiceMock = Substitute.For<IWeeklyEventService>();
 		_mapServiceMock = Substitute.For<IMapService>();
 		_replayServiceMock = Substitute.For<IReplayService>();
+		_clanRoleRequestServiceMock = Substitute.For<IClanRoleRequestService>();
 		_replayServiceMock.GetReplayCard(default!, default!).ReturnsForAnyArgs(_ => new EmbedOptions());
 		_tournamentServiceMock = Substitute.For<ITournamentService>();
 		_hallOfFameServiceMock = Substitute.For<IHallOfFameService>();
@@ -116,7 +118,8 @@ public class MessageEventHandlerTests
 			new BotServices(_messageServiceMock, _userServiceMock, Substitute.For<IClanService>(), _mapServiceMock, _tournamentServiceMock, _hallOfFameServiceMock, _weeklyEventServiceMock),
 			_vehiclesRepositoryMock,
 			_discordMessageUtilsMock,
-			_replayServiceMock
+			_replayServiceMock,
+			_clanRoleRequestServiceMock
 		);
 	}
 
@@ -126,7 +129,7 @@ public class MessageEventHandlerTests
 	public void Constructor_Throws_WhenTheServicesAreMissing()
 	{
 		// Act.
-		ArgumentNullException exception = Assert.ThrowsExactly<ArgumentNullException>(() => new MessageEventHandler(_options, _loggerMock, null!, _vehiclesRepositoryMock, _discordMessageUtilsMock, _replayServiceMock));
+		ArgumentNullException exception = Assert.ThrowsExactly<ArgumentNullException>(() => new MessageEventHandler(_options, _loggerMock, null!, _vehiclesRepositoryMock, _discordMessageUtilsMock, _replayServiceMock, _clanRoleRequestServiceMock));
 
 		// Assert.
 		Assert.AreEqual("services", exception.ParamName);
@@ -853,6 +856,87 @@ public class MessageEventHandlerTests
 
 	#endregion
 
+	#region Clan role requests
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)] // Reactions of other bots are removed too.
+	public async Task HandleMessageReactionAdded_HandlesTheAnswer_InTheDeputiesChannel(bool userIsBot)
+	{
+		// Arrange.
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		(IDiscordChannel channel, IDiscordMessage message, IDiscordUser user) = ArrangeDeputiesReaction(userIsBot);
+		IDiscordEmoji emoji = Substitute.For<IDiscordEmoji>();
+
+		// Act.
+		await _handler.HandleMessageReactionAdded(message, _guildMock, channel, user, emoji);
+
+		// Assert.
+		await _clanRoleRequestServiceMock.Received(1).HandleReactionAddedAsync(_guildMock, 77, user, emoji);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionRemoved_ChecksTheRequest_InTheDeputiesChannel()
+	{
+		// Arrange.
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		(IDiscordChannel channel, IDiscordMessage message, IDiscordUser user) = ArrangeDeputiesReaction(false);
+
+		// Act.
+		await _handler.HandleMessageReactionRemoved(message, _guildMock, channel, user, Substitute.For<IDiscordEmoji>());
+
+		// Assert.
+		await _clanRoleRequestServiceMock.Received(1).HandleReactionRemovedAsync(_guildMock, 77);
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReaction_IgnoresClanRoleRequests_InAnotherChannel()
+	{
+		// Arrange.
+		_handler.Register(_discordClientMock, Substitute.For<IBotState>());
+		(IDiscordChannel channel, IDiscordMessage message, IDiscordUser user) = ArrangeDeputiesReaction(false);
+		channel.Id.Returns(778UL);
+
+		// Act.
+		await _handler.HandleMessageReactionAdded(message, _guildMock, channel, user, Substitute.For<IDiscordEmoji>());
+		await _handler.HandleMessageReactionRemoved(message, _guildMock, channel, user, Substitute.For<IDiscordEmoji>());
+
+		// Assert.
+		await _clanRoleRequestServiceMock.DidNotReceiveWithAnyArgs().HandleReactionAddedAsync(default!, default, default!, default!);
+		await _clanRoleRequestServiceMock.DidNotReceiveWithAnyArgs().HandleReactionRemovedAsync(default!, default);
+	}
+
+	[TestMethod]
+	[DataRow(false, 1)]
+	[DataRow(true, 0)]
+	public async Task CatchUpClanRoleAnswers_HandlesTheMissedAnswers_UnlessEventsAreIgnored(bool ignoreEvents, int expected)
+	{
+		// Arrange.
+		IBotState botState = Substitute.For<IBotState>();
+		botState.IgnoreEvents.Returns(ignoreEvents);
+		_handler.Register(_discordClientMock, botState);
+
+		// Act.
+		await _handler.CatchUpClanRoleAnswers(_guildMock);
+
+		// Assert.
+		await _clanRoleRequestServiceMock.Received(expected).CatchUpAnswersAsync(_guildMock);
+	}
+
+	private (IDiscordChannel Channel, IDiscordMessage Message, IDiscordUser User) ArrangeDeputiesReaction(bool userIsBot)
+	{
+		_options.Value.ChannelIds.Deputies = 777UL;
+		IDiscordChannel channel = Substitute.For<IDiscordChannel>();
+		channel.Id.Returns(777UL);
+		IDiscordMessage message = Substitute.For<IDiscordMessage>();
+		message.Id.Returns(77UL);
+		IDiscordUser user = Substitute.For<IDiscordUser>();
+		user.IsBot.Returns(userIsBot);
+		return (channel, message, user);
+	}
+
+	#endregion
+
 	#region HandleMessageReactionRemoved
 
 	[TestMethod]
@@ -1149,6 +1233,40 @@ public class MessageEventHandlerTests
 	}
 
 	[TestMethod]
+	public async Task HandleMessageReactionAdded_SaysInGeneralThatADeputyChecksTheClanRole_WhenTheDeputiesWereAsked()
+	{
+		// Arrange.
+		RulesAcceptance rules = ArrangeRulesAcceptance("[] Player", new WotbPlayerNameInfo("[]", "Player"));
+		rules.Member.Mention.Returns("<@123>");
+		_clanRoleRequestServiceMock.RequestClanRoleAsync(_guildMock, rules.Member).Returns(true);
+
+		// Act.
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert.
+		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
+		await _generalChannelMock.Received(1).SendMessageAsync("<@123>", EmbedArg.Is(MessageSeverity.Information,
+			"Welkom op de NLBE discord server. Good luck, have fun!\n\nDe clanrol van dit lid wordt nog gecontroleerd door een deputy."));
+	}
+
+	[TestMethod]
+	public async Task HandleMessageReactionAdded_OnlyWelcomesInGeneral_WhenTheDeputiesWereNotAsked()
+	{
+		// Arrange.
+		RulesAcceptance rules = ArrangeRulesAcceptance("[] Player", new WotbPlayerNameInfo("[]", "Player"));
+		rules.Member.Mention.Returns("<@123>");
+		_clanRoleRequestServiceMock.RequestClanRoleAsync(_guildMock, rules.Member).Returns(false);
+
+		// Act.
+		await _handler.HandleMessageReactionAdded(rules.Message, _guildMock, _rulesChannelMock, rules.User, rules.Emoji);
+
+		// Assert.
+		await _clanRoleRequestServiceMock.Received(1).RequestClanRoleAsync(_guildMock, rules.Member);
+		await rules.Member.Received(1).GrantRoleAsync(rules.MembersRole);
+		await _generalChannelMock.Received(1).SendMessageAsync("<@123>", EmbedArg.Is(MessageSeverity.Information, "Welkom op de NLBE discord server. Good luck, have fun!"));
+	}
+
+	[TestMethod]
 	public async Task HandleMessageReactionAdded_DoesNotWelcomeAgain_WhenAlreadyMember()
 	{
 		// Arrange.
@@ -1164,6 +1282,7 @@ public class MessageEventHandlerTests
 		await rules.Message.Received(1).DeleteReactionAsync(rules.Emoji, rules.User);
 		await rules.Member.DidNotReceiveWithAnyArgs().GrantRoleAsync(default!);
 		await _generalChannelMock.DidNotReceiveWithAnyArgs().SendMessageAsync(default!, default!);
+		await _clanRoleRequestServiceMock.DidNotReceiveWithAnyArgs().RequestClanRoleAsync(default!, default!);
 		_loggerMock.Received(1).Log(
 			LogLevel.Information,
 			Arg.Any<EventId>(),

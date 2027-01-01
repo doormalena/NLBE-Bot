@@ -215,6 +215,9 @@ internal class CommandsNextExtensionWrapper(CommandsNextExtension command) : ICo
 
 internal class DiscordMessageWrapper(DiscordMessage message) : IDiscordMessage
 {
+	/// <summary>The most users Discord returns in one request for a reaction.</summary>
+	internal const int MaxReactionsPerRequest = 100;
+
 	private readonly DiscordMessage _message = message ?? throw new ArgumentNullException(nameof(message));
 
 	public DiscordMessage Inner => _message;
@@ -244,8 +247,26 @@ internal class DiscordMessageWrapper(DiscordMessage message) : IDiscordMessage
 
 	public async Task<IReadOnlyList<IDiscordUser>> GetReactionsAsync(IDiscordEmoji emoji)
 	{
-		IReadOnlyList<DiscordUser> rawUsers = await _message.GetReactionsAsync(((DiscordEmojiWrapper) emoji).Inner);
-		return [.. rawUsers.Select(u => (IDiscordUser) new DiscordUserWrapper(u))];
+		IReadOnlyList<DiscordUser> users = await GetAllReactionsAsync(after => _message.GetReactionsAsync(((DiscordEmojiWrapper) emoji).Inner, MaxReactionsPerRequest, after));
+		return [.. users.Select(u => (IDiscordUser) new DiscordUserWrapper(u))];
+	}
+
+	/// <summary>
+	/// Gets everyone who reacted: Discord gives at most <see cref="MaxReactionsPerRequest"/> users at a time, ordered by ID.
+	/// </summary>
+	internal static async Task<IReadOnlyList<DiscordUser>> GetAllReactionsAsync(Func<ulong?, Task<IReadOnlyList<DiscordUser>>> getUsersAfter)
+	{
+		List<DiscordUser> users = [];
+		IReadOnlyList<DiscordUser> page;
+
+		do
+		{
+			page = await getUsersAfter(users.Count == 0 ? null : users[^1].Id);
+			users.AddRange(page);
+		}
+		while (page.Count == MaxReactionsPerRequest);
+
+		return users;
 	}
 
 	public Task DeleteReactionAsync(IDiscordEmoji emoji, IDiscordUser user)
@@ -385,6 +406,26 @@ internal class DiscordChannelWrapper(DiscordChannel channel) : IDiscordChannel
 		return new DiscordMessageWrapper(await _channel.GetMessageAsync(id));
 	}
 
+	public Task<IDiscordMessage?> GetMessageFromDiscordAsync(ulong id)
+	{
+		return GetMessageOrNullAsync(messageId => _channel.GetMessageAsync(messageId, skipCache: true), id);
+	}
+
+	/// <summary>
+	/// Gets a message, or null when it does not exist: DSharpPlus throws <see cref="NotFoundException"/> (404) for that.
+	/// </summary>
+	internal static async Task<IDiscordMessage?> GetMessageOrNullAsync(Func<ulong, Task<DiscordMessage>> getMessage, ulong id)
+	{
+		try
+		{
+			return new DiscordMessageWrapper(await getMessage(id));
+		}
+		catch (NotFoundException)
+		{
+			return null;
+		}
+	}
+
 	public async Task<IDiscordMessage> SendMessageAsync(string content)
 	{
 		return new DiscordMessageWrapper(await _channel.SendMessageAsync(content));
@@ -493,6 +534,11 @@ internal class DiscordGuildWrapper(DiscordGuild guild) : IDiscordGuild
 	public Task<IDiscordMember?> GetMemberAsync(ulong userId)
 	{
 		return GetMemberOrNullAsync(id => _guild.GetMemberAsync(id), userId);
+	}
+
+	public Task<IDiscordMember?> GetMemberFromDiscordAsync(ulong userId)
+	{
+		return GetMemberOrNullAsync(id => _guild.GetMemberAsync(id, updateCache: true), userId);
 	}
 
 	/// <summary>
